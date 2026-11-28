@@ -220,7 +220,9 @@ schedule.
 ## 9. Process lifecycle
 
 `python -m waxprep.scheduler` / `waxprep-scheduler`, ordered so nothing is
-claimed before its dependencies are ready:
+claimed before its dependencies are ready. The only operational knob is
+`--poll-seconds` (default 5.0); it is parsed, validated as positive, and applied,
+so a flag an operator passes is never silently discarded:
 
 1. `configuration` — validated settings identity logged (never values)
 2. `composition` — the scheduler bundle

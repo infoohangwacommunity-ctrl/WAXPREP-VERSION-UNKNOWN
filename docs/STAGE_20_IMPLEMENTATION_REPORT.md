@@ -66,6 +66,7 @@ was a real behavioural bug rather than a tidiness issue.
 | Lease expiry depended on ambient time | The in-memory store consulted its own clock, so claim behaviour differed between a frozen test clock and production | Lease liveness is judged from the `claimed_at` stamped on the claim; the store has no clock |
 | A consumed instant could be re-derived | `next_due_at or first_occurrence(...)` resurrected a fire after the cursor was cleared | A null cursor means "nothing pending"; no fallback |
 | Coverage of dead branches | `_advance` carried an `end_at` check that `next_occurrence` already performs | Removed; completion has one source of truth |
+| `waxprep-scheduler --help` booted a daemon; `--poll-seconds` was ignored | `run()` never parsed `sys.argv` | `argparse` with a validated positive `--poll-seconds`; `--help` prints usage and exits 0 |
 
 ## 3. Files
 

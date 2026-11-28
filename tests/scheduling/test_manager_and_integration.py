@@ -407,8 +407,69 @@ class TestSchedulerEntrypoint:
             coro.close()
 
         monkeypatch.setattr("waxprep.scheduler.asyncio.run", fake_run)
-        scheduler_module.run()
+        scheduler_module.run([])
         assert len(calls) == 1
+
+    def test_cli_parses_poll_seconds(self):
+        """An operator flag must take effect, not be silently discarded."""
+        import waxprep.scheduler as scheduler_module
+
+        args = scheduler_module._parse_args(["--poll-seconds", "0.25"])
+        assert args.poll_seconds == 0.25
+
+    def test_cli_default_is_the_module_default(self):
+        import waxprep.scheduler as scheduler_module
+
+        args = scheduler_module._parse_args([])
+        assert args.poll_seconds == scheduler_module._DEFAULT_POLL_SECONDS
+
+    def test_cli_passes_poll_seconds_into_the_runner(self, monkeypatch):
+        import waxprep.scheduler as scheduler_module
+
+        seen: list[float] = []
+
+        async def fake_until_signal(*, poll_seconds):  # noqa: RUF029 - awaited by run()
+            seen.append(poll_seconds)
+
+        monkeypatch.setattr(scheduler_module, "_run_until_signal", fake_until_signal)
+        scheduler_module.run(["--poll-seconds", "0.5"])
+        assert seen == [0.5]
+
+    def test_cli_help_exits_without_starting_the_scheduler(self, monkeypatch):
+        """`--help` must print usage and stop; it must not boot a daemon."""
+        import waxprep.scheduler as scheduler_module
+
+        started: list[Any] = []
+        monkeypatch.setattr("asyncio.run", lambda coro: started.append(coro))
+        with pytest.raises(SystemExit) as excinfo:
+            scheduler_module.run(["--help"])
+        assert excinfo.value.code == 0
+        assert started == [], "help must not start the scheduler"
+
+    def test_cli_rejects_non_positive_poll_seconds(self, monkeypatch):
+        import waxprep.scheduler as scheduler_module
+
+        started: list[Any] = []
+        monkeypatch.setattr("asyncio.run", lambda coro: started.append(coro))
+        with pytest.raises(SystemExit):
+            scheduler_module.run(["--poll-seconds", "0"])
+        assert started == []
+
+    def test_signal_runner_forwards_poll_seconds(self, monkeypatch):
+        import waxprep.scheduler as scheduler_module
+
+        captured: list[float] = []
+
+        class FakeScheduler:
+            def __init__(self, *, poll_seconds):
+                captured.append(poll_seconds)
+
+            async def run(self, stop_event):
+                stop_event.set()
+
+        monkeypatch.setattr(scheduler_module, "Scheduler", FakeScheduler)
+        asyncio.run(scheduler_module._run_until_signal(poll_seconds=1.5))
+        assert captured == [1.5]
 
     def test_main_guard_is_wired(self, monkeypatch):
         calls: list[Any] = []
@@ -418,6 +479,7 @@ class TestSchedulerEntrypoint:
             coro.close()
 
         monkeypatch.setattr("asyncio.run", fake_run)
+        monkeypatch.setattr(sys, "argv", ["waxprep-scheduler"])
         monkeypatch.delitem(sys.modules, "waxprep.scheduler", raising=False)
         runpy.run_module("waxprep.scheduler", run_name="__main__")
         assert len(calls) == 1
