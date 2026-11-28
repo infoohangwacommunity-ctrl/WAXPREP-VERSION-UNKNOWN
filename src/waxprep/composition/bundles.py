@@ -17,6 +17,9 @@ from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.registries.channel import ChannelAdapter, ChannelRegistry
 from waxprep.registries.model import ModelAdapter, ModelRegistry
 from waxprep.registries.tool import Tool, ToolRegistry
+from waxprep.scheduling.registry import ScheduleManager
+from waxprep.scheduling.runtime import SchedulingRuntime
+from waxprep.scheduling.store import ScheduleStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,5 +76,24 @@ class WorkerDependencies:
     settings: Settings
     job_registry: JobRegistry
     background: WorkerBackgroundRuntime
+    lifecycle: ApplicationLifecycle
+    supervisor: BackgroundTaskSupervisor
+
+
+@dataclass(frozen=True, slots=True)
+class SchedulerDependencies:
+    """Scheduler-scope dependencies assembled by the composition root.
+
+    The scheduler process receives only what it needs to decide *when* work is
+    due and to hand it to Stage 19. It does not inherit the HTTP application, the
+    worker's job registry, FastAPI, middleware or request handlers, and it does
+    not own a second lifecycle or composition mechanism.
+    """
+
+    settings: Settings
+    store: ScheduleStore
+    manager: ScheduleManager
+    runtime: SchedulingRuntime
+    background: BackgroundRuntime
     lifecycle: ApplicationLifecycle
     supervisor: BackgroundTaskSupervisor

@@ -103,6 +103,8 @@ forbidden_modules =
     waxprep.observability
     waxprep.id
     waxprep.composition
+    waxprep.background
+    waxprep.scheduling
 
 # Contract 7: Composition isolation
 # The composition root is the outermost assembly boundary. Inner packages must
@@ -124,6 +126,7 @@ source_modules =
     waxprep.middleware
     waxprep.observability
     waxprep.background
+    waxprep.scheduling
 
 forbidden_modules =
     waxprep.composition
@@ -151,4 +154,43 @@ source_modules =
 
 forbidden_modules =
     waxprep.composition
+    waxprep.main
+
+# Contract 10: Scheduling infrastructure isolation
+# The scheduling package decides WHEN work is due. It must not import composition,
+# the ASGI entrypoint, configuration, concrete adapters, registries or middleware.
+# It reaches Stage 19 only through the BackgroundRuntime protocol it is handed.
+[importlinter:contract:10]
+name = "Scheduling isolation: no composition, ASGI, config or outer-package imports"
+type = forbidden
+
+source_modules =
+    waxprep.scheduling
+
+forbidden_modules =
+    waxprep.composition
+    waxprep.main
+    waxprep.scheduler
+    waxprep.worker
+    waxprep.config
+    waxprep.adapters
+    waxprep.registries
+    waxprep.middleware
+    waxprep.core
+    waxprep.messaging
+    waxprep.context
+    waxprep.services
+    waxprep.observability
+
+# Contract 11: Scheduler entrypoint does not import the ASGI app or FastAPI
+# The scheduler is an outer process, allowed to use composition and Stage 19, but
+# it must not become a second web application.
+[importlinter:contract:11]
+name = "Scheduler entrypoint does not import main"
+type = forbidden
+
+source_modules =
+    waxprep.scheduler
+
+forbidden_modules =
     waxprep.main

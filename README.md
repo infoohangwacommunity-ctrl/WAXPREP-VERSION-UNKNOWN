@@ -1,6 +1,6 @@
 # WaxPrep Foundation
 
-**IMPORTANT: This repository contains the WaxPrep engineering foundation (Stages 01 through 19).**
+**IMPORTANT: This repository contains the WaxPrep engineering foundation (Stages 01 through 20).**
 
 Stage 07 adds the consolidated CI quality gate (`.github/workflows/quality-gate.yml`) with blocking checks (ruff, ruff format, mypy, import-linter, semgrep, tests, 100% coverage gate, smoke test) and advisory checks (pyright, vulture). Stage 09 adds dependency and supply-chain security to the same gate: pip-audit without blanket ignores, a scoped expiring exception register, lockfile hashes, dependency source restrictions, license policy, OSV malicious-package intelligence, a CycloneDX SBOM and Dependabot proposals. Stage 10 turns that collection into an acceptance system: every job records machine-readable evidence, the workflow audits its own definition, and acceptance is decided only from evidence bound to the exact commit being assessed.
 
@@ -14,6 +14,7 @@ Stage 12–15 add the operational layer, implemented in dependency order (12 →
 - **Stage 17 — Internal communication contracts:** strict immutable Pydantic DTOs, discriminated operation results, a versioned message envelope, bounded JSON validation/serialization, semantic contract identity and compatibility policy, deterministic JSON Schema publication with CI drift and baseline-compatibility enforcement, and contract failures integrated with the Stage 15 taxonomy.
 - **Stage 18 — Dependency injection and composition:** one authoritative composition root, a typed dependency graph with missing/cycle/lifetime validation, typed application bundles, constructor/factory injection, explicit test overrides, registry implementation selection moved to composition, and integration with the Stage 16 lifecycle. No third-party container or global service locator.
 - **Stage 19 — Background execution:** an open-world typed job registry, an application-facing submission boundary, Taskiq integration behind an optional extra (in-memory broker by default), reuse of Stage 17 envelopes and Stage 15 errors, a worker-specific composition bundle, and an independent worker entrypoint that consumes jobs through Taskiq's receiver and the Stage 16 lifecycle without FastAPI. No product jobs, custom queue, scheduler, retry engine or broker.
+- **Stage 20 — Scheduling infrastructure:** time-zone-aware schedule definitions with UTC instants and IANA calendar zones, DST-correct recurrence (spring-forward skipped, fall-back fired twice), derived occurrence identity, a durable store seam with atomic first-writer-wins claim and lease-based recovery, an explicit distributed handoff into Stage 19, open-world schedule contribution, fail-closed storage selection, and an independent `waxprep-scheduler` process using the Stage 18 composition root and Stage 16 lifecycle. No product schedules, executor, queue, dashboard or second lifecycle.
 
 **Stage 10 completion does not mean the WaxPrep AI tutoring product is complete.** This is still a foundation project. Real WhatsApp/Telegram handlers, database infrastructure, tutor logic, and the intelligence layer are not implemented.
 

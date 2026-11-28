@@ -495,6 +495,7 @@ The packages exist; most of them are intentionally empty land.
 4. **Services** (`src/waxprep/services/`) — package boundary only. No product services.
 5. **Composition** (`src/waxprep/composition/`) — Stage 18 composition root, typed graph, lifetimes and bundles. This is implemented; it is not a product service.
 6. **Background** (`src/waxprep/background/`, `src/waxprep/worker.py`) — Stage 19 submission boundary, job registry, Taskiq adapter and independent worker entrypoint. No product jobs are registered.
+7. **Scheduling** (`src/waxprep/scheduling/`, `src/waxprep/scheduler.py`) — Stage 20 schedule definitions, recurrence, occurrence identity, store seam, dispatch handoff and independent scheduler entrypoint. No product schedules are registered; it decides *when*, never *what* or *how*.
 
 `extract_keywords()` is a generic lexical utility. It is not, and must not
 become, the tutor's student-understanding mechanism.
@@ -520,10 +521,12 @@ These boundaries ensure:
 | `composition/` | Yes (selection boundary) | No | No | Yes (selects adapters) |
 | `background/` | No | No | No | Taskiq (framework adapter only) |
 | `worker.py` | No | No | No (composition/background) | No |
+| `scheduling/` | No | No | No | No (Stage 19 protocol only) |
+| `scheduler.py` | No | No | No (composition/scheduling) | No |
 | `main.py` | No (composition selects) | No | Yes | No |
 | `middleware/` | No | No | Yes (Starlette) | No |
 
 ---
 
-*Document version: 1.3*
-*Last updated: 2026-11-28 — Stage 19 background execution boundary*
+*Document version: 1.4*
+*Last updated: 2026-11-28 — Stage 20 scheduling infrastructure boundary*
