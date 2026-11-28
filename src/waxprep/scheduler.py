@@ -28,8 +28,10 @@ the store, then composition — reverse acquisition order, via Stage 16.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import signal
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import structlog
@@ -216,7 +218,7 @@ class Scheduler:
             logger.info("scheduler_stopped")
 
 
-async def _run_until_signal() -> None:
+async def _run_until_signal(*, poll_seconds: float = _DEFAULT_POLL_SECONDS) -> None:
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -224,12 +226,33 @@ async def _run_until_signal() -> None:
             loop.add_signal_handler(sig, stop_event.set)
         except NotImplementedError:
             continue
-    await Scheduler().run(stop_event)
+    await Scheduler(poll_seconds=poll_seconds).run(stop_event)
 
 
-def run() -> None:
-    """Console entrypoint: ``python -m waxprep.scheduler``."""
-    asyncio.run(_run_until_signal())
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="waxprep-scheduler",
+        description="Run the WaxPrep scheduler as a standalone process.",
+    )
+    parser.add_argument(
+        "--poll-seconds",
+        type=float,
+        default=_DEFAULT_POLL_SECONDS,
+        help="Seconds to sleep between due-occurrence evaluations (default: %(default)s).",
+    )
+    return parser.parse_args(argv)
+
+
+def run(argv: Sequence[str] | None = None) -> None:
+    """Console entrypoint: ``python -m waxprep.scheduler`` / ``waxprep-scheduler``.
+
+    Operational knobs are parsed rather than ignored: a flag an operator passes
+    must take effect or fail loudly, never be silently discarded.
+    """
+    args = _parse_args(argv)
+    if args.poll_seconds <= 0:
+        raise SystemExit("--poll-seconds must be positive")
+    asyncio.run(_run_until_signal(poll_seconds=args.poll_seconds))
 
 
 if __name__ == "__main__":
