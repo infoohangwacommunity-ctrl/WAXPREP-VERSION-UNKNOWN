@@ -17,6 +17,7 @@ from waxprep.composition.application import register_application_components
 from waxprep.composition.bundles import (
     AdapterSelection,
     ApplicationDependencies,
+    SchedulerDependencies,
     WorkerDependencies,
 )
 from waxprep.composition.errors import (
@@ -46,6 +47,7 @@ __all__ = [
     "LifetimeViolationError",
     "MissingDependencyError",
     "ProviderSpec",
+    "SchedulerDependencies",
     "ScopeError",
     "is_compatible",
     "register_application_components",

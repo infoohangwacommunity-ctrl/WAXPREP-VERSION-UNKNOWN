@@ -28,6 +28,7 @@ from waxprep.background.runtime import (
 from waxprep.composition.bundles import (
     AdapterSelection,
     ApplicationDependencies,
+    SchedulerDependencies,
     WorkerDependencies,
 )
 from waxprep.composition.graph import DependencyGraph, ProviderSpec
@@ -37,6 +38,17 @@ from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelRegistry
 from waxprep.registries.tool import ToolRegistry
+from waxprep.scheduling.dispatch import DueOccurrenceDispatcher
+from waxprep.scheduling.errors import UnsafeSchedulingConfigurationError
+from waxprep.scheduling.memory import InMemoryScheduleStore
+from waxprep.scheduling.registry import (
+    ScheduleBuilder,
+    ScheduleContributor,
+    ScheduleManager,
+    ScheduleSpec,
+)
+from waxprep.scheduling.runtime import SchedulingRuntime
+from waxprep.scheduling.store import ScheduleStore
 
 
 class CompositionRoot:
@@ -51,6 +63,8 @@ class CompositionRoot:
         job_contributors: Sequence[JobContributor] = (),
         background_middlewares: Sequence[Any] = (),
         background_factory: Callable[[JobRegistry, bool], WorkerBackgroundRuntime] | None = None,
+        schedule_contributors: Sequence[ScheduleContributor] = (),
+        schedule_store_factory: Callable[[], ScheduleStore] | None = None,
     ) -> None:
         self._settings = app_settings
         self._adapters = adapters
@@ -58,6 +72,8 @@ class CompositionRoot:
         self._job_contributors = tuple(job_contributors)
         self._background_middlewares = tuple(background_middlewares)
         self._background_factory = background_factory
+        self._schedule_contributors = tuple(schedule_contributors)
+        self._schedule_store_factory = schedule_store_factory
 
     @property
     def settings(self) -> Settings:
@@ -193,6 +209,104 @@ class CompositionRoot:
         )
         resolved = graph.build(overrides=self._overrides)
         return cast(WorkerDependencies, resolved[WorkerDependencies])
+
+    def build_scheduler(
+        self,
+        *,
+        lifecycle: ApplicationLifecycle,
+        supervisor: BackgroundTaskSupervisor,
+        store: ScheduleStore | None = None,
+        background: BackgroundRuntime | None = None,
+    ) -> SchedulerDependencies:
+        """Assemble a scheduler bundle without FastAPI, HTTP or worker dependencies.
+
+        The scheduler process is a third composition target alongside the
+        application and the worker. It reuses the same composition root and the
+        same Stage 16 lifecycle; it does not introduce a second DI container or
+        lifecycle manager.
+        """
+        schedule_store = store or self._select_schedule_store()
+        runtime_background = background or self._select_background(self._new_job_registry())
+        graph = DependencyGraph()
+        graph.register(ProviderSpec(Settings, lambda: self._settings, lifetime=Lifetime.PROCESS))
+        graph.register(ProviderSpec(ScheduleStore, lambda: schedule_store, name="schedule-store"))
+        graph.register(
+            ProviderSpec(
+                ScheduleManager,
+                lambda _store: ScheduleManager(store=schedule_store),
+                dependencies=(ScheduleStore,),
+                name="schedule-manager",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                BackgroundRuntime,
+                lambda: runtime_background,
+                name="background-runtime",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                SchedulingRuntime,
+                lambda _store, _background: SchedulingRuntime(
+                    store=schedule_store,
+                    dispatcher=DueOccurrenceDispatcher(runtime_background),
+                ),
+                dependencies=(ScheduleStore, BackgroundRuntime),
+                name="scheduling-runtime",
+            )
+        )
+        graph.register(ProviderSpec(ApplicationLifecycle, lambda: lifecycle, name="lifecycle"))
+        graph.register(
+            ProviderSpec(
+                BackgroundTaskSupervisor,
+                lambda: supervisor,
+                name="background-supervisor",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                SchedulerDependencies,
+                SchedulerDependencies,
+                dependencies=(
+                    Settings,
+                    ScheduleStore,
+                    ScheduleManager,
+                    SchedulingRuntime,
+                    BackgroundRuntime,
+                    ApplicationLifecycle,
+                    BackgroundTaskSupervisor,
+                ),
+                name="scheduler-dependencies",
+            )
+        )
+        resolved = graph.build(overrides=self._overrides)
+        return cast(SchedulerDependencies, resolved[SchedulerDependencies])
+
+    def schedule_specs(self) -> tuple[ScheduleSpec, ...]:
+        """Collect contributed schedules from every configured contributor."""
+        builder = ScheduleBuilder()
+        for contributor in self._schedule_contributors:
+            contributor.register_schedules(builder)
+        return builder.specs
+
+    def _select_schedule_store(self) -> ScheduleStore:
+        """Select the scheduling store, refusing volatile storage in production.
+
+        A caller-supplied ``schedule_store_factory`` (a durable adapter) always
+        wins. Without one, the in-memory store is used only in development and
+        testing; any durable environment fails closed rather than silently
+        starting with scheduling that vanishes on restart.
+        """
+        if self._schedule_store_factory is not None:
+            return self._schedule_store_factory()
+        if self._settings.environment.value in {"development", "test"}:
+            return InMemoryScheduleStore()
+        raise UnsafeSchedulingConfigurationError(
+            "Durable scheduling requires an explicit schedule_store_factory; "
+            "the in-memory store is development/test only",
+            context={"environment": self._settings.environment.value},
+        )
 
     def _select_background(self, registry: JobRegistry) -> BackgroundRuntime:
         return self._default_background(registry, worker_process=False)

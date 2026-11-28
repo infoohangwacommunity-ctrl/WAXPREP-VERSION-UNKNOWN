@@ -173,6 +173,24 @@ BOUNDARY_RULES: dict[str, tuple[list[str], list[str]]] = {
             "waxprep.config",
         ],
     ),
+    "scheduling": (
+        ["waxprep.contracts", "waxprep.errors", "waxprep.background"],
+        [
+            "waxprep.composition",
+            "waxprep.main",
+            "waxprep.scheduler",
+            "waxprep.worker",
+            "waxprep.config",
+            "waxprep.adapters",
+            "waxprep.registries",
+            "waxprep.middleware",
+            "waxprep.core",
+            "waxprep.messaging",
+            "waxprep.context",
+            "waxprep.services",
+            "waxprep.observability",
+        ],
+    ),
     "contracts": (
         ["waxprep.errors"],
         [
@@ -345,6 +363,48 @@ class TestContractsBoundaries:
                 )
 
 
+class TestSchedulingBoundaries:
+    """scheduling/ owns WHEN work is due and must stay an inner package."""
+
+    @pytest.mark.architecture
+    def test_scheduling_forbidden_imports(self):
+        scheduling_dir = WAXPREP_ROOT / "scheduling"
+        forbidden = BOUNDARY_RULES["scheduling"][1]
+        for path in python_files_in_package(scheduling_dir):
+            for _file_name, module in waxprep_imports_in_file(path):
+                assert not any(module.startswith(f) for f in forbidden), (
+                    f"scheduling/{path.name} imports forbidden module '{module}'; "
+                    "scheduling/ must decide when, not own composition, transport or product."
+                )
+
+    @pytest.mark.architecture
+    def test_scheduling_reaches_background_only_via_runtime_protocol(self):
+        """Scheduling may import BackgroundRuntime (the protocol) but not the
+        concrete Taskiq adapter, broker or worker entrypoint."""
+        scheduling_dir = WAXPREP_ROOT / "scheduling"
+        forbidden_concrete = (
+            "waxprep.background.taskiq",
+            "waxprep.background.worker",
+            "taskiq",
+        )
+        for path in python_files_in_package(scheduling_dir):
+            for _file_name, module in waxprep_imports_in_file(path):
+                assert not any(module.startswith(f) for f in forbidden_concrete), (
+                    f"scheduling/{path.name} imports concrete transport '{module}'; "
+                    "it must depend only on the BackgroundRuntime protocol."
+                )
+
+    @pytest.mark.architecture
+    def test_scheduling_does_not_import_composition(self):
+        scheduling_dir = WAXPREP_ROOT / "scheduling"
+        for path in python_files_in_package(scheduling_dir):
+            for _file_name, module in waxprep_imports_in_file(path):
+                assert not module.startswith("waxprep.composition"), (
+                    f"scheduling/{path.name} imports composition; the scheduler is an "
+                    "inner package and receives its dependencies explicitly."
+                )
+
+
 class TestCompositionBoundaries:
     """Inner packages must not import the composition root."""
 
@@ -362,6 +422,7 @@ class TestCompositionBoundaries:
             "middleware",
             "observability",
             "background",
+            "scheduling",
         )
         for package in packages:
             directory = WAXPREP_ROOT / package

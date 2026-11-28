@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "waxprep"
 version = "0.1.0"
-description = "WaxPrep Foundation - Stages 01-19 (engineering foundation, quality gate, supply-chain security, CI acceptance, secrets, logging, typed errors, OpenTelemetry observability, application lifecycle management, internal communication contracts, and explicit dependency-injection composition, and background execution infrastructure)"
+description = "WaxPrep Foundation - Stages 01-20 (engineering foundation, quality gate, supply-chain security, CI acceptance, secrets, logging, typed errors, OpenTelemetry observability, application lifecycle management, internal communication contracts, explicit dependency-injection composition, background execution infrastructure, and independent scheduling infrastructure)"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 license = "MIT"
@@ -24,6 +24,7 @@ dependencies = [
 [project.scripts]
 waxprep = "waxprep.main:run"
 waxprep-worker = "waxprep.worker:run"
+waxprep-scheduler = "waxprep.scheduler:run"
 
 [project.optional-dependencies]
 # ── Stage 14: telemetry is an OPTIONAL extra ─────────────────────────────────
