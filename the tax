@@ -1,0 +1,1019 @@
+Worked for 46s
+
+Bro. First, congratulations. 😂
+
+This is Stage 20. The final milestone of Phase Two. And I think this is actually one of the most important architectural decisions we've made so far.
+
+I've gone through the current repository, particularly the recently completed Stage 19, its background execution implementation, composition root, lifecycle integration, dependency configuration, tests and architecture boundaries. I've also researched how established scheduling systems approach this problem, including Temporal, Taskiq, APScheduler, Celery, Kubernetes CronJobs and Google's distributed scheduling experience.
+
+My conclusion is that we should build a genuinely independent scheduling infrastructure, with its own lifecycle, registration, scheduling rules and persistence boundary, while allowing it to hand work over to Stage 19 for execution.
+
+There is an important distinction here. I'll explain it carefully.
+
+### Stage 20 — Scheduling Infrastructure
+
+### 1\. First, what exactly are we building?
+
+Imagine WaxPrep has been running for several months.
+
+Eventually, we might want the system to:
+
+* Send a student a reminder at a particular time.
+
+* Perform something every morning.
+
+* Check something every few hours.
+
+* Run an operation every week.
+
+* Perform an action on a particular date.
+
+* Repeat an operation until a particular condition or date is reached.
+
+* Suspend a recurring operation temporarily.
+
+* Resume it later.
+
+* Handle scheduled operations after the application has been offline.
+
+* Change an existing schedule without recreating everything.
+
+* Support completely new types of scheduled activities introduced by future components.
+
+These are examples of why scheduling infrastructure exists.
+
+But notice something important.
+
+The scheduling infrastructure shouldn't know what a student reminder is.
+
+It shouldn't know what a tutor is, what a student is, what a notification is, or what a particular future WaxPrep component does.
+
+It should understand scheduling as a general engineering capability.
+
+A component that needs something scheduled should be able to register its scheduling requirements through an established interface.
+
+That is the foundation we're designing.
+
+### 2\. The most important architectural distinction
+
+We just completed Stage 19: Background Execution.
+
+We must not duplicate its responsibilities.
+
+Consider this example:
+
+A future component wants something to happen every morning at 8 AM.
+
+Stage 20 — Scheduling Infrastructure
+
+Determines WHEN an operation becomes due.
+
+Schedule definitions, time calculations, recurrence, due occurrences and scheduling policies.
+
+Due occurrence
+
+Stage 19 — Background Execution
+
+Determines HOW the submitted operation gets executed.
+
+Job registration, broker communication, worker consumption, execution and framework retry policies.
+
+Future registered component
+
+Performs the actual operation.
+
+This separation is fundamental.
+
+Stage 20 must not become another background worker.
+
+Stage 19 must not become a scheduler.
+
+They communicate through an interface, but neither owns the other's responsibilities.
+
+This is how we avoid building two competing infrastructure systems.
+
+### 3\. Research: How established systems approach scheduling
+
+I examined several approaches. They have different strengths, and we shouldn't blindly copy any one of them.
+
+### A. Temporal — Advanced distributed scheduling
+
+![Temporal IO Beginner Walkthrough and What I Like | by Morning Teofee | Jan, 2024 | Medium | Medium](https://images.openai.com/static-rsc-4/grytZu_UIiwighHwKo43OOp5mwP-xPB_Io02HUBHEGCDdyzigU4-AwctQYfBnXDNYiUackDzyIS9o8zUX6faoQxjlhdzruH8BBJJQDhOfeCioCfqT3REPGslhqO2de9kUIDEJnED6W8jvRcSLvywlEa9dfAhDTvpcHVvn4ojIxxe1Vt4KHRkxAXZEO-w3Z-e?purpose=fullsize)
+
+Temporal has one of the most interesting scheduling architectures.
+
+Its scheduling capabilities distinguish between:
+
+* Schedule definitions.
+
+* Actions generated from schedules.
+
+* Execution instances.
+
+* Overlap policies.
+
+* Catch-up behaviour.
+
+* Pausing and resuming.
+
+* Manual triggering.
+
+* Backfilling missed occurrences.
+
+One particularly important feature is its overlap policy.
+
+Suppose something is scheduled every five minutes, but the previous execution hasn't finished.
+
+What should happen?
+
+Temporal doesn't assume that every application wants the same behaviour.
+
+It provides different policies:
+
+| Policy         | Behaviour                                      |
+| -------------- | ---------------------------------------------- |
+| Skip           | Ignore the new occurrence                      |
+| BufferOne      | Keep one waiting occurrence                    |
+| BufferAll      | Keep multiple waiting occurrences              |
+| AllowAll       | Allow concurrent executions                    |
+| CancelOther    | Request cancellation of the previous execution |
+| TerminateOther | Terminate the previous execution               |
+
+It also provides a catch-up window.
+
+For example, if a scheduler was unavailable for an extended period, should it execute missed occurrences when it comes back?
+
+That should be a deliberate policy, not an accidental consequence of restarting the application.
+
+What we should learn from Temporal: Scheduling is not simply calculating the next timestamp. It involves policies governing the lifecycle of scheduled occurrences.
+
+Source: [Temporal Schedule documentation](https://github.com/temporalio/documentation/blob/main/docs/encyclopedia/workflow/schedule.mdx?utm_source=chatgpt.com) and [Temporal scheduling internals](https://github.com/temporalio/temporal/blob/main/docs/architecture/schedules.md?utm_source=chatgpt.com).
+
+### B. Taskiq — Particularly relevant to our repository
+
+![Run with scheduler - Taskiq Dashboard](https://images.openai.com/static-rsc-4/8nTTREiQphQ01oP_3xm4xtIRCW9mAjcKVjQMhl1nCyDEMX6cLF0daz_nPkI6QpWeotYfJu51JWaPMF83C61EYoDVBV3wpyTuqpWQgH9owPrWJYYT0jOf-UO1eahYHLWBICvS7Xv32TY6eCbXzGE03knr24w9oYP4AmnpedNG0t5Zl8BfW_ey8aUAEpcgbEZp?purpose=fullsize)
+
+This is particularly interesting because Stage 19 already uses Taskiq.
+
+Taskiq has a separate scheduler process.
+
+Its architecture distinguishes:
+
+* Schedule sources.
+
+* The scheduler.
+
+* The message broker.
+
+* Background workers.
+
+The scheduler determines when something is due and sends the task to the broker.
+
+It doesn't execute the task itself.
+
+It also supports different scheduling sources.
+
+For example:
+
+* Label-based schedules.
+
+* Redis-backed schedules.
+
+* NATS-backed schedules.
+
+* Custom schedule sources.
+
+* Third-party PostgreSQL schedule sources.
+
+Dynamic scheduling is particularly interesting. Schedules can be created and removed at runtime through supported sources.
+
+However, Taskiq explicitly warns that multiple scheduler instances can produce duplicate executions.
+
+That limitation matters.
+
+What we should learn from Taskiq: Separate scheduler processes, pluggable schedule sources and clear separation between deciding when to dispatch and executing the actual task.
+
+Sources:
+
+* [Taskiq scheduling documentation](https://taskiq-python.github.io/guide/scheduling-tasks.html?utm_source=chatgpt.com)
+
+* [Taskiq schedule sources](https://taskiq-python.github.io/available-components/schedule-sources.html?utm_source=chatgpt.com)
+
+* [Creating custom schedule sources](https://taskiq-python.github.io/extending-taskiq/schedule-sources.html?utm_source=chatgpt.com)
+
+### C. APScheduler — Scheduling mechanics
+
+![APScheduler定时任务工具 | Escape](https://images.openai.com/static-rsc-4/j0dvrWlwZKr3RuV8fpkcugz9AX_YzSZIhxKah31k6tZFNERGA5WQO2nSDFQramODgvu9E8nrfhGlNV4pKkAeO9L8Wce_bh5oTWE4_4nEkP_Uk1f6SK677PCg4wIK4Ahga3Ek-T4CnKoN2LKH4J2VyO_THORHrWPPOatlOMfai2wpU7_D3NUgp4PJrKKB4-Jt?purpose=fullsize)
+
+APScheduler has a useful separation of concerns:
+
+* Triggers determine when something should happen.
+
+* Job stores persist scheduled work.
+
+* Executors handle execution.
+
+* Schedulers coordinate these pieces.
+
+It supports:
+
+* One-time scheduling.
+
+* Interval scheduling.
+
+* Cron scheduling.
+
+* Time-zone-aware schedules.
+
+* Persistent storage.
+
+* Missed execution handling.
+
+* Coalescing.
+
+* Concurrent execution limits.
+
+However, there is an important version issue.
+
+As of November 28, 2026, APScheduler 3.11.3 is the stable release. Its 4.0 series remains pre-release. The 4.0 architecture is substantially redesigned, including support for multiple cooperating schedulers, but the project's documentation explicitly warns against using that pre-release in production.
+
+Furthermore, APScheduler 3.x explicitly does not support sharing a persistent job store among multiple scheduler processes.
+
+That means we shouldn't casually select it as our permanent distributed scheduling architecture.
+
+Sources:
+
+* [APScheduler 3.x documentation](https://apscheduler.readthedocs.io/en/latest/userguide.html?utm_source=chatgpt.com)
+
+* [APScheduler multi-process limitations](https://apscheduler.readthedocs.io/en/3.x/faq.html?utm_source=chatgpt.com)
+
+* [APScheduler 4.0 architectural changes](https://apscheduler.readthedocs.io/en/master/migration.html?utm_source=chatgpt.com)
+
+* [APScheduler version history](https://apscheduler.readthedocs.io/en/master/versionhistory.html?utm_source=chatgpt.com)
+
+### D. Celery Beat — Recurring task management
+
+![How to Schedule Recurring Jobs or Tasks Using Celery](https://images.openai.com/static-rsc-4/RzpOGv-FFYTCAJ2ldK1QCgTmiUSvdPyHV4S8R85NfmUsMgsoDuzFOWCqYW9eGK9JeifUn6HfwOI3sapBns9KEgW25bWqa46iVBORDCnTLU8qTjazMZjXOu1WQ7CSllYxmZrsmGXSifk1cCfkCmJCcv4GzHOXahX-5kgqd8JRnxyimuG5-9uvD06qsL-mlzcE?purpose=fullsize)
+
+Celery Beat has a dedicated scheduler that periodically sends tasks to available workers.
+
+It supports:
+
+* Interval scheduling.
+
+* Cron expressions.
+
+* Time-zone configuration.
+
+* Persistent schedule storage.
+
+* Custom scheduler implementations.
+
+One important lesson is that multiple scheduler instances can produce duplicate tasks if they aren't coordinated.
+
+Another is that periodic operations can overlap when the previous operation hasn't finished.
+
+Source: [Celery periodic task documentation](https://docs.celeryq.dev/en/main/userguide/periodic-tasks.html?utm_source=chatgpt.com).
+
+### E. Kubernetes CronJobs — Operational scheduling
+
+Kubernetes has a useful approach to recurring execution.
+
+Its CronJob system supports:
+
+* Concurrency policies.
+
+* Missed execution deadlines.
+
+* Suspending future executions.
+
+* Time-zone configuration.
+
+* Execution history limits.
+
+Its three concurrency policies are particularly useful:
+
+* Allow.
+
+* Forbid.
+
+* Replace.
+
+It also explicitly acknowledges that scheduling is approximate and that duplicate or missing executions can happen.
+
+Therefore, workloads must be designed to tolerate duplicate execution.
+
+Source: [Kubernetes CronJob documentation](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/?stream=top&utm_source=chatgpt.com).
+
+### F. Google SRE — Reliability principles
+
+Google's discussion of distributed periodic scheduling highlights something I consider extremely important.
+
+Not every scheduled operation has the same consequences when missed or duplicated.
+
+For example:
+
+* Missing a harmless periodic cleanup might be acceptable.
+
+* Sending the same notification twice might be undesirable.
+
+* Missing a time-sensitive operation might be unacceptable.
+
+Google discusses why avoiding duplicate launches can be more important than aggressively recovering every missed execution.
+
+This is exactly why we should not hardcode one universal recovery policy.
+
+Source: [Google SRE — Distributed Periodic Scheduling with Cron Service](https://sre.google/sre-book/distributed-periodic-scheduling/?utm_source=chatgpt.com).
+
+### 4\. What I recommend for WaxPrep
+
+I would combine the strongest architectural ideas from these systems without building another Temporal or Kubernetes.
+
+My recommendation is:
+
+An independent, extensible scheduling subsystem with a dedicated scheduler process, pluggable schedule sources, explicit scheduling policies and a dispatch boundary into Stage 19.
+
+There are several important parts.
+
+### 4.1 Independent scheduling package
+
+We should establish a dedicated scheduling boundary.
+
+Conceptually:
+
+`waxprep.scheduling`
+
+It should own scheduling-specific responsibilities.
+
+It must not import Taskiq broker internals throughout its core implementation.
+
+It must not depend on FastAPI.
+
+It must not depend on product components.
+
+It must not become another composition root.
+
+Its internal contracts should be independent of whichever scheduling library or storage provider we eventually select.
+
+The concrete scheduling implementation should be selected by Stage 18's composition mechanism.
+
+This is important because we may eventually replace the underlying scheduling provider without rewriting the rest of WaxPrep.
+
+### 4.2 Schedule registration
+
+We need an open-world registration mechanism.
+
+Remember how Stage 19 introduced `JobContributor`?
+
+The scheduling equivalent should allow independent components to contribute scheduling capabilities.
+
+A future component should be able to register a schedule through an agreed contract.
+
+The infrastructure should not contain a predefined catalogue of:
+
+* Student reminders.
+
+* Daily reports.
+
+* Weekly summaries.
+
+* Notification jobs.
+
+* Tutor maintenance operations.
+
+Those belong to future components.
+
+The scheduler should only understand the generic scheduling definition and its associated execution target.
+
+We should also distinguish registration of a capability from creation of an individual recurring schedule.
+
+They are not necessarily the same operation.
+
+### 4.3 Schedule definitions
+
+This is where we need to be particularly careful.
+
+A schedule is not the same thing as a job.
+
+A schedule describes when an operation should become due.
+
+It needs a durable identity and enough information to reconstruct its behaviour.
+
+The architecture should accommodate different scheduling expressions without forcing everything into cron.
+
+For example:
+
+| Scheduling concept | Example                                 |
+| ------------------ | --------------------------------------- |
+| One-time           | Execute at a specified date             |
+| Interval           | Repeat every specified duration         |
+| Calendar           | Every Monday                            |
+| Cron               | Every day at a particular clock time    |
+| Bounded recurrence | Repeat until an end date                |
+| Custom recurrence  | A future registered scheduling strategy |
+
+These are conceptual capabilities, not a demand to implement every possible scheduling expression immediately.
+
+The important thing is that the architecture doesn't assume cron is the only possible scheduling model.
+
+### 4.4 Time and time-zone handling
+
+This deserves its own design consideration.
+
+We should establish a clear distinction between:
+
+* Absolute timestamps.
+
+* Relative durations.
+
+* Calendar-based schedules.
+
+* Local wall-clock times.
+
+* Time-zone identities.
+
+The system should use timezone-aware datetimes.
+
+Persisted execution timestamps should have a canonical UTC representation.
+
+When a schedule represents local calendar time, its time-zone identity should be retained using an IANA time-zone name.
+
+For example, `Africa/Lagos`.
+
+The design must account for daylight-saving transitions in locations that observe them.
+
+It should also define what happens when a local time doesn't exist or occurs twice during a daylight-saving transition.
+
+We shouldn't silently interpret naive datetimes using whichever server timezone happens to be configured.
+
+### 4.5 Schedule persistence
+
+Critical architectural decision
+
+This is one of the biggest issues we need to solve.
+
+Imagine WaxPrep restarts.
+
+If the schedule existed only in application memory, it disappears.
+
+That is unacceptable for future production scheduling.
+
+We therefore need a persistence boundary independent of the scheduling engine.
+
+The scheduling subsystem must be capable of storing and reconstructing schedule definitions and their relevant state.
+
+The architecture should support different storage implementations.
+
+Potential implementations could eventually include:
+
+* PostgreSQL.
+
+* Redis.
+
+* Other compatible persistent stores.
+
+* Test-only in-memory storage.
+
+However, I would not automatically choose Redis simply because Taskiq already supports it.
+
+We haven't established a permanent database architecture for WaxPrep yet.
+
+The scheduling storage interface should allow that decision to be made independently.
+
+The in-memory implementation should be explicitly restricted to development and testing.
+
+Production should not silently start with volatile scheduling.
+
+### 4.6 Separate scheduler process
+
+I strongly recommend that scheduling has its own executable entrypoint.
+
+For example:
+
+`waxprep-scheduler`
+
+This is a separate process from:
+
+* The ASGI application.
+
+* The Stage 19 background worker.
+
+Why?
+
+Because scheduling and execution have different operational responsibilities.
+
+The application can accept requests without running a scheduler.
+
+Background workers can execute submitted work without running a scheduler.
+
+The scheduler can determine due occurrences without becoming an execution worker.
+
+Each should have its own lifecycle integration and shutdown behaviour.
+
+The scheduler should use Stage 16 lifecycle management rather than creating another lifecycle manager.
+
+It should also use Stage 18 composition rather than constructing dependencies independently.
+
+### 4.7 Dispatch integration
+
+When an occurrence becomes due, the scheduler should submit an appropriate message through the Stage 19 background execution boundary.
+
+It should not directly execute the registered business handler.
+
+The handoff should preserve the relevant Stage 17 message contract.
+
+There is another subtle issue here: the identity of the scheduled occurrence.
+
+Suppose a schedule fires at 8 AM.
+
+The scheduler restarts and discovers that the same occurrence needs dispatching again.
+
+We need a stable way to identify that occurrence.
+
+A suitable identity can be derived from the schedule identity and its intended scheduled timestamp.
+
+This provides a foundation for deduplication and idempotent handling.
+
+We must not promise exactly-once execution. Distributed systems cannot guarantee that an external side effect happens exactly once merely because a scheduler has a database.
+
+The architecture should instead support controlled delivery, durable tracking where required, and idempotent execution.
+
+### 5\. Scheduling policies — don't hardcode future behaviour
+
+I want to spend some time on this because it is where an otherwise good scheduler can become restrictive.
+
+Consider what happens when an occurrence is missed.
+
+The infrastructure shouldn't assume that all scheduled operations must behave identically.
+
+We need a mechanism for defining policies.
+
+These are some of the policy dimensions worth researching and designing:
+
+| Policy dimension | What it controls                                                          |
+| ---------------- | ------------------------------------------------------------------------- |
+| Misfire handling | What happens when an occurrence is missed                                 |
+| Catch-up         | Whether missed occurrences can be recovered                               |
+| Overlap          | What happens when another occurrence becomes due while one is outstanding |
+| Concurrency      | Whether simultaneous occurrences are permitted                            |
+| Expiration       | Whether an occurrence becomes too old to dispatch                         |
+| Failure response | Whether a schedule continues after failures                               |
+| Pause behaviour  | Whether future occurrences are suspended                                  |
+| Termination      | How a schedule permanently ends                                           |
+
+These should be composable policies, not a giant collection of hardcoded `if/else` statements.
+
+For example, an operation might allow overlapping occurrences while another might prohibit them.
+
+Another might skip missed occurrences, while another might allow a controlled catch-up.
+
+The scheduling infrastructure provides the mechanisms.
+
+The component that owns the scheduled activity supplies the appropriate requirements.
+
+We must not implement every conceivable policy in this stage.
+
+We must establish an extensible mechanism and implement the behaviour required for the foundational scheduler.
+
+### 6\. Reliability: the areas I don't want the implementation to overlook
+
+A scheduler that works when everything is running normally is not sufficient.
+
+We need to examine what happens when things go wrong.
+
+Important reliability scenarios
+
+* Scheduler restart
+
+    The scheduler shuts down and starts again. Existing schedules must remain recoverable.
+
+* Application restart
+
+    The application restarts independently of the scheduler.
+
+* Duplicate occurrence
+
+    The same scheduled occurrence is discovered or dispatched more than once.
+
+* Missed occurrence
+
+    The scheduler was unavailable when something became due.
+
+* Storage failure
+
+    The scheduling store temporarily becomes unavailable.
+
+* Broker failure
+
+    The scheduler calculates that something is due but cannot hand it to Stage 19.
+
+* Concurrent scheduling
+
+    Multiple processes attempt to modify or dispatch the same schedule.
+
+* Graceful shutdown
+
+    The scheduler is stopped while it is processing a due occurrence.
+
+* Clock irregularities
+
+    System clock adjustments must not silently corrupt recurrence calculations.
+
+* Schedule modification
+
+    An existing schedule changes while previous occurrences are outstanding.
+
+One additional consideration: a scheduler must have a clear way of recovering from an interrupted dispatch.
+
+If it records an occurrence as completed before Stage 19 has accepted the message, a failure can permanently lose that operation.
+
+If it dispatches first and records afterward, a failure between those two operations can cause duplicates.
+
+This is a classic distributed handoff problem.
+
+We need an explicit state and recovery design rather than pretending those two operations are atomic.
+
+I would require the research and implementation to document this boundary very clearly.
+
+### 7\. How this fits into the existing repository
+
+Now let's connect all of this to the actual WaxPrep implementation.
+
+I inspected the current `main` branch.
+
+Repository inspection
+
+Repository
+
+WAXPREP-VERSION-UNKNOWN
+
+Branch
+
+main
+
+Latest inspected merge
+
+Stage 19 · PR #11
+
+Relevant existing foundations
+
+* Stage 15 — Error taxonomy
+
+* Stage 16 — Application lifecycle
+
+* Stage 17 — Internal communication contracts
+
+* Stage 18 — Dependency injection and composition
+
+* Stage 19 — Background execution
+
+    Inspected against the repository's current main branch and latest Stage 19 merge.
+
+Here is how I think Stage 20 should integrate with them.
+
+| Existing stage | Stage 20 relationship                                 |
+| -------------- | ----------------------------------------------------- |
+| Stage 15       | Reuse established error handling                      |
+| Stage 16       | Reuse lifecycle and cleanup                           |
+| Stage 17       | Reuse typed envelopes and message identity            |
+| Stage 18       | Select scheduling implementations through composition |
+| Stage 19       | Submit due occurrences through BackgroundRuntime      |
+| Stages 13–14   | Reuse logging and observability                       |
+
+### Important existing implementation details
+
+Stage 19 already provides:
+
+* `JobRegistry`.
+
+* `JobHandler`.
+
+* `JobContributor`.
+
+* `BackgroundRuntime`.
+
+* `WorkerBackgroundRuntime`.
+
+* `TaskiqBackgroundRuntime`.
+
+* Independent worker consumption.
+
+* Composition-based broker selection.
+
+The latest Stage 19 correction also fixed a major problem: the worker now actually consumes messages through Taskiq's receiver rather than merely starting the broker.
+
+The implementation uses an optional Taskiq dependency and prevents production from silently selecting the in-memory broker.
+
+This is a good pattern to study for Stage 20.
+
+Reference files:
+
+* [Background execution architecture](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/BACKGROUND_EXECUTION.md?utm_source=chatgpt.com)
+
+* [Background runtime](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/background/runtime.py?utm_source=chatgpt.com)
+
+* [Composition root](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/composition/root.py?utm_source=chatgpt.com)
+
+* [Stage 19 implementation report](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_19_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com)
+
+My recommendation: Stage 20 should follow the same architectural discipline, not copy Stage 19's implementation.
+
+### 8\. Which underlying scheduling technology should we use?
+
+This is where I want to make a distinction between architectural independence and technology reuse.
+
+We already have Taskiq in the repository.
+
+Taskiq has its own scheduler, separate scheduler process, schedule sources and dispatch mechanism.
+
+It is therefore a serious candidate.
+
+However, I don't recommend exposing Taskiq scheduling objects directly throughout WaxPrep.
+
+My preferred direction is:
+
+WaxPrep scheduling boundary
+
+WaxPrep scheduling contracts
+
+Independent interfaces and scheduling definitions.
+
+Scheduling provider adapter
+
+Taskiq scheduler integration or another compatible implementation.
+
+Schedule source / persistence adapter
+
+Selected storage implementation.
+
+Stage 19 BackgroundRuntime
+
+Receives due work for execution.
+
+There is one decision that the implementation research must settle:
+
+Should the Taskiq scheduler be the initial concrete provider, or should we select another scheduling engine that can dispatch through the Stage 19 runtime without coupling its scheduling lifecycle to Taskiq?
+
+I lean toward evaluating Taskiq first because it already exists in our dependency ecosystem and its scheduler is explicitly designed to send tasks rather than execute them.
+
+But we must prove that the integration preserves our Stage 17 contracts, independent scheduling lifecycle, dynamic schedule management and persistence requirements.
+
+We must also account for its single-scheduler limitation. We should not claim active-active scheduler availability without a coordination mechanism.
+
+I would not adopt APScheduler 4 pre-release to solve that problem.
+
+### 9\. What Stage 20 should actually implement
+
+I want to be very precise here.
+
+We should neither overbuild nor reduce the milestone to a simple timer.
+
+These are the areas I would include in the implementation specification.
+
+| Area                     | Stage 20 responsibility                              |
+| ------------------------ | ---------------------------------------------------- |
+| Scheduling contracts     | Typed, independent scheduling interfaces             |
+| Schedule registration    | Open-world contribution and registration             |
+| Schedule identity        | Stable schedule identification                       |
+| Scheduling definitions   | Extensible representation of time-based rules        |
+| Time handling            | UTC, time zones and calendar correctness             |
+| Schedule persistence     | Durable storage abstraction                          |
+| Scheduling runtime       | Independent scheduling execution lifecycle           |
+| Scheduler entrypoint     | Dedicated process                                    |
+| Due occurrence handling  | Determine and materialize due occurrences            |
+| Dispatch boundary        | Handoff to Stage 19                                  |
+| Policy mechanism         | Extensible recurrence and misfire behaviour          |
+| Reliability              | Recovery, duplicate handling and interruption safety |
+| Composition              | Stage 18 integration                                 |
+| Lifecycle                | Stage 16 integration                                 |
+| Observability            | Existing logging and telemetry                       |
+| Testing                  | Unit, integration, concurrency and adversarial tests |
+| Architecture enforcement | Static checks and boundary tests                     |
+
+### What we should explicitly NOT build
+
+Outside Stage 20
+
+* Student reminder functionality.
+
+* Tutor scheduling functionality.
+
+* Notification delivery.
+
+* A dashboard or administrative interface.
+
+* A user-facing schedule management API.
+
+* A workflow orchestration engine.
+
+* A custom distributed queue.
+
+* Another retry engine.
+
+* Another dependency injection container.
+
+* Another lifecycle manager.
+
+* A custom database engine.
+
+* Predictive scheduling or AI-based scheduling.
+
+* A fixed catalogue of future business schedules.
+
+These are not reasons to restrict the architecture.
+
+The infrastructure should make future integrations possible without implementing those integrations now.
+
+### 10\. Quality gates and testing
+
+I want the quality of this final milestone to be consistent with the preceding stages.
+
+Beyond ordinary unit tests, I want the following categories examined.
+
+Scheduling correctness
+
+* Recurrence calculation.
+
+* Time-zone correctness.
+
+* Calendar boundaries.
+
+* Interval behaviour.
+
+* Schedule modification.
+
+* Invalid definitions.
+
+* Stable identity.
+
+Persistence and recovery
+
+* Restart recovery.
+
+* Interrupted dispatch.
+
+* Storage unavailability.
+
+* Duplicate occurrence detection.
+
+* Schedule state reconstruction.
+
+Concurrency
+
+* Competing scheduler instances.
+
+* Concurrent schedule updates.
+
+* Concurrent occurrence claims.
+
+* Lease expiration and recovery, where applicable.
+
+Lifecycle
+
+* Startup ordering.
+
+* Partial startup failure.
+
+* Graceful shutdown.
+
+* Cancellation.
+
+* Resource cleanup.
+
+Integration
+
+* Stage 17 envelope compatibility.
+
+* Stage 18 composition.
+
+* Stage 19 submission.
+
+* Worker-independent execution.
+
+* Scheduler-independent application startup.
+
+Open-world architecture
+
+* New schedule contributors can register without modifying scheduling internals.
+
+* New scheduling providers can be introduced through adapters.
+
+* New scheduling strategies don't require modifying a fixed central catalogue.
+
+* New policy implementations can be introduced without rewriting the runtime.
+
+Adversarial testing
+
+* Malformed persisted schedule data.
+
+* Invalid timezone identifiers.
+
+* Ambiguous timestamps.
+
+* Unexpected provider failures.
+
+* Repeated dispatch attempts.
+
+* Scheduler interruptions at different points in the dispatch lifecycle.
+
+* Stale scheduling state.
+
+The existing quality gates should be extended rather than replaced.
+
+And, importantly, coverage percentage alone must not be treated as proof that distributed scheduling is correct.
+
+### 11\. The implementation sequence I recommend
+
+I would have the coding agents approach this in the following order.
+
+* Repository and architectural investigation
+
+    Map the exact Stage 16–19 integration points, dependency boundaries and existing contracts. Identify what must be reused.
+
+* Scheduling architecture and contracts
+
+    Define independent scheduling interfaces, identities, definitions, policies and provider boundaries.
+
+* Provider and persistence strategy
+
+    Select the concrete scheduling engine and storage integration based on the research, compatibility and operational requirements.
+
+* Scheduling runtime and lifecycle
+
+    Implement the dedicated scheduler runtime and entrypoint, using the existing lifecycle and composition foundations.
+
+* Due occurrence and dispatch integration
+
+    Implement the safe handoff to Stage 19 without taking ownership of job execution.
+
+* Reliability and recovery
+
+    Address missed occurrences, interruption safety, concurrency, duplicate dispatch and recovery.
+
+* Testing and quality enforcement
+
+    Add architecture tests, adversarial cases, integration tests and CI enforcement.
+
+* Documentation and independent review
+
+    Document the architecture, operational assumptions, limitations and evidence. Have an independent reviewer challenge the implementation before closure.
+
+### 12\. My final architectural position
+
+There are three things I particularly don't want the implementation agents to misunderstand.
+
+First: Open-world architecture.
+
+Don't predict all the things WaxPrep might schedule in the future.
+
+Build the mechanisms through which future components can introduce their own scheduling requirements.
+
+Second: Independence.
+
+Scheduling is a separate infrastructure capability.
+
+It has its own contracts, runtime, lifecycle and persistence boundary.
+
+It communicates with background execution but must not become part of its internal implementation.
+
+Third: Don't build a distributed scheduling platform unnecessarily.
+
+We want a foundation capable of evolving into something sophisticated.
+
+We do not need to recreate Temporal, Kubernetes or Google's cron infrastructure.
+
+Use established technologies, preserve replaceable boundaries, and implement only the mechanisms this stage genuinely needs.
+
+### Research references
+
+These are the primary engineering references I would give the implementation team:
+
+* [Temporal — Schedule policies and lifecycle](https://github.com/temporalio/documentation/blob/main/docs/encyclopedia/workflow/schedule.mdx?utm_source=chatgpt.com)
+
+* [Temporal — Internal scheduling architecture](https://github.com/temporalio/temporal/blob/main/docs/architecture/schedules.md?utm_source=chatgpt.com)
+
+* [Taskiq — Scheduling tasks](https://taskiq-python.github.io/guide/scheduling-tasks.html?utm_source=chatgpt.com)
+
+* [Taskiq — Schedule sources](https://taskiq-python.github.io/available-components/schedule-sources.html?utm_source=chatgpt.com)
+
+* [APScheduler — Architecture and deployment](https://apscheduler.readthedocs.io/en/master/userguide.html?utm_source=chatgpt.com)
+
+* [APScheduler — Multi-process limitations](https://apscheduler.readthedocs.io/en/3.x/faq.html?utm_source=chatgpt.com)
+
+* [Celery — Periodic tasks](https://docs.celeryq.dev/en/main/userguide/periodic-tasks.html?utm_source=chatgpt.com)
+
+* [Kubernetes — CronJob reliability](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/?stream=top&utm_source=chatgpt.com)
+
+* [Google SRE — Distributed periodic scheduling](https://sre.google/sre-book/distributed-periodic-scheduling/?utm_source=chatgpt.com)
+
+One last thing, bro.
+
+I don't want us to rush this because it's the final milestone.
+
+The first 19 stages established the foundation. Scheduling is where that foundation begins supporting operations that continue to happen independently of whether someone is actively using WaxPrep.
+
+That is a significant capability.
+
+My recommendation is to make Stage 20 the point where WaxPrep gains a proper, independent time-based coordination capability, without turning it into a product feature or another execution engine.
+
+And when this is completed and independently verified, we can genuinely close Phase Two. 🤝
