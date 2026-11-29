@@ -200,3 +200,23 @@ the toolchain resolves and CI tests the new version.
 
 There is no setting to disable redaction, to log request bodies, or to raise
 metric cardinality. Those are safety properties, not operator preferences.
+
+## Readiness reason vocabulary
+
+`GET /health/readiness` returns `503` with a `reason` drawn from a closed set of
+constants in `src/waxprep/main.py`. This vocabulary is part of the operational
+contract; treat it as stable and documented.
+
+| Constant | Value | Raised when |
+|---|---|---|
+| `READINESS_LIFECYCLE_NOT_READY` | `lifecycle_not_ready` | Lifecycle is not `READY` (not started, draining, stopping, stopped or failed) |
+| `READINESS_CONFIGURATION_NOT_LOADED` | `configuration_not_loaded` | `settings.environment` is absent or empty |
+| `READINESS_REGISTRIES_NOT_INITIALIZED` | `registries_not_initialized` | App state missing, or the registries component never became ready |
+| `READINESS_CHANNEL_NOT_INITIALIZED` | `channel_registry_not_initialized` | The expected channel adapter is not registered |
+| `READINESS_MODEL_NOT_INITIALIZED` | `model_registry_not_initialized` | The expected model adapter is not registered |
+| `READINESS_TOOL_NOT_INITIALIZED` | `tool_registry_not_initialized` | The expected tool adapter is not registered |
+
+Operational interpretation of each reason:
+[`docs/OPERATIONS_RUNBOOK.md`](OPERATIONS_RUNBOOK.md#1-first-five-minutes).
+Lifecycle state transitions:
+[`docs/LIFECYCLE_OPERATIONS.md`](LIFECYCLE_OPERATIONS.md).

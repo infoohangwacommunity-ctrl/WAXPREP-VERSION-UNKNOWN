@@ -15,7 +15,18 @@ Hermetic, isolated, deterministic tests.
 | **Regression** | `@pytest.mark.regression` | `tests/regression/` | Pinned bug-fix tests — each test names the bug it guards against. Should never be deleted. |
 | **Detector** | none (not in the CI matrix) | `tests/detector/` | Stage 08 Universal Hardcoding Detector rule, adversarial, CLI, quality-gate and property tests. Executed by the full-suite coverage job. |
 
-> **Note:** The `regression/` directory currently contains no pinned tests, and the CI test matrix does not include a separate regression job. Tests added to `tests/regression/` are still executed by the full-suite coverage job (`--cov-fail-under=100`).
+> **Note:** `tests/regression/` contains pinned Stage 10 CI-enforcement tests —
+> 4 files (`test_ci_acceptance.py`, `test_ci_cli.py`, `test_ci_evidence.py`,
+> `test_ci_workflows.py`), 158 tests — that prove skipped, cancelled, failed,
+> missing, malformed and stale evidence can never be accepted. `regression` **is**
+> a job in the CI test matrix (see [CI Workflow](#ci-workflow)); the tests also
+> run under the full-suite coverage job.
+>
+> Coverage is **line** coverage (`fail_under = 100`). Branch coverage is not
+> enabled; do not describe the gate as branch coverage.
+>
+> `tests/detector/` has no category marker and is not a matrix job; it runs only
+> in the full-suite coverage job.
 
 Two files under `tests/integration/` (`test_exception_handler_pattern.py`, `test_final_coverage.py`) cover pattern documentation and final coverage assertions respectively.
 
@@ -118,15 +129,23 @@ File: `.github/workflows/quality-gate.yml` — **Quality Gate**.
 
 | Job | Command | Notes |
 |-----|---------|-------|
+| `ci-audit` | `waxprep.ci.cli audit` — action pinning, permissions, triggers, jobs, matrix, evidence wiring | Blocking |
 | `quality-setup` | `uv sync --extra dev` + uv cache | Runs once; warms shared package cache |
 | `quality-gate` | ruff, ruff format, mypy, import-linter, semgrep, pip-audit, hardcoding detector | Blocking static analysis |
-| `tests` | `pytest tests/<category> -m <category>` | Matrix: unit, integration, contract, lifecycle, architecture, configuration |
-| `coverage-gate` | full suite `--cov-fail-under=100` | Blocking, 100% threshold |
+| `tests` | `pytest tests/<category> -m <category>` | Matrix: unit, integration, contract, lifecycle, architecture, configuration, **regression** (7 categories) |
+| `coverage-gate` | full suite `--cov-fail-under=100` | Blocking, 100% line coverage |
 | `smoke-test` | app boot + liveness/readiness health checks | Blocking |
-| `pyright` | `pyright src/ || true` | Advisory — does not block |
-| `vulture` | `vulture src/waxprep/ || true` | Advisory — does not block |
+| `supply-chain-evidence` | CycloneDX SBOM + dependency trust report | Blocking evidence producer |
+| `pyright` | `pyright src/ \|\| true` | Advisory — does not block |
+| `vulture` | `vulture src/waxprep/ \|\| true` | Advisory — does not block |
+| `ci-acceptance` | downloads every evidence artefact, binds it to `github.sha`, validates coverage XML and SBOM, writes the JSON decision | Blocking acceptance gate |
 
-The `gate-aggregate` job reports blocking-job status and fails if any blocking job fails or is cancelled. Advisory jobs run independently and their results are not part of the aggregate decision.
+The `ci-acceptance` job is the aggregate decision point — there is no separate
+`gate-aggregate` job. It fails unless every required job produced a `success`
+evidence record for the exact commit. A skipped, cancelled, failed, missing or
+stale record is a rejection, never a pass. Advisory jobs run independently and
+are not part of the acceptance decision. See
+[`docs/CI_ACCEPTANCE_POLICY.md`](../docs/CI_ACCEPTANCE_POLICY.md).
 
 ## Coverage
 

@@ -11,9 +11,21 @@
    Failing means the process is dead or wedged. Check the platform's restart
    history, then the last log lines before exit.
 2. `GET /health/readiness` → expect `200 {"status":"ready"}`.
-   `503` returns a `reason`: `configuration_not_loaded`,
-   `registries_not_initialized`, `channel_registry_not_initialized`,
-   `model_registry_not_initialized`, `tool_registry_not_initialized`.
+   `503` returns a bounded `reason` from a closed vocabulary:
+
+   | `reason` | Meaning | Action |
+   |---|---|---|
+   | `lifecycle_not_ready` | Startup has not reached READY, or shutdown has begun | Read the lifecycle log events (`lifecycle_starting`, `lifecycle_component_ready`, `lifecycle_ready`); the last component without a `_component_ready` event is where startup stalled |
+   | `configuration_not_loaded` | Settings are absent or empty | Check `WAXPREP_*` env / `.env`; startup normally refuses to run on invalid configuration |
+   | `registries_not_initialized` | The registries lifecycle component did not run | Check for a `registries` failure in startup logs |
+   | `channel_registry_not_initialized` | No registered channel adapter matches what readiness expects | Check `registries_initialized` log event for the actual registered names |
+   | `model_registry_not_initialized` | Same, for the model registry | Same |
+   | `tool_registry_not_initialized` | Same, for the tool registry | Same |
+
+   Readiness is a check over the *selected* adapters. If the composition root
+   selected adapters under different names, the registry names in the
+   `registries_initialized` event are the truth — compare them with what is
+   registered.
 3. Check CPU/memory for a spike or a leak-shaped ramp, using the platform's
    resource metrics or `ps` inside the container.
 4. Open logs and look for `"level":"error"`.

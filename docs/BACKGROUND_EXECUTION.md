@@ -22,6 +22,13 @@ orchestration, or a custom queue/broker/retry engine.
 | Handler registration/dispatch | Stage 19 `JobRegistry` |
 | Transport/consumption mechanics | Taskiq + selected broker |
 | Worker entrypoint/lifecycle | Stage 19 `waxprep.worker` |
+| Deciding *when* a job should run | Stage 20 — [`docs/SCHEDULING.md`](SCHEDULING.md) |
+
+This document does not cover scheduling. Scheduling is a **separate subsystem**
+(Stage 20) that decides *when* and hands work into this submission boundary; it
+never executes jobs itself. For recurrence, occurrence identity, claims and
+dispatch delivery, read [`docs/SCHEDULING.md`](SCHEDULING.md). The boundary is:
+scheduling produces a dispatch, background accepts and runs it.
 
 The background package does not import composition or `main.py`. The outer
 worker entrypoint combines composition and background.
