@@ -1,5 +1,11 @@
 # Stage 12–15 Correction Report
 
+**Status:** Historical — a dated record of the state at the time of writing.
+Not current instruction. The repository now has 10 Import Linter contracts; the
+counts below are what was measured during that pass. Current boundaries:
+[`docs/ARCHITECTURE_BOUNDARIES.md`](ARCHITECTURE_BOUNDARIES.md); current
+contracts: [`docs/ENGINEERING-STANDARDS.md`](ENGINEERING-STANDARDS.md).
+
 **Scope:** Required completion pass for the independent review of the merged
 Stages 12–15 implementation.
 **Base commit:** `8eaa251` (`main`, "docs(report): drop dashboard and alert deferrals").

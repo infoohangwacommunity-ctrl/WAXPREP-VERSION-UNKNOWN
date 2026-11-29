@@ -1,5 +1,11 @@
 # Stage 10 — Post-Implementation Correction Report
 
+**Status:** Historical — a dated record of the state at the time of writing.
+Not current instruction. The repository now has 10 Import Linter contracts; the
+counts below are what was measured during that pass. Current boundaries:
+[`docs/ARCHITECTURE_BOUNDARIES.md`](ARCHITECTURE_BOUNDARIES.md); current
+contracts: [`docs/ENGINEERING-STANDARDS.md`](ENGINEERING-STANDARDS.md).
+
 Response to the independent review of commit `9ae47fe` (Stage 10 initial
 implementation). The architecture was accepted as the intended direction and was
 not redesigned. This pass corrects the verification gaps the review identified.
