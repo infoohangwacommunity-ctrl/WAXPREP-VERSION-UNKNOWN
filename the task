@@ -1,876 +1,935 @@
-Worked for 4m 45s
+Worked for 6m 20s
 
-Bro, good morning! 😂🤝
+Guy! I went into the repository. And I think you've identified something important: WaxPrep has reached the point where documentation needs to be governed as seriously as the architecture itself.
 
-I've gone through the actual GitHub commit history, both merged pull requests, the changed-file lists, implementation documentation, source files, composition root, lifecycle integration, Stage 19 background execution and the tests.
+There is a lot of good engineering in this repository. But there is also a gap between how carefully the team is building the software and how carefully the repository explains what has actually been built.
 
-And yes, you're correct. This is a substantial implementation.
+That gap matters. A new coding agent can enter the repository, read an authoritative-looking document, follow it faithfully, and implement the wrong architecture. The agent might even pass its own tests while introducing a contradiction that affects the next stage.
 
-But I found something important: the implementation is architecturally promising, but I wouldn't close Phase Two just yet. There are some genuine issues that deserve another correction pass.
+I haven't changed anything. This is our review and discussion.
 
-I want to explain everything in normal language, not throw blocks of Python code at you.
+### 1\. First, the current state of the repository
 
-### 1\. What actually happened in GitHub?
+I inspected the current `main` branch of [WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com).
 
-First, let's establish exactly what the team delivered.
+The current head is:
 
-### 4,799
+`3e16fe4f315f4da3f56b2ba3a67a416ca51aa873`
 
-Total additions across the two Stage 20 pull requests
+Its latest commit is the Stage 20 review-corrections merge from November 29, 2026.
 
-PR #12 — Main implementation
+The repository has grown considerably. The current tree contains:
 
-Merged
+* 101 Python source files.
 
-### 4,704 additions
+* 69 test files.
 
-27 changed files · 4 deletions
+* 47 Markdown documentation files, including archived documents.
 
-[Inspect PR #12](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/12?utm_source=chatgpt.com)
+* 11 Import Linter contracts.
 
-PR #13 — Correction
+* Separate infrastructure for contracts, composition, background execution and scheduling.
 
-Merged
+* Hidden engineering configuration, including GitHub workflows, Semgrep configuration and Import Linter configuration.
 
-### 95 additions
+I also traced the visible main-branch history: 127 commits, from the original foundation work on November 8 through the latest Stage 20 corrections. I examined the milestone progression and the Stage 20 implementation and correction PRs in particular.
 
-4 changed files · 7 deletions
+There is an important development history here.
 
-[Inspect PR #13](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/13?utm_source=chatgpt.com)
+The repository did not simply grow by adding features. It also went through several rounds of corrections after implementations. That is good engineering: the team found issues, reviewed them and corrected them.
 
-Current main branch
+For example:
 
-Both merged
+Stage 20 PR #12: [Scheduling infrastructure](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/12?utm_source=chatgpt.com).
 
-Latest inspected commit: f83ebf85
+Stage 20 PR #13: [Scheduler CLI correction](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/13?utm_source=chatgpt.com).
 
-[View complete commit history](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/commits/main?utm_source=chatgpt.com)
+Stage 20 PR #14: [Seven scheduling review findings](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/14?utm_source=chatgpt.com).
 
-The implementation was delivered by OpenHands.
+The last PR is particularly interesting. It addressed issues involving startup ordering, payload delivery, storage durability, multi-scheduler coordination, deleted-schedule resurrection, extensible recurrence strategies and cron edge cases.
 
-Something I particularly appreciate is that they didn't stop after PR #12.
+The latest main-branch GitHub Actions runs also show successful results for the Quality Gate and Dependency Security workflows:
 
-They discovered another genuine problem during verification and created PR #13 to correct it.
+[Latest Quality Gate run](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/46244889277?utm_source=chatgpt.com).
+
+[Latest Dependency Security run](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/46244889256?utm_source=chatgpt.com).
+
+The Stage 20 correction report records 1,628 passing tests, one skipped test, nine expected failures and 100% measured coverage.
+
+So, on the implementation side, Phase Two has reached a meaningful milestone.
+
+But now let's discuss what happens when somebody enters this repository to continue building it.
+
+### 2\. The README is no longer describing the repository accurately
+
+This is one of the biggest problems I found.
+
+[README.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/README.md?utm_source=chatgpt.com) has grown to approximately 658 lines.
+
+The problem isn't simply its length. The problem is that some of its contents describe an earlier version of WaxPrep, while its introduction already describes Stages 12 through 20.
+
+That creates an internal contradiction.
 
 Let me explain.
 
-### PR #12: The main implementation
+The package structure is outdated.
 
-This is where the actual scheduling infrastructure was introduced.
+The README still presents the original Stage 03 package structure as though it describes the current repository.
 
-It added:
+It focuses on the original packages: core, messaging, context, services, registries, middleware and adapters.
 
-* A completely new scheduling package.
+But the current repository also contains substantial packages for:
 
-* Schedule definitions and recurrence calculations.
+* Contracts.
 
-* Time-zone handling.
+* Lifecycle management.
 
-* Schedule persistence interfaces.
+* Dependency injection and composition.
 
-* Occurrence tracking.
+* Background execution.
 
-* Dispatch and recovery mechanisms.
+* Scheduling.
 
-* Schedule registration.
+* Observability.
 
-* A dedicated scheduling runtime.
+* Secrets.
 
-* A new scheduler process.
+* Error handling.
 
-* Integration with existing composition and lifecycle infrastructure.
+* CI acceptance.
 
-* Extensive tests and documentation.
+* Supply-chain security.
 
-This wasn't simply adding a timer.
+A coding agent following the old package structure could incorrectly conclude that the composition root belongs inside `services/`.
 
-It was an attempt to establish an independent scheduling subsystem.
+That is no longer true.
 
-### PR #13: An important correction
+Stage 18 established `src/waxprep/composition/` as the authoritative composition root.
 
-The team discovered that the scheduler's command-line interface had a problem.
+That distinction matters because a developer might otherwise put new infrastructure assembly in the wrong package.
 
-For example, imagine an operator runs the scheduler with its help option.
+The README contains a statement that is now factually false.
 
-Previously, instead of displaying instructions, it started the scheduler and continued running.
+Its old Stage 03 section says that Prometheus and OpenTelemetry are not included.
 
-There was another problem: changing the polling interval from the command line did nothing. The scheduler silently ignored the supplied value and used its default.
+However, Stage 14 actually implemented OpenTelemetry with optional dependencies, real tracing and metrics export pipelines, and graceful degradation when telemetry is unavailable.
 
-They corrected both using proper argument parsing.
+A developer reading that old section could incorrectly conclude that observability infrastructure has not been built.
 
-They also added regression tests.
+The testing description is outdated.
 
-I like this correction because it demonstrates something important: they tested the actual installed executable, not just the internal Python functions.
+The original README describes the earlier testing categories and test directory layout.
 
-That's the kind of verification I want us to maintain.
+The current repository includes additional test directories for scheduling, observability, secrets and supply-chain security.
 
-### 2\. What did they actually build?
+It also describes the regression category as having no pinned tests. That is no longer true.
 
-Let's go through the new architecture.
+There are now actual regression tests protecting CI acceptance, evidence, workflow integrity and related behaviour.
 
-The implementation introduced a new package called `waxprep.scheduling`.
+The Import Linter description is outdated.
 
-It contains ten modules.
+The README says there are four Import Linter contracts.
 
-The new scheduling package
+The current `.importlinter` configuration contains 11 contracts, including the Stage 20 scheduling boundaries.
 
-1
+That is a material difference, especially when architecture enforcement is part of your foundation.
 
-clock.py
+The configuration documentation is incomplete.
 
-Provides the current time and a controllable clock for testing.
+The README's basic configuration section still focuses on the original four settings: environment, host, port and log level.
 
-2
+But `Settings` now also contains telemetry settings, authentication-token handling and logging configuration.
 
-models.py
+The full configuration reference is much better than the corresponding README section.
 
-Defines schedules, policies, schedule states and individual occurrences.
+The registry instructions are outdated.
 
-3
+The README tells developers to populate registries using `register_defaults()` during application startup.
 
-recurrence.py
+That was the earlier design.
 
-Calculates when the next scheduled occurrence should happen.
+Stage 18 moved production adapter selection into `CompositionRoot`. The old `register_defaults()` mechanism is retained as a legacy convenience for tests and older embedding use.
 
-4
+This is exactly the kind of difference that can cause a future coding agent to implement the wrong thing.
 
-store.py
+The documentation index is incomplete.
 
-Defines the persistence contract.
+The README has an active documentation list, but it does not include:
 
-5
+* `docs/SCHEDULING.md`
 
-memory.py
+* `docs/STAGE_20_IMPLEMENTATION_REPORT.md`
 
-Provides an in-memory storage implementation for development and testing.
+Those are two of the most important documents for understanding the latest stage.
 
-6
+So somebody can enter through the README, follow the documentation links and never discover the canonical Stage 20 design documentation.
 
-registry.py
+That is not good.
 
-Allows independent components to contribute and manage schedules.
+My recommendation is that we stop treating the README as the place where every stage's full technical explanation must live.
 
-7
+The README should introduce the project, show the current architectural position, explain the main boundaries at a high level and direct people to the correct documents.
 
-dispatch.py
+It should be a reliable entry point, not a historical collection of everything the team has ever implemented.
 
-Transfers due occurrences to Stage 19.
+### 3\. The engineering standards and contributing guide contradict the current architecture
 
-8
+This is another important finding.
 
-runtime.py
+We have three documents that overlap considerably:
 
-Coordinates schedule evaluation, policies, claims and dispatch.
+* [CONTRIBUTING.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/CONTRIBUTING.md?utm_source=chatgpt.com)
 
-9
+* [ENGINEERING-STANDARDS.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/ENGINEERING-STANDARDS.md?utm_source=chatgpt.com)
 
-errors.py
+* [PR_REVIEW_CHECKLIST.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/PR_REVIEW_CHECKLIST.md?utm_source=chatgpt.com)
 
-Defines scheduling-specific errors.
+All three are important. The problem is that they repeat architectural rules, and some of those rules belong to an earlier architecture.
 
-10
+Consider the description of `services/`.
 
-__init__.py
+The contributing guide and review checklist still describe `services/` as the composition root.
 
-Exposes the package's public interface.
+The current architecture has a dedicated `composition/` package.
 
-Let me explain the important ones.
+That is not a cosmetic difference. Composition is now responsible for assembling typed dependencies, selecting concrete implementations and constructing the dependency graph.
 
-### A. The models
+The lifecycle remains responsible for initialization, rollback and resource release.
 
-This is the foundation of the scheduling system.
+Those responsibilities are explicitly separated.
 
-They introduced four main concepts.
+The old documents do not consistently explain this.
 
-ScheduleDefinition
+The engineering standards also contain an older, abstract architecture diagram using `interfaces`, `infrastructure`, `application` and `domain`.
 
-Describes when something should happen.
+That diagram is not a reliable representation of the actual WaxPrep package structure.
 
-For example, a schedule can describe a one-time occurrence, an interval or a calendar-based recurring operation.
+The documents also stop their stage-specific guidance at Stage 19. There is no corresponding Stage 20 engineering section covering scheduling infrastructure.
 
-SchedulePolicy
+So a developer can read an official-looking standard, follow its architecture diagram and still violate the architecture that the current code enforces.
 
-Describes how the schedule should behave when circumstances aren't ideal.
+There is another problem here.
 
-For example, should missed occurrences be recovered? Should another occurrence be skipped while the previous one is still outstanding?
+The contributing guide says the README is the source of truth.
 
-ScheduleRecord
+The engineering standards also say the README is the source of truth.
 
-Represents the persisted state of a schedule.
+But the README itself is outdated.
 
-It contains its definition, policy, target, current status and progress.
+We have effectively made an unreliable document the authority for several other documents.
 
-ScheduleOccurrence
+I recommend changing this arrangement.
 
-Represents one particular time the schedule becomes due.
+The README should be the entry point. The technical documents should be authoritative for their respective subjects.
 
-This distinction is important.
+For example:
 
-A recurring schedule might exist for three years. During those three years, it can produce thousands of individual occurrences.
+* The architecture document should define architectural boundaries.
 
-The schedule and each occurrence need separate identities and states.
+* The composition document should define composition behaviour.
 
-Good architectural decision
+* The scheduling document should define scheduling behaviour.
 
-They also made the models immutable and strictly validated.
+* The CI acceptance policy should define acceptance.
 
-This follows the discipline already established in Stage 17.
+* The configuration reference should define actual configuration.
 
-I particularly like the use of validated state transitions rather than allowing arbitrary modifications to persisted models.
+* The engineering standards should define general development expectations.
 
-### B. Recurrence and time-zone handling
+The contributing guide should explain how to work on the repository, not reproduce every architectural rule.
 
-This is one of the strongest parts of the implementation.
+The review checklist should tell reviewers what to verify, not duplicate hundreds of lines from other documents.
 
-They support three scheduling types:
+We need fewer competing explanations, not more.
 
-| Type     | Meaning                             |
-| -------- | ----------------------------------- |
-| ONE_TIME | Happens once                        |
-| INTERVAL | Repeats after a specified duration  |
-| CRON     | Follows a calendar-based expression |
+### 4\. The architecture boundaries document has conflicting metadata
 
-They also implemented daylight-saving handling.
+[ARCHITECTURE_BOUNDARIES.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/ARCHITECTURE_BOUNDARIES.md?utm_source=chatgpt.com) is actually one of the more important documents in the repository.
 
-Why does that matter?
+Its body has been updated to include the newer architecture, including Stages 18, 19 and 20.
 
-Imagine an operation that should happen every day at 8 AM in New York.
+It correctly describes the dedicated composition root, worker and scheduler processes, and the separation between scheduling and execution.
 
-When daylight-saving time changes, the UTC equivalent of 8 AM changes.
+However, look at its introductory information.
 
-A system using a fixed UTC offset could accidentally move the operation to 7 AM or 9 AM local time.
+The heading still identifies the boundaries as covering Stages 03 and 16–19.
 
-The implementation stores the IANA time-zone identity and calculates calendar occurrences accordingly.
+Its opening metadata says version 1.2 and gives a November 28 update associated with Stage 18.
 
-They tested two particularly interesting situations:
+At the end of the same document, it identifies itself as version 1.4 and refers to Stage 20 scheduling.
 
-* Spring forward: a local time that doesn't exist is skipped.
+Those statements cannot all be the current document metadata.
 
-* Fall back: a local time that happens twice produces two distinct occurrences.
+This is a relatively small correction, but it demonstrates the larger issue: even when the actual technical content is updated, the surrounding documentation can be forgotten.
 
-They also anchor interval recurrence to its original start time rather than continually adding time to the previous execution.
+And that is exactly what you are trying to prevent.
 
-That prevents accumulated timing drift.
+### 5\. The tests documentation is also misleading
 
-Strong implementation
+This one deserves attention because developers and coding agents frequently use the testing guide to determine what is being tested.
 
-One concern remains with the cron implementation, which I'll discuss in the findings.
+[tests/README.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/tests/README.md?utm_source=chatgpt.com) describes an older testing arrangement.
 
-### C. Schedule registration
+It says that the regression directory currently contains no pinned tests.
 
-This is where they followed our open-world requirement.
+The repository now has actual regression test files.
 
-They introduced:
+It also describes an older CI arrangement, including a `gate-aggregate` job.
 
-* `ScheduleContributor`
+The current workflow uses the `ci-acceptance` job and its evidence-based acceptance decision.
 
-* `ScheduleBuilder`
+There is a further distinction worth explaining.
 
-* `ScheduleManager`
+The current CI matrix explicitly runs seven categories: unit, integration, contract, lifecycle, architecture, configuration and regression.
 
-Think of a future WaxPrep component that wants to introduce a recurring operation.
+The full-suite coverage job runs the complete test suite, which also exercises additional stage-specific test directories.
 
-It can contribute its scheduling definition without requiring the scheduler to know what that component does.
+However, the README does not properly explain this difference.
 
-That's the correct direction.
+That can lead a developer to believe that a test directory is completely separate from the blocking quality system when it may actually be covered by the full-suite gate.
 
-The manager also supports:
+The right solution is not necessarily to create a separate CI job for every directory.
 
-* Creating schedules.
+The solution is to document exactly which tests run in the matrix, which run in the full-suite job, and how all of them contribute to acceptance.
 
-* Replacing schedule definitions.
+There is also an outdated introductory description in `tests/conftest.py`. It identifies the fixture and testing arrangement primarily with Stages 05 and 07, even though the fixture now resets the default application and process-wide observability state.
 
-* Pausing.
+Likewise, the opening documentation inside `tests/architecture/test_boundaries.py` still claims its authoritative dependency matrix is aligned with several older documents.
 
-* Resuming.
+That claim is no longer reliable.
 
-* Deleting.
+The actual boundary rules have evolved to include scheduling and the newer infrastructure packages.
 
-* Retrieving.
+This is important because comments and documentation inside test files are documentation too. They are not exempt just because they are inside `tests/`.
 
-* Listing.
+### 6\. Stage 20 has a particularly interesting documentation contradiction
 
-This is useful infrastructure.
+Let's look specifically at the new scheduling infrastructure.
 
-Importantly, they haven't created actual student reminders or tutor functionality.
+[docs/SCHEDULING.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/SCHEDULING.md?utm_source=chatgpt.com) is a relatively strong design document.
 
-They have only established the scheduling capability.
+It explains the separation between scheduling and background execution.
 
-### D. Dispatch and recovery
+It explains recurrence, time zones, daylight-saving transitions, occurrence identities, claims, leases, fencing, compare-and-swap and the handoff into Stage 19.
 
-This is probably the most technically important section.
+It also clearly explains that the scheduler does not execute the underlying work.
 
-The scheduler doesn't execute the work itself.
+Good.
 
-Instead, it uses a state machine.
+But the implementation report contains contradictions that need correcting.
 
-Simplified occurrence lifecycle
+[STAGE_20_IMPLEMENTATION_REPORT.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_20_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com) describes the scheduler startup order as:
 
-New occurrence
+Configuration, composition, materials, store, background and loop.
 
-CLAIMED
+That is not the current implementation order.
 
-A scheduler takes responsibility for this occurrence.
+The actual scheduler starts the store before materialising contributed schedules.
 
-DISPATCHED
+The code in `src/waxprep/scheduler.py` correctly registers the store before the materialisation component.
 
-Stage 19 accepted it.
+The scheduling design document also explains that order correctly.
 
-FAILED
+And here's the interesting part: the Stage 20 implementation report later describes the startup-order defect and explicitly says it was corrected.
 
-Can be recovered.
+So the report contradicts itself.
 
-SKIPPED
+The old statement survived even though the correction was recorded elsewhere in the same document.
 
-Not dispatched.
+There is another issue.
 
-Why is this useful?
+The report says that adding a new recurrence kind means adding a new branch.
 
-Imagine the scheduler identifies an occurrence and submits it to Stage 19.
+The final implementation introduced an open-world `RecurrenceStrategy` and `RecurrenceRegistry`.
 
-Then the scheduler crashes.
+A new recurrence strategy can be registered without modifying the core model or runtime.
 
-What happens?
+The report needs to describe the final architecture, not the earlier implementation idea.
 
-The implementation uses a lease.
+There is also an important qualification about durability.
 
-If the previous claim expires, another scheduler can recover the occurrence.
+Stage 20 provides a durable storage contract and selection boundary, but the repository itself currently provides `InMemoryScheduleStore`, not a concrete production database-backed schedule store.
 
-This is a sensible foundation.
+Outside development and test, composition refuses to silently select volatile storage.
 
-However, there's a subtle distributed-systems issue with the implementation of this mechanism. I'll explain it in the findings.
+That is intentional and good.
 
-### 3\. What did Stage 20 affect in the existing repository?
+But the documentation should consistently distinguish between a durability-capable infrastructure boundary and an actual production durable-storage implementation.
 
-This is important because we don't want the team accidentally changing previously completed stages.
+I would not ask the team to build a database adapter just to make the documentation look complete. That would violate your stage-scope principle.
 
-I examined the integration points.
+One final Stage 20 documentation issue:
 
-| Existing stage | What changed                                                                  |
-| -------------- | ----------------------------------------------------------------------------- |
-| Stage 15       | Scheduling-specific typed errors integrated into the existing error taxonomy. |
-| Stage 16       | Reuses the existing lifecycle and background task supervisor.                 |
-| Stage 17       | Uses existing message envelopes for dispatch.                                 |
-| Stage 18       | Adds scheduler dependency composition and a dedicated dependency bundle.      |
-| Stage 19       | Uses BackgroundRuntime.submit() as the execution handoff.                     |
-| Stages 13–14   | Uses existing logging and observability infrastructure.                       |
+In `SCHEDULING.md`, the discussion of atomic claims says duplicate dispatch is impossible across multiple schedulers.
 
-The most significant integration is Stage 18.
+Later, the same document correctly explains that a crash after the background system accepts a message but before the scheduler records `DISPATCHED` can result in another submission.
 
-They added a `SchedulerDependencies` bundle and a `build_scheduler()` method to the existing composition root.
+The actual guarantee is at-least-once, not exactly-once.
 
-This means the scheduler doesn't need to construct its own dependency container.
+The claim prevents competing schedulers from simultaneously owning the same live claim. It does not eliminate every duplicate-delivery possibility across crashes and recovery.
 
-That's good.
+That sentence needs to be made more precise.
 
-They also added a third executable process.
+### 7\. Stage 16 and Stage 19 documentation did not fully catch up
 
-WaxPrep now has three independent processes
+There are two other places where implementation progress has outrun the documentation.
 
-Application
+First, [LIFECYCLE_OPERATIONS.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/LIFECYCLE_OPERATIONS.md?utm_source=chatgpt.com).
 
-Handles application requests.
+It describes application initialization as configuration, registries and telemetry.
 
-Background worker
+The actual application composition registers configuration, composition, registries, background execution and telemetry.
 
-Consumes and executes submitted jobs.
+The document doesn't explain that complete arrangement.
 
-Scheduler
+It also says that no production background services exist yet.
 
-Determines when jobs become due.
+That needs more precise wording.
 
-This is exactly the separation we wanted.
+There are now Stage 19 background execution and worker infrastructure, and a Stage 20 scheduler process.
 
-The application doesn't need to run the scheduler.
+What has not been implemented is the actual product workload: product job handlers or product scheduling contributors.
 
-The scheduler doesn't need to run the application.
+Those are different statements.
 
-The worker doesn't need to run the scheduler.
+Second, [OPERATIONS_RUNBOOK.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/OPERATIONS_RUNBOOK.md?utm_source=chatgpt.com).
 
-And the scheduler doesn't execute the jobs.
+Its readiness failure list omits `lifecycle_not_ready`.
 
-I would preserve this architecture.
+The application can return that reason when its lifecycle is not in the ready state.
 
-### 4\. Now, the actual review: problems I found
+The lifecycle operations document already explains it, but the operations runbook does not.
 
-This is the part I want you to pay attention to.
+This is exactly the sort of inconsistency that confuses someone investigating a real issue.
 
-I didn't just read their implementation report. I inspected the actual source files and compared their documented behaviour against what the implementation does.
+The Stage 19 [BACKGROUND_EXECUTION.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/BACKGROUND_EXECUTION.md?utm_source=chatgpt.com) also describes scheduling as deferred.
 
-I found several issues.
+That is understandable in a Stage 19 document because scheduling was outside Stage 19's responsibility.
 
-Some are important enough that I would require corrections before accepting Stage 20.
+But now Stage 20 implements the scheduling infrastructure.
 
-### Finding 1: Scheduler startup order is wrong
+The document should explain that scheduling is owned by the separate Stage 20 process, rather than leave readers with the impression that scheduling has not been implemented.
 
-High priority
+### 8\. The documentation inside the actual source code
 
-This is a real implementation problem.
+Now, this is the part of your request I particularly agree with.
 
-Look at how the scheduler starts its components.
+A developer doesn't only read Markdown.
 
-The current order is:
+They open a Python file, read the module docstring, look at a class, inspect comments above a method, and use those explanations to understand why the code was designed a particular way.
 
-* Configuration.
+Those explanations must be maintained.
 
-* Composition.
+I examined the source tree and inspected the explanatory comments and docstrings across most of its Python modules, with deeper checks of the main application, composition, lifecycle, background and scheduling implementations.
 
-* Materials.
+I found several examples.
 
-* Store.
+The package initializer.
 
-* Background.
+`src/waxprep/__init__.py` still contains an introductory description that identifies the original Stages 01–04.
 
-* Scheduling loop.
+It doesn't describe the current foundation.
 
-Do you see the problem?
+Configuration.
 
-They attempt to materialise schedules before starting the schedule store.
+`src/waxprep/config.py` introduces itself as Stage 11 configuration management, even though it now contains configuration added by Stages 12 and 14.
 
-What does materialisation mean?
+The individual stage comments are useful, but the module-level description should reflect what the module currently owns.
 
-It means reading and writing schedule records.
+Architecture tests.
 
-But the storage system hasn't been started yet.
+The first docstring in `tests/architecture/test_boundaries.py` describes an authoritative dependency matrix aligned with older architecture documents.
 
-Their in-memory implementation allows this, which is why their tests don't expose the problem.
+That is no longer a dependable description of the current architectural standards.
 
-However, imagine we eventually introduce a PostgreSQL schedule store.
+Test fixtures.
 
-Its startup might establish a database connection, validate its schema or prepare its resources.
+`tests/conftest.py` still introduces itself primarily as Stage 05 configuration.
 
-The manager could attempt to read from it before any of those operations have happened.
+The actual fixture responsibilities have expanded substantially.
 
-That is wrong.
+These are not necessarily implementation defects. But they're precisely the kinds of inaccuracies that can influence a coding agent.
 
-The correct ordering should be:
+Think about it.
 
-* Configuration.
+A coding agent is asked to modify application initialization. It opens the source file, reads the documentation, then checks the repository guide.
 
-* Composition.
+When those three places tell different stories, the agent must guess which one is authoritative.
 
-* Store startup.
+That's what we need to eliminate.
 
-* Schedule materialisation.
+One principle I would establish is this:
 
-* Background submission boundary.
+A docstring must describe the current responsibility of the code, not merely the stage in which the file was first created.
 
-* Scheduling loop.
+Stage numbers can be included as historical context, but they must not make an old description look like the current architecture.
 
-This should be corrected and tested using a store that refuses operations before startup.
+### 9\. One code issue I noticed beyond documentation
 
-It's a small change architecturally, but an important one operationally.
+There's one architectural compatibility issue I don't want to ignore.
 
-### Finding 2: Scheduled task payloads aren't actually being delivered
+It concerns application readiness.
 
-High priority
+In `src/waxprep/main.py`, the readiness check expects specific registration names: `fake` and `fake_tool`.
 
-This one concerns the connection between Stage 20 and Stage 19.
+But Stage 18 introduced `AdapterSelection`, where the composition root can receive different adapter implementations.
 
-They created a `ScheduleTarget` that supports a task name and a payload.
+The composition application component registers adapters using the names supplied by those implementations.
 
-The documentation says that the payload is handed to the registered background handler.
+The readiness check, however, still searches for the original fake names.
 
-However, I inspected `dispatch.py`.
+That means a correctly registered custom adapter with a different name could cause the application to report that its registry is not initialized.
 
-The envelope builder currently creates an `OperationSuccess` payload containing a generic scheduling description.
+The current default fake-adapter setup passes, which is why this doesn't necessarily show up in the latest green gate.
 
-It doesn't actually use `record.target.payload`.
+But the composition boundary already supports alternative implementations.
 
-Why does this matter?
+Before real production adapters are introduced, this needs a deliberate test and probably a correction.
 
-Imagine a future component registers a task that expects a structured payload containing a student identifier and some operation-specific information.
+Read the relevant files together:
 
-The scheduler currently has no proper mechanism for delivering that typed payload.
+[src/waxprep/main.py](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/main.py?utm_source=chatgpt.com).
 
-Stage 19's job registry validates the envelope against the payload type declared by the registered handler.
+[src/waxprep/composition/application.py](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/composition/application.py?utm_source=chatgpt.com).
 
-Consequently, a handler expecting its own contract won't necessarily accept the generic `OperationSuccess` envelope.
+[src/waxprep/composition/bundles.py](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/composition/bundles.py?utm_source=chatgpt.com).
 
-This isn't a theoretical concern. It's an actual mismatch between the declared scheduling target and the dispatch implementation.
+This is a good example of why reviewing the documentation alone is insufficient. Sometimes the documentation is outdated because the actual implementation has moved on; sometimes the implementation itself contains an assumption that no longer fits the architecture.
 
-We need a proper, extensible contract for transferring scheduled invocation data.
+### 10\. What I think is already working well
 
-We shouldn't solve it by hardcoding student payloads or future product-specific fields.
+I don't want us to confuse documentation cleanup with architectural failure.
 
-But we must fix the generic handoff.
+There are things the team has done well, and we should preserve them.
 
-I consider this one of the most important corrections.
+The open-world direction is becoming stronger.
 
-### Finding 3: The production storage protection has a loophole
+Stage 19 uses an open-world job registry.
 
-High priority
+Stage 20 uses a recurrence strategy registry.
 
-I like that they attempted to prevent production from silently using in-memory scheduling.
+The schedule contributor mechanism allows different components to contribute schedules without creating a central catalogue of business jobs.
 
-The composition root refuses to select the in-memory store automatically in production.
+This is the direction you want.
 
-That's sensible.
+The separation of responsibilities is clearer.
 
-However, I examined the explicit factory path.
+Stage 16 owns lifecycle management.
 
-The implementation accepts whatever storage implementation the supplied factory returns.
+Stage 17 owns communication contracts.
 
-In fact, their own production test supplies an `InMemoryScheduleStore` through that factory and expects the configuration to be accepted.
+Stage 18 owns dependency composition.
 
-That means production can still be configured with volatile storage.
+Stage 19 owns background execution.
 
-Imagine restarting the scheduler.
+Stage 20 owns scheduling.
 
-All its schedules disappear.
+The scheduler does not become another web application, another worker, or another lifecycle system.
 
-This defeats the purpose of the fail-closed protection.
+That is an important architectural achievement.
 
-I would require a proper distinction between durable and volatile storage capabilities, with production validation that cannot be bypassed simply by supplying a factory.
+The quality gate has meaningful evidence requirements.
 
-We don't need to build PostgreSQL now.
+It doesn't simply say that a workflow ran and some jobs appear green.
 
-We do need to make the storage contract honest.
+It validates evidence associated with the specific commit.
 
-### Finding 4: The multi-scheduler guarantees aren't complete
+The CI acceptance system distinguishes blocking and advisory checks.
 
-High priority
+It rejects missing, skipped, cancelled or stale evidence for required jobs.
 
-This is the most complicated finding.
+The current main-branch CI is green.
 
-The implementation says that multiple schedulers can safely compete for occurrences.
+Stage 20 received a genuine correction pass.
 
-It introduces atomic claims and tests competing schedulers.
+PR #14 contains mutation-tested corrections rather than relying exclusively on the claim that the tests passed.
 
-That's good.
+That is valuable because a test passing once does not necessarily prove it detects the defect it was intended to protect against.
 
-But the tests use the in-memory store, which relies on one asyncio lock.
+There is one related coverage distinction worth keeping clear: the current 100% acceptance threshold is based on the measured line coverage. The CI acceptance policy checks the coverage XML's line rate. This should not be described as 100% branch coverage.
 
-That proves the behaviour of two scheduler instances sharing that particular in-memory store.
+And importantly, I did not find an implemented dashboard or cost-control system in this repository.
 
-It doesn't prove correct coordination between independent operating-system processes using a real persistent database.
+The documentation discusses dashboards as deferred or unbuilt, and Stage 20 explicitly excludes dashboards and HTTP scheduling APIs.
 
-There are three additional issues.
+We should preserve that boundary.
 
-First: Lease ownership.
+### 11\. Now, the repository-wide working guidelines I recommend
 
-The lease is evaluated using the timestamp supplied by the scheduler attempting the claim.
+This is the part I think will make the biggest long-term difference.
 
-Imagine scheduler A and scheduler B have slightly different system clocks.
+I don't think we need a collection of restrictive rules.
 
-Scheduler B might believe A's lease has expired when it hasn't actually expired.
+We need a small set of expectations that every developer and coding agent follows whenever it works on WaxPrep.
 
-That can result in premature reclamation.
+I would put these in a dedicated root-level working agreement, such as `AGENTS.md`, provided the coding environments you use are configured to load it.
 
-A shared authoritative time source or an explicitly defined clock-consistency mechanism is needed.
+The README should link to it. The contributing guide should explain the human workflow.
 
-Second: Finalisation.
+Here are the principles I would establish.
 
-The store's finalisation contract doesn't explicitly require verification that the caller still owns the current claim.
+### Principle 1: Documentation is part of implementation
 
-Imagine A claims an occurrence and becomes slow.
+This should be one of the most important rules.
 
-B recovers the expired claim.
+When a developer or agent changes code, it must evaluate the documentation affected by that change before considering the work complete.
 
-Then A wakes up and attempts to finalise its old claim.
+That includes Markdown documents, README files, module docstrings, class docstrings, function docstrings, inline comments, architecture explanations, examples and configuration documentation.
 
-The architecture needs protection against stale owners overwriting newer state.
+The developer must identify what changed conceptually, not just which files were edited.
 
-This is where fencing tokens or conditional state transitions become important.
+For example, suppose somebody changes the way the scheduler initializes its storage.
 
-Third: Schedule progress updates.
+They must check the scheduler implementation, scheduling design document, implementation report, lifecycle explanation, architecture boundary documentation and any relevant tests or comments.
 
-The schedule cursor is updated through an ordinary save operation.
+They should not simply edit the Python file and assume someone else will repair the documentation later.
 
-There is no explicit compare-and-swap or version check.
+Documentation changes should ordinarily be included in the same PR as the implementation.
 
-A stale scheduler can potentially overwrite newer schedule state.
+Not in another PR next week.
 
-That can affect pause, resume, deletion and concurrent scheduling.
+Not as a reminder after merging.
 
-The implementation needs to define the concurrency guarantees of schedule-state updates, not just occurrence claims.
+The implementation is incomplete from a repository-maintenance perspective until its relevant documentation has been reconciled.
 
-One important clarification: their own dispatch documentation correctly acknowledges that a crash after Stage 19 accepts a message but before the scheduler records success can produce a duplicate submission.
+### Principle 2: Documentation must describe reality, not intention
 
-So the system is not exactly-once.
+This is another important rule.
 
-It is an at-least-once handoff with stable occurrence identity and an expectation that handlers will be idempotent.
+A developer must distinguish between:
 
-That distinction must remain explicit.
+* What currently exists.
 
-### Finding 5: Deleted schedules can come back
+* What is supported.
 
-Medium-high priority
+* What is deliberately excluded.
 
-This is a subtle inconsistency.
+* What is planned but not implemented.
 
-Their documentation says that materialising schedules doesn't resurrect deleted schedules.
+* What is merely an architectural extension point.
 
-But examine what happens.
+These must never be mixed.
 
-The manager checks whether a contributed schedule exists.
+For example, Stage 20 has a storage protocol that permits a durable implementation.
 
-If it doesn't exist, it creates it.
+That does not mean the repository already contains a production database-backed scheduling store.
 
-Now imagine a future component contributes a schedule.
+Likewise, Stage 19 contains background execution infrastructure.
 
-An operator deletes it.
+That does not mean WaxPrep already has its product jobs.
 
-The scheduler restarts.
+A document must never turn an intention into a statement of completed functionality.
 
-The contributor still declares that schedule.
+And a developer must not describe an unfinished feature as implemented simply because its interface exists.
 
-The manager sees that the schedule doesn't exist and creates it again.
+### Principle 3: The assigned stage is the implementation boundary
 
-So the deleted schedule returns.
+This is your most important architectural concern.
 
-There is no tombstone or other persistent record indicating that the deletion was intentional.
+Suppose an agent is assigned Stage A.
 
-There is another related problem.
+Its responsibility is to implement Stage A.
 
-If a contributor changes an existing schedule definition, materialisation simply leaves the existing record untouched.
+It should study the architecture, understand the future direction, and design Stage A so that later stages can extend it.
 
-So we currently have inconsistent semantics:
+However, it must not start building Stage B, C and D.
 
-* Existing schedules don't automatically receive contributor updates.
+Thinking ahead is allowed.
 
-* Deleted schedules can be recreated.
+Implementing future stages without authorization is not.
 
-* Paused schedules remain paused.
+The distinction is important.
 
-This needs a deliberate reconciliation policy.
+We want an architecture that can accommodate future requirements without prematurely implementing those requirements.
 
-I would not build a complicated configuration management system here.
+For example, the Stage 20 scheduling foundation needs a way to accept different recurrence strategies.
 
-But we must distinguish between a schedule that was never materialised and one that was intentionally deleted.
+That is an actual extension boundary required by the stage.
 
-### Finding 6: The open-world requirement is only partially achieved
+It does not mean the developer should immediately implement every possible scheduling feature, product reminder, dashboard, workflow engine or scheduler administration interface.
 
-Medium priority
+The architecture should remain extensible, but the implementation must stay within scope.
 
-Remember our original requirement?
+### Principle 4: Open-world extensibility, without speculative over-engineering
 
-We didn't want scheduling restricted to a predetermined catalogue of recurrence types and policies.
+The developer should avoid designs that assume the current known set of providers, channels, jobs, strategies or future scenarios will always remain fixed.
 
-They did a good job with `ScheduleContributor`.
+Where the current stage requires an extension point, use appropriate interfaces, protocols, registries, composition or configuration.
 
-However, recurrence calculation still depends on a fixed `ScheduleKind` enumeration and explicit branching.
+But do not create abstractions merely because something might be needed someday.
 
-The current system has:
+This distinction matters:
 
-* ONE_TIME.
+Build an extension point when the current architecture needs one. Do not build a speculative framework for imaginary future requirements.
 
-* INTERVAL.
+A fixed lifecycle state machine, for example, may be perfectly appropriate because it represents a real, bounded lifecycle contract.
 
-* CRON.
+The open-world principle does not mean that every list, enum or state machine must be infinitely extensible.
 
-To introduce a fundamentally new recurrence strategy, a developer must modify the central model and recurrence implementation.
+It means we do not unnecessarily close off legitimate future extension points.
 
-The same applies to the policy enumerations.
+### Principle 5: No unrequested scope expansion
 
-This isn't necessarily bad for a small initial implementation.
+I would make this explicit.
 
-But it isn't the fully extensible strategy architecture we originally discussed.
+A coding agent must not introduce unrelated systems just because they might be useful later.
 
-I would prefer a registered strategy or provider mechanism for recurrence calculation.
+For WaxPrep, this includes your existing exclusions: no dashboard, no cost-control system, and no implementation of future product features outside the assigned stage.
 
-That way, new recurrence strategies can be introduced through the established extension boundary without turning the central runtime into a growing collection of special cases.
+Don't turn a scheduling task into an administration platform.
 
-We should be careful not to overcorrect this into an elaborate plugin framework.
+Don't turn a background execution task into a new workflow engine.
 
-The goal is a clean extension seam.
+Don't turn a configuration change into a complete hosting-management system.
 
-### Finding 7: Cron edge cases need more attention
+The agent can document a future consideration where relevant, but it should not quietly build it.
 
-Medium priority
+### Principle 6: Review the entire change, not only the main implementation file
 
-The cron implementation has some good work, especially DST handling.
+After implementing a feature, the developer must inspect the complete set of changes.
 
-But I noticed two edge cases worth correcting.
+That includes:
 
-First, the initial occurrence calculation checks the matching minute without consistently enforcing minute-boundary alignment.
+The source files.
 
-For example, if a schedule is first evaluated at 8:00:30 and the expression matches 8:00, the implementation can return 8:00:30 as the occurrence rather than treating 8:00:00 as already passed.
+The tests.
 
-Second, day-of-month and day-of-week wildcard detection is based on the expanded numerical values rather than preserving the original expression's syntax.
+The explanatory comments and docstrings.
 
-An explicitly written full-range day-of-month expression can therefore be treated as a wildcard.
+The relevant documentation.
 
-That can change the documented OR behaviour of standard cron expressions.
+The configuration files.
 
-These should have dedicated regression tests.
+The architecture rules.
 
-### 5\. What about their tests and quality gates?
+The CI and quality-gate integration, where applicable.
 
-Now, I don't want to ignore the good work.
+Any affected examples or references.
 
-The implementation report claims the following for PR #12:
+This is where I would introduce a specific requirement:
 
-### 1,584
+Before a PR is marked ready, the developer must conduct a documentation and architecture consistency review.
 
-Tests passed
+The review should establish that the new implementation, the existing architecture and all relevant documentation describe the same system.
 
-Skipped 1
+If a document has not changed, there should be a reason.
 
-Expected failures 9
+For example, a contributor might explain that the implementation only changes an internal algorithm and has no effect on public contracts, architectural boundaries, configuration or operational behaviour.
 
-### 100%
+That is acceptable.
 
-Reported test coverage
+Silently overlooking the documents is not.
 
-177 new scheduling tests, according to the implementation report.
+### Principle 7: Historical documents must not become current instructions
 
-PR #13 follow-up
+We need a clear distinction between active documentation and historical records.
 
-### 1,590
+Implementation reports, correction reports and archived research are valuable. We shouldn't simply delete them.
 
-Tests passed.
+But archived documents must not be presented as current architectural instructions.
 
-Six additional tests compared with the original report.
+A developer should consult an archive when tracing historical decisions, not use it as the authority for the latest implementation.
 
-I also checked the actual GitHub Actions workflow records.
+The current engineering documents should clearly identify which document is authoritative for each topic.
 
-PR #12
+That prevents an old Stage 03 document from overriding a Stage 18 architecture decision.
 
-CI successful
+### Principle 8: A green quality gate is necessary, but not sufficient
 
-* CI Quality Gate — success.
+A completed implementation must still have a valid test and verification story.
 
-* Dependency Review — success.
+The team should:
 
-    PR #13
+* Run the relevant stage tests.
 
-    CI successful
+* Run the repository's blocking quality checks.
 
-* CI Quality Gate — success.
+* Verify the architectural boundaries.
 
-* Dependency Review — success.
+* Check documentation references and examples.
 
-This is actual GitHub Actions evidence, not merely the agent saying the tests passed.
+* Inspect the final PR diff.
 
-However, I want you to understand something.
+* Confirm the final commit's required GitHub CI acceptance succeeded.
 
-100% coverage doesn't mean 100% correctness.
+The agent should not claim completion because its local tests passed.
 
-The current tests are strong for the implemented in-memory behaviour.
+The exact commit being merged needs the appropriate CI evidence.
 
-But they don't prove:
+And a developer should never weaken a test, lower coverage, or change a blocking check into an advisory check merely to obtain a green result.
 
-* Correctness with an actual durable scheduling database.
+### 12\. How I would reorganise the documentation
 
-* Cross-process lease coordination.
+I would not immediately create another twenty documents.
 
-* Clock-skew safety.
+That would make the problem worse.
 
-* Stale claim protection.
+I recommend a simpler arrangement.
 
-* Safe concurrent schedule updates.
+First: the root README.
 
-* Typed payload delivery to arbitrary Stage 19 handlers.
+Keep it focused on the project's identity, current stage, what exists, major architectural boundaries, getting started and links to the important documents.
 
-* Correct store startup ordering with a real storage adapter.
+It should tell a new person where to go, not try to contain the entire engineering history.
 
-These are exactly the areas that need attention.
+Second: a dedicated documentation index.
 
-### 6\. Other repository changes worth knowing about
+A `docs/README.md` would be useful.
 
-There are also a few changes outside the main implementation PR.
+It should organise the documentation into clear groups:
 
-The team modified:
+* Start here.
 
-* `pyproject.toml` to register the `waxprep-scheduler` executable.
+* Core architecture.
 
-* `.importlinter` to introduce architecture contracts 10 and 11.
+* Engineering standards and contribution.
 
-* `README.md` to describe Stages 01–20.
+* Stage-specific specifications.
 
-* `ARCHITECTURE_BOUNDARIES.md` to document the scheduling boundary.
+* Testing and quality gate.
 
-* `composition/root.py` and `composition/bundles.py` to integrate scheduler dependencies.
+* Security and operations.
 
-No new runtime dependency was introduced, and `uv.lock` remained unchanged.
+* Implementation reports.
 
-That's good. They used the existing technology foundation rather than bringing in another scheduling framework unnecessarily.
+* Historical archive.
 
-One small historical observation: before PR #12, there were commits creating root-level files named `the task` and `the tax`. The latter was subsequently deleted. The former remains in the repository and contains the earlier Stage 20 research brief. It isn't part of the 27-file implementation PR, but we should eventually decide whether that root-level document belongs there.
+Every active document should appear in the appropriate place.
 
-### 7\. My overall assessment
+The root README should link to this index.
 
-Let me separate the good architecture from the issues that need fixing.
+Third: one authoritative engineering standards document.
 
-| Area                           | My assessment                                                 |
-| ------------------------------ | ------------------------------------------------------------- |
-| Independent scheduling package | Strong                                                        |
-| Separation from Stage 19       | Strong                                                        |
-| Stage 16 lifecycle integration | Good architecture, startup ordering defect                    |
-| Stage 18 composition           | Good                                                          |
-| Time-zone handling             | Strong, some cron edge cases                                  |
-| Recurrence                     | Good foundation, extensibility incomplete                     |
-| Schedule registration          | Good                                                          |
-| Persistence abstraction        | Good foundation, no durable adapter yet                       |
-| Occurrence recovery            | Promising, concurrency guarantees incomplete                  |
-| Stage 17 dispatch              | Incomplete payload integration                                |
-| Production storage protection  | Has a loophole                                                |
-| Tests                          | Extensive, missing important integration scenarios            |
-| Documentation                  | Thorough, but contains claims that don't match implementation |
+I would make `ENGINEERING-STANDARDS.md` the canonical home for general engineering expectations.
 
-I would preserve most of this implementation. I would not throw away 4,799 additions or ask the team to rewrite the scheduler.
+`CONTRIBUTING.md` should explain how to work on WaxPrep: branch, implement, test, document, open a PR and merge.
 
-But I also wouldn't mark Stage 20 complete yet.
+`PR_REVIEW_CHECKLIST.md` should remain a concise checklist that points to the actual standards.
 
-### 8\. What I would send back to the team
+We should remove unnecessary duplication rather than copy the same rules into all three documents.
 
-I would ask for a focused independent correction pass, not another architectural expansion.
+Fourth: stage specifications and implementation reports should remain separate.
 
-Here is the order I would use:
+A stage specification explains the intended boundaries and design.
 
-* Correct scheduler startup ordering.
+An implementation report records what was actually built, the verification performed, and the limitations discovered.
 
-    Start the store before schedule materialisation. Add a lifecycle integration test with a store that refuses access before startup.
+Once a stage is complete, its active design document remains the reference for that system.
 
-* Correct typed dispatch payload handling.
+The implementation report is historical evidence.
 
-    Ensure the generic scheduled invocation can reach Stage 19 handlers using a properly defined contract. Test with a handler whose payload is not `OperationSuccess`.
+This means that when we revisit a stage, we should not have to guess whether we're reading an original proposal or the final architecture.
 
-* Strengthen distributed concurrency.
+Fifth: source-code documentation should be maintained alongside the source.
 
-    Define authoritative lease time, claim ownership, fencing or conditional finalisation, and atomic schedule-state advancement. Test concurrent updates and stale owners.
+A module's docstring should explain the module's current role and boundary.
 
-* Fix storage safety.
+A class docstring should explain the class's responsibility and contract.
 
-    Prevent an in-memory store from being accepted as durable production storage simply because a factory was supplied.
+A function docstring should explain meaningful behaviour and constraints.
 
-* Fix schedule materialisation semantics.
+Inline comments should primarily explain why a non-obvious decision exists.
 
-    Resolve deleted-schedule resurrection and contributor-update behaviour.
+Old comments describing removed architecture should be updated or removed.
 
-* Improve recurrence extensibility and cron correctness.
+We don't need comments on every line. We need accurate explanations where they help someone understand the design.
 
-    Review the strategy extension point and add the identified calendar-boundary regression tests.
+### 13\. The implementation workflow I would expect from every teammate or coding agent
 
-* Run the entire repository quality gate again.
+There is a straightforward way to bring all of this together.
 
-    Not just scheduling tests. All existing stages must remain intact.
+Before implementation, the developer reads the stage specification, the relevant engineering guidance and the active documentation for the affected components.
 
-No dashboard. No tutor module. No reminder implementation. No database project. No new background execution system.
+They identify the scope and the explicit exclusions.
 
-Just correcting Stage 20.
+Then they inspect the existing source code and tests before deciding what to change.
 
-### 9\. The final thing I want us to remember
+During implementation, they follow the architectural boundaries and avoid introducing future-stage functionality.
 
-Bro, I think the most important achievement here is not the number of files or lines.
+After implementation, they review the complete diff. They compare the resulting source code with its documentation, update the affected documents and check for obsolete comments or references.
 
-It's that WaxPrep now has a third infrastructure capability alongside application execution and background execution.
+Before opening the PR, they perform a final consistency review.
 
-That's a significant architectural step.
+The PR should explain:
 
-But there is a difference between having an implementation that passes 1,590 tests and having an implementation whose reliability guarantees are actually proven.
+* What was implemented.
 
-I want us to be particularly strict about that distinction.
+* Which stage and responsibility it belongs to.
 
-My verdict: Stage 20 is substantially implemented, but not yet ready for final acceptance.
+* What was deliberately excluded.
 
-The architecture is worth keeping. The corrections above are necessary before we close Phase Two.
+* Which tests and checks were executed.
 
-And I would especially refuse to overlook the payload problem and the distributed-state problems. Those are foundational, not cosmetic.
+* Which documentation was updated.
 
-[Open the Stage 20 implementation report](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_20_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com)
+* Why documentation was unchanged, if there was genuinely no documentation impact.
 
-[Open the scheduling architecture documentation](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/SCHEDULING.md?utm_source=chatgpt.com)
+After review, the final code goes through the required CI acceptance process before merging to `main`.
 
-My next recommendation is to prepare a precise, evidence-based correction brief for OpenHands, requiring it to address these findings without expanding Stage 20's scope.
+This doesn't restrict the developer's freedom to make good technical decisions.
+
+It simply ensures that whatever they build becomes part of a coherent repository rather than another isolated implementation that future developers must decipher.
+
+### 14\. What I would fix first
+
+I would not begin by rewriting every single document at once.
+
+That would create a huge change set, and it would be easy to introduce new mistakes.
+
+I would approach the cleanup in this order.
+
+First priority: establish the authoritative documentation structure.
+
+Decide which document owns each subject, establish the root working agreement and make the README a reliable entry point.
+
+Second priority: correct the documents that can actively mislead developers.
+
+Start with README, CONTRIBUTING, ENGINEERING-STANDARDS, PR_REVIEW_CHECKLIST, ARCHITECTURE_BOUNDARIES and tests/README.
+
+These are the documents a developer or agent is most likely to consult before starting work.
+
+Third priority: reconcile stage-specific documentation.
+
+Correct the Stage 20 startup order and recurrence description, the Stage 19 scheduling status, the Stage 16 lifecycle operations, the operations runbook and the coverage terminology.
+
+Fourth priority: inspect the code-side documentation.
+
+Update stale module introductions, test descriptions and comments where their claims no longer match the actual implementation.
+
+Fifth priority: verify the repository as a whole.
+
+Check internal document links, paths, stage references, commands, configuration examples and architecture claims against the actual code.
+
+We should not declare the cleanup finished simply because all Markdown files have been formatted.
+
+The goal is that someone can read the documentation and correctly understand the repository.
+
+### 15\. My overall assessment
+
+I think WaxPrep has reached a very good point to introduce this governance.
+
+The first stages established the foundation.
+
+Stages 16–20 introduced increasingly important infrastructure and architectural boundaries.
+
+The repository has also accumulated the natural history of a project: original specifications, implementation reports, correction reports, updated architecture documents, code comments and newer stage-specific designs.
+
+That history is useful.
+
+But it now needs a clear system for maintaining the truth.
+
+The biggest risk isn't that the next coding agent will deliberately violate your architecture.
+
+It is that the agent will faithfully follow an outdated document and unintentionally violate the current architecture.
+
+We should make that much harder to happen.
+
+One final honesty note: this was a deep repository-wide first pass. I reviewed the current tree, the full visible main-branch commit list, the documentation inventory including archives, important hidden engineering configuration, the major active documents and the relevant source implementations. I have not yet performed a literal line-by-line semantic audit of every tracked file and every historical commit diff. I would not pretend that I have.
+
+My strongest recommendation is that we treat documentation governance as part of completing Phase Two, before allowing the next phase to accumulate more documentation debt.
+
+Not a new product feature. Not a dashboard. Not a new engineering framework.
+
+Just a clear agreement: whatever gets built must be accurately represented in the repository, immediately, and only the assigned stage gets implemented.
+
+That is the foundation I think we should establish now.
