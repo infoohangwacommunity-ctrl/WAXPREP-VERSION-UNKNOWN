@@ -52,6 +52,25 @@ class ScheduleSpec:
     policy: SchedulePolicy = field(default_factory=SchedulePolicy)
 
 
+@dataclass(frozen=True, slots=True)
+class MaterialiseReport:
+    """What reconciliation actually changed.
+
+    ``changed`` is the union of ``created`` and ``updated``, which is what the
+    historical ``materialise`` return value meant. Keeping the detail separately
+    makes an unintended rewrite visible instead of silent.
+    """
+
+    created: tuple[str, ...] = ()
+    updated: tuple[str, ...] = ()
+    unchanged: tuple[str, ...] = ()
+    deleted: tuple[str, ...] = ()
+
+    @property
+    def changed(self) -> tuple[str, ...]:
+        return tuple(sorted((*self.created, *self.updated)))
+
+
 class ScheduleBuilder:
     """Collects contributed specs, rejecting duplicate identities eagerly."""
 
@@ -80,9 +99,26 @@ class ScheduleContributor(Protocol):
 class ScheduleManager:
     """Create, change and inspect persisted schedules.
 
-    ``materialise`` is idempotent: a contributed spec that already exists is left
-    untouched, so restarting the process does not reset a schedule's progress or
-    resurrect one an operator paused or deleted.
+    ``materialise`` reconciles contributed specs against persisted state instead
+    of blindly inserting. That distinction matters on every restart:
+
+    * a **new** spec is created;
+    * an **unchanged** spec is left exactly as it is, so its cursor and progress
+      are never reset;
+    * a spec whose **definition, target or policy changed** is updated in place and
+      reported, so a deployment that edits a schedule actually takes effect;
+    * a persisted schedule that is ``PAUSED`` or ``COMPLETED`` keeps that state:
+      those are operator/runtime decisions, not drift;
+    * a schedule contributed earlier is **never deleted**, because materialise
+      cannot distinguish "removed from the code" from "created by an operator";
+    * a schedule an operator **deliberately deleted** stays deleted even though a
+      contributor still declares it. The store records a tombstone, so
+      ``materialise`` can tell "never materialised" from "intentionally removed"
+      and refuses to resurrect the latter. Re-creating it explicitly (through
+      ``create``) clears the tombstone, so a real revival is always deliberate.
+
+    The returned :class:`MaterialiseReport` makes every one of those outcomes
+    observable rather than silent.
     """
 
     def __init__(self, *, store: ScheduleStore, clock: Clock | None = None) -> None:
@@ -90,17 +126,69 @@ class ScheduleManager:
         self._clock: Clock = clock or SystemClock()
 
     async def materialise(self, specs: tuple[ScheduleSpec, ...]) -> tuple[str, ...]:
-        """Persist contributed schedules that are new; return the new names."""
+        """Reconcile contributed schedules; return the names created or updated."""
+        report = await self.reconcile(specs)
+        return report.changed
+
+    async def reconcile(self, specs: tuple[ScheduleSpec, ...]) -> MaterialiseReport:
+        """Reconcile contributed specs against persisted state and report drift."""
         created: list[str] = []
+        updated: list[str] = []
+        unchanged: list[str] = []
+        deleted: list[str] = []
         now = self._clock.now()
         for spec in specs:
-            if await self._store.get_schedule(spec.name) is not None:
+            existing = await self._store.get_schedule(spec.name)
+            if existing is None:
+                if await self._store.is_deleted(spec.name):
+                    # An operator removed this schedule on purpose; a contributor
+                    # still declaring it must not bring it back.
+                    deleted.append(spec.name)
+                    logger.info("schedule_reconcile_respects_delete", schedule=spec.name)
+                    continue
+                await self._store.save_schedule(self._record_from_spec(spec, now))
+                created.append(spec.name)
                 continue
-            await self._store.save_schedule(self._record_from_spec(spec, now))
-            created.append(spec.name)
-        if created:
-            logger.info("schedules_materialised", schedules=created)
-        return tuple(created)
+            if not self._drifted(existing, spec):
+                unchanged.append(spec.name)
+                continue
+            reconciled = evolve(
+                existing,
+                definition=spec.definition,
+                policy=spec.policy,
+                target=spec.target,
+                updated_at=now,
+            )
+            if not await self._store.compare_and_swap_schedule(
+                reconciled, expected_revision=existing.revision
+            ):
+                # Changed underneath us (operator pause/replace/delete raced the
+                # startup reconciliation). Leave the newer state alone.
+                logger.info("schedule_reconcile_skipped", schedule=spec.name)
+                continue
+            updated.append(spec.name)
+        if created or updated or deleted:
+            logger.info(
+                "schedules_materialised",
+                created=created,
+                updated=updated,
+                deleted=deleted,
+            )
+        return MaterialiseReport(
+            created=tuple(created),
+            updated=tuple(updated),
+            unchanged=tuple(unchanged),
+            deleted=tuple(deleted),
+        )
+
+    @staticmethod
+    def _drifted(existing: ScheduleRecord, spec: ScheduleSpec) -> bool:
+        """True when the persisted schedule no longer matches its declaration."""
+        return (
+            existing.definition != spec.definition
+            or existing.target != spec.target
+            or existing.policy != spec.policy
+        )
 
     async def create(self, spec: ScheduleSpec) -> ScheduleRecord:
         if await self._store.get_schedule(spec.name) is not None:

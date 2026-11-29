@@ -48,6 +48,9 @@ from waxprep.scheduling.store import ScheduleStore
 logger = structlog.get_logger()
 
 _DEFAULT_LEASE_SECONDS = 300
+# The lease is widened by this budget so a scheduler whose clock runs ahead
+# cannot reclaim a claim that is still live. See ``store.py`` for the reasoning.
+_DEFAULT_CLOCK_SKEW_SECONDS = 0
 
 
 class SchedulingRuntime:
@@ -61,14 +64,18 @@ class SchedulingRuntime:
         clock: Clock | None = None,
         owner: str = "scheduler",
         lease_seconds: int = _DEFAULT_LEASE_SECONDS,
+        clock_skew_seconds: int = _DEFAULT_CLOCK_SKEW_SECONDS,
     ) -> None:
         if lease_seconds < 1:
             raise ValueError("lease_seconds must be positive")
+        if clock_skew_seconds < 0:
+            raise ValueError("clock_skew_seconds must not be negative")
         self._store = store
         self._dispatcher = dispatcher
         self._clock: Clock = clock or SystemClock()
         self._owner = owner
         self._lease_seconds = lease_seconds
+        self._clock_skew_seconds = clock_skew_seconds
         self._wake = asyncio.Event()
         self._stop = asyncio.Event()
 
@@ -177,19 +184,22 @@ class SchedulingRuntime:
             owner=self._owner,
             now=now,
             lease_seconds=self._lease_seconds,
+            clock_skew_seconds=self._clock_skew_seconds,
         )
-        if not await self._store.claim_occurrence(claim):
+        fence = await self._store.claim_occurrence(claim)
+        if fence is None:
             logger.debug(
                 "schedule_occurrence_already_claimed",
                 schedule=record.name,
                 scheduled_for=scheduled_for.isoformat(),
             )
             return None
+        held = evolve(claim, fence=fence)
         try:
-            job_id = await self._dispatcher.dispatch(record, claim)
+            job_id = await self._dispatcher.dispatch(record, held)
         except Exception as exc:  # noqa: BLE001 - dispatch boundary records and re-raises
-            failed = evolve(claim, status=OccurrenceStatus.FAILED, last_error=type(exc).__name__)
-            await self._store.finalise_occurrence(failed)
+            failed = evolve(held, status=OccurrenceStatus.FAILED, last_error=type(exc).__name__)
+            await self._finalise(record, failed)
             logger.error(
                 "schedule_occurrence_dispatch_failed",
                 schedule=record.name,
@@ -197,8 +207,8 @@ class SchedulingRuntime:
                 error_type=type(exc).__name__,
             )
             raise
-        dispatched = evolve(claim, status=OccurrenceStatus.DISPATCHED, dispatched_job_id=job_id)
-        await self._store.finalise_occurrence(dispatched)
+        dispatched = evolve(held, status=OccurrenceStatus.DISPATCHED, dispatched_job_id=job_id)
+        await self._finalise(record, dispatched)
         return dispatched
 
     def _expired(self, record: ScheduleRecord, scheduled_for: datetime, now: datetime) -> bool:
@@ -216,9 +226,10 @@ class SchedulingRuntime:
             claimed_at=now,
             last_error=f"skipped:{reason}",
         )
-        if not await self._store.claim_occurrence(skipped):
+        fence = await self._store.claim_occurrence(skipped)
+        if fence is None:
             return None
-        await self._store.finalise_occurrence(skipped)
+        await self._finalise(record, evolve(skipped, fence=fence))
         logger.info(
             "schedule_occurrence_skipped",
             schedule=record.name,
@@ -226,6 +237,21 @@ class SchedulingRuntime:
             reason=reason,
         )
         return skipped
+
+    async def _finalise(self, record: ScheduleRecord, occurrence: ScheduleOccurrence) -> None:
+        """Record a terminal outcome, tolerating a lost lease.
+
+        ``False`` means another scheduler reclaimed this occurrence while we were
+        dispatching (our lease expired). Our outcome is then stale by definition,
+        so it is logged and dropped rather than written over the winner's state.
+        """
+        if not await self._store.finalise_occurrence(occurrence):
+            logger.warning(
+                "schedule_occurrence_fence_lost",
+                schedule=record.name,
+                scheduled_for=occurrence.scheduled_for.isoformat(),
+                fence=occurrence.fence,
+            )
 
     async def _advance(
         self, record: ScheduleRecord, last_consumed: datetime, now: datetime
@@ -241,6 +267,17 @@ class SchedulingRuntime:
             updated_at=now,
             state=state,
         )
-        await self._store.save_schedule(updated)
+        # Progress is compare-and-swap, not last-write-wins: if the record changed
+        # while this tick ran (paused, replaced, deleted, or advanced by another
+        # scheduler) the stale cursor is discarded instead of clobbering it.
+        if not await self._store.compare_and_swap_schedule(
+            updated, expected_revision=record.revision
+        ):
+            logger.info(
+                "schedule_progress_not_advanced",
+                schedule=record.name,
+                expected_revision=record.revision,
+            )
+            return
         if state is ScheduleState.COMPLETED:
             logger.info("schedule_completed", schedule=record.name)

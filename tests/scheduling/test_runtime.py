@@ -16,8 +16,10 @@ from typing import Any
 import pytest
 
 from waxprep.contracts.envelopes import MessageEnvelope
+from waxprep.contracts.models.schedule import ScheduledInvocation
+from waxprep.contracts.validation import dump_contract, validate_contract
 from waxprep.scheduling.clock import FrozenClock
-from waxprep.scheduling.dispatch import DueOccurrenceDispatcher
+from waxprep.scheduling.dispatch import DueOccurrenceDispatcher, make_claim
 from waxprep.scheduling.errors import DispatchError
 from waxprep.scheduling.memory import InMemoryScheduleStore
 from waxprep.scheduling.models import (
@@ -26,9 +28,11 @@ from waxprep.scheduling.models import (
     OverlapPolicy,
     ScheduleDefinition,
     ScheduleKind,
+    ScheduleOccurrence,
     SchedulePolicy,
     ScheduleState,
     ScheduleTarget,
+    evolve,
 )
 from waxprep.scheduling.registry import ScheduleManager, ScheduleSpec
 from waxprep.scheduling.runtime import SchedulingRuntime
@@ -88,7 +92,7 @@ def build(
     owner: str = "test-scheduler",
     lease_seconds: int = 300,
 ) -> tuple[SchedulingRuntime, InMemoryScheduleStore, ScheduleManager]:
-    resolved_store = store or InMemoryScheduleStore()
+    resolved_store = store or InMemoryScheduleStore.started_for_testing()
     runtime = SchedulingRuntime(
         store=resolved_store,
         dispatcher=DueOccurrenceDispatcher(background),
@@ -128,6 +132,68 @@ class TestDispatch:
             assert envelope.message_type == "waxprep.test.run"
             assert envelope.metadata["x-schedule"] == "waxprep.test.schedule"
             assert envelope.metadata["x-scheduled-for"] == START.isoformat()
+
+        asyncio.run(scenario())
+
+    def test_declared_target_payload_reaches_the_dispatched_envelope(self):
+        """The regression this guards: ``ScheduleTarget.payload`` used to be dropped.
+
+        The envelope carried a generic success stub, so a schedule declaring
+        parameters delivered none of them.
+        """
+        clock = FrozenClock(START)
+
+        async def scenario():
+            background = RecordingBackgroundRuntime()
+            runtime, _store, manager = build(background, clock=clock)
+            await manager.create(
+                ScheduleSpec(
+                    name="waxprep.test.schedule",
+                    definition=ScheduleDefinition(
+                        kind=ScheduleKind.INTERVAL, start_at=START, interval_seconds=3600
+                    ),
+                    target=ScheduleTarget(
+                        task_name="waxprep.test.run",
+                        payload={"student_id": "s-1", "attempts": 3},
+                    ),
+                )
+            )
+            await runtime.tick(now=START)
+            payload = background.submitted[0].payload
+            assert isinstance(payload, ScheduledInvocation)
+            assert payload.task_name == "waxprep.test.run"
+            assert payload.schedule_name == "waxprep.test.schedule"
+            assert payload.scheduled_for == START
+            assert dict(payload.parameters) == {"student_id": "s-1", "attempts": 3}
+
+        asyncio.run(scenario())
+
+    def test_payload_round_trips_through_the_background_registry(self):
+        """The payload survives JSON serialisation and strict re-validation.
+
+        A broker transports JSON, so a payload that only exists as a Python object
+        would be lost in a real deployment.
+        """
+        clock = FrozenClock(START)
+
+        async def scenario():
+            background = RecordingBackgroundRuntime()
+            runtime, _store, manager = build(background, clock=clock)
+            await manager.create(
+                ScheduleSpec(
+                    name="waxprep.test.schedule",
+                    definition=ScheduleDefinition(
+                        kind=ScheduleKind.INTERVAL, start_at=START, interval_seconds=3600
+                    ),
+                    target=ScheduleTarget(
+                        task_name="waxprep.test.run", payload={"student_id": "s-1"}
+                    ),
+                )
+            )
+            await runtime.tick(now=START)
+            text = dump_contract(MessageEnvelope[ScheduledInvocation], background.submitted[0])
+            restored = validate_contract(MessageEnvelope[ScheduledInvocation], text)
+            assert dict(restored.payload.parameters) == {"student_id": "s-1"}
 
         asyncio.run(scenario())
 
@@ -355,6 +421,145 @@ class TestExpiration:
         asyncio.run(scenario())
 
 
+class TestLostLease:
+    def test_a_lost_fence_does_not_overwrite_the_winner(self):
+        """A scheduler whose lease expired must not settle the occurrence.
+
+        The reclaim path is what makes this real: another scheduler takes the
+        occurrence with a higher fence while the first is still dispatching.
+        """
+
+        class ReclaimingStore(InMemoryScheduleStore):
+            async def finalise_occurrence(self, occurrence: ScheduleOccurrence) -> bool:
+                # Pretend the lease expired and a rival reclaimed it. The
+                # reclaim stamp must be later than our lease, or the store
+                # rightly refuses the rival's claim.
+                reclaimed_at = (occurrence.claimed_at or START) + timedelta(minutes=10)
+                await self.claim_occurrence(
+                    ScheduleOccurrence(
+                        schedule_name=occurrence.schedule_name,
+                        scheduled_for=occurrence.scheduled_for,
+                        status=OccurrenceStatus.CLAIMED,
+                        claimed_by="rival",
+                        claimed_at=reclaimed_at,
+                        lease_expires_at=reclaimed_at + timedelta(minutes=5),
+                    )
+                )
+                return await super().finalise_occurrence(occurrence)
+
+        async def scenario():
+            clock = FrozenClock(START)
+            store = ReclaimingStore.started_for_testing()
+            runtime, _s, manager = build(RecordingBackgroundRuntime(), clock=clock, store=store)
+            await manager.create(interval_spec())
+            acted = await runtime.tick(now=START)
+            # The tick still reports what it tried to do...
+            assert len(acted) == 1
+            # ...but the persisted occurrence belongs to the winner now.
+            stored = await store.get_occurrence("waxprep.test.schedule", START)
+            assert stored is not None
+            assert stored.claimed_by == "rival"
+
+        asyncio.run(scenario())
+
+
+class TestClockSkewBudget:
+    def test_the_lease_absorbs_a_forward_skewed_rival_clock(self):
+        """A rival running ahead must not reclaim a lease that is still live.
+
+        The rival decides "expired" from its own clock, so a rival 301s ahead
+        would reclaim a 300s lease. Budgeting 60s of skew pushes the deadline
+        past that rival's view, so the claim stays owned.
+        """
+
+        async def scenario():
+            _runtime, store, manager = build(RecordingBackgroundRuntime(), clock=FrozenClock(START))
+            await manager.create(interval_spec())
+            record = await store.get_schedule("waxprep.test.schedule")
+            assert record is not None
+            claim = make_claim(
+                record,
+                START,
+                owner="a",
+                now=START,
+                lease_seconds=300,
+                clock_skew_seconds=60,
+            )
+            assert claim.lease_expires_at == START + timedelta(seconds=360)
+            assert await store.claim_occurrence(claim) == 1
+            # A rival whose clock is 301s ahead: unbudgeted this would reclaim.
+            rival_now = START + timedelta(seconds=301)
+            assert rival_now > START + timedelta(seconds=300)
+            rival = evolve(
+                claim,
+                claimed_by="rival",
+                claimed_at=rival_now,
+                lease_expires_at=rival_now + timedelta(seconds=300),
+            )
+            assert await store.claim_occurrence(rival) is None
+
+        asyncio.run(scenario())
+
+    def test_a_non_positive_lease_is_rejected(self):
+        async def scenario():
+            _runtime, store, manager = build(RecordingBackgroundRuntime(), clock=FrozenClock(START))
+            await manager.create(interval_spec())
+            record = await store.get_schedule("waxprep.test.schedule")
+            assert record is not None
+            with pytest.raises(ValueError, match="lease_seconds"):
+                make_claim(record, START, owner="a", now=START, lease_seconds=0)
+
+        asyncio.run(scenario())
+
+    def test_the_runtime_rejects_a_negative_skew_budget(self):
+        store = InMemoryScheduleStore.started_for_testing()
+        with pytest.raises(ValueError, match="clock_skew_seconds"):
+            SchedulingRuntime(
+                store=store,
+                dispatcher=DueOccurrenceDispatcher(RecordingBackgroundRuntime()),
+                clock=FrozenClock(START),
+                clock_skew_seconds=-1,
+            )
+
+    def test_a_negative_skew_budget_is_rejected(self):
+        async def scenario():
+            _runtime, store, manager = build(RecordingBackgroundRuntime(), clock=FrozenClock(START))
+            await manager.create(interval_spec())
+            record = await store.get_schedule("waxprep.test.schedule")
+            assert record is not None
+            with pytest.raises(ValueError, match="clock_skew_seconds"):
+                make_claim(record, START, owner="a", now=START, clock_skew_seconds=-1)
+
+        asyncio.run(scenario())
+
+
+class TestConcurrentProgress:
+    def test_a_cursor_advanced_underneath_us_is_not_clobbered(self):
+        """Two schedulers ticked the same record; the loser must not rewind it.
+
+        The dispatch itself happened, but the cursor write is compare-and-swap, so
+        a record that moved on (paused, replaced, or advanced elsewhere) keeps its
+        newer state.
+        """
+
+        class RacingStore(InMemoryScheduleStore):
+            async def compare_and_swap_schedule(self, record, *, expected_revision):
+                return False
+
+        async def scenario():
+            clock = FrozenClock(START)
+            store = RacingStore.started_for_testing()
+            runtime, _s, manager = build(RecordingBackgroundRuntime(), clock=clock, store=store)
+            await manager.create(interval_spec())
+            await runtime.tick(now=START)
+            record = await manager.get("waxprep.test.schedule")
+            assert record is not None
+            # The cursor was not advanced by the losing writer.
+            assert record.next_due_at == START
+
+        asyncio.run(scenario())
+
+
 class TestDispatchFailure:
     def test_dispatch_failure_marks_occurrence_failed_and_raises(self):
         clock = FrozenClock(START)
@@ -398,6 +603,7 @@ class TestConcurrency:
 
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             first_bg = RecordingBackgroundRuntime()
             second_bg = RecordingBackgroundRuntime()
             first, _s, manager = build(first_bg, clock=clock, store=store, owner="scheduler-a")

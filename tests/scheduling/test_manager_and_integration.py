@@ -24,6 +24,7 @@ from waxprep.scheduling.errors import (
 )
 from waxprep.scheduling.memory import InMemoryScheduleStore
 from waxprep.scheduling.models import (
+    OverlapPolicy,
     ScheduleDefinition,
     ScheduleKind,
     SchedulePolicy,
@@ -31,6 +32,7 @@ from waxprep.scheduling.models import (
     ScheduleTarget,
 )
 from waxprep.scheduling.registry import (
+    MaterialiseReport,
     ScheduleBuilder,
     ScheduleManager,
     ScheduleSpec,
@@ -57,7 +59,14 @@ def interval_spec(name: str = "waxprep.test.schedule", seconds: int = 3600) -> S
 
 
 def manager(clock: FrozenClock | None = None) -> ScheduleManager:
-    return ScheduleManager(store=InMemoryScheduleStore(), clock=clock or FrozenClock(START))
+    """A manager over a *started* store.
+
+    Lifecycle ordering is covered by its own test; these tests exercise manager
+    behaviour, so they hand the manager a store that is already started.
+    """
+    return ScheduleManager(
+        store=InMemoryScheduleStore.started_for_testing(), clock=clock or FrozenClock(START)
+    )
 
 
 class TestScheduleBuilder:
@@ -113,6 +122,157 @@ class TestManager:
             await m.materialise((interval_spec(),))
             record = await m.get("waxprep.test.schedule")
             assert record.state is ScheduleState.PAUSED  # type: ignore[union-attr]
+
+        asyncio.run(scenario())
+
+    def test_materialise_updates_a_drifted_definition(self):
+        """A changed declaration is applied, not silently ignored."""
+
+        async def scenario():
+            m = manager()
+            await m.materialise((interval_spec(seconds=3600),))
+            before = await m.get("waxprep.test.schedule")
+            assert before is not None
+
+            report = await m.reconcile((interval_spec(seconds=60),))
+            assert report.updated == ("waxprep.test.schedule",)
+            assert report.created == ()
+            after = await m.get("waxprep.test.schedule")
+            assert after is not None
+            # Identity and progress survive; only the declaration changed.
+            assert after.definition.interval_seconds == 60
+            assert after.created_at == before.created_at
+
+        asyncio.run(scenario())
+
+    def test_materialise_detects_drift_in_target_and_policy(self):
+        async def scenario():
+            m = manager()
+            await m.materialise((interval_spec(),))
+            changed = ScheduleSpec(
+                name="waxprep.test.schedule",
+                definition=interval_spec().definition,
+                target=ScheduleTarget(task_name="waxprep.test.other", payload={"k": "v"}),
+                policy=SchedulePolicy(overlap=OverlapPolicy.ALLOW),
+            )
+            report = await m.reconcile((changed,))
+            assert report.updated == ("waxprep.test.schedule",)
+            record = await m.get("waxprep.test.schedule")
+            assert record is not None
+            assert record.target == changed.target
+            assert record.policy == changed.policy
+
+        asyncio.run(scenario())
+
+    def test_materialise_leaves_an_unchanged_schedule_alone(self):
+        async def scenario():
+            m = manager()
+            await m.materialise((interval_spec(),))
+            report = await m.reconcile((interval_spec(),))
+            assert report == MaterialiseReport(
+                created=(), updated=(), unchanged=("waxprep.test.schedule",)
+            )
+
+        asyncio.run(scenario())
+
+    def test_materialise_preserves_a_paused_schedule_that_drifted(self):
+        """Drift fixes identity, not operator intent: the pause survives."""
+
+        async def scenario():
+            m = manager()
+            await m.materialise((interval_spec(seconds=3600),))
+            await m.pause("waxprep.test.schedule")
+            await m.reconcile((interval_spec(seconds=60),))
+            record = await m.get("waxprep.test.schedule")
+            assert record is not None
+            assert record.definition.interval_seconds == 60
+            assert record.state is ScheduleState.PAUSED
+
+        asyncio.run(scenario())
+
+    def test_materialise_never_deletes_a_schedule_absent_from_the_specs(self):
+        """Reconciliation cannot tell "removed from code" from "made by an operator"."""
+
+        async def scenario():
+            m = manager()
+            await m.materialise((interval_spec(),))
+            report = await m.reconcile(())
+            assert report.changed == ()
+            assert await m.get("waxprep.test.schedule") is not None
+
+        asyncio.run(scenario())
+
+    def test_a_deleted_schedule_is_not_resurrected_by_materialise(self):
+        """An operator's deliberate deletion must survive a restart.
+
+        A contributor still declares the schedule; without a tombstone the next
+        materialise would silently re-create it.
+        """
+
+        async def scenario():
+            store = InMemoryScheduleStore.started_for_testing()
+            m = ScheduleManager(store=store, clock=FrozenClock(START))
+            await m.materialise((interval_spec(seconds=3600),))
+            await m.delete("waxprep.test.schedule")
+            report = await m.reconcile((interval_spec(seconds=3600),))
+            assert report.deleted == ("waxprep.test.schedule",)
+            assert report.created == ()
+            assert await m.get("waxprep.test.schedule") is None
+
+        asyncio.run(scenario())
+
+    def test_a_deleted_schedule_can_be_deliberately_recreated(self):
+        async def scenario():
+            store = InMemoryScheduleStore.started_for_testing()
+            m = ScheduleManager(store=store, clock=FrozenClock(START))
+            await m.materialise((interval_spec(seconds=3600),))
+            await m.delete("waxprep.test.schedule")
+            created = await m.create(interval_spec(seconds=3600))
+            assert created.name == "waxprep.test.schedule"
+            assert await store.is_deleted("waxprep.test.schedule") is False
+            report = await m.reconcile((interval_spec(seconds=3600),))
+            assert report.deleted == ()
+            assert report.unchanged == ("waxprep.test.schedule",)
+
+        asyncio.run(scenario())
+
+    def test_never_materialised_schedule_is_still_created(self):
+        """A name that was never materialised and never deleted must be created."""
+
+        async def scenario():
+            store = InMemoryScheduleStore.started_for_testing()
+            m = ScheduleManager(store=store, clock=FrozenClock(START))
+            assert await store.is_deleted("waxprep.test.schedule") is False
+            report = await m.reconcile((interval_spec(seconds=3600),))
+            assert report.created == ("waxprep.test.schedule",)
+
+        asyncio.run(scenario())
+
+    def test_materialise_gives_up_when_the_record_changed_underneath(self):
+        """Reconciliation must not clobber a concurrent operator change."""
+
+        class RacingStore(InMemoryScheduleStore):
+            def __init__(self) -> None:
+                super().__init__()
+                self.races = 0
+
+            async def compare_and_swap_schedule(self, record, *, expected_revision):
+                self.races += 1
+                # Simulate the operator winning the race.
+                return False
+
+        async def scenario():
+            store = RacingStore.started_for_testing()
+            m = ScheduleManager(store=store, clock=FrozenClock(START))
+            await m.materialise((interval_spec(seconds=3600),))
+            report = await m.reconcile((interval_spec(seconds=60),))
+            assert store.races == 1
+            assert report.updated == ()
+            assert report.created == ()
+            # The original declaration is untouched.
+            record = await m.get("waxprep.test.schedule")
+            assert record is not None
+            assert record.definition.interval_seconds == 3600
 
         asyncio.run(scenario())
 
@@ -267,7 +427,13 @@ class TestCompositionScheduling:
                 supervisor=BackgroundTaskSupervisor(),
             )
 
-    def test_durable_environment_accepts_explicit_store(self):
+    def test_durable_environment_rejects_volatile_store_from_factory(self):
+        """Supplying a factory must not bypass the durability requirement.
+
+        A factory that returns the in-memory store in production is exactly the
+        loophole this guards: restarting the scheduler would silently lose every
+        schedule.
+        """
         configured = Settings(
             _env_file=None,
             environment="production",
@@ -275,12 +441,40 @@ class TestCompositionScheduling:
             port=8000,
             log_level="INFO",
         )
-        store = InMemoryScheduleStore()
+        with pytest.raises(UnsafeSchedulingConfigurationError):
+            CompositionRoot(
+                configured, schedule_store_factory=InMemoryScheduleStore
+            ).build_scheduler(
+                lifecycle=ApplicationLifecycle(),
+                supervisor=BackgroundTaskSupervisor(),
+            )
+
+    def test_durable_environment_accepts_durable_store_from_factory(self):
+        configured = Settings(
+            _env_file=None,
+            environment="production",
+            host="0.0.0.0",
+            port=8000,
+            log_level="INFO",
+        )
+        store = _DurableMemoryScheduleStore()
         bundle = CompositionRoot(configured, schedule_store_factory=lambda: store).build_scheduler(
             lifecycle=ApplicationLifecycle(),
             supervisor=BackgroundTaskSupervisor(),
         )
         assert bundle.store is store
+
+
+class _DurableMemoryScheduleStore(InMemoryScheduleStore):
+    """Test double that claims durability, so a durable env can be exercised.
+
+    It inherits every atomic guarantee from the in-memory reference adapter; only
+    the durability *capability* differs. That is all the composition root checks.
+    """
+
+    @property
+    def durable(self) -> bool:
+        return True
 
 
 class TestSchedulerEntrypoint:
@@ -294,6 +488,40 @@ class TestSchedulerEntrypoint:
             await asyncio.sleep(0.05)
             stop.set()
             await asyncio.wait_for(task, timeout=3)
+
+        asyncio.run(scenario())
+
+    def test_startup_starts_the_store_before_materialising(self):
+        """Regression: materialising against a not-yet-started store used to run first.
+
+        The store adapter now refuses use before ``start()``, so this test fails
+        unless the lifecycle really initialises the store first. It then also
+        proves the contributed schedule was actually persisted.
+        """
+
+        class Contributor:
+            def register_schedules(self, builder) -> None:
+                builder.add(interval_spec())
+
+        async def scenario():
+            from waxprep.scheduler import Scheduler
+
+            store = InMemoryScheduleStore()
+            root = CompositionRoot(
+                settings,
+                schedule_contributors=(Contributor(),),
+                schedule_store_factory=lambda: store,
+            )
+            stop = asyncio.Event()
+            scheduler = Scheduler(poll_seconds=0.01, composition_root=root)
+            task = asyncio.create_task(scheduler.run(stop))
+            try:
+                await asyncio.sleep(0.1)
+                persisted = await store.list_schedules()
+            finally:
+                stop.set()
+                await asyncio.wait_for(task, timeout=3)
+            assert [record.name for record in persisted] == ["waxprep.test.schedule"]
 
         asyncio.run(scenario())
 
@@ -569,6 +797,7 @@ class TestAdversarialInput:
 
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             m = ScheduleManager(store=store, clock=FrozenClock(START))
             background = Counting()
             runtime = SchedulingRuntime(

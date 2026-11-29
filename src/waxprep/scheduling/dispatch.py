@@ -53,10 +53,7 @@ import structlog
 
 from waxprep.background.runtime import BackgroundRuntime
 from waxprep.contracts.envelopes import MessageEnvelope, MessageKind
-from waxprep.contracts.models.result import (
-    OperationStatus,
-    OperationSuccess,
-)
+from waxprep.contracts.models.schedule import ScheduledInvocation
 from waxprep.scheduling.errors import DispatchError
 from waxprep.scheduling.models import (
     OccurrenceStatus,
@@ -70,6 +67,9 @@ logger = structlog.get_logger()
 # occurrence carries the same message_id and correlation_id.
 _ENVELOPE_NAMESPACE = UUID("0a4c6f2e-5f2b-4d1c-9b7a-3e8d5c1f7a90")
 _DEFAULT_LEASE_SECONDS = 300
+# Cross-host clock skew is absorbed by lengthening the lease, not by trusting a
+# second clock. See the module docstring of ``store.py`` for the reasoning.
+_DEFAULT_CLOCK_SKEW_SECONDS = 0
 
 
 def _envelope_ids(occurrence: ScheduleOccurrence) -> tuple[UUID, UUID]:
@@ -100,13 +100,14 @@ class DueOccurrenceDispatcher:
 
     def build_envelope(
         self, record: ScheduleRecord, occurrence: ScheduleOccurrence
-    ) -> MessageEnvelope[OperationSuccess]:
+    ) -> MessageEnvelope[ScheduledInvocation]:
         """Turn one due occurrence into a validated Stage 17 envelope.
 
-        The payload is intentionally opaque (``OperationSuccess`` with a detail
-        describing the occurrence). A future product component reads the
-        occurrence identity from envelope metadata and resolves its own payload;
-        the scheduler does not encode business fields.
+        The payload is the declared target's parameters, carried inside a
+        ``ScheduledInvocation``. The scheduler states *which* schedule fired,
+        *when* and *what parameters*, and nothing about what the task does — so a
+        handler with its own payload type receives what the schedule actually
+        declared instead of a generic status stub.
         """
         message_id, correlation_id = _envelope_ids(occurrence)
         metadata = {
@@ -114,7 +115,7 @@ class DueOccurrenceDispatcher:
             "x-occurrence": str(occurrence.occurrence_id),
             "x-scheduled-for": occurrence.scheduled_for.astimezone(UTC).isoformat(),
         }
-        return MessageEnvelope[OperationSuccess](
+        return MessageEnvelope[ScheduledInvocation](
             message_id=message_id,
             message_kind=MessageKind.EVENT,
             message_type=record.target.task_name,
@@ -123,9 +124,8 @@ class DueOccurrenceDispatcher:
             causation_id=None,
             created_at=occurrence.scheduled_for,
             producer=self._producer,
-            payload=OperationSuccess(
-                status=OperationStatus.SUCCESS,
-                detail=f"scheduled:{record.name}",
+            payload=record.target.to_payload(
+                schedule_name=record.name, scheduled_for=occurrence.scheduled_for
             ),
             metadata=metadata,
         )
@@ -157,16 +157,31 @@ def make_claim(
     owner: str,
     now: datetime,
     lease_seconds: int = _DEFAULT_LEASE_SECONDS,
+    clock_skew_seconds: int = _DEFAULT_CLOCK_SKEW_SECONDS,
     attempts: int = 1,
 ) -> ScheduleOccurrence:
-    """Construct the CLAIMED occurrence record written before submission."""
+    """Construct the CLAIMED occurrence record written before submission.
+
+    ``clock_skew_seconds`` widens the lease by the maximum plausible clock
+    disagreement. A rival decides "expired" by comparing its own clock to
+    ``lease_expires_at``, so a rival running *ahead* would otherwise reclaim a
+    lease that has not really expired. Widening the lease by the skew budget
+    makes that premature reclamation impossible for any offset within the
+    budget, at the cost of delaying legitimate recovery by the same amount.
+    """
+    if lease_seconds < 1:
+        raise ValueError("lease_seconds must be positive")
+    if clock_skew_seconds < 0:
+        raise ValueError("clock_skew_seconds must not be negative")
     return ScheduleOccurrence(
         schedule_name=record.name,
         scheduled_for=scheduled_for.astimezone(UTC),
         status=OccurrenceStatus.CLAIMED,
         claimed_by=owner,
         claimed_at=now.astimezone(UTC),
-        lease_expires_at=(now + timedelta(seconds=lease_seconds)).astimezone(UTC),
+        lease_expires_at=(now + timedelta(seconds=lease_seconds + clock_skew_seconds)).astimezone(
+            UTC
+        ),
         attempts=attempts,
     )
 

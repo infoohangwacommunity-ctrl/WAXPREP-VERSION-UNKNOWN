@@ -291,16 +291,28 @@ class CompositionRoot:
         return builder.specs
 
     def _select_schedule_store(self) -> ScheduleStore:
-        """Select the scheduling store, refusing volatile storage in production.
+        """Select the scheduling store, refusing volatile storage when durability is required.
 
-        A caller-supplied ``schedule_store_factory`` (a durable adapter) always
-        wins. Without one, the in-memory store is used only in development and
-        testing; any durable environment fails closed rather than silently
-        starting with scheduling that vanishes on restart.
+        The durability requirement is enforced on *the store that was actually
+        selected*, not on how it was selected. A supplied
+        ``schedule_store_factory`` therefore cannot smuggle a volatile store into a
+        durable environment: any store declaring ``durable = False`` is rejected
+        outside development/testing regardless of its origin.
         """
+        durable_environment = self._settings.environment.value not in {"development", "test"}
         if self._schedule_store_factory is not None:
-            return self._schedule_store_factory()
-        if self._settings.environment.value in {"development", "test"}:
+            store = self._schedule_store_factory()
+            if durable_environment and not store.durable:
+                raise UnsafeSchedulingConfigurationError(
+                    "The supplied schedule store factory returned a volatile store; "
+                    "a durable environment requires durable storage",
+                    context={
+                        "environment": self._settings.environment.value,
+                        "store": type(store).__name__,
+                    },
+                )
+            return store
+        if not durable_environment:
             return InMemoryScheduleStore()
         raise UnsafeSchedulingConfigurationError(
             "Durable scheduling requires an explicit schedule_store_factory; "

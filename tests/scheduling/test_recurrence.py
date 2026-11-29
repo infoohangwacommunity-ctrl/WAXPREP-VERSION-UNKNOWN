@@ -14,6 +14,7 @@ import pytest
 from waxprep.scheduling.errors import ScheduleDefinitionError
 from waxprep.scheduling.models import ScheduleDefinition, ScheduleKind
 from waxprep.scheduling.recurrence import (
+    RecurrenceRegistry,
     next_cron_occurrence,
     next_interval_occurrence,
     next_occurrence,
@@ -95,6 +96,92 @@ class TestCronMatching:
         expression = parse_cron("0 0 * * 4")
         assert expression.matches_local(datetime(2026, 1, 1))
         assert not expression.matches_local(datetime(2026, 1, 2))
+
+    def test_non_zero_seconds_is_not_an_occurrence(self):
+        """A cron occurrence is a whole minute.
+
+        Regression: a moment at 08:00:30 used to satisfy ``0 8 * * *``, so the
+        scheduler recorded 08:00:30 as the occurrence and treated 08:00:00 as
+        never having passed.
+        """
+        expression = parse_cron("0 8 * * *")
+        assert expression.matches_local(datetime(2026, 1, 1, 8, 0, 0))
+        assert not expression.matches_local(datetime(2026, 1, 1, 8, 0, 30))
+        assert not expression.matches_local(datetime(2026, 1, 1, 8, 0, 0, 1))
+
+    def test_explicit_full_range_is_a_restriction_not_a_wildcard(self):
+        """``1-31`` expands to every day but is still a restriction.
+
+        Regression: wildcard status was inferred from the expanded value set, so
+        ``1-31`` was treated as ``*`` and the day-of-month/day-of-week AND rule
+        applied where the OR rule should.
+        """
+        expression = parse_cron("0 0 1-31 * 1")
+        # 2026-01-05 is a Monday. Both fields are restricted, so either matches.
+        assert expression.matches_local(datetime(2026, 1, 5, 0, 0))
+        # 2026-01-06 is a Tuesday: dom matches via 1-31, so OR still matches.
+        assert expression.matches_local(datetime(2026, 1, 6, 0, 0))
+
+    def test_zero_step_full_range_keeps_wildcard_semantics(self):
+        """A literal ``*`` still ANDs with a restricted weekday field."""
+        expression = parse_cron("0 0 * * 1")
+        assert expression.matches_local(datetime(2026, 1, 5, 0, 0))
+        assert not expression.matches_local(datetime(2026, 1, 6, 0, 0))
+
+
+class TestStrategyRegistry:
+    """A new recurrence kind must be addable without editing the runtime."""
+
+    class EverySecondWeekStrategy:
+        kind = "fortnightly"
+
+        def validate(self, definition):
+            if definition.interval_seconds is None:
+                raise ValueError("fortnightly schedules require interval_seconds")
+
+        def next_after(self, definition, after):
+            from waxprep.scheduling.recurrence import next_interval_occurrence
+
+            return next_interval_occurrence(definition.start_at, definition.interval_seconds, after)
+
+        def first_at_or_after(self, definition, at):
+            return self.next_after(definition, at - timedelta(microseconds=1))
+
+    def test_a_registered_strategy_makes_a_new_kind_usable(self):
+        registry = RecurrenceRegistry.default()
+        registry.register(self.EverySecondWeekStrategy())
+        definition = ScheduleDefinition.model_construct(
+            kind="fortnightly",
+            timezone="UTC",
+            start_at=datetime(2026, 1, 1, tzinfo=UTC),
+            end_at=None,
+            interval_seconds=14 * 24 * 3600,
+            cron_expression=None,
+        )
+        registry.validate(definition)
+        assert registry.strategy_for("fortnightly").kind == "fortnightly"
+        following = registry.strategy_for(definition.kind).next_after(
+            definition, datetime(2026, 1, 1, tzinfo=UTC)
+        )
+        assert following == datetime(2026, 1, 15, tzinfo=UTC)
+
+    def test_an_unregistered_kind_is_rejected_with_a_typed_error(self):
+        registry = RecurrenceRegistry.default()
+        definition = ScheduleDefinition.model_construct(
+            kind="not_registered",
+            timezone="UTC",
+            start_at=datetime(2026, 1, 1, tzinfo=UTC),
+            end_at=None,
+            interval_seconds=60,
+            cron_expression=None,
+        )
+        with pytest.raises(ScheduleDefinitionError, match="No recurrence strategy"):
+            registry.validate(definition)
+
+    def test_builtin_strategies_are_registered_by_default(self):
+        registry = RecurrenceRegistry.default()
+        for kind in ("one_time", "interval", "cron"):
+            assert registry.strategy_for(kind) is not None
 
 
 class TestCronNext:

@@ -48,7 +48,7 @@ Recurrence converts a local wall-clock rule to UTC instants:
 ```python
 ScheduleDefinition(
     kind=ScheduleKind.CRON,
-    timezone="Africa/Lagos",          # UTC+1, no DST
+    timezone="Africa/Lagos",  # UTC+1, no DST
     cron_expression="0 8 * * *",
     start_at=datetime(2026, 1, 1, tzinfo=UTC),
 )
@@ -60,14 +60,34 @@ silently falling back to UTC.
 
 ## 3. Recurrence and DST correctness
 
-Three kinds are supported; the discriminator is extensible because calculation
-is dispatched on `kind`, not switched on in the runtime:
+Three kinds ship built in, and the set is **open**: calculation is dispatched
+through a registered strategy, so the runtime contains no per-kind branching.
 
 | Kind | Semantics |
 |---|---|
 | `ONE_TIME` | Fires at `start_at` exactly once, then completes. |
 | `INTERVAL` | Arithmetic grid from `start_at`; never accumulated (no drift). |
 | `CRON` | Five-field cron **evaluated in the schedule's zone**. |
+
+A new recurrence kind is added by implementing `RecurrenceStrategy` and
+registering it — no change to `ScheduleKind`, the models or the runtime:
+
+```python
+class FortnightlyStrategy:
+    kind = "fortnightly"
+
+    def validate(self, definition): ...
+    def next_after(self, definition, after): ...
+    def first_at_or_after(self, definition, at): ...
+
+
+default_registry().register(FortnightlyStrategy())
+```
+
+`ScheduleDefinition.kind` accepts any registered kind string, so a definition
+using `kind="fortnightly"` validates through that strategy rather than a built-in
+branch. Policy enums are the same shape: `OverlapPolicy` and `MisfirePolicy` are
+data the runtime reads, not a switch statement.
 
 The DST cases that matter, both tested against `America/New_York` with worked
 expected UTC values (see `tests/scheduling/test_recurrence.py`):
@@ -114,8 +134,8 @@ a record that a fresh load would reject.
 
 ```python
 SchedulePolicy(
-    overlap=OverlapPolicy.SKIP,            # default
-    misfire=MisfirePolicy.SKIP,            # default
+    overlap=OverlapPolicy.SKIP,  # default
+    misfire=MisfirePolicy.SKIP,  # default
     max_catch_up=1,
     expiration_seconds=None,
 )
@@ -158,9 +178,20 @@ the claim, never from ambient time. That keeps claim atomicity a pure function o
 the arguments, so the same contract holds under a frozen test clock and in
 production, and a store needs no clock of its own.
 
+### Clock skew is absorbed by the lease, not by trusting a second clock
+
+A rival decides "expired" by comparing its own clock to `lease_expires_at`. If
+that clock runs *ahead*, it can reclaim a claim that is still live. Rather than
+introduce a shared time source, the claim widens the lease by
+`clock_skew_seconds` — the maximum plausible disagreement. Any rival within that
+budget sees the lease as live, so premature reclamation is impossible; legitimate
+recovery is delayed by the same budget, which is the intended, explicit
+trade-off. Deployments must still run synchronised clocks (NTP/PTP) and size the
+lease comfortably above worst-case skew plus processing time.
+
 `InMemoryScheduleStore` is the development/test adapter: one `asyncio.Lock`, a
-bounded terminal-occurrence retention, and no durability. Composition **refuses**
-it outside development/test (see §8).
+bounded terminal-occurrence retention, an in-process tombstone set, and no
+durability. Composition **refuses** it outside development/test (see §8).
 
 ## 7. The distributed handoff
 
@@ -185,6 +216,26 @@ Submission goes through Stage 19 unchanged: `DueOccurrenceDispatcher` builds a
 Stage 17 `MessageEnvelope` whose `message_type` is the target task name and whose
 metadata carries `x-schedule` and `x-scheduled-for`, then calls
 `BackgroundRuntime.submit`. Scheduling never executes the work.
+
+The envelope payload is `ScheduledInvocation`, carrying the target's declared
+`payload` verbatim as opaque, immutable `FrozenJSON`. The scheduler therefore
+delivers what the schedule actually declared, so a handler whose registered
+payload type expects structured data receives it instead of a generic status
+stub. The scheduler still knows nothing about the payload's meaning.
+
+Both reclamation guards are explicit:
+
+* **Fencing.** Every claim returns a fence that strictly increases. A late
+  finalise presenting a stale fence is rejected, not applied, so a slow scheduler
+  cannot overwrite the scheduler that recovered its expired lease.
+* **Compare-and-swap.** The schedule cursor advances only against the revision it
+  read. A stale writer cannot rewind or clobber a newer state (pause, resume,
+  replace, delete, or another scheduler's advance).
+
+This is **at-least-once**, never exactly-once: a crash after Stage 19 accepts a
+message but before `DISPATCHED` is written can produce a second submission. The
+occurrence identity is stable across redelivery and handlers must be idempotent
+for external effects.
 
 ## 8. Composition and startup
 
@@ -213,9 +264,20 @@ class ReminderSchedules:
 CompositionRoot(settings, schedule_contributors=(ReminderSchedules(),))
 ```
 
-Duplicate identities are rejected eagerly. `ScheduleManager.materialise()` is
-idempotent, so a restart does not reset progress or resurrect a paused or deleted
-schedule.
+Duplicate identities are rejected eagerly. `ScheduleManager.materialise()`
+reconciles contributed specs against persisted state and reports what it did
+(`MaterialiseReport`: `created` / `updated` / `unchanged` / `deleted`). Its
+semantics are deliberate:
+
+* a **new** spec is created;
+* an **unchanged** spec is left alone, so a restart never resets progress;
+* a spec whose **definition, target or policy changed** is updated in place;
+* a **paused** or **completed** schedule keeps that state — an operator or
+  runtime decision, not drift;
+* a schedule an operator **deleted** stays deleted. `delete_schedule` records a
+  tombstone and reconciliation reads it, so a contributor still declaring that
+  identity cannot resurrect it on the next start. Only an explicit `create`
+  clears the tombstone, so a real revival is always deliberate.
 
 ## 9. Process lifecycle
 
@@ -226,10 +288,17 @@ so a flag an operator passes is never silently discarded:
 
 1. `configuration` — validated settings identity logged (never values)
 2. `composition` — the scheduler bundle
-3. `materials` — contributed schedules persisted (idempotent)
-4. `store` — store started (schema/migrations in a durable adapter)
+3. `store` — store started (schema/migrations in a durable adapter)
+4. `materials` — contributed schedules persisted (idempotent)
 5. `background` — Stage 19 submission boundary started
 6. `loop` — poll loop started **through the Stage 16 supervisor**
+
+The store starts **before** materialisation, because materialising reads and
+writes schedule records. A durable adapter may need startup to open connections,
+validate a schema or prepare resources; using it earlier would be wrong. The
+in-memory store enforces this too: every operation raises `ScheduleStoreError`
+until `start()` has run, so a future ordering regression fails a test instead of
+passing silently.
 
 Shutdown reverses acquisition: loop cancelled, then background, then store, then
 composition. The poll loop survives one failing tick (a bad persisted definition,

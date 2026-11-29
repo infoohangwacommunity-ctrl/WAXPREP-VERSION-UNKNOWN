@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from pydantic import ValidationError
 
@@ -12,7 +14,7 @@ from waxprep.contracts.errors import (
     ContractVersionError,
     ContractViolationError,
 )
-from waxprep.contracts.models.base import ContractModel
+from waxprep.contracts.models.base import ContractModel, FrozenJSON
 from waxprep.contracts.models.result import (
     ErrorDetail,
     OperationDeferred,
@@ -22,6 +24,7 @@ from waxprep.contracts.models.result import (
     OperationStatus,
     OperationSuccess,
 )
+from waxprep.contracts.models.schedule import ScheduledInvocation
 from waxprep.errors.taxonomy import (
     DependencyTimeoutError,
     ErrorCategory,
@@ -178,3 +181,43 @@ class TestContractErrors:
         assert error.category is category
         assert error.safe_message
         assert error.to_fields()["error.code"] == code
+
+
+class TestFrozenJSON:
+    def test_payload_cannot_be_mutated(self):
+        payload = FrozenJSON({"attempt": 1})
+        assert payload["attempt"] == 1
+        with pytest.raises(TypeError, match="immutable"):
+            payload["attempt"] = 2
+        with pytest.raises(TypeError, match="immutable"):
+            payload.update({"attempt": 3})
+        with pytest.raises(TypeError, match="immutable"):
+            payload.pop("attempt")
+
+
+class TestScheduledInvocation:
+    def test_a_valid_invocation_round_trips(self):
+        invocation = ScheduledInvocation(
+            schedule_name="waxprep.prep.nightly",
+            scheduled_for=datetime(2026, 1, 1, 3, 0, tzinfo=UTC),
+            task_name="waxprep.prep.evaluate",
+            parameters={"attempt": 2},
+        )
+        assert invocation.parameters["attempt"] == 2
+        assert invocation.model_dump(mode="json")["scheduled_for"].endswith("Z")
+
+    def test_a_naive_instant_is_rejected(self):
+        with pytest.raises(ValidationError, match="timezone-aware"):
+            ScheduledInvocation(
+                schedule_name="waxprep.prep.nightly",
+                scheduled_for=datetime(2026, 1, 1, 3, 0),
+                task_name="waxprep.prep.evaluate",
+            )
+
+    def test_a_non_qualified_name_is_rejected(self):
+        with pytest.raises(ValidationError):
+            ScheduledInvocation(
+                schedule_name="nightly",
+                scheduled_for=datetime(2026, 1, 1, 3, 0, tzinfo=UTC),
+                task_name="waxprep.prep.evaluate",
+            )

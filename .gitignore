@@ -50,3 +50,6 @@ artifacts/
 ci-evidence/
 ci-acceptance/
 coverage.xml
+
+# Agent working notes
+.openhands/
