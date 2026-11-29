@@ -19,10 +19,14 @@ therefore compute the same identity, which is the foundation for de-duplication.
 A schedule is identified by an id derived from its unique name, so re-registering
 the same schedule updates it in place instead of creating a duplicate.
 
-Fields are frozen and every instant is normalised to UTC on construction. The one
-field that is read-only rather than deeply frozen is ``ScheduleTarget.payload``:
-it is validated as JSON data, because forcing arbitrary business payloads into
-immutable containers would leak shape knowledge the scheduler must not have.
+Fields are frozen and every instant is normalised to UTC on construction.
+``ScheduleTarget.payload`` is opaque JSON object data; it is handed to Stage 19 as
+the ``parameters`` of
+:class:`waxprep.contracts.models.schedule.ScheduledInvocation`, so a declared target
+is actually delivered without the scheduler learning any business shape.
+``ScheduleOccurrence.fence`` is a claim fencing token: it makes "finalise the claim
+I hold" expressible even when that claim has since been reclaimed by another
+scheduler.
 """
 
 from __future__ import annotations
@@ -37,6 +41,8 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from waxprep.contracts.models.base import FrozenJSON
+from waxprep.contracts.models.schedule import ScheduledInvocation
 from waxprep.scheduling.errors import ScheduleDefinitionError
 
 # A dotted, lower-case identity namespace shared with the background task naming
@@ -60,8 +66,22 @@ def evolve[ModelT: BaseModel](model: ModelT, /, **changes: Any) -> ModelT:
 
 
 def _to_utc(value: Any) -> Any:
-    """Normalise an aware instant to UTC; reject naive datetimes."""
-    if value is None or not isinstance(value, datetime):
+    """Normalise an aware instant to UTC; reject naive datetimes.
+
+    An ISO-8601 string is accepted because a durable store reconstructs records
+    from JSON. A naive ``datetime`` *object* is still rejected: that is a
+    programming error, not a serialisation artifact.
+    """
+    if value is None:
+        return value
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError as exc:
+            raise ScheduleDefinitionError(
+                "Schedule instants must be ISO-8601", context={"field": "instant"}
+            ) from exc
+    if not isinstance(value, datetime):
         return value
     if value.tzinfo is None or value.utcoffset() is None:
         raise ScheduleDefinitionError(
@@ -71,16 +91,20 @@ def _to_utc(value: Any) -> Any:
 
 
 class ScheduleKind(StrEnum):
-    """Extensible scheduling-expression discriminator.
+    """The built-in scheduling-expression discriminators.
 
-    New kinds are introduced by adding a member and a recurrence rule; the
-    runtime and store treat the kind as data, so no central catalogue of business
-    schedules is implied.
+    These are the kinds every deployment has out of the box. They are **not** a
+    closed set: :class:`ScheduleDefinition` accepts any kind string for which a
+    recurrence strategy is registered, so a new strategy does not require editing
+    this enumeration or the runtime.
     """
 
     ONE_TIME = "one_time"
     INTERVAL = "interval"
     CRON = "cron"
+
+
+_KIND_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
 class OverlapPolicy(StrEnum):
@@ -151,12 +175,18 @@ class ScheduleDefinition(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
-    kind: ScheduleKind
+    kind: str = Field(pattern=_KIND_PATTERN.pattern)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     start_at: datetime
     end_at: datetime | None = None
     interval_seconds: int | None = Field(default=None, ge=1)
     cron_expression: str | None = Field(default=None, max_length=128)
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def normalise_kind(cls, value: Any) -> Any:
+        """Accept a :class:`ScheduleKind` member or its wire string."""
+        return str(value) if isinstance(value, ScheduleKind) else value
 
     @field_validator("start_at", "end_at", mode="before")
     @classmethod
@@ -167,26 +197,12 @@ class ScheduleDefinition(BaseModel):
     def validate_shape(self) -> Self:
         if self.end_at is not None and self.end_at < self.start_at:
             raise ValueError("end_at must not precede start_at")
-        if self.kind is ScheduleKind.INTERVAL:
-            if self.interval_seconds is None:
-                raise ValueError("interval schedules require interval_seconds")
-            if self.cron_expression is not None:
-                raise ValueError("interval schedules must not set cron_expression")
-        elif self.kind is ScheduleKind.CRON:
-            expression = self.cron_expression
-            if not (expression or "").strip():
-                raise ValueError("cron schedules require cron_expression")
-            if self.interval_seconds is not None:
-                raise ValueError("cron schedules must not set interval_seconds")
-            # Validate eagerly so a bad expression fails at construction, not at 3am.
-            from waxprep.scheduling.recurrence import parse_cron, zone_for
+        # Shape validation belongs to the registered strategy for this kind, so a
+        # newly registered kind validates itself instead of falling into a
+        # built-in ``else`` branch.
+        from waxprep.scheduling.recurrence import default_registry
 
-            assert expression is not None
-            parse_cron(expression)
-            zone_for(self.timezone)
-        else:
-            if self.interval_seconds is not None or self.cron_expression is not None:
-                raise ValueError("one-time schedules take neither interval nor cron")
+        default_registry().validate(self)
         return self
 
 
@@ -194,8 +210,9 @@ class ScheduleTarget(BaseModel):
     """The Stage 19 task a due occurrence is handed to.
 
     ``task_name`` is the ``MessageEnvelope.message_type`` the background registry
-    dispatches on. ``payload`` is the JSON object handed to that handler; it is a
-    generic mapping so the scheduler never learns a business payload shape.
+    dispatches on. ``payload`` is a JSON *object* of task parameters; it is
+    carried through to the handler by :meth:`to_payload`, so a declared target is
+    never silently dropped at dispatch time.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
@@ -211,6 +228,15 @@ class ScheduleTarget(BaseModel):
         except (TypeError, ValueError) as exc:
             raise ValueError("schedule target payload must be JSON-serialisable") from exc
         return value
+
+    def to_payload(self, *, schedule_name: str, scheduled_for: datetime) -> ScheduledInvocation:
+        """Build the validated Stage 19 payload for one occurrence."""
+        return ScheduledInvocation(
+            schedule_name=schedule_name,
+            scheduled_for=scheduled_for,
+            task_name=self.task_name,
+            parameters=FrozenJSON(self.payload),
+        )
 
 
 class ScheduleRecord(BaseModel):
@@ -233,6 +259,9 @@ class ScheduleRecord(BaseModel):
     updated_at: datetime
     next_due_at: datetime | None = None
     last_occurrence_at: datetime | None = None
+    # Optimistic-concurrency revision. ``save_schedule`` is a plain upsert, so
+    # progress advances through ``compare_and_swap_schedule`` against this value.
+    revision: int = Field(default=0, ge=0)
 
     @field_validator("created_at", "updated_at", "next_due_at", "last_occurrence_at", mode="before")
     @classmethod
@@ -255,6 +284,9 @@ class ScheduleOccurrence(BaseModel):
     claimed_by: str | None = Field(default=None, max_length=128)
     claimed_at: datetime | None = None
     lease_expires_at: datetime | None = None
+    # Monotonic per-occurrence fencing token. Every successful claim increments
+    # it, so a scheduler that lost its lease cannot finalise over the winner.
+    fence: int = Field(default=0, ge=0)
     attempts: int = Field(default=0, ge=0)
     dispatched_job_id: str | None = Field(default=None, max_length=256)
     last_error: str | None = Field(default=None, max_length=256)

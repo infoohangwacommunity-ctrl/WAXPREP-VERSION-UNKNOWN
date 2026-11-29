@@ -27,6 +27,7 @@ from typing import Any, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, RootModel, model_validator
+from pydantic_core import core_schema
 
 
 class FrozenDict(dict[str, str]):
@@ -68,6 +69,40 @@ class FrozenDict(dict[str, str]):
         return self
 
 
+class FrozenJSON(dict[str, Any]):
+    """A JSON object that can be read but never written.
+
+    Use this for a payload whose interior shape the sender must not know: it
+    survives strict validation and JSON round-trips, it is a ``dict`` (so
+    ``ContractModel`` accepts it), and every mutation entry point is disabled.
+    """
+
+    def _immutable(self, *args: Any, **kwargs: Any) -> Any:
+        raise TypeError("contract JSON data is immutable")
+
+    __setitem__ = _immutable
+    __delitem__ = _immutable
+    update = _immutable
+    pop = _immutable
+    popitem = _immutable
+    clear = _immutable
+    setdefault = _immutable
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: Any, handler: Any) -> core_schema.CoreSchema:
+        del source, handler
+        return core_schema.no_info_after_validator_function(
+            cls,
+            core_schema.dict_schema(
+                keys_schema=core_schema.str_schema(),
+                values_schema=core_schema.any_schema(),
+            ),
+            serialization=core_schema.plain_serializer_function_ser_schema(
+                lambda value: dict(value), return_schema=core_schema.dict_schema()
+            ),
+        )
+
+
 _IMMUTABLE_SCALARS = (
     str,
     int,
@@ -87,7 +122,7 @@ _IMMUTABLE_SCALARS = (
 
 
 def _assert_immutable(value: Any, path: str) -> None:
-    if isinstance(value, (FrozenDict, ContractModel, ContractRootModel)):
+    if isinstance(value, (FrozenDict, FrozenJSON, ContractModel, ContractRootModel)):
         return
     if isinstance(value, _IMMUTABLE_SCALARS):
         return

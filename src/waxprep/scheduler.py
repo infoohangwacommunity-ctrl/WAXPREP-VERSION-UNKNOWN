@@ -16,8 +16,8 @@ depends on is ready:
 
 1. ``configuration``  — validated settings identity (logged, never values);
 2. ``composition``    — the scheduler bundle (store, manager, runtime, background);
-3. ``materials``       — contributed schedules persisted (idempotent);
-4. ``store``           — schedule store started (schema/migrations in a durable adapter);
+3. ``store``           — schedule store started (connection/schema in a durable adapter);
+4. ``materials``       — contributed schedules reconciled against it (idempotent);
 5. ``background``      — Stage 19 submission boundary started;
 6. ``loop``            — the scheduling poll loop started through the Stage 16
    supervisor, so it has an owner and a bounded, recorded termination.
@@ -174,19 +174,19 @@ class Scheduler:
         )
         lifecycle.register(
             LifecycleComponent(
-                name="materials",
-                initialize=lambda: _materialise(state, self._root),
+                name="store",
+                initialize=lambda: _start_store(state),
+                release=lambda: _stop_store(state),
                 depends_on=("composition",),
-                description="Persist contributed schedules (idempotent)",
+                description="Schedule store startup and shutdown",
             )
         )
         lifecycle.register(
             LifecycleComponent(
-                name="store",
-                initialize=lambda: _start_store(state),
-                release=lambda: _stop_store(state),
-                depends_on=("composition", "materials"),
-                description="Schedule store startup and shutdown",
+                name="materials",
+                initialize=lambda: _materialise(state, self._root),
+                depends_on=("composition", "store"),
+                description="Reconcile contributed schedules (idempotent)",
             )
         )
         lifecycle.register(
@@ -202,7 +202,7 @@ class Scheduler:
             LifecycleComponent(
                 name="loop",
                 initialize=lambda: _start_loop(state, supervisor, stop_event, self._poll_seconds),
-                depends_on=("store", "background"),
+                depends_on=("store", "materials", "background"),
                 description="Scheduling poll loop (owned by the task supervisor)",
             )
         )

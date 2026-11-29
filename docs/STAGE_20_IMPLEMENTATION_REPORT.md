@@ -108,18 +108,18 @@ Real runs, not inspection:
 ```
 ruff check src/ tests/                        All checks passed
 ruff format --check src/ tests/                clean
-mypy src/                                     Success: 100 source files
+mypy src/                                     Success: 101 source files
 import-linter lint                            10 contracts kept, 0 broken
 contracts check / enforce                     schemas in sync; compatibility passed
 semgrep --config .semgrep src/                13 rules, 0 findings
 supply-chain check                            PASSED, 0 vulnerabilities
 ci audit                                      Workflow audit PASSED
 uv lock --check                               Resolved 114 packages
-pytest                                        1584 passed, 1 skipped, 9 xfailed
+pytest                                        1628 passed, 1 skipped, 9 xfailed
 coverage                                      100.00% (fail_under = 100)
 ```
 
-`tests/scheduling/` — 177 tests:
+`tests/scheduling/` — 217 tests:
 
 - recurrence and DST (worked expected values), cron parsing and bounds, interval
   arithmetic, `first_occurrence` inclusivity, end-bounded termination;
@@ -140,7 +140,12 @@ coverage                                      100.00% (fail_under = 100)
   signal handler registration tolerant of unsupported platforms, no FastAPI
   import, `runpy` main guard;
 - adversarial: malformed persisted records, naive persisted instants, unknown
-  fields, redelivery dedup.
+  fields, redelivery dedup;
+- review corrections: an open recurrence-strategy registry (a brand-new
+  `"fortnightly"` kind validates end-to-end without touching the model or
+  runtime), deleted-schedule tombstones (a contribution cannot resurrect an
+  operator deletion; an explicit create can), and a clock-skew budget that
+  prevents a forward-skewed rival from reclaiming a live lease.
 
 ## 5. Deliberate limitations
 
@@ -152,3 +157,15 @@ coverage                                      100.00% (fail_under = 100)
   than approximate.
 - The poll loop is interval-based; there is no leader election or in-process cron
   wake-up optimisation. That belongs to a later stage if measured as a need.
+
+## 6. Reviewer findings addressed
+
+| Finding | Resolution |
+|---|---|
+| 1. Startup order | Store starts before materialisation; the in-memory store refuses every operation until `start()`, so the regression fails a test rather than passing silently. |
+| 2. Payload not delivered | The envelope payload is `ScheduledInvocation` carrying `target.payload` verbatim as immutable `FrozenJSON`; nothing is hardcoded and the scheduler never interprets it. |
+| 3. Factory bypasses durability | Durability is enforced on the *selected store*, not on how it was chosen: any store declaring `durable = False` is rejected in a durable environment, including one returned by a factory. |
+| 4. Multi-scheduler guarantees | Fencing tokens reject stale finalises; progress updates use compare-and-swap on `revision`; lease liveness reads only supplied timestamps, and a `clock_skew_seconds` budget absorbs forward skew so a rival cannot reclaim a live lease. At-least-once (not exactly-once) is stated explicitly. |
+| 5. Deleted schedules return | `delete_schedule` records a tombstone; reconciliation reads `is_deleted` and distinguishes "never materialised" from "intentionally removed". Only an explicit `create` clears it. Drift is reconciled through compare-and-swap so a race never clobbers newer state. |
+| 6. Closed recurrence set | `RecurrenceStrategy` protocol plus `RecurrenceRegistry`, dispatched by registered `kind`; `ScheduleDefinition.kind` is an open string. A custom kind works without editing the model or runtime. |
+| 7. Cron edge cases | Whole-minute occurrences only (a non-zero second is not an occurrence), and day-of-month/day-of-week wildcard status is taken from the written expression, so `1-31` stays a restriction. Both have dedicated regression tests. |

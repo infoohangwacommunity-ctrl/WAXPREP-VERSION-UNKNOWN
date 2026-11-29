@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from waxprep.scheduling.clock import FrozenClock, SystemClock
-from waxprep.scheduling.errors import ScheduleDefinitionError
+from waxprep.scheduling.errors import ScheduleDefinitionError, ScheduleStoreError
 from waxprep.scheduling.memory import InMemoryScheduleStore
 from waxprep.scheduling.models import (
     MisfirePolicy,
@@ -24,6 +24,7 @@ from waxprep.scheduling.models import (
     ScheduleTarget,
     derive_occurrence_id,
     derive_schedule_id,
+    evolve,
 )
 
 pytestmark = pytest.mark.unit
@@ -199,6 +200,24 @@ class TestRecord:
         with pytest.raises(ScheduleDefinitionError, match="timezone-aware"):
             record(created_at=datetime(2026, 1, 1))
 
+    def test_iso_string_instant_is_accepted_and_normalised(self):
+        built = ScheduleDefinition(
+            kind=ScheduleKind.INTERVAL,
+            start_at="2026-01-01T13:00:00+01:00",
+            interval_seconds=60,
+        )
+        assert built.start_at == datetime(2026, 1, 1, 12, tzinfo=UTC)
+
+    def test_malformed_iso_instant_is_rejected(self):
+        with pytest.raises(ScheduleDefinitionError, match="ISO-8601"):
+            ScheduleDefinition(
+                kind=ScheduleKind.INTERVAL, start_at="not-a-date", interval_seconds=60
+            )
+
+    def test_non_instant_value_is_left_for_pydantic_to_reject(self):
+        with pytest.raises(ValidationError):
+            ScheduleDefinition(kind=ScheduleKind.INTERVAL, start_at=12345, interval_seconds=60)  # type: ignore[arg-type]
+
     def test_instants_normalised_to_utc(self):
         built = record(created_at=datetime(2026, 1, 1, 13, tzinfo=zone_lagos()))
         assert built.created_at == datetime(2026, 1, 1, 12, tzinfo=UTC)
@@ -206,7 +225,8 @@ class TestRecord:
 
 class TestInMemoryStoreContract:
     def _store(self) -> InMemoryScheduleStore:
-        return InMemoryScheduleStore()
+        """A started store: the adapter refuses use before ``start()``."""
+        return InMemoryScheduleStore.started_for_testing()
 
     def test_save_get_list_delete(self):
         async def scenario():
@@ -237,8 +257,8 @@ class TestInMemoryStoreContract:
             now = START
             first = occurrence(now, claimed_at=now, lease_expires_at=now + timedelta(minutes=5))
             second = occurrence(now, claimed_at=now, lease_expires_at=now + timedelta(minutes=5))
-            assert await store.claim_occurrence(first) is True
-            assert await store.claim_occurrence(second) is False
+            assert await store.claim_occurrence(first) == 1
+            assert await store.claim_occurrence(second) is None
 
         asyncio.run(scenario())
 
@@ -251,7 +271,7 @@ class TestInMemoryStoreContract:
                 for _ in range(20)
             ]
             results = await asyncio.gather(*(store.claim_occurrence(o) for o in made))
-            assert sum(results) == 1
+            assert sum(result is not None for result in results) == 1
 
         asyncio.run(scenario())
 
@@ -261,12 +281,14 @@ class TestInMemoryStoreContract:
             first = occurrence(
                 START, claimed_at=START, lease_expires_at=START + timedelta(minutes=1)
             )
-            assert await store.claim_occurrence(first) is True
+            assert await store.claim_occurrence(first) == 1
             later = START + timedelta(minutes=5)
             again = occurrence(
                 START, claimed_at=later, lease_expires_at=later + timedelta(minutes=5)
             )
-            assert await store.claim_occurrence(again) is True
+            # Reclaiming takes a strictly higher fence, which fences out the
+            # original holder's late finalise.
+            assert await store.claim_occurrence(again) == 2
 
         asyncio.run(scenario())
 
@@ -276,12 +298,13 @@ class TestInMemoryStoreContract:
             claimed = occurrence(
                 START, claimed_at=START, lease_expires_at=START + timedelta(minutes=1)
             )
-            await store.claim_occurrence(claimed)
-            await store.finalise_occurrence(
-                claimed.model_copy(update={"status": OccurrenceStatus.DISPATCHED})
+            fence = await store.claim_occurrence(claimed)
+            assert fence is not None
+            assert await store.finalise_occurrence(
+                evolve(claimed, fence=fence, status=OccurrenceStatus.DISPATCHED)
             )
             far = START + timedelta(days=30)
-            assert await store.claim_occurrence(occurrence(START, claimed_at=far)) is False
+            assert await store.claim_occurrence(occurrence(START, claimed_at=far)) is None
 
         asyncio.run(scenario())
 
@@ -291,9 +314,10 @@ class TestInMemoryStoreContract:
             claimed = occurrence(
                 START, claimed_at=START, lease_expires_at=START + timedelta(minutes=5)
             )
-            await store.claim_occurrence(claimed)
+            fence = await store.claim_occurrence(claimed)
+            assert fence is not None
             await store.finalise_occurrence(
-                claimed.model_copy(update={"status": OccurrenceStatus.FAILED})
+                evolve(claimed, fence=fence, status=OccurrenceStatus.FAILED)
             )
             assert (
                 await store.claim_occurrence(
@@ -301,7 +325,7 @@ class TestInMemoryStoreContract:
                         START, claimed_at=START, lease_expires_at=START + timedelta(minutes=5)
                     )
                 )
-                is True
+                == 2
             )
 
         asyncio.run(scenario())
@@ -320,10 +344,11 @@ class TestInMemoryStoreContract:
             claimed = occurrence(
                 START, claimed_at=START, lease_expires_at=START + timedelta(minutes=5)
             )
-            await store.claim_occurrence(claimed)
+            fence = await store.claim_occurrence(claimed)
+            assert fence is not None
             assert await store.has_unsettled_occurrence("waxprep.test.schedule") is True
             await store.finalise_occurrence(
-                claimed.model_copy(update={"status": OccurrenceStatus.DISPATCHED})
+                evolve(claimed, fence=fence, status=OccurrenceStatus.DISPATCHED)
             )
             assert await store.has_unsettled_occurrence("waxprep.test.schedule") is False
 
@@ -345,14 +370,16 @@ class TestInMemoryStoreContract:
     def test_retention_prunes_terminal_occurrences(self):
         async def scenario():
             store = InMemoryScheduleStore(retention=3)
+            await store.start()
             for hour in range(6):
                 instant = START + timedelta(hours=hour)
                 claimed = occurrence(
                     instant, claimed_at=instant, lease_expires_at=instant + timedelta(minutes=5)
                 )
-                await store.claim_occurrence(claimed)
+                fence = await store.claim_occurrence(claimed)
+                assert fence is not None
                 await store.finalise_occurrence(
-                    claimed.model_copy(update={"status": OccurrenceStatus.DISPATCHED})
+                    evolve(claimed, fence=fence, status=OccurrenceStatus.DISPATCHED)
                 )
             assert await store.get_occurrence("waxprep.test.schedule", START) is None
 
@@ -364,12 +391,144 @@ class TestInMemoryStoreContract:
 
     def test_start_stop_tracked(self):
         async def scenario():
-            store = self._store()
+            store = InMemoryScheduleStore()
             assert store.started is False
             await store.start()
             assert store.started is True
             await store.stop()
             assert store.started is False
+
+        asyncio.run(scenario())
+
+    def test_is_not_durable(self):
+        assert InMemoryScheduleStore().durable is False
+
+    def test_operations_refuse_to_run_before_start(self):
+        """A store used before start() fails loudly instead of half-working.
+
+        This is what makes the scheduler's startup ordering observable: a
+        materialise step that runs before the store is started cannot quietly
+        succeed against the in-memory adapter and then break against a real
+        database that needs its connection ready first.
+        """
+
+        async def scenario():
+            store = InMemoryScheduleStore()
+            with pytest.raises(ScheduleStoreError, match="before it was started"):
+                await store.save_schedule(record("a.b"))
+            with pytest.raises(ScheduleStoreError, match="before it was started"):
+                await store.list_schedules()
+
+        asyncio.run(scenario())
+
+    def test_compare_and_swap_applies_only_on_matching_revision(self):
+        async def scenario():
+            store = self._store()
+            await store.save_schedule(record("a.b"))
+            loaded = await store.get_schedule("a.b")
+            assert loaded is not None
+            assert (
+                await store.compare_and_swap_schedule(
+                    evolve(loaded, updated_at=START), expected_revision=loaded.revision
+                )
+                is True
+            )
+            # A second writer holding the same stale revision now loses.
+            assert (
+                await store.compare_and_swap_schedule(
+                    evolve(loaded, updated_at=START), expected_revision=loaded.revision
+                )
+                is False
+            )
+
+        asyncio.run(scenario())
+
+    def test_compare_and_swap_rejects_a_deleted_schedule(self):
+        async def scenario():
+            store = self._store()
+            await store.save_schedule(record("a.b"))
+            loaded = await store.get_schedule("a.b")
+            assert loaded is not None
+            await store.delete_schedule("a.b")
+            assert (
+                await store.compare_and_swap_schedule(loaded, expected_revision=loaded.revision)
+                is False
+            )
+
+        asyncio.run(scenario())
+
+    def test_concurrent_claims_and_finalises_never_double_dispatch(self):
+        """Stress the claim/finalise surface under real interleaving.
+
+        Twenty schedulers race for the same occurrence; exactly one may dispatch.
+        Then the winner's finalise must be the only one that lands.
+        """
+
+        async def scenario():
+            store = self._store()
+            now = START
+            claimers = [
+                occurrence(now, claimed_at=now, lease_expires_at=now + timedelta(minutes=5))
+                for _ in range(20)
+            ]
+            fences = await asyncio.gather(*(store.claim_occurrence(c) for c in claimers))
+            winners = [(c, f) for c, f in zip(claimers, fences, strict=True) if f is not None]
+            assert len(winners) == 1
+            winner_claim, winner_fence = winners[0]
+            # Every loser tries to finalise too; none may succeed.
+            results = await asyncio.gather(
+                *(
+                    store.finalise_occurrence(
+                        evolve(
+                            c, fence=f if f is not None else 0, status=OccurrenceStatus.DISPATCHED
+                        )
+                    )
+                    for c, f in zip(claimers, fences, strict=True)
+                    if f is None
+                ),
+                return_exceptions=True,
+            )
+            assert all(result is False for result in results)
+            assert (
+                await store.finalise_occurrence(
+                    evolve(winner_claim, fence=winner_fence, status=OccurrenceStatus.DISPATCHED)
+                )
+                is True
+            )
+            settled = await store.get_occurrence("waxprep.test.schedule", START)
+            assert settled is not None
+            assert settled.status is OccurrenceStatus.DISPATCHED
+
+        asyncio.run(scenario())
+
+    def test_stale_fence_finalise_is_refused(self):
+        """The original holder cannot finalise after a reclaim took a higher fence."""
+
+        async def scenario():
+            store = self._store()
+            first = occurrence(
+                START, claimed_at=START, lease_expires_at=START + timedelta(minutes=1)
+            )
+            stale_fence = await store.claim_occurrence(first)
+            assert stale_fence == 1
+            later = START + timedelta(minutes=5)
+            winner_fence = await store.claim_occurrence(
+                occurrence(START, claimed_at=later, lease_expires_at=later + timedelta(minutes=5))
+            )
+            assert winner_fence == 2
+            assert (
+                await store.finalise_occurrence(
+                    evolve(first, fence=stale_fence, status=OccurrenceStatus.DISPATCHED)
+                )
+                is False
+            )
+            # The winner can still finalise.
+            assert (
+                await store.finalise_occurrence(
+                    evolve(first, fence=winner_fence, status=OccurrenceStatus.DISPATCHED)
+                )
+                is True
+            )
 
         asyncio.run(scenario())
 

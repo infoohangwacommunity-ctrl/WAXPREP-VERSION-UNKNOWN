@@ -37,12 +37,14 @@ from waxprep.contracts.interfaces import (
 from waxprep.contracts.models import (
     ContractModel,
     ErrorDetail,
+    FrozenJSON,
     OperationDeferred,
     OperationFailure,
     OperationRejected,
     OperationResult,
     OperationStatus,
     OperationSuccess,
+    ScheduledInvocation,
 )
 from waxprep.contracts.schema import (
     ContractSchemaRegistry,
@@ -111,4 +113,6 @@ __all__ = [
     "load_decisions",
     "load_schema",
     "validate_contract",
+    "FrozenJSON",
+    "ScheduledInvocation",
 ]

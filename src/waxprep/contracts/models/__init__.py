@@ -1,6 +1,6 @@
 """Typed communication data models (Stage 17)."""
 
-from waxprep.contracts.models.base import ContractModel
+from waxprep.contracts.models.base import ContractModel, FrozenDict, FrozenJSON
 from waxprep.contracts.models.result import (
     ErrorDetail,
     OperationDeferred,
@@ -10,9 +10,12 @@ from waxprep.contracts.models.result import (
     OperationStatus,
     OperationSuccess,
 )
+from waxprep.contracts.models.schedule import ScheduledInvocation
 
 __all__ = [
     "ContractModel",
+    "FrozenDict",
+    "FrozenJSON",
     "ErrorDetail",
     "OperationDeferred",
     "OperationFailure",
@@ -20,4 +23,5 @@ __all__ = [
     "OperationResult",
     "OperationStatus",
     "OperationSuccess",
+    "ScheduledInvocation",
 ]

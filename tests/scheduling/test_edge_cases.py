@@ -148,6 +148,7 @@ class TestRuntimeDefensiveBranches:
 
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             record = _record(
                 definition=ScheduleDefinition(
                     kind=ScheduleKind.INTERVAL,
@@ -171,6 +172,7 @@ class TestRuntimeDefensiveBranches:
 
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             await store.save_schedule(_record(next_due_at=None))
             runtime, dispatcher = self._runtime(store)
             await runtime.tick(now=START)
@@ -183,6 +185,7 @@ class TestRuntimeDefensiveBranches:
     def test_future_cursor_is_not_completed(self):
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             await store.save_schedule(_record(next_due_at=START + timedelta(hours=5)))
             runtime, _dispatcher = self._runtime(store)
             await runtime.tick(now=START)
@@ -194,6 +197,7 @@ class TestRuntimeDefensiveBranches:
     def test_mark_completed_is_idempotent(self):
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             completed = _record(next_due_at=None, state=ScheduleState.COMPLETED)
             await store.save_schedule(completed)
             runtime, _dispatcher = self._runtime(store)
@@ -206,6 +210,7 @@ class TestRuntimeDefensiveBranches:
     def test_skip_when_claim_already_taken_returns_none(self):
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             await store.save_schedule(_record())
             runtime, _dispatcher = self._runtime(store)
             # A live claim from another scheduler makes both dispatch and skip
@@ -223,6 +228,7 @@ class TestRuntimeDefensiveBranches:
     def test_advance_completes_when_next_is_past_end(self):
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             record = _record(
                 definition=ScheduleDefinition(
                     kind=ScheduleKind.INTERVAL,
@@ -245,6 +251,7 @@ class TestRuntimeDefensiveBranches:
 
         async def scenario():
             store = InMemoryScheduleStore()
+            await store.start()
             await store.save_schedule(
                 _record(
                     next_due_at=START,
@@ -358,7 +365,9 @@ class TestManagerEdgeCases:
         async def scenario():
             from waxprep.scheduling.clock import FrozenClock
 
-            manager = ScheduleManager(store=InMemoryScheduleStore(), clock=FrozenClock(START))
+            manager = ScheduleManager(
+                store=InMemoryScheduleStore.started_for_testing(), clock=FrozenClock(START)
+            )
             assert await manager.materialise(()) == ()
 
         asyncio.run(scenario())
@@ -367,7 +376,9 @@ class TestManagerEdgeCases:
         async def scenario():
             from waxprep.scheduling.clock import FrozenClock
 
-            manager = ScheduleManager(store=InMemoryScheduleStore(), clock=FrozenClock(START))
+            manager = ScheduleManager(
+                store=InMemoryScheduleStore.started_for_testing(), clock=FrozenClock(START)
+            )
             await manager.create(
                 ScheduleSpec(
                     name="waxprep.test.schedule",
@@ -425,7 +436,8 @@ class TestRecurrenceFinishedBranches:
                 return "x"
 
         return SchedulingRuntime(
-            store=InMemoryScheduleStore(), dispatcher=DueOccurrenceDispatcher(_Null())
+            store=InMemoryScheduleStore.started_for_testing(),
+            dispatcher=DueOccurrenceDispatcher(_Null()),
         )
 
     def test_null_cursor_finished(self):
@@ -472,6 +484,7 @@ class TestSkipClaimRaces:
                     return "x"
 
             store = InMemoryScheduleStore()
+            await store.start()
             record = _record(policy=SchedulePolicy(expiration_seconds=10))
             await store.save_schedule(record)
             # Pre-claim the instant with an unexpired lease as another owner.
