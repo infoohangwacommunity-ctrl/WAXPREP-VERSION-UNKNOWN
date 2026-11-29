@@ -164,9 +164,17 @@ store exposes exactly the atomic primitives that handoff needs:
   `DISPATCHED` one never is.
 * `finalise_occurrence(occurrence)` — record the terminal outcome.
 
-Duplicate dispatch is therefore impossible even with several scheduler
-processes: `claim` is first-writer-wins. Read-modify-write around a `get` would
-not be safe, so the interface does not offer one.
+**Atomic claim gives mutual exclusion among live schedulers, not exactly-once
+dispatch.** `claim` is first-writer-wins, so two running scheduler processes
+cannot both hold the same occurrence at the same time: the second sees the
+`DISPATCHED` mark or the live lease and backs off. Read-modify-write around a
+`get` would not be safe, so the interface does not offer one.
+
+This is a concurrency guarantee, not a delivery guarantee. A crash *after* the
+background boundary accepts the dispatch but *before* `DISPATCHED` is recorded
+leaves the occurrence reclaimable, so it is submitted again. Delivery is
+therefore **at-least-once** — see §7. Do not describe duplicate dispatch as
+"impossible"; describe it as "never concurrent, but possible across a crash".
 
 An adapter that cannot make those two operations atomic (no unique constraint or
 transaction) must not claim durable support.

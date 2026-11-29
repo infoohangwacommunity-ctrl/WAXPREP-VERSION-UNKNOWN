@@ -1,0 +1,136 @@
+# Documentation Index
+
+**Status:** Active — documentation index
+**Owner:** Navigation only. Each entry links to the document that owns the subject.
+
+Start here. Every active document under `docs/` is listed, with one sentence of
+purpose and its role. If a document is not in this index, it is either missing or
+should be added.
+
+Roles: **Authoritative** — owns the subject. **Procedural** — how to do
+something. **Historical** — records a past state. **Archived** — superseded, not
+current guidance.
+
+---
+
+## 1. Start here
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`README.md`](../README.md) | Project identity, verified current status, entry links | Authoritative (entry point) |
+| [`AGENTS.md`](../AGENTS.md) | Repository-wide working agreement for developers and agents | Authoritative (working agreement) |
+| [`docs/DOCUMENTATION_GOVERNANCE.md`](DOCUMENTATION_GOVERNANCE.md) | Documentation ownership, truth labels, update triggers, review policy | Authoritative (policy) |
+
+## 2. Repository working agreement and governance
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`AGENTS.md`](../AGENTS.md) | Mandatory repository working agreement | Authoritative |
+| [`docs/DOCUMENTATION_GOVERNANCE.md`](DOCUMENTATION_GOVERNANCE.md) | Documentation policy and authority map | Authoritative |
+| [`docs/PR_REVIEW_CHECKLIST.md`](PR_REVIEW_CHECKLIST.md) | Operational pre-merge checklist | Procedural |
+
+## 3. Architecture and subsystem contracts
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/ARCHITECTURE_BOUNDARIES.md`](ARCHITECTURE_BOUNDARIES.md) | Package ownership, dependency direction, enforced Import Linter contracts | Authoritative |
+| [`docs/DEPENDENCY_INJECTION_AND_COMPOSITION.md`](DEPENDENCY_INJECTION_AND_COMPOSITION.md) | Composition root, dependency graph and lifetime design | Authoritative |
+| [`docs/APPLICATION_LIFECYCLE.md`](APPLICATION_LIFECYCLE.md) | Lifecycle state machine and component orchestration design | Authoritative |
+| [`docs/LIFECYCLE_OPERATIONS.md`](LIFECYCLE_OPERATIONS.md) | Runtime startup/shutdown behaviour and readiness transitions | Authoritative |
+| [`docs/INTERNAL_COMMUNICATION_CONTRACTS.md`](INTERNAL_COMMUNICATION_CONTRACTS.md) | Typed contracts at subsystem boundaries | Authoritative |
+| [`docs/CONTRACT_EVOLUTION.md`](CONTRACT_EVOLUTION.md) | Contract versioning and compatibility rules | Authoritative |
+| [`docs/BACKGROUND_EXECUTION.md`](BACKGROUND_EXECUTION.md) | Job execution, worker mechanics, submission boundary | Authoritative |
+| [`docs/SCHEDULING.md`](SCHEDULING.md) | Recurrence, occurrence identity, claims, leases, dispatch, delivery guarantee | Authoritative |
+| [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
+| [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
+| [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling and security controls | Authoritative |
+| [`contracts/README.md`](../contracts/README.md) | Contract schemas and generated artefacts | Authoritative |
+
+## 4. Engineering standards and contributor workflow
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/ENGINEERING-STANDARDS.md`](ENGINEERING-STANDARDS.md) | Canonical mandatory engineering rules | Authoritative |
+| [`docs/CONTRIBUTING.md`](CONTRIBUTING.md) | Setup, branch, test and submission workflow | Procedural |
+
+## 5. Stage specifications and implementation reports
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/STAGE_10_CI_SPECIFICATION.md`](STAGE_10_CI_SPECIFICATION.md) | CI/acceptance specification | Historical |
+| [`docs/STAGE_10_IMPLEMENTATION_REPORT.md`](STAGE_10_IMPLEMENTATION_REPORT.md) | Stage 10 implementation evidence | Historical |
+| [`docs/STAGE_10_CORRECTION_REPORT.md`](STAGE_10_CORRECTION_REPORT.md) | Stage 10 correction record | Historical |
+| [`docs/STAGE_11_CORRECTION_REPORT.md`](STAGE_11_CORRECTION_REPORT.md) | Stage 11 correction record (no separate Stage 11 implementation report exists; see Stages 12–15) | Historical |
+| [`docs/STAGE_11_HARDENING_REPORT.md`](STAGE_11_HARDENING_REPORT.md) | Stage 11 hardening record | Historical |
+| [`docs/STAGE_12_15_IMPLEMENTATION_REPORT.md`](STAGE_12_15_IMPLEMENTATION_REPORT.md) | Stages 12–15 implementation evidence | Historical |
+| [`docs/STAGE_12_15_CORRECTION_REPORT.md`](STAGE_12_15_CORRECTION_REPORT.md) | Stages 12–15 correction record | Historical |
+| [`docs/STAGE_16_IMPLEMENTATION_REPORT.md`](STAGE_16_IMPLEMENTATION_REPORT.md) | Stage 16 lifecycle implementation evidence | Historical |
+| [`docs/STAGE_17_IMPLEMENTATION_REPORT.md`](STAGE_17_IMPLEMENTATION_REPORT.md) | Stage 17 implementation evidence | Historical |
+| [`docs/STAGE_18_IMPLEMENTATION_REPORT.md`](STAGE_18_IMPLEMENTATION_REPORT.md) | Stage 18 composition implementation evidence | Historical |
+| [`docs/STAGE_19_IMPLEMENTATION_REPORT.md`](STAGE_19_IMPLEMENTATION_REPORT.md) | Stage 19 background execution evidence | Historical |
+| [`docs/STAGE_20_IMPLEMENTATION_REPORT.md`](STAGE_20_IMPLEMENTATION_REPORT.md) | Stage 20 scheduling implementation evidence | Historical |
+
+Implementation reports record what shipped and what was corrected. They are not
+current design authority; for current behaviour link to the subsystem document
+in section 3.
+
+## 6. Testing, quality gate, CI and security
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`tests/README.md`](../tests/README.md) | Test directory layout, CI matrix categories, coverage semantics | Authoritative |
+| [`docs/COMPOSITION_TESTING.md`](COMPOSITION_TESTING.md) | Composition testing approach | Procedural |
+| [`docs/CONTRACT_TESTING.md`](CONTRACT_TESTING.md) | Contract testing approach | Procedural |
+| [`docs/LIFECYCLE_TESTING.md`](LIFECYCLE_TESTING.md) | Lifecycle testing approach | Procedural |
+| [`docs/CI_ACCEPTANCE_POLICY.md`](CI_ACCEPTANCE_POLICY.md) | What "accepted" means and which evidence is required | Authoritative |
+| [`docs/CI_OPERATIONS.md`](CI_OPERATIONS.md) | Operating and diagnosing the CI workflows | Procedural |
+| [`docs/CI_SECURITY.md`](CI_SECURITY.md) | CI security controls and workflow hardening | Authoritative |
+| [`docs/DETECTOR_SPECIFICATION.md`](DETECTOR_SPECIFICATION.md) | Coverage-gap detector specification | Historical |
+| [`docs/security/DEPENDENCY_EXCEPTION_POLICY.md`](security/DEPENDENCY_EXCEPTION_POLICY.md) | Scoped dependency-vulnerability exceptions | Authoritative |
+| [`docs/security/STAGE_09_DEPENDENCY_SECURITY.md`](security/STAGE_09_DEPENDENCY_SECURITY.md) | Stage 9 dependency-security record | Historical |
+
+## 7. Configuration and environment setup
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/CONFIGURATION_REFERENCE.md`](CONFIGURATION_REFERENCE.md) | Canonical catalogue of settings, defaults, types and secret classification | Authoritative |
+| [`docs/ENVIRONMENT_SETUP.md`](ENVIRONMENT_SETUP.md) | How to supply values locally and in supported deployments | Procedural |
+
+## 8. Operations and runbooks
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/OPERATIONS_RUNBOOK.md`](OPERATIONS_RUNBOOK.md) | Operational diagnosis and response procedures | Procedural |
+
+## 9. Implementation and correction reports
+
+Correction reports (Stage 10, 11, 12–15) are listed with the stage reports in
+section 5. They are historical evidence of defects found and their resolution.
+
+## 10. Historical archive
+
+Nothing in `docs/archive/` is current guidance.
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/archive/IMPLEMENTATION_PLAN.md`](archive/IMPLEMENTATION_PLAN.md) | Original multi-stage plan | Archived |
+| [`docs/archive/STAGE_01_02_SPEC.md`](archive/STAGE_01_02_SPEC.md) | Stages 1–2 specification | Archived |
+| [`docs/archive/STAGE_03_ARCHITECTURE.md`](archive/STAGE_03_ARCHITECTURE.md) | Original Stage 3 architecture (superseded by `ARCHITECTURE_BOUNDARIES.md`) | Archived |
+| [`docs/archive/STAGE03_BOUNDARIES.md`](archive/STAGE03_BOUNDARIES.md) | Stage 3 boundary notes (superseded by `ARCHITECTURE_BOUNDARIES.md`) | Archived |
+| [`docs/archive/STAGE06_STATIC_ANALYSIS_RESEARCH.md`](archive/STAGE06_STATIC_ANALYSIS_RESEARCH.md) | Stage 6 static-analysis research | Archived |
+| [`docs/archive/STAGE_07_STATIC_ANALYSIS.md`](archive/STAGE_07_STATIC_ANALYSIS.md) | Stage 7 static-analysis record | Archived |
+| [`docs/archive/TEST_PLAN_STAGE_03.md`](archive/TEST_PLAN_STAGE_03.md) | Stage 3 test plan | Archived |
+| [`docs/archive/FUNDATION_CORRECTION_REPORT.md`](archive/FUNDATION_CORRECTION_REPORT.md) | Early foundation correction record | Archived |
+| [`docs/archive/INDEPENDENT_AUDIT_STAGE_01_07.md`](archive/INDEPENDENT_AUDIT_STAGE_01_07.md) | Independent audit of Stages 1–7 | Archived |
+
+---
+
+## Adding or moving a document
+
+1. Choose the authority: check the map in
+   [`DOCUMENTATION_GOVERNANCE.md`](DOCUMENTATION_GOVERNANCE.md#authority-map).
+   If the subject already has an owner, update it — do not create a second
+   document.
+2. Add the entry here, in the section that matches its role.
+3. Update every inbound link in the same pull request.
+4. Give the new document a status line stating its role.

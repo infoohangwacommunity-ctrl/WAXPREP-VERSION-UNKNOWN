@@ -1,8 +1,9 @@
-# WaxPrep Foundation - Boundary Rules (Stages 03, 16-19)
+# WaxPrep Foundation - Boundary Rules (Stages 03, 16-20)
 
-**Version:** 1.2
+**Version:** 1.5
+**Status:** Active — authoritative for package boundaries
 **Python Requirement:** >=3.14,<3.15
-**Last updated:** 2026-11-28 — Stage 18 composition and registry-selection correction
+**Last updated:** 2026-11-29 — Stage 20 scheduling boundary; version metadata reconciled (header previously said 1.2/Stage 18 while the footer said 1.4/Stage 20)
 
 ---
 
@@ -521,12 +522,12 @@ These boundaries ensure:
 | `composition/` | Yes (selection boundary) | No | No | Yes (selects adapters) |
 | `background/` | No | No | No | Taskiq (framework adapter only) |
 | `worker.py` | No | No | No (composition/background) | No |
-| `scheduling/` | No | No | No | No (Stage 19 protocol only) |
+| `scheduling/` | No | No | No | No (background handoff protocol only) |
 | `scheduler.py` | No | No | No (composition/scheduling) | No |
 | `main.py` | No (composition selects) | No | Yes | No |
 | `middleware/` | No | No | Yes (Starlette) | No |
 
 ---
 
-*Document version: 1.4*
-*Last updated: 2026-11-28 — Stage 20 scheduling infrastructure boundary*
+*Document version: 1.5*
+*Last updated: 2026-11-29 — Stage 20 scheduling boundary; version metadata reconciled with the header*

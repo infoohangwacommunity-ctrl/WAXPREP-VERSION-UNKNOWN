@@ -1,5 +1,7 @@
 # Stage 20 Implementation Report — Scheduling Infrastructure
 
+**Status:** Historical — implementation evidence. Not current design authority;
+the current scheduling contract is [`docs/SCHEDULING.md`](SCHEDULING.md).
 **Base:** `e431a2a` (main).
 **Scope:** time-zone-aware schedule definitions, recurrence with DST correctness,
 durable schedule state, atomic claim and dedup, an explicit distributed handoff
@@ -45,8 +47,17 @@ workflow engine, a dashboard or HTTP API, and no second lifecycle or DI system.
   registry. Storage selection fails closed: no factory outside development/test
   raises `UnsafeSchedulingConfigurationError`.
 - **Entrypoint.** `waxprep-scheduler` / `python -m waxprep.scheduler`, ordered
-  configuration → composition → materials → store → background → loop, with the
+  configuration → composition → store → materials → background → loop, with the
   loop under the Stage 16 supervisor and reverse-order shutdown.
+
+  > **Correction (2026-11-29).** An earlier revision of this report stated the
+  > order as `composition → materials → store → background → loop`. That was the
+  > order at the time of writing and it was wrong: materialising schedules (and
+  > reconciling them against the store) must happen *after* the store is started,
+  > otherwise reconciliation runs against an unopened store. The store-before-
+  > materials ordering was fixed in the Stage 20 review pass. The authoritative
+  > sequence is the one stated above and in `src/waxprep/scheduler.py`'s module
+  > docstring: composition → store → materials → background → loop.
 - **Integrations.** Stage 17 envelopes for dispatch, Stage 19 `submit` as the
   only execution path, Stage 15 typed errors (WAX-8001…8009), Stage 16 lifecycle
   and supervision, Stage 18 composition.

@@ -432,10 +432,12 @@ class TestMainExceptionHandlers:
 class TestMainReadinessFailurePaths:
     """Test each readiness check failure path (lines 205, 212, 219, 225, 231).
 
-    The TestClient lifespan calls register_defaults on startup. To test failure
-    paths we need registries that are NOT re-populated by the lifespan, but
-    that DO have the *other* registries populated so we can target each one
-    individually.
+    The TestClient lifespan registers the *composed* adapters, so a plain client
+    starts with populated registries. To test failure paths we clear one piece
+    of app state at a time, leaving the rest in place so each test targets a
+    single check. Readiness compares against the selected adapter names, so a
+    test that wants a "missing" adapter must remove the registry (or the
+    registration) that holds the selected name.
     """
 
     @pytest.fixture

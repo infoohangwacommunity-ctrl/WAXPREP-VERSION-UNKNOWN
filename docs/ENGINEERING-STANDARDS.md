@@ -1,614 +1,387 @@
 # Engineering Standards — WaxPrep
 
-> **Philosophy:** Standards are guardrails, not bureaucracy. The goal is readable, consistent, safe code that stays flexible as real channels, context, and teaching logic arrive later.
+**Status:** Active — authoritative engineering rules
+**Version:** 2.0
+**Last updated:** 2026-11-29
 
-> **Land Not House:** We are creating land, not a finished house with pre-built rooms. Unrelated components must not become tightly coupled. Clear boundaries protect flexibility.
+> **Philosophy.** Standards are guardrails, not bureaucracy. The goal is
+> readable, consistent, safe code that stays flexible as real channels, context
+> and teaching logic arrive later.
 
-This document captures the engineering standards for the WaxPrep codebase. It is informed by production Python/FastAPI practice and the specific needs of this multi-channel AI tutoring system.
+> **Land, not house.** We are building land, not a finished house with
+> pre-built rooms. Unrelated components must not become tightly coupled. Clear
+> boundaries protect flexibility.
 
----
-
-## Table of Contents
-
-1. [Philosophy](#philosophy)
-2. [Naming Conventions](#naming-conventions)
-3. [File Organization](#file-organization)
-4. [Type Safety](#type-safety)
-5. [Error Handling](#error-handling)
-6. [Documentation](#documentation)
-7. [Architecture Boundaries](#architecture-boundaries)
-8. [Adding New Components](#adding-new-components)
-9. [Testing Standards](#testing-standards)
-10. [Code Quality Tools](#code-quality-tools)
-11. [PR Review Checklist](#pr-review-checklist)
+This document owns the mandatory engineering rules. It is referenced by
+[`AGENTS.md`](../AGENTS.md), [`docs/CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`docs/PR_REVIEW_CHECKLIST.md`](PR_REVIEW_CHECKLIST.md); those documents link
+here rather than restating these rules.
 
 ---
 
-## Philosophy
+## Contents
 
-### Guardrails, Not Bureaucracy
-
-Standards exist to:
-- Make code readable quickly
-- Catch type errors and bad imports early
-- Handle errors consistently
-- Enable new components without breaking flexibility
-
-They do NOT exist to:
-- Add unnecessary ceremony
-- Lock the product into rigid categories
-- Force premature structure
-
-### Land Not House
-
-- The AI must learn the student over time
-- We must not force students into permanent categories or rigid conversational paths
-- Channels, models, and tools must stay swappable
-- Unrelated components must not become tightly coupled
-
-### Dependency Direction
-
-**Outer → Inner. Never the reverse.**
-
-```
-messaging/ ──→ core/, registries/
-context/   ──→ core/
-services/  ──→ core/, messaging/, context/, registries/
-main.py    ──→ services/, messaging/, registries/, middleware/
-adapters/  ──→ registry protocols (NOT core/)
-registries/ ──→ base, typing
-core/      ──→ Nothing from waxprep (pure logic only)
-```
+1. [Purpose, authority and applicability](#1-purpose-authority-and-applicability)
+2. [Mandatory versus advisory language](#2-mandatory-versus-advisory-language)
+3. [Scope and stage discipline](#3-scope-and-stage-discipline)
+4. [Open-world extensibility philosophy](#4-open-world-extensibility-philosophy)
+5. [Architecture and dependency direction](#5-architecture-and-dependency-direction)
+6. [Composition and lifecycle responsibilities](#6-composition-and-lifecycle-responsibilities)
+7. [Contracts and compatibility](#7-contracts-and-compatibility)
+8. [Configuration and secrets](#8-configuration-and-secrets)
+9. [Error handling and cancellation](#9-error-handling-and-cancellation)
+10. [Logging and observability](#10-logging-and-observability)
+11. [Async, concurrency and resource ownership](#11-async-concurrency-and-resource-ownership)
+12. [Testing and regression protection](#12-testing-and-regression-protection)
+13. [Security and dependency management](#13-security-and-dependency-management)
+14. [Documentation and comments](#14-documentation-and-comments)
+15. [CI and quality-gate acceptance](#15-ci-and-quality-gate-acceptance)
+16. [Pull request and review expectations](#16-pull-request-and-review-expectations)
+17. [Exceptions to standards](#17-exceptions-to-standards)
+18. [Mandatory rules — quick reference](#mandatory-rules--quick-reference)
 
 ---
 
-## Naming Conventions
+## 1. Purpose, authority and applicability
 
-### Rules
+These rules apply to every change in `src/`, `tests/`, `contracts/`,
+`.github/`, `security/` and `docs/`.
+
+When a rule here disagrees with another document, this document wins for
+engineering practice; [`docs/ARCHITECTURE_BOUNDARIES.md`](ARCHITECTURE_BOUNDARIES.md)
+wins for package boundaries; [`docs/DOCUMENTATION_GOVERNANCE.md`](DOCUMENTATION_GOVERNANCE.md)
+wins for documentation ownership. The precedence order is recorded in
+`DOCUMENTATION_GOVERNANCE.md`.
+
+## 2. Mandatory versus advisory language
+
+| Word | Meaning |
+|---|---|
+| **Must / Never** | Mandatory. A PR that violates it is rejected. |
+| **Should** | Default. Deviate only with a stated reason in the PR. |
+| **May / Prefer** | Advisory. Reviewer judgement. |
+
+The quality gate is mandatory and blocking. A passing gate does not by itself
+make a change acceptable — see §15.
+
+## 3. Scope and stage discipline
+
+**Scope rule.** Work only within the assigned stage or task. Do not implement
+adjacent or future-stage capabilities without explicit approval. Design the
+current stage so that legitimate future extension remains possible, but do not
+implement those future capabilities now.
+
+Practically:
+
+- The assigned task, issue or stage brief is the scope boundary.
+- If you find an unrelated defect, record it separately with evidence. Do not
+  fix it inside an unrelated change.
+- Do not add a dashboard, cost-control or budgeting system, hosting
+  administration, tutor behaviour, messaging integration, workflow engine or
+  any other future product capability unless it is explicitly assigned.
+- Never mark a feature implemented because a protocol, interface, registry or
+  placeholder exists.
+
+## 4. Open-world extensibility philosophy
+
+WaxPrep must not assume the currently known implementations are the only ones
+that will ever exist. Potentially extensible dimensions include model
+providers, messaging channels, adapters, tools, job handlers, recurrence
+strategies, storage implementations, telemetry exporters, secret sources and
+external integrations.
+
+**This does not mean every dimension gets a registry today.** A dimension earns
+an abstraction when the current requirement needs one.
+
+### 4.1 The pattern, when a seam is required
+
+1. Define the smallest stable contract the current consumer needs.
+2. Keep core logic dependent on the contract, not a vendor or concrete class.
+3. Put concrete selection and assembly in the composition boundary
+   (`src/waxprep/composition/`).
+4. Register implementations through the existing registry or composition
+   mechanism, not a new one.
+5. Validate duplicate names, invalid registrations and missing required
+   implementations according to the real contract.
+6. Test the default implementation **and** at least one alternative when the
+   extension is a genuinely supported capability.
+7. Document how to add an implementation without editing unrelated core logic.
+8. Avoid runtime discovery or plugin loading unless the current requirement
+   needs it.
+
+### 4.2 Anti-patterns
+
+Never:
+
+- hardcode a list of all future providers in core logic;
+- scatter `if provider == "x"` branches through the application;
+- create a registry for a single private helper with no extension requirement;
+- build a generic plugin framework before real plugin consumers exist;
+- create abstract base classes that merely mirror one implementation;
+- make every class configurable for hypothetical future use;
+- add unused extension hooks;
+- implement future providers just to prove extensibility;
+- use dynamic imports or reflection where explicit composition is simpler;
+- add a second registry when an existing one owns the same responsibility.
+
+### 4.3 Finite contracts are allowed
+
+**Finite-state rule.** Open-world extensibility does not prohibit finite enums
+or state machines. A bounded lifecycle state machine, a fixed severity set, a
+protocol version, or a closed set of internal execution states may correctly use
+enums or explicit branches. Do not confuse an inherently finite state model with
+an extensible catalogue of providers or strategies — and do not make a closed
+enum stand in for an extensible provider/strategy catalogue.
+
+### 4.4 No speculative abstraction
+
+**No speculative abstraction rule.** Every abstraction must have a present
+responsibility, a real consumer, or a requirement in the assigned stage.
+"Might be useful later" alone is not sufficient justification.
+
+Before adding an abstraction, registry, protocol, dependency, background
+process, configuration switch or framework, answer:
+
+- What current requirement needs it?
+- Which current component consumes it?
+- What concrete behaviour does it enable or protect?
+- Why is the existing architecture insufficient?
+- What tests demonstrate its value?
+- What complexity does it add?
+
+If you cannot answer these, do not add it.
+
+## 5. Architecture and dependency direction
+
+The composition root is `src/waxprep/composition/` — **not** `services/`.
+`services/`, `core/`, `messaging/` and `context/` are boundary placeholders with
+no product implementation.
+
+### 5.1 Actual package ownership
+
+| Package | Responsibility | May import from | Must not import from |
+|---|---|---|---|
+| `core/` | Pure logic and protocols | standard library | any `waxprep.*` infrastructure, FastAPI, SDKs |
+| `registries/` | Lookup of selected adapters | its own base, typing | concrete adapters, composition, background, scheduling |
+| `adapters/` | Concrete implementations | registry protocols (structural), SDKs | registry internals, composition, background, scheduling |
+| `contracts/` | Versioned boundary contracts | stdlib, Pydantic | composition, lifecycle, background, scheduling |
+| `composition/` | Composition root, typed graph, bundles | most packages, by design | must not be imported by inner packages |
+| `lifecycle/` | Init/rollback/readiness/shutdown | contracts, errors, observability | composition, background, scheduling |
+| `background/` | Job execution, submission, Taskiq adapter | contracts, lifecycle, errors, registries | scheduling |
+| `scheduling/` | Recurrence, occurrence identity, store seam, dispatch | contracts, lifecycle, errors, observability, background (handoff) | background internal execution |
+| `main.py` | ASGI app assembly | FastAPI, config, composition, lifecycle, middleware | `core/` internals |
+
+The rules above are summarised from the Import Linter contracts. The
+authoritative map, the contract names and the diagram are in
+[`docs/ARCHITECTURE_BOUNDARIES.md`](ARCHITECTURE_BOUNDARIES.md); the contracts
+themselves are executable in `.importlinter` (10 contracts, numbered 1–11 with a gap).
+
+A conceptual layer diagram such as `interfaces → infrastructure → application →
+domain` is **not** the actual package layout and must never be presented as if it
+were. When a conceptual model is useful, label it conceptual and map it to the
+real packages in the same table.
+
+### 5.2 Dependency direction
+
+Dependency direction is outer → inner and is never reversed. A package that
+needs something from a package that may not import it must receive it through
+composition (constructor injection), not by importing it.
+
+## 6. Composition and lifecycle responsibilities
+
+**Composition rule.** Concrete implementation selection and dependency-graph
+assembly belong in the composition boundary. Lifecycle orchestration owns
+ordered initialisation, rollback, readiness transitions, shutdown and resource
+release. Do not collapse these responsibilities or create a second composition
+root.
+
+| Concern | Owner | Must not |
+|---|---|---|
+| Which concrete adapter is used | `composition/` | be decided by `registries/` or a service locator |
+| Graph construction, lifetimes, overrides | `composition/` | initialise resources itself |
+| Ordered init, rollback, readiness, shutdown | `lifecycle/` | select implementations |
+| Adapter lookup at runtime | `registries/` | know which adapter was chosen or why |
+
+There is exactly one composition root. `register_defaults()` exists on the
+registries for tests and legacy convenience; it is **not** the production
+startup path. Production selection goes through
+`CompositionRoot` → `AdapterSelection`, and `src/waxprep/composition/application.py`
+registers the selected adapters by their own names.
+
+## 7. Contracts and compatibility
+
+**Contract rule.** Prefer explicit, typed contracts at subsystem boundaries.
+Preserve compatibility deliberately. Changes to contracts require tests and
+documentation of their impact.
+
+- Contracts live in `src/waxprep/contracts/` and are immutable Pydantic models.
+- Contract identity and compatibility classes are defined in code and explained
+  in [`docs/CONTRACT_EVOLUTION.md`](CONTRACT_EVOLUTION.md).
+- JSON Schema publications under `contracts/schemas/` are generated; CI checks
+  for drift and baseline compatibility. Do not hand-edit generated schemas.
+- A backwards-incompatible change requires a compatibility decision recorded in
+  `contracts/compatibility-decisions.toml` and a test that proves the boundary.
+
+## 8. Configuration and secrets
+
+- All settings are typed and validated at load; the catalogue is
+  [`docs/CONFIGURATION_REFERENCE.md`](CONFIGURATION_REFERENCE.md). Do not
+  maintain a second settings list.
+- Environment variables use the `WAXPREP_` prefix.
+- Secrets are `SecretStr` and must never be logged, serialised, printed or
+  placed in fixtures, examples or error messages. The redaction layer runs
+  *before* output; do not rely on it as the only control.
+- Defaults must be safe for development and must fail closed for anything that
+  would be unsafe in production (for example, volatile storage where durability
+  is required).
+- Never add a credential or endpoint for an integration that is not implemented.
+
+## 9. Error handling and cancellation
+
+- Use the typed taxonomy in `src/waxprep/errors/`; do not raise bare
+  `Exception` where a category exists.
+- The category→HTTP mapping is a public contract
+  ([`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md)). Do not add a new HTTP status
+  for an existing category without updating that document and its tests.
+- Retries are bounded, jittered and cancellation-aware. Never write an unbounded
+  retry loop.
+- Every `await` in a shutdown or cleanup path must remain cancellation-aware.
+  Do not swallow `CancelledError`.
+- A `# noqa: BLE001`-style broad catch is acceptable only with a comment stating
+  why the failure must not escape.
+
+## 10. Logging and observability
+
+- One logging contract (`configure_logging`), fixed UTC/JSON schema. Do not add
+  a second logging configuration path.
+- Never log secrets or personal data. Redaction is defence in depth, not the
+  primary control.
+- Correlation and trace identifiers propagate through middleware; do not
+  regenerate them mid-request.
+- Metric labels must be low-cardinality. Use route *templates*, never raw paths
+  or identifiers, as label values.
+- Telemetry is OpenTelemetry behind an optional extra and degrades to a no-op
+  when absent. Exporter failures must never break a request (fail-open for
+  export, fail-closed for correctness).
+
+## 11. Async, concurrency and resource ownership
+
+- A resource is owned by exactly one component, which is responsible for
+  releasing it. The lifecycle `AsyncExitStack` releases in reverse order.
+- Do not spawn a background task without an owner that will await or cancel it.
+  Unowned tasks are a defect.
+- Blocking work must not run on the event loop.
+- Shared mutable state across concurrent schedulers or workers must be protected
+  by the store contract (atomic claim, compare-and-swap), not by an in-process
+  lock presented as a distributed guarantee.
+
+## 12. Testing and regression protection
+
+**Testing rule.** Tests must prove behaviour and important failure modes, not
+merely object construction or happy-path existence. Add regression coverage for
+defects. Do not weaken assertions or delete meaningful tests to obtain a passing
+gate.
+
+- Test categories and directories are described in `tests/README.md`.
+- Coverage is line coverage with `fail_under = 100`. A new guard clause needs a
+  test; do not lower the threshold.
+- Regression tests live in `tests/regression/` and name the bug they guard.
+- Architecture rules are tested in `tests/architecture/` and also enforced by
+  Import Linter. Do not weaken either to make a change pass.
+- Prefer real code paths. Mock only at true I/O boundaries, and state why.
+
+## 13. Security and dependency management
+
+- No secrets, tokens, credentials, private keys or real user data in the
+  repository, ever — including tests, fixtures, docs and screenshots.
+- New dependencies require justification, a licence compatible with the project
+  policy, and a passing supply-chain gate.
+- pip-audit runs without blanket ignores. Vulnerability exceptions are scoped
+  per advisory, package and version in
+  `security/dependency-policy/vulnerability-exceptions.toml` and expire.
+- Do not add a dependency to avoid writing a small amount of standard-library
+  code.
+
+## 14. Documentation and comments
+
+**Documentation rule.** Documentation and code-side explanations are part of the
+change. Update affected documentation in the same PR, or explain why there is no
+documentation impact.
+
+- Module docstrings describe current responsibility, not the stage that created
+  the module.
+- Comments explain *why*, not *what*. Remove comments that describe removed
+  behaviour or obsolete ownership.
+- The rules for truth labels, update triggers and source docstrings are in
+  [`docs/DOCUMENTATION_GOVERNANCE.md`](DOCUMENTATION_GOVERNANCE.md).
+
+### Naming and file conventions
+
+These are the concrete conventions the rules above rely on:
 
 | Element | Convention | Example |
-|---------|------------|---------|
+|---|---|---|
 | Packages & modules | `snake_case` | `core/`, `protocols.py`, `request_id.py` |
-| Classes | `PascalCase` | `BaseRegistry`, `MessageHandler`, `FakeChannelAdapter` |
-| Functions & variables | `snake_case` | `get_context`, `register_defaults`, `correlation_id` |
+| Classes | `PascalCase` | `BaseRegistry`, `FakeChannelAdapter` |
+| Functions & variables | `snake_case` | `get_context`, `correlation_id` |
 | Constants | `UPPER_SNAKE_CASE` | `MAX_RETRY_COUNT`, `DEFAULT_TIMEOUT` |
-| Protocols | Clear noun or `XxxAdapter` | `Message`, `ChannelAdapter`, `ContextProvider` |
-| Type variables | Single letter or descriptive | `T`, `MsgT`, `AdaptT` |
-
-### Prohibited Names
-
-**Never** name packages, modules, or components after:
-
-- Student types (e.g., `beginners`, `advanced`, `novice`)
-- Academic levels (e.g., `high_school`, `college`)
-- Subjects (e.g., `math`, `science`)
-- Ability categories (e.g., `gifted`, `remedial`)
-
-**Do** name packages after **architectural roles**:
-
-- ✅ `core/` - Pure logic
-- ✅ `messaging/` - Message handling
-- ✅ `context/` - Understanding the learner
-- ✅ `services/` - Orchestration
-- ✅ `registries/` - Registration/lookup
-- ✅ `adapters/` - External integrations
-
----
-
-## File Organization
-
-### One Clear Responsibility Per File
-
-Each file should have a single, clear purpose.
-
-```python
-# ✅ GOOD: protocols.py - Only contains protocol definitions
-# ✅ GOOD: pure.py - Only contains pure functions
-# ❌ AVOID: utils.py - Contains everything
-```
-
-### Keep `__init__.py` Thin
-
-`__init__.py` files should:
-1. State boundary rules
-2. Re-export public API
-3. State what the package allows/disallows
-
-```python
-"""
-core/ package
-
-Purpose: Pure domain logic and protocols.
-
-Boundary rules:
-- ONLY standard library imports allowed
-- NO imports from waxprep.adapters, waxprep.channels, or any infrastructure
-- NO FastAPI, SDKs, or external dependencies
-
-Imported by:
-- messaging/, context/, services/ (outer layers)
-"""
-```
-
-### Tests Mirror Package Structure
-
-For `src/waxprep/foo/bar.py`, tests go in `tests/test_foo_bar.py` or `tests/foo/test_bar.py`.
-
----
-
-## Type Safety
-
-### Strict Settings
-
-```toml
-# pyproject.toml
-[tool.mypy]
-python_version = "3.14"
-strict = true
-
-[tool.pyright]
-pythonVersion = "3.14"
-typeCheckingMode = "strict"
-```
-
-### All Public Functions Need Full Type Annotations
-
-```python
-# ✅ GOOD
-def get_item(name: str) -> T:
-    """Get a registered item by name."""
-    ...
-
-def normalize_text(text: str, options: NormalizeOptions | None = None) -> str:
-    """Normalize text content."""
-    ...
-
-# ❌ AVOID
-def get_item(name):
-    ...
-```
-
-### Prefer Protocol for Boundaries
-
-```python
-from typing import Protocol, runtime_checkable
-
-@runtime_checkable
-class ChannelAdapter(Protocol):
-    """Adapter protocol for message channels."""
-
-    async def send(self, message: str) -> bool:
-        """Send a message. Returns True on success."""
-        ...
-
-    async def receive(self) -> str | None:
-        """Receive a message."""
-        ...
-```
-
-### Use Pydantic for Structured Data Crossing Boundaries
-
-```python
-from pydantic import BaseModel, Field
-
-class MessageReceived(BaseModel):
-    """Incoming message data from a channel."""
-    content: str = Field(..., description="Message content")
-    timestamp: int = Field(..., description="Unix timestamp")
-    metadata: dict[str, str] = Field(default_factory=dict)
-```
-
-### Avoid Bare `Any`
-
-Use `Any` only with documented reason:
-
-```python
-# ✅ Documented reason
-def process(data: Any) -> None:  # Implementation-specific
-    ...
-
-# ❌ AVOID
-def handle(data: Any) -> None:
-    ...
-```
-
----
-
-## Error Handling
-
-### Never Leak Stack Traces
-
-```python
-import structlog
-from fastapi import Request
-
-logger = structlog.get_logger()
-
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    logger.error(
-        "unhandled_exception",
-        error=str(exc),
-        correlation_id=request.headers.get("X-Request-ID", "unknown"),
-    )
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Internal server error"}
-    )
-```
-
-### Prefer Specific Exceptions
-
-```python
-# ✅ GOOD
-class AdapterNotRegisteredError(KeyError):
-    """Raised when an adapter is not found in the registry."""
-
-def get_adapter(name: str) -> ChannelAdapter:
-    if name not in self._items:
-        raise AdapterNotRegisteredError(f"No adapter registered: {name}")
-    return self._items[name]
-
-# ❌ AVOID
-try:
-    something()
-except Exception:
-    handle()
-```
-
-### Error Classification
-
-| Error Type | Status Code | Action |
-|------------|-------------|--------|
-| Validation errors | 422 | Return structured validation errors |
-| Not found | 404 | Return clear "not found" message |
-| Conflict | 409 | Return conflict details |
-| Unexpected errors | 500 | Log full details, return generic message |
-
-### Configuration Errors
-
-Configuration validation failures must not expose secret values.
-
-```python
-from pydantic import ValidationError
-from waxprep.config import Settings
-
-try:
-    settings = Settings()
-except ValidationError as exc:
-    # Log the error details server-side
-    logger.error("Configuration validation failed", errors=exc.errors())
-    # Exit with a clear message that does not leak secrets
-    sys.exit("Application configuration is invalid. Check environment variables.")
-```
-
-Configuration error messages reference the field name and the validation rule violated.
-They do not include the invalid value if the value could be sensitive.
-
----
-
-## Documentation
-
-### Every `__init__.py` States Boundary Rules
-
-```python
-"""
-core/ package
-
-Purpose: Pure domain logic and protocols.
-
-Boundary rules:
-- ONLY standard library imports allowed
-- NO imports from waxprep.adapters, waxprep.channels, or any infrastructure
-- NO FastAPI, SDKs, or external dependencies
-
-Dependencies:
-- Nothing from waxprep (this package is pure)
-
-Imported by:
-- messaging/, context/, services/ (outer layers)
-"""
-```
-
-### Public Functions Get Short Docstrings
-
-Docstrings explain **why** and **what**, not just **how**:
-
-```python
-def extract_keywords(text: str) -> list[str]:
-    """
-    Extract significant keywords from text for intent matching.
-
-    Uses simple whitespace tokenization. Does NOT perform
-    stemming or lemmatization.
-
-    Args:
-        text: Input text to process
-
-    Returns:
-        List of keyword strings
-    """
-```
-
-### README is Source of Truth
-
-The README.md contains:
-- Current stage and scope
-- Package structure
-- Boundary rules
-- What is NOT included (later stages)
-
-Update README.md when architecture changes.
-
----
-
-## Architecture Boundaries
-
-### Dependency Direction: Outer → Inner
-
-```
-interfaces/      (outermost - adapters, HTTP, CLI)
-     ↓
-infrastructure/  (external services, DB, messaging)
-     ↓
-application/     (use cases, orchestration)
-     ↓
-domain/          (innermost - pure business logic)
-```
-
-### What Each Package May Import
-
-| Package | May Import From | May NOT Import From |
-|---------|-----------------|---------------------|
-| `core/` | standard library only | adapters, channels, FastAPI, SDKs, any `waxprep.*` |
-| `messaging/` | `core/`, `registries/` | concrete adapters, direct SDKs, `context/`, `services/` |
-| `context/` | `core/` | `messaging/`, `services/`, concrete adapters |
-| `services/` | `core/`, `messaging/`, `context/`, `registries/` | (composition root) |
-| `main.py` | FastAPI, config, registries, middleware, adapters | `core/` (framework-agnostic) |
-| `adapters/` | registry protocols, SDKs | `core/`, other adapters |
-
-### Boundary Test Examples
-
-```python
-# tests/test_boundaries.py
-def test_core_does_not_import_adapters():
-    """Core must not import from adapters package."""
-    # Scan core/ files for forbidden imports
-    ...
-
-def test_messaging_does_not_bypass_registries():
-    """Messaging must use registries, not import adapters directly."""
-    ...
-```
-
----
-
-## Adding New Components
-
-### Checklist
-
-**Architecture Fit**
-- [ ] Does it fit an existing package, or does it need a new one?
-- [ ] Does it respect the Outer → Inner dependency direction?
-- [ ] Does it avoid student categories/hardcoded domains?
-
-**Registration (if an adapter)**
-- [ ] Is it registered through the appropriate registry?
-- [ ] Does it implement the correct protocol?
-- [ ] Is registration explicit (not import-time side effects)?
-
-**Type Safety & Documentation**
-- [ ] Are types fully annotated on all public functions?
-- [ ] Does it use `Protocol` for boundaries?
-- [ ] Is there a docstring explaining why and what?
-- [ ] Does `__init__.py` state boundary rules if it's a new package?
-
-**Testing**
-- [ ] Is there at least one test?
-- [ ] Does the test prove the component works correctly?
-- [ ] Do tests mirror the package structure?
-
-**No Hardcoding**
-- [ ] Are all configuration values from environment or fixtures?
-- [ ] Is there any hardcoded model name, API key, port, timeout, etc.?
-
----
-
-## Testing Standards
-
-### Run All Tests
-
-```bash
-uv run pytest
-```
-
-### Run with Coverage
-
-```bash
-uv run pytest --cov=waxprep --cov-report=term-missing
-```
-
-### Test Naming
-
-- Tests for `src/waxprep/foo/bar.py` → `tests/test_foo_bar.py`
-- Test functions: `test_<function_name>_<scenario>`
-
-```python
-def test_register_adds_item():
-    """register() adds the item to the registry."""
-    ...
-
-def test_get_raises_key_error_for_missing():
-    """get() raises KeyError when item not found."""
-    ...
-```
-
-### Test Types
-
-- **Unit tests**: Test individual functions/classes
-- **Integration tests**: Test component interactions
-- **Boundary tests**: Prove packages respect import rules
-
----
-
-## Code Quality Tools
-
-### Linting
-
-```bash
-# Check for issues
-uv run ruff check src/ tests/
-
-# Auto-fix what can be fixed
-uv run ruff check --fix src/ tests/
-
-# Format code
-uv run ruff format src/ tests/
-```
-
-### Type Checking
-
-```bash
-uv run mypy src/
-# Or with pyright
-uv run pyright src/
-```
-
-### Pre-commit Checklist
-
-Before pushing:
-
-- [ ] Tests pass: `uv run pytest`
-- [ ] Type check passes: `uv run mypy src/`
-- [ ] Linting clean: `uv run ruff check src/`
-- [ ] Code formatted: `uv run ruff format src/`
-- [ ] No hardcoded values introduced
-- [ ] README/boundary docs updated if architecture changed
-
----
-
-## 11. Stage 16: Application Lifecycle
-
-- One authoritative lifecycle state per application instance; do not introduce
-  independent booleans that decide readiness or cleanup.
-- Resources must have a named owner, an `initialize` callable, an optional
-  `release` callable and explicit `depends_on` entries.
-- Register cleanup through the lifecycle manager; never release a resource from
-  two places.
-- Mandatory startup failure must roll back every acquired resource and re-raise
-  the original exception. Cleanup failure must not replace it.
-- Cleanup is failure-isolated: one failed release must not prevent the rest.
-- Cancellation is recorded, cleanup still runs, and `CancelledError` propagates.
-- Background tasks must be started through `BackgroundTaskSupervisor`; direct
-  `asyncio.create_task`/`ensure_future` in `src/` is rejected by Semgrep and the
-  AST ownership test.
-- Readiness returns 200 only in `READY`; optional degradation must not block a
-  mandatory app.
-- New timeouts belong in `LifecycleTimeouts`; do not scatter literals.
-- Importing a module or calling `create_app()` must not acquire resources or
-  start tasks.
-- Add rollback, cleanup-failure and cancellation tests for every new resource
-  owner.
-
----
-
-## 12. Stage 17: Internal Communication Contracts
-
-- Published communication data uses strict, frozen `ContractModel` DTOs. Do not
-  pass arbitrary dicts across a defined contract boundary.
-- One authoritative definition per interface. Do not duplicate
-  `core/protocols.py` or registry protocols in `contracts/`.
-- Request, command, event and streaming semantics stay distinct; do not add one
-  universal component interface.
-- Envelopes are for durable/asynchronous/cross-process messages, not every local
-  call. Message, correlation and causation IDs are distinct from HTTP request IDs.
-- Contract DTOs reject unknown fields and mutable fields; envelope metadata is
-  the only namespaced, bounded, immutable extension point.
-- Discriminators are required, not defaulted, so generated schemas and runtime
-  validation agree.
-- Validate untrusted bytes with `validate_contract` (size, JSON-only, depth,
-  duplicate keys, finite numbers, safe errors). Never deserialize arbitrary
-  Python objects.
-- Contract failures use the Stage 15 taxonomy; external malformed data is not
-  automatically a programming defect.
-- A contract change requires a compatibility decision: regenerate schemas and
-  pass the CI baseline enforcement. Breaking changes need a major increment;
-  conditional changes need a decision entry; published versions are immutable.
-- Never hand-edit `contracts/schemas/`; never overwrite a historical schema file.
-- No transport/framework (Kafka, RabbitMQ, Redis, MCP, Protobuf, CloudEvents
-  runtime) unless a real distribution requirement justifies it.
-
----
-
-## 13. Stage 18: Dependency Injection and Composition
-
-- One authoritative composition root. Do not scatter concrete implementation
-  selection across lifecycle callbacks, modules or components.
-- Declare dependencies explicitly in `ProviderSpec`/constructors. No global
-  service locator, string-keyed container or hidden `resolve()` calls.
-- Components never import `waxprep.composition`; inner packages receive values.
-- Provide a typed bundle, not one enormous universal container or arbitrary
-  dictionary.
-- Declare a lifetime. A longer-lived provider cannot depend on a shorter one.
-  Request/operation scopes stay policy-only until a real component exists.
-- Stage 16 remains the only lifecycle manager. Composition runs as a component;
-  do not add a second startup/shutdown system.
-- Select concrete adapters in composition. Production code must not call
-  `register_defaults()` or import concrete adapters outside the allowed paths.
-- Test overrides are explicit `CompositionRoot` values, not monkey-patched
-  globals.
-- A composition failure must roll back through Stage 16 and expose no partial
-  bundle.
-- Add graph, isolation, override, lifetime, failure and static-boundary tests for
-  every new provider or bundle.
-
----
-
-## 14. Stage 19: Background Execution
-
-- Submit work through `BackgroundRuntime`; components must not import Taskiq or a
-  broker package.
-- Register handlers through `JobRegistry` by stable task identity. Do not add a
-  fixed business-job catalogue to the infrastructure.
-- Job payloads cross a process boundary: use validated Stage 17 envelopes,
-  bounded JSON, correlation/causation IDs and safe failure results.
-- Handlers must tolerate duplicate delivery; the foundation does not advertise
-  exactly-once execution.
-- Do not add a custom queue, broker, scheduler, worker framework or hardcoded
-  retry/error list. Use the framework's broker/middleware extension points.
-- Worker startup uses the Stage 18 composition root and Stage 16 lifecycle; it
-  must not import FastAPI or create a second container/lifecycle.
-- Application startup must work without a worker; the background component is
-  optional and degrades to an unavailable submitter when the extra is absent.
-- Concrete broker selection stays in composition; the default in-memory broker
-  is for foundation tests, not a production delivery guarantee.
-- Add submission, execution, validation, failure, lifecycle, isolation and static
-  boundary tests for every new handler or runtime.
-
----
-
-## PR Review Checklist
-
-See [PR_REVIEW_CHECKLIST.md](PR_REVIEW_CHECKLIST.md) for the concise, actionable checklist.
-
-### Quick "Smell Test" Questions
-
-1. **Could this be tested without any infrastructure?** (If yes, it belongs in `core/`)
-2. **Does this file know about a concrete adapter?** (If yes and it's not in `services/`, problem)
-3. **Could I swap this component without touching other code?** (If no, coupling may be too tight)
-4. **Is there anything hardcoded that should be config?** (If yes, flag it)
-5. **Does this add a new dependency direction?** (If yes, verify it follows Outer→Inner)
-
----
-
-## Questions?
-
-Open an issue for:
-- Architecture questions
-- Boundary rule clarifications
-- Feature proposals
-
-For quick questions, check:
-- [README.md](README.md) - Source of truth for current state
-- [CONTRIBUTING.md](CONTRIBUTING.md) - Contribution guide
-- Existing tests - Show intended behavior
+| Protocols | Clear noun or `XxxAdapter` | `ChannelAdapter`, `ContextProvider` |
+
+Never name packages after learner categories, academic levels, subjects or
+ability groups. Name them after architectural roles.
+
+Keep `__init__.py` thin: state the boundary, re-export the public API, and say
+what the package allows and disallows.
+
+## 15. CI and quality-gate acceptance
+
+**Acceptance rule.** Local checks are useful but do not replace final CI
+acceptance. The exact commit proposed for merge must satisfy the existing
+required evidence and acceptance process.
+
+- `make check` runs the local gate. It is **not** identical to CI: CI also runs
+  a smoke test, generates and uploads evidence, and makes an acceptance decision
+  bound to the exact commit.
+- Acceptance is decided by `ci-acceptance` from evidence bound to
+  `github.sha` — not from a green summary. See
+  [`docs/CI_ACCEPTANCE_POLICY.md`](CI_ACCEPTANCE_POLICY.md).
+- Never weaken, skip, downgrade or rename a blocking check to obtain green.
+
+## 16. Pull request and review expectations
+
+- Keep a PR coherent and reviewable. Separate broad documentation restructuring
+  from implementation changes where practical.
+- Use the repository PR template
+  (`.github/pull_request_template.md`) including the documentation-impact
+  section.
+- A reviewer checks the whole diff, not only the main implementation file, and
+  verifies the documentation-impact statement.
+- The operational checklist is
+  [`docs/PR_REVIEW_CHECKLIST.md`](PR_REVIEW_CHECKLIST.md).
+
+## 17. Exceptions to standards
+
+A standard may be deviated from only when all of these hold:
+
+1. There is a concrete technical reason.
+2. The deviation is stated in the PR description.
+3. The alternative is documented where the code lives.
+4. The reviewer explicitly accepts it.
+
+"The gate made me do it" and "it was faster" are not reasons. Never satisfy a
+standard by disabling it.
+
+## Mandatory rules — quick reference
+
+These ten rules are the ones most often cited in review. Each is expanded above.
+
+1. **Scope** — only the assigned stage or task; no unrequested future capability.
+2. **Open-world** — do not encode today's implementations as a permanent closed universe when the requirement needs extension; use the existing seam and registry.
+3. **No speculative abstraction** — every abstraction has a present responsibility and a real consumer.
+4. **Finite state** — enums and state machines are valid for genuinely bounded contracts; do not use a closed enum as an extensible catalogue.
+5. **Composition** — selection and graph assembly in `composition/`; ordered init, rollback, readiness and release in `lifecycle/`; no second root.
+6. **Contracts** — explicit, typed boundaries; deliberate compatibility; tests and documented impact for changes.
+7. **Testing** — prove behaviour and failure modes; add regression coverage; never weaken a gate.
+8. **Documentation** — documentation is part of the change; update it in the same PR or explain why none is affected.
+9. **Acceptance** — the exact final commit must pass the existing CI acceptance.
+10. **Explicit exclusion** — no dashboard, cost control, hosting administration, tutor behaviour, messaging integration, workflow engine or other future capability unless explicitly assigned.

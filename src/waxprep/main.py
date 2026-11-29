@@ -1,11 +1,15 @@
 """
-Main Application - Stages 01-19
+Main Application - Stages 01-20
 Thin ASGI entrypoint for a typed, failure-safe application.
 
 Assembly is delegated to the Stage 18 composition root; the Stage 16 lifecycle
 owns initialization, rollback and reverse-order cleanup. This module owns the
 HTTP boundary: routes, middleware, exception handlers, health checks and the
-application factory.
+application factory. Stages 19 and 20 run as separate processes and are not
+imported here.
+
+Readiness is evaluated against the adapters the composition root selected, not
+a fixed adapter catalogue; see ``_readiness_failure_reason``.
 
 Includes:
 - One authoritative lifecycle state per application instance
@@ -265,16 +269,26 @@ def _readiness_failure_reason(
             reason = READINESS_CONFIGURATION_NOT_LOADED
         elif not app_state.registries_ready:
             reason = READINESS_REGISTRIES_NOT_INITIALIZED
-        elif app_state.channel_registry is None or not app_state.channel_registry.is_registered(
-            "fake"
-        ):
-            reason = READINESS_CHANNEL_NOT_INITIALIZED
-        elif app_state.model_registry is None or not app_state.model_registry.is_registered("fake"):
-            reason = READINESS_MODEL_NOT_INITIALIZED
-        elif app_state.tool_registry is None or not app_state.tool_registry.is_registered(
-            "fake_tool"
-        ):
-            reason = READINESS_TOOL_NOT_INITIALIZED
+        else:
+            # Readiness checks the adapters the composition root *selected*, not a
+            # fixed catalogue. The selection is the authority for the registered
+            # name; hardcoding one would make any custom adapter permanently
+            # unready.
+            selected = app_state.dependencies.adapters if app_state.dependencies else None
+            if (
+                selected is None
+                or app_state.channel_registry is None
+                or not app_state.channel_registry.is_registered(selected.channel.name)
+            ):
+                reason = READINESS_CHANNEL_NOT_INITIALIZED
+            elif app_state.model_registry is None or not app_state.model_registry.is_registered(
+                selected.model.name
+            ):
+                reason = READINESS_MODEL_NOT_INITIALIZED
+            elif app_state.tool_registry is None or not app_state.tool_registry.is_registered(
+                selected.tool.name
+            ):
+                reason = READINESS_TOOL_NOT_INITIALIZED
 
     return reason
 
