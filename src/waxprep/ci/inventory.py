@@ -343,6 +343,7 @@ def default_policy() -> InventoryPolicy:
             ReviewedDisposition(".env.example", "configuration template; reviewed manually"),
             ReviewedDisposition(".importlinter", "consumed by import-linter at check time"),
             ReviewedDisposition("the task", "specification document"),
+            ReviewedDisposition("review from my team", "external review notes; human review"),
         ),
         generated=(
             "*.pyc",

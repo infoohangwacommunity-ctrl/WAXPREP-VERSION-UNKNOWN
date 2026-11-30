@@ -175,6 +175,25 @@ are not part of the acceptance decision. See
   automatically on the next run. A minimised counterexample may be saved under
   `repro/` for a bug report (both directories are git-ignored).
 
+## Stateful tests (Hypothesis `RuleBasedStateMachine`)
+
+Three **independent** state machines drive generated operation sequences against
+real components. Each compares the component to an independent model derived from
+the documented contract — never the implementation's own state machine — and each
+runs under an explicit small budget (`max_examples`/`stateful_step_count` in the
+tens) because stepped machines are slower than value properties.
+
+| File | Component | Model source |
+|---|---|---|
+| `tests/lifecycle/test_lifecycle_stateful.py` | `ApplicationLifecycle` | `docs/LIFECYCLE_OPERATIONS.md` |
+| `tests/unit/test_job_registry_stateful.py` | `JobRegistry` | the registry contract (dict mirror) |
+| `tests/scheduling/test_scheduler_stateful.py` | `ScheduleManager` + `SchedulingRuntime` | `docs/SCHEDULING.md` (at-least-once, `FrozenClock`) |
+
+The scheduler machine uses `FrozenClock` and an in-memory store — no real sleeps.
+It asserts the real **at-least-once** guarantee: an occurrence is not dispatched
+twice within one schedule *incarnation*; a delete-then-recreate legitimately
+reuses identity and may re-dispatch.
+
 ## Philosophy
 
 1. **Hermetic** — Tests don't read the environment, the filesystem, network, or shared state unless they explicitly opt into it. No hidden dependencies.

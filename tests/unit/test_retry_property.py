@@ -51,3 +51,17 @@ async def test_a_permanent_failure_is_never_retried(max_attempts: int) -> None:
         await run_with_retry(permanent, policy=policy, sleep=_no_sleep)
 
     assert calls == 1
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"max_attempts": 0},
+        {"base_delay": -1.0},
+        {"total_budget": 0.0},
+        {"jitter": 2.0},
+    ],
+)
+def test_invalid_policy_boundaries_are_rejected(kwargs: dict) -> None:
+    with pytest.raises(ValueError):
+        RetryPolicy(**kwargs)
