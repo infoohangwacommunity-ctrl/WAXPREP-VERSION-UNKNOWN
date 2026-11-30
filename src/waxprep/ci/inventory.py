@@ -366,9 +366,10 @@ def _read_prefix(path: Path) -> bytes:
 
 def detect_kind(root: Path, relpath: str, mode: str) -> FileKind:
     """Classify a tracked entry by git mode, then by content sniffing."""
-    if mode == GIT_MODE_SYMLINK:
+    # Git file-mode strings, not student input routing.
+    if mode == GIT_MODE_SYMLINK:  # nosemgrep: semgrep.whd-001-fixed-string-comparison
         return FileKind.SYMLINK
-    if mode == GIT_MODE_SUBMODULE:
+    if mode == GIT_MODE_SUBMODULE:  # nosemgrep: semgrep.whd-001-fixed-string-comparison
         return FileKind.SUBMODULE
     try:
         prefix = _read_prefix(root / relpath)
