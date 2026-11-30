@@ -13,7 +13,7 @@ from itertools import product
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from hypothesis import given, settings
+from hypothesis import given
 from hypothesis import strategies as st
 
 from waxprep.lifecycle import (
@@ -1029,7 +1029,6 @@ class TestLeakedBackgroundTaskPolicy:
 # ── Adversarial sequences ───────────────────────────────────────────────────
 
 
-@settings(max_examples=40, deadline=None)
 @given(
     fail_at=st.integers(min_value=0, max_value=3),
     failing_cleanups=st.sets(st.integers(min_value=0, max_value=2)),
@@ -1072,7 +1071,6 @@ def test_rollback_invariants_across_failure_points(
     run(scenario())
 
 
-@settings(max_examples=30, deadline=None)
 @given(st.lists(st.sampled_from(["start", "shutdown"]), min_size=1, max_size=8))
 def test_operation_sequences_never_release_more_than_acquired(operations: list[str]):
     recorder = Recorder()
