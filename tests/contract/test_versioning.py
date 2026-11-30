@@ -433,6 +433,52 @@ class TestComparatorHardening:
             ChangeType.UNSUPPORTED_CHANGE
         ]
 
+    def test_unrecognized_keyword_added_fails_safely(self):
+        # Present in only one side: the ``set(old) | set(new)`` union must
+        # still detect the change rather than skipping the absent side.
+        assert [c.change for c in compare_schemas({}, {"x-custom": 1}).changes] == [
+            ChangeType.UNSUPPORTED_CHANGE
+        ]
+
+    def test_unrecognized_keyword_unchanged_on_both_sides(self):
+        # Present on both sides with equal values: the union iterates it and
+        # the equality check keeps it out of the change list.
+        assert compare_schemas({"x-custom": 1}, {"x-custom": 1}).changes == ()
+
+    def test_variant_with_const_object_uses_const_key(self):
+        old = {"oneOf": [{"const": "a"}, {"const": "b"}]}
+        new = {"oneOf": [{"const": "a"}]}
+        assert [c.change for c in compare_schemas(old, new).changes] == [ChangeType.VARIANT_REMOVED]
+
+    def test_variant_with_non_dict_properties_skips_property_scan(self):
+        # ``properties: []`` is not a dict, so ``_variant_key`` skips the scan
+        # and both sides fall back to the type key; the variants compare equal.
+        # A variant that is not an object (``True``) has no ``const`` and no
+        # ``properties``; ``_variant_key`` takes its non-mapping return path.
+        old = {"oneOf": [True, {"type": "string"}]}
+        new = {"oneOf": [{"type": "string"}]}
+        assert [c.change for c in compare_schemas(old, new).changes] == [ChangeType.VARIANT_REMOVED]
+
+    def test_variant_with_properties_const_uses_property_key(self):
+        old = {
+            "oneOf": [
+                {"type": "object", "properties": {"kind": {"const": "a"}}},
+                {"type": "object", "properties": {"kind": {"const": "b"}}},
+            ]
+        }
+        new = {"oneOf": [{"type": "object", "properties": {"kind": {"const": "a"}}}]}
+        assert [c.change for c in compare_schemas(old, new).changes] == [ChangeType.VARIANT_REMOVED]
+
+    def test_variant_without_const_falls_back_to_type(self):
+        old = {"oneOf": [{"type": "string"}, {"type": "integer"}]}
+        new = {"oneOf": [{"type": "string"}]}
+        assert [c.change for c in compare_schemas(old, new).changes] == [ChangeType.VARIANT_REMOVED]
+
+    def test_variant_with_properties_but_no_const_falls_back_to_type(self):
+        old = {"oneOf": [{"type": "object", "properties": {"a": {"type": "string"}}}]}
+        new = {"oneOf": []}
+        assert [c.change for c in compare_schemas(old, new).changes] == [ChangeType.VARIANT_REMOVED]
+
     def test_unresolved_ref_change_fails_safely(self):
         assert [c.change for c in compare_schemas({"$ref": "#/a"}, {"$ref": "#/b"}).changes] == [
             ChangeType.UNSUPPORTED_CHANGE

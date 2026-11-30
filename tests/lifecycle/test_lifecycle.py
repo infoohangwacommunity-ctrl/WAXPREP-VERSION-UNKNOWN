@@ -330,6 +330,19 @@ class TestBackgroundSupervisor:
         assert reported[0][0] == "worker"
         assert isinstance(reported[0][1], RuntimeError)
 
+    def test_failure_without_a_reporter_still_records_the_task(self):
+        async def boom():  # noqa: RUF029 - fails without awaiting; that is the point
+            raise RuntimeError("no reporter")
+
+        async def scenario():
+            supervisor = BackgroundTaskSupervisor()  # no on_error
+            supervisor.start("boom", boom())
+            await asyncio.sleep(0)
+            return await supervisor.stop(0.5)
+
+        results = run(scenario())
+        assert results == (TaskResult("boom", TaskOutcome.FAILED, error_type="RuntimeError"),)
+
     def test_error_reporter_failure_is_swallowed(self):
         async def boom():
             await asyncio.sleep(0)
@@ -1234,3 +1247,106 @@ class TestApplicationIntegration:
         app = create_app()
         assert app.state.lifecycle.state is LifecycleState.NEW
         assert app.state.supervisor.active_tasks == ()
+
+
+# ── Direct branch proofs for release paths (Task Phase 1) ────────────────────
+
+
+class _RecordingBackground:
+    """Minimal BackgroundRuntime recording start/stop calls."""
+
+    def __init__(self) -> None:
+        self.started = False
+        self.stopped = False
+        self.active = False
+
+    async def start(self) -> None:
+        self.started = True
+        self.active = True
+
+    async def stop(self) -> None:
+        self.stopped = True
+        self.active = False
+
+    async def submit(self, envelope):  # pragma: no cover - not used here
+        return "job"
+
+
+def test_application_stop_background_is_a_noop_without_dependencies() -> None:
+    from waxprep.composition.application import _stop_background
+    from waxprep.composition.state import AppState
+
+    # No dependencies composed: the release hook must do nothing and not raise.
+    asyncio.run(_stop_background(AppState()))
+
+
+def test_application_stop_background_stops_composed_runtime() -> None:
+    from types import SimpleNamespace
+
+    from waxprep.composition.application import _stop_background
+    from waxprep.composition.state import AppState
+
+    runtime = _RecordingBackground()
+    state = AppState()
+    state.dependencies = SimpleNamespace(background=runtime)
+
+    asyncio.run(_stop_background(state))
+
+    assert runtime.stopped is True
+
+
+def test_worker_stop_background_is_a_noop_without_dependencies() -> None:
+    from waxprep.worker import _stop_background, _WorkerState
+
+    asyncio.run(_stop_background(_WorkerState()))
+
+
+def test_worker_stop_background_stops_composed_runtime() -> None:
+    from types import SimpleNamespace
+
+    from waxprep.worker import _stop_background, _WorkerState
+
+    runtime = _RecordingBackground()
+    state = _WorkerState()
+    state.dependencies = SimpleNamespace(background=runtime)
+
+    asyncio.run(_stop_background(state))
+
+    assert runtime.stopped is True
+
+
+def test_main_parameters_reuse_an_existing_composition_root() -> None:
+    from waxprep.main import _ensure_app_resources
+
+    app = FastAPI()
+    existing = object()
+    app.state.composition_root = existing
+
+    _state, lifecycle = _ensure_app_resources(app)
+
+    assert lifecycle.components  # components were registered
+    assert app.state.composition_root is existing
+
+
+def test_main_parameters_attach_background_to_a_prebuilt_lifecycle() -> None:
+    from waxprep.main import _ensure_app_resources
+
+    app = FastAPI()
+    prebuilt = ApplicationLifecycle()
+    prebuilt.register(LifecycleComponent(name="custom", initialize=lambda: None))
+    app.state.lifecycle = prebuilt
+
+    _state, returned = _ensure_app_resources(app)
+
+    assert returned is prebuilt
+
+
+def test_supervisor_finalize_tolerates_an_untracked_task() -> None:
+    async def scenario() -> None:
+        supervisor = BackgroundTaskSupervisor()
+        task = asyncio.create_task(asyncio.sleep(0))
+        await task
+        # The name is not tracked, so the identity guard's false arm runs.
+        supervisor._finalize("untracked", task)
+
+    run(scenario())

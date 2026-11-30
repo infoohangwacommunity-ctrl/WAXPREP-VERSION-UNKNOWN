@@ -121,6 +121,40 @@ def test_hashes_are_deduplicated(tmp_path: Path) -> None:
     assert lock.find("alpha")[0].hashes == ("sha256:same", "sha256:other")
 
 
+def test_wheel_without_a_hash_is_ignored(tmp_path: Path) -> None:
+    lock_path = write_lock(
+        tmp_path / "uv.lock",
+        (
+            '[[package]]\nname = "alpha"\nversion = "1.0.0"\n'
+            'source = { registry = "https://pypi.org/simple" }\n'
+            'sdist = { url = "a", hash = "sha256:sdist" }\n'
+            'wheels = [{ url = "b" }, { url = "c", hash = 7 }]\n',
+        ),
+    )
+    requirements = read_requirements(
+        write_project(tmp_path / "p", packages=()).joinpath("pyproject.toml")
+    )
+    lock = read_lockfile(lock_path, requirements)
+    assert lock.find("alpha")[0].hashes == ("sha256:sdist",)
+
+
+def test_blank_artifact_hashes_are_ignored(tmp_path: Path) -> None:
+    lock_path = write_lock(
+        tmp_path / "uv.lock",
+        (
+            '[[package]]\nname = "alpha"\nversion = "1.0.0"\n'
+            'source = { registry = "https://pypi.org/simple" }\n'
+            'sdist = { url = "a", hash = "" }\n'
+            'wheels = [{ url = "b", hash = "sha256:real" }]\n',
+        ),
+    )
+    requirements = read_requirements(
+        write_project(tmp_path / "p", packages=()).joinpath("pyproject.toml")
+    )
+    lock = read_lockfile(lock_path, requirements)
+    assert lock.find("alpha")[0].hashes == ("sha256:real",)
+
+
 @pytest.mark.parametrize(
     ("header", "blocks", "message"),
     [

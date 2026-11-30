@@ -34,7 +34,8 @@ The rule set that decides whether a commit is accepted. Implemented in
 | A required job is recorded as advisory | Rejected |
 | The assessed commit is not a full 40-character SHA | Rejected |
 | The checked-out revision differs from `github.sha` | Rejected |
-| Coverage XML is missing, malformed, wrong root or below 1.0 | Rejected |
+| Coverage XML is missing, malformed, wrong root or `line-rate` below 1.0 | Rejected |
+| Coverage XML has no `branch-rate`, or `branch-rate` below 1.0 | Rejected |
 | SBOM is missing, not CycloneDX, empty or has components without `purl` | Rejected |
 | An advisory check executed and passed | Accepted, no warning |
 | An advisory check executed and failed | Accepted, warning `failed` |
@@ -54,7 +55,7 @@ Stage 10:
 - **Blocking:** workflow audit, environment preparation, ruff, ruff format,
   mypy (strict), import-linter, semgrep, Stage 09 supply-chain gate, Stage 08
   detector (its blocking rules), every test category, coverage at 100% of the
-  measured scope, smoke test, SBOM generation.
+  measured scope (line **and** branch), smoke test, SBOM generation.
 - **Advisory:** pyright (strict type check), vulture (dead code report).
 
 A blocking check is never reclassified to advisory to obtain a green pipeline.

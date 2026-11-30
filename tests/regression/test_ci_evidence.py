@@ -27,9 +27,19 @@ pytestmark = pytest.mark.regression
 COMMIT = "a" * 40
 
 
-def coverage_xml(path: Path, *, rate: str | None = "1.0", root: str = "coverage") -> Path:
-    attribute = "" if rate is None else f' line-rate="{rate}"'
-    path.write_text(f'<?xml version="1.0" ?><{root}{attribute}></{root}>', encoding="utf-8")
+def coverage_xml(
+    path: Path,
+    *,
+    rate: str | None = "1.0",
+    branch_rate: str | None = "1.0",
+    root: str = "coverage",
+) -> Path:
+    attributes = ""
+    if rate is not None:
+        attributes += f' line-rate="{rate}"'
+    if branch_rate is not None:
+        attributes += f' branch-rate="{branch_rate}"'
+    path.write_text(f'<?xml version="1.0" ?><{root}{attributes}></{root}>', encoding="utf-8")
     return path
 
 
@@ -309,6 +319,91 @@ def test_coverage_below_threshold_is_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(EvidenceError, match="below the required"):
         validate_coverage_xml(path)
+
+
+# ── Branch coverage evidence (Task §6.5, §6.8 adversarial proof) ──────────────
+
+
+def test_branch_coverage_report_passes_at_both_rates(tmp_path: Path) -> None:
+    validate_coverage_xml(coverage_xml(tmp_path / "coverage.xml"))
+
+
+def test_missing_branch_rate_is_rejected_when_branch_policy_is_active(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", branch_rate=None)
+
+    with pytest.raises(EvidenceError, match="no branch-rate attribute"):
+        validate_coverage_xml(path)
+
+
+def test_branch_coverage_below_threshold_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", branch_rate="0.9743")
+
+    with pytest.raises(EvidenceError, match="branch-rate=0.9743"):
+        validate_coverage_xml(path)
+
+
+def test_branch_coverage_can_be_disabled_explicitly(tmp_path: Path) -> None:
+    # A report without branch data passes only when branch policy is switched off.
+    validate_coverage_xml(
+        coverage_xml(tmp_path / "coverage.xml", branch_rate=None), minimum_branch=None
+    )
+
+
+def test_non_numeric_branch_rate_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", branch_rate="full")
+
+    with pytest.raises(EvidenceError, match="non-numeric branch-rate"):
+        validate_coverage_xml(path)
+
+
+def test_negative_line_rate_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", rate="-0.1")
+
+    with pytest.raises(EvidenceError, match="outside"):
+        validate_coverage_xml(path)
+
+
+def test_line_rate_above_one_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", rate="1.5")
+
+    with pytest.raises(EvidenceError, match="outside"):
+        validate_coverage_xml(path)
+
+
+def test_nan_line_rate_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", rate="nan")
+
+    with pytest.raises(EvidenceError, match="outside"):
+        validate_coverage_xml(path)
+
+
+def test_branch_rate_above_one_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", branch_rate="inf")
+
+    with pytest.raises(EvidenceError, match="outside"):
+        validate_coverage_xml(path)
+
+
+def test_nan_policy_minimum_is_rejected(tmp_path: Path) -> None:
+    # A nan threshold would make ``rate < nan`` always False and pass anything.
+    path = coverage_xml(tmp_path / "coverage.xml")
+
+    with pytest.raises(EvidenceError, match="finite rate"):
+        validate_coverage_xml(path, minimum=float("nan"))
+
+
+def test_out_of_range_branch_minimum_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml")
+
+    with pytest.raises(EvidenceError, match="finite rate"):
+        validate_coverage_xml(path, minimum_branch=2.0)
+
+
+def test_infinite_policy_minimum_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml")
+
+    with pytest.raises(EvidenceError, match="finite rate"):
+        validate_coverage_xml(path, minimum=float("inf"))
 
 
 def valid_sbom() -> dict[str, object]:

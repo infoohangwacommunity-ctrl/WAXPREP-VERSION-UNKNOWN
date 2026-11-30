@@ -59,7 +59,7 @@ Verified against `pyproject.toml` and `.github/workflows/quality-gate.yml`:
 |---|---|
 | `make check` | The local quality gate: lint, format check, mypy, Import Linter, contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit, tests, coverage |
 | `make test` | Full test suite |
-| `make coverage` | Tests with coverage, enforcing `fail_under = 100` |
+| `make coverage` | Tests with coverage, enforcing `fail_under = 100` for line and branch coverage |
 | `make lint` / `make format` | Ruff lint / format check |
 | `make type` | Mypy strict |
 | `make import-linter` | Architecture import contracts |

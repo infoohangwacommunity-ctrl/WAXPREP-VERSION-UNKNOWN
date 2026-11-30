@@ -73,7 +73,7 @@ make check
 
 `make check` runs: ruff lint, ruff format check, mypy (strict), Import Linter,
 contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit,
-tests, and coverage with `fail_under = 100`.
+tests, and coverage with `fail_under = 100` for both line and branch coverage.
 
 Individual targets, if you want to iterate faster:
 
