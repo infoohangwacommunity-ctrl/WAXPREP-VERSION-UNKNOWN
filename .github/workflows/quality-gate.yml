@@ -207,6 +207,11 @@ jobs:
           # active docs, README, tests/README and pyproject.toml. Not a blind
           # whole-repository scan, so dependency trees are never inspected.
           uv run python -m waxprep.detector.cli --format summary
+          echo "==> repository inventory and verification classification (Phase 2)"
+          # Every Git-tracked file must be classified by a rule or an explicit
+          # reviewed disposition; an unknown category fails rather than passing
+          # silently.
+          uv run python -m waxprep.ci.cli inventory --output artifacts/repository-inventory.json
 
       - name: Upload contract compatibility evidence
         if: always()

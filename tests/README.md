@@ -22,6 +22,12 @@ Hermetic, isolated, deterministic tests.
 > a job in the CI test matrix (see [CI Workflow](#ci-workflow)); the tests also
 > run under the full-suite coverage job.
 >
+> `tests/regression/` also covers the Phase 2 repository inventory
+> (`test_ci_inventory.py`): every tracked file must be classified by a rule or an
+> explicit reviewed disposition, and an unknown category is reported as
+> `unclassified` rather than silently accepted. Run `python -m waxprep.ci.cli
+> inventory` to reproduce the report.
+>
 > Coverage is measured with **branch measurement enabled** and enforced at
 > `fail_under = 100` for both metrics: 100% line coverage **and** 100% branch
 > coverage over the declared source scope. `--cov-fail-under=100` (CI/local) and
