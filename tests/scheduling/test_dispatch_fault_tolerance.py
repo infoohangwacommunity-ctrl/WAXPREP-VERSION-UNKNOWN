@@ -21,6 +21,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from tests.support.faults import (
+    FaultInjectingRuntime,
+    SubmissionRejectedError,
+    default_registry,
+    plan_from_names,
+)
 from waxprep.contracts.envelopes import MessageEnvelope
 from waxprep.scheduling.clock import FrozenClock
 from waxprep.scheduling.dispatch import DueOccurrenceDispatcher, make_claim
@@ -281,5 +287,178 @@ def test_dispatch_failure_is_recorded_and_reraised() -> None:
         recovered = await store.get_occurrence(NAME, START)
         assert recovered is not None
         assert recovered.status is OccurrenceStatus.DISPATCHED
+
+    asyncio.run(scenario())
+
+
+# ── Cancellation inside the tick (§7.8: "cancellation at different await points")
+
+
+def test_cancelling_during_submit_leaves_a_reclaimable_claim() -> None:
+    """A tick cancelled at the submit await must not lose the occurrence.
+
+    Cancellation is not a broker failure, so it must not be recorded as one. The
+    claim was already durable before submit, so the occurrence stays CLAIMED with
+    a live lease; after the lease lapses the next tick recovers it. This is the
+    claim-before-submit ordering doing its job under cancellation.
+    """
+
+    class BlockingBackground(RecordingBackground):
+        def __init__(self) -> None:
+            super().__init__()
+            self.entered = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def submit(self, envelope: MessageEnvelope[object]) -> str:
+            self.entered.set()
+            await self.release.wait()
+            return await super().submit(envelope)
+
+    async def scenario() -> None:
+        store, clock = _store(), FrozenClock(START)
+        await _create(store, clock)
+        background = BlockingBackground()
+        runtime = _runtime(store, clock, background, "scheduler-a")
+
+        tick = asyncio.create_task(runtime.tick())
+        await background.entered.wait()
+        tick.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await tick
+
+        # Claimed and in flight, but not marked dispatched or failed.
+        occurrence = await store.get_occurrence(NAME, START)
+        assert occurrence is not None
+        assert occurrence.status is OccurrenceStatus.CLAIMED
+        assert occurrence.dispatched_job_id is None
+        assert background.submitted == []
+
+        # The lease lapses with the cancelled scheduler; recovery is allowed.
+        clock.advance(3600)
+        recovery = RecordingBackground()
+        await _runtime(store, clock, recovery, "scheduler-b").tick()
+        recovered = await store.get_occurrence(NAME, START)
+        assert recovered is not None
+        assert recovered.status is OccurrenceStatus.DISPATCHED
+        assert len(recovery.submitted) == 1
+
+    asyncio.run(scenario())
+
+
+def test_a_crash_at_the_finalise_await_does_not_lose_the_occurrence() -> None:
+    """§7.8 "worker crash during a state transition", at the scheduling seam.
+
+    ``ProcessTerminated`` is a ``BaseException`` on purpose, so it models a
+    process dying rather than an operation failing. The dispatch is killed at the
+    finalise await — after Stage 19 accepted the message, before DISPATCHED is
+    recorded. The claim survives and is redelivered after the lease, which is the
+    at-least-once bubble the design documents.
+    """
+    from tests.support.faults import ProcessTerminated
+
+    class CrashOnFinaliseStore(InMemoryScheduleStore):
+        """Dies once, mid-transition; the restarted process behaves normally."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.crashed = False
+
+        async def finalise_occurrence(self, occurrence):  # type: ignore[override]
+            if not self.crashed:
+                self.crashed = True
+                raise ProcessTerminated("process died during the state transition")
+            return await super().finalise_occurrence(occurrence)
+
+    async def scenario() -> None:
+        store, clock = CrashOnFinaliseStore.started_for_testing(), FrozenClock(START)
+        await _create(store, clock)
+        background = RecordingBackground()
+        runtime = _runtime(store, clock, background, "scheduler-a")
+
+        with pytest.raises(ProcessTerminated):
+            await runtime.tick()
+
+        # Stage 19 accepted the message, but the transition never committed.
+        assert len(background.submitted) == 1
+        occurrence = await store.get_occurrence(NAME, START)
+        assert occurrence is not None
+        assert occurrence.status is OccurrenceStatus.CLAIMED
+
+        # The restarted scheduler reclaims after the lease and delivers again.
+        clock.advance(3600)
+        recovery = RecordingBackground()
+        await _runtime(store, clock, recovery, "scheduler-b").tick()
+        recovered = await store.get_occurrence(NAME, START)
+        assert recovered is not None
+        assert recovered.status is OccurrenceStatus.DISPATCHED
+
+    asyncio.run(scenario())
+
+
+# ── The open fault catalogue, applied at the same seam ─────────────────────
+
+
+def test_rejected_submission_is_recorded_as_failed_and_stays_claimable() -> None:
+    """A broker that connects and then refuses is not the same as one that is down.
+
+    Same boundary, different fault model, chosen by name from the registry — the
+    extension point §7.7 asks for. The occurrence must be recorded ``FAILED``
+    (with the cause chained) and remain reclaimable, not silently dropped.
+    """
+
+    async def scenario() -> None:
+        store, clock = _store(), FrozenClock(START)
+        await _create(store, clock)
+        inner = RecordingBackground()
+        background = FaultInjectingRuntime(
+            inner, plan_from_names(default_registry(), ["rejected_submission"])
+        )
+        runtime = _runtime(store, clock, background, "scheduler")
+
+        with pytest.raises(DispatchError) as raised:
+            await runtime.tick()
+        assert isinstance(raised.value.__cause__, SubmissionRejectedError)
+
+        occurrence = await store.get_occurrence(NAME, START)
+        assert occurrence is not None
+        assert occurrence.status is OccurrenceStatus.FAILED
+        assert occurrence.last_error == "DispatchError"
+        assert inner.submitted == []  # rejected, never accepted
+
+        # The plan's sticky tail keeps rejecting; the occurrence is still
+        # claimable, so nothing was lost — it fails again rather than vanishing.
+        with pytest.raises(DispatchError):
+            await runtime.tick()
+
+    asyncio.run(scenario())
+
+
+def test_duplicate_delivery_is_tolerated_at_the_same_seam() -> None:
+    """At-least-once: a redelivery is the *same* occurrence, not a new one.
+
+    The boundary delivers twice. What the scheduler guarantees is that both
+    deliveries carry one stable message identity — so a handler that records
+    that identity once is naturally idempotent. (This asserts identity, which is
+    the scheduler's contract; handler idempotency is the handler's job.)
+    """
+
+    async def scenario() -> None:
+        store, clock = _store(), FrozenClock(START)
+        await _create(store, clock)
+        inner = RecordingBackground()
+        background = FaultInjectingRuntime(
+            inner, plan_from_names(default_registry(), ["duplicate_delivery", "none"])
+        )
+        runtime = _runtime(store, clock, background, "scheduler")
+
+        await runtime.tick()
+
+        # Two submissions, one outcome — the second delivery is a redelivery of
+        # the same occurrence identity, not a new occurrence.
+        assert len(inner.submitted) == 2
+        assert inner.submitted[0].message_id == inner.submitted[1].message_id
+        occurrence = await store.get_occurrence(NAME, START)
+        assert occurrence is not None
+        assert occurrence.status is OccurrenceStatus.DISPATCHED
 
     asyncio.run(scenario())
