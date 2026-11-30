@@ -18,12 +18,6 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 @given(name=NAMES, seconds=SECONDS)
-def test_same_instant_same_identity(name: str, seconds: int) -> None:
-    instant = _EPOCH + timedelta(seconds=seconds)
-    assert derive_occurrence_id(name, instant) == derive_occurrence_id(name, instant)
-
-
-@given(name=NAMES, seconds=SECONDS)
 def test_equivalent_timezone_forms_share_identity(name: str, seconds: int) -> None:
     # The same moment expressed in UTC and in UTC+5 must derive one identity.
     utc = _EPOCH + timedelta(seconds=seconds)

@@ -55,3 +55,17 @@ def test_duplicate_registration_is_rejected_without_mutating_state(name: str) ->
         registry.register(name, _Adapter(name))
     # The original registration is untouched by the rejected attempt.
     assert registry.get(name) is first
+
+
+class _NoHandle:
+    """Adapter missing the handle_message capability."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+def test_malformed_adapter_is_rejected_by_the_contract() -> None:
+    registry = ChannelRegistry()
+    with pytest.raises(ValueError, match="handle_message"):
+        registry.register("broken", _NoHandle("broken"))
+    assert not registry.is_registered("broken")
