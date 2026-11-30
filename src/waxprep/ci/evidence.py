@@ -292,7 +292,7 @@ def validate_coverage_xml(
     rate = _require_rate(root, COVERAGE_RATE_ATTRIBUTE, path)
     if rate < minimum:
         raise EvidenceError(
-            f"coverage report {path} records {COVERAGE_RATE_ATTRIBUTE}={rate:.4f}, "
+            f"coverage report {path} records {COVERAGE_RATE_ATTRIBUTE}={rate!r}, "
             f"below the required {minimum:.4f}"
         )
 
@@ -302,7 +302,7 @@ def validate_coverage_xml(
     branch_rate = _require_rate(root, COVERAGE_BRANCH_RATE_ATTRIBUTE, path)
     if branch_rate < minimum_branch:
         raise EvidenceError(
-            f"coverage report {path} records {COVERAGE_BRANCH_RATE_ATTRIBUTE}={branch_rate:.4f}, "
+            f"coverage report {path} records {COVERAGE_BRANCH_RATE_ATTRIBUTE}={branch_rate!r}, "
             f"below the required {minimum_branch:.4f}"
         )
 
