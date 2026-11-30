@@ -176,7 +176,10 @@ class SchedulingRuntime:
         if self._expired(record, scheduled_for, now):
             return await self._record_skip(record, scheduled_for, now, "expired")
         if record.policy.overlap is OverlapPolicy.SKIP:
-            if await self._store.has_unsettled_occurrence(record.name):
+            # Only a *live* lease counts as in flight. An expired claim belongs to
+            # a scheduler presumed dead; treating it as overlap would suppress
+            # recovery of the very instant whose dispatch was interrupted.
+            if await self._store.has_unsettled_occurrence(record.name, now=now):
                 return await self._record_skip(record, scheduled_for, now, "overlap")
         claim = make_claim(
             record,

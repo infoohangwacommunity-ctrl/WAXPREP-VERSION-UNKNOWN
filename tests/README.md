@@ -194,6 +194,26 @@ It asserts the real **at-least-once** guarantee: an occurrence is not dispatched
 twice within one schedule *incarnation*; a delete-then-recreate legitimately
 reuses identity and may re-dispatch.
 
+## Fault & concurrency tests (§7.7)
+
+`tests/scheduling/test_dispatch_fault_tolerance.py` pins the two-scheduler race
+deferred from Phase 4. Every case is deterministic — two real `SchedulingRuntime`
+instances share one `InMemoryScheduleStore` and one `FrozenClock`; nothing sleeps
+and no thread is started.
+
+| Guarantee | Test |
+|---|---|
+| Two schedulers racing one occurrence dispatch it exactly once | `test_two_schedulers_never_both_dispatch_one_occurrence` |
+| A live lease refuses a rival claim | `test_live_lease_refuses_a_rival_claim` |
+| Only an expired lease may be reclaimed, with a strictly higher fence | `test_expired_lease_is_reclaimed_with_a_higher_fence` |
+| A stale holder cannot finalise over the winner (`finalise` returns `False`) | `test_stale_holder_cannot_finalise_over_the_winner` |
+| A crash between submit and finalise is recovered — redelivered at least once, same message identity | `test_crash_after_submit_reclaims_and_resubmits_at_least_once` |
+| A dispatch-boundary failure is recorded (`FAILED`), re-raised, and recovered on the next tick | `test_dispatch_failure_is_recorded_and_reraised` |
+
+The crash case depends on `has_unsettled_occurrence` judging liveness from the
+fence's lease stamp: an expired claim is not "in flight", so the `SKIP` overlap
+policy does not starve recovery.
+
 ## Philosophy
 
 1. **Hermetic** — Tests don't read the environment, the filesystem, network, or shared state unless they explicitly opt into it. No hidden dependencies.

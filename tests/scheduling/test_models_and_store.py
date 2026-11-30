@@ -354,6 +354,46 @@ class TestInMemoryStoreContract:
 
         asyncio.run(scenario())
 
+    def test_expired_claim_is_not_counted_as_in_flight(self):
+        # A crashed scheduler's claim stops blocking SKIP overlap once its lease
+        # lapses; otherwise recovery of the interrupted instant is starved.
+        async def scenario():
+            store = self._store()
+            claimed = occurrence(
+                START, claimed_at=START, lease_expires_at=START + timedelta(minutes=5)
+            )
+            fence = await store.claim_occurrence(claimed)
+            assert fence is not None
+
+            assert (
+                await store.has_unsettled_occurrence(
+                    "waxprep.test.schedule", now=START + timedelta(minutes=1)
+                )
+                is True
+            )
+            assert (
+                await store.has_unsettled_occurrence(
+                    "waxprep.test.schedule", now=START + timedelta(minutes=6)
+                )
+                is False
+            )
+
+        asyncio.run(scenario())
+
+    def test_claim_without_a_lease_is_not_counted_as_in_flight(self):
+        # ``claim_occurrence`` treats a claim with no lease stamp as immediately
+        # reclaimable; ``has_unsettled_occurrence`` must agree, or SKIP overlap
+        # would refuse a firing the claim path would grant.
+        async def scenario():
+            store = self._store()
+            fence = await store.claim_occurrence(
+                occurrence(START, claimed_at=START, lease_expires_at=None)
+            )
+            assert fence is not None
+            assert await store.has_unsettled_occurrence("waxprep.test.schedule", now=START) is False
+
+        asyncio.run(scenario())
+
     def test_delete_removes_occurrences(self):
         async def scenario():
             store = self._store()

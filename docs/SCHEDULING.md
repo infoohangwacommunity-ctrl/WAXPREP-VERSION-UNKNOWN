@@ -141,8 +141,11 @@ SchedulePolicy(
 )
 ```
 
-* `overlap` — `SKIP` suppresses a firing while a predecessor is still claimed but
-  unsettled (the store's `has_unsettled_occurrence`). `ALLOW` dispatches anyway.
+* `overlap` — `SKIP` suppresses a firing while a predecessor is still claimed by
+  a **live** lease (the store's `has_unsettled_occurrence`, judged against the
+  evaluating scheduler's clock). A claim whose lease already lapsed is presumed
+  abandoned, so it no longer suppresses the firing — otherwise a crash
+  mid-dispatch would be starved of its own recovery. `ALLOW` dispatches anyway.
 * `misfire` — `SKIP` fires only the earliest missed occurrence. `CATCH_UP`
   recovers up to `max_catch_up` per tick, which is **bounded on purpose**: a
   schedule that was down for a week must not produce a storm.

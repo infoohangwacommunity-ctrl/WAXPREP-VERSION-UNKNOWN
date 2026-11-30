@@ -193,12 +193,28 @@ class InMemoryScheduleStore:
         async with self._lock:
             return self._occurrences.get(_key(schedule_name, scheduled_for))
 
-    async def has_unsettled_occurrence(self, schedule_name: str) -> bool:
+    async def has_unsettled_occurrence(
+        self, schedule_name: str, *, now: datetime | None = None
+    ) -> bool:
         self._require_started("has_unsettled_occurrence")
+        # Liveness is judged from the lease stamp the claim carries, exactly as
+        # ``claim_occurrence`` does — the two must never disagree, or SKIP would
+        # suppress a firing that the claim path would happily reclaim. A claim
+        # left behind by a crashed scheduler therefore stops counting as in
+        # flight once its lease lapses. ``None`` keeps the older "any claim at
+        # all" reading for callers that do not supply a clock.
+        instant = now or _EPOCH
         async with self._lock:
             return any(
                 occurrence.schedule_name == schedule_name
                 and occurrence.status is OccurrenceStatus.CLAIMED
+                and (
+                    now is None
+                    or (
+                        occurrence.lease_expires_at is not None
+                        and occurrence.lease_expires_at > instant
+                    )
+                )
                 for occurrence in self._occurrences.values()
             )
 
