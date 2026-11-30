@@ -1,935 +1,2349 @@
-Worked for 6m 20s
+Here is the full transcript of everything inside the document, in normal text:
 
-Guy! I went into the repository. And I think you've identified something important: WaxPrep has reached the point where documentation needs to be governed as seriously as the architecture itself.
+# WaxPrep Open-World Behavioural Assurance and Exploration System
+## Engineering mandate, architecture proposal, implementation specification, CI integration, and acceptance criteria
 
-There is a lot of good engineering in this repository. But there is also a gap between how carefully the team is building the software and how carefully the repository explains what has actually been built.
+**Document status:** Proposed engineering specification — not yet implemented  
+**Repository:** `infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN`  
+**Canonical branch:** `main`  
+**Primary owners:** WaxPrep maintainers  
+**Intended audience:** Development team, coding agents, reviewers, and future maintainers  
+**Scope:** Repository-wide verification, Python behavioural exploration, changed-code analysis, continuous CI execution, and evidence-bound acceptance
 
-That gap matters. A new coding agent can enter the repository, read an authoritative-looking document, follow it faithfully, and implement the wrong architecture. The agent might even pass its own tests while introducing a contradiction that affects the next stage.
+---
 
-I haven't changed anything. This is our review and discussion.
+# 0. Read this before doing anything
 
-### 1\. First, the current state of the repository
+This document defines a substantial evolution of WaxPrep's existing testing and quality-assurance infrastructure.
 
-I inspected the current `main` branch of [WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com).
+It is not permission to replace the existing quality gate, weaken current requirements, create a competing CI acceptance system, or build an oversized speculative framework.
 
-The current head is:
+The objective is to extend the existing Stage 07 quality mechanisms and Stage 10 evidence-bound CI acceptance architecture into a system that continuously investigates software behaviour, including behaviour that developers did not explicitly enumerate in hand-written test cases.
 
-`3e16fe4f315f4da3f56b2ba3a67a416ca51aa873`
+The intended result is not a claim that every possible execution has been tested. That claim would be mathematically and practically indefensible for a non-trivial program.
 
-Its latest commit is the Stage 20 review-corrections merge from November 29, 2026.
+The intended result is a continuously improving, evidence-producing system that can answer:
 
-The repository has grown considerably. The current tree contains:
+- What repository content was examined?
+- What executable source was measured?
+- Which statements and decision outcomes were exercised?
+- Which decision conditions remain insufficiently examined?
+- Which input classes and boundaries were explored?
+- Which state transitions and operation sequences were explored?
+- Which assumptions were encoded as properties, contracts, or invariants?
+- Which faults and dependency failures were injected?
+- Which generated scenarios found new behaviour?
+- Which mutations were detected by the test suite?
+- Which mutations survived, and why?
+- Which discoveries were reproduced and preserved?
+- Which areas remain unknown, unmeasured, or unsupported by an appropriate verification method?
+- Can a new implementation or exploration engine be added without rewriting the central system?
 
-* 101 Python source files.
+**The system must never treat a green test run or a single coverage percentage as proof of correctness.**
 
-* 69 test files.
+## 0.1 Non-negotiable execution instruction
 
-* 47 Markdown documentation files, including archived documents.
+Do not implement this entire proposal in one large change.
 
-* 11 Import Linter contracts.
+First inspect the live repository and establish the exact baseline. Then implement the approved capabilities in small, independently verifiable increments.
 
-* Separate infrastructure for contracts, composition, background execution and scheduling.
+The team must not report completion because a framework was installed, a configuration option was added, a workflow step was written, or a report says 100%.
 
-* Hidden engineering configuration, including GitHub workflows, Semgrep configuration and Import Linter configuration.
+Completion requires working behaviour, adversarial verification, accurate documentation, and evidence from the exact commit.
 
-I also traced the visible main-branch history: 127 commits, from the original foundation work on November 8 through the latest Stage 20 corrections. I examined the milestone progression and the Stage 20 implementation and correction PRs in particular.
+## 0.2 Non-negotiable design instruction
 
-There is an important development history here.
+WaxPrep is an open-world foundation.
 
-The repository did not simply grow by adding features. It also went through several rounds of corrections after implementations. That is good engineering: the team found issues, reviewed them and corrected them.
+Do not hardcode a permanent list of future:
 
-For example:
+- application components;
+- providers;
+- adapters;
+- channels;
+- job types;
+- scheduler types;
+- failure types;
+- input formats;
+- state transitions;
+- testing engines;
+- exploration strategies;
+- repository file categories.
 
-Stage 20 PR #12: [Scheduling infrastructure](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/12?utm_source=chatgpt.com).
+Discover what can be discovered from the repository, declared contracts, manifests, and registered capabilities. Use interfaces and registries where a present requirement justifies them.
 
-Stage 20 PR #13: [Scheduler CLI correction](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/13?utm_source=chatgpt.com).
+Open-world does not mean accepting arbitrary untrusted code or arbitrary configuration. It means the architecture can accommodate new implementations without editing unrelated core logic.
 
-Stage 20 PR #14: [Seven scheduling review findings](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/14?utm_source=chatgpt.com).
+Do not create abstractions merely because they sound extensible. Each abstraction must solve a demonstrated current problem.
 
-The last PR is particularly interesting. It addressed issues involving startup ordering, payload delivery, storage durability, multi-scheduler coordination, deleted-schedule resurrection, extensible recurrence strategies and cron edge cases.
+---
 
-The latest main-branch GitHub Actions runs also show successful results for the Quality Gate and Dependency Security workflows:
+# 1. Executive objective
 
-[Latest Quality Gate run](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/46244889277?utm_source=chatgpt.com).
+WaxPrep already has a meaningful engineering quality system. This proposal adds a broader behavioural-assurance capability.
 
-[Latest Dependency Security run](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/46244889256?utm_source=chatgpt.com).
+The proposed system has three connected objectives.
 
-The Stage 20 correction report records 1,628 passing tests, one skipped test, nine expected failures and 100% measured coverage.
+## 1.1 Objective A — Complete measurement within declared scope
 
-So, on the implementation side, Phase Two has reached a meaningful milestone.
+Establish and enforce:
 
-But now let's discuss what happens when somebody enters this repository to continue building it.
+- 100% measured statement coverage for executable Python production source in the declared source scope;
+- 100% measured branch coverage for that same scope, introduced progressively after a measured baseline;
+- explicit, reviewable, justified exclusions;
+- separate statement and branch evidence;
+- clear reporting of measured, unmeasured, excluded, and missing opportunities.
 
-### 2\. The README is no longer describing the repository accurately
+The existing 100% statement requirement must not be weakened to make branch coverage easier.
 
-This is one of the biggest problems I found.
+## 1.2 Objective B — Explore behaviour beyond hand-written examples
 
-[README.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/README.md?utm_source=chatgpt.com) has grown to approximately 658 lines.
+Add complementary techniques that investigate different failure surfaces:
 
-The problem isn't simply its length. The problem is that some of its contents describe an earlier version of WaxPrep, while its introduction already describes Stages 12 through 20.
+- property-based input generation;
+- stateful operation-sequence generation;
+- boundary-value exploration;
+- combinatorial interaction testing;
+- mutation testing;
+- coverage-guided fuzzing;
+- fault injection;
+- concurrency and interleaving exploration;
+- contract and protocol conformance;
+- metamorphic testing;
+- differential testing;
+- selected symbolic or automated test generation where safe and useful.
 
-That creates an internal contradiction.
+These techniques must not be treated as interchangeable. Each provides different evidence.
 
-Let me explain.
+## 1.3 Objective C — Continuous, evidence-bound exploration
 
-The package structure is outdated.
+Run the appropriate exploration work whenever repository changes are submitted.
 
-The README still presents the original Stage 03 package structure as though it describes the current repository.
+The required operating model is:
 
-It focuses on the original packages: core, messaging, context, services, registries, middleware and adapters.
+- fast, deterministic acceptance checks on every relevant CI event;
+- changed-code and dependency-impact exploration on every relevant CI event;
+- a bounded deeper repository-wide exploration campaign on every relevant CI event;
+- retained discoveries and regression cases across commits;
+- no dependence on a weekly, daily, or monthly scheduled run as the primary exploration trigger;
+- Stage 10 acceptance must validate that required exploration actually ran and produced valid evidence for the exact commit.
 
-But the current repository also contains substantial packages for:
+A deeper campaign may have a bounded compute/time budget per commit. Bounded does not mean omitted. It must execute on every applicable commit/PR run, and the report must disclose its budget, completed work, and remaining exploration backlog.
 
-* Contracts.
+No report may describe a bounded campaign as exhaustive.
 
-* Lifecycle management.
+---
 
-* Dependency injection and composition.
+# 2. Repository-grounded starting point
 
-* Background execution.
+The following facts were observed in the canonical repository's default branch during preparation of this specification. The implementation team must re-check them against the actual checkout and current `main` before changing anything. Repository state can advance.
 
-* Scheduling.
+## 2.1 Existing project and runtime
 
-* Observability.
+The project metadata in `pyproject.toml` currently declares:
 
-* Secrets.
+- package name `waxprep`;
+- Python requirement `>=3.14,<3.15`;
+- pytest and pytest-asyncio;
+- pytest-cov;
+- pytest-xdist;
+- pytest-random-order;
+- freezegun;
+- Hypothesis;
+- Ruff, mypy, Pyright, Import Linter, Semgrep, Vulture, pip-audit, and PyYAML.
 
-* Error handling.
+The development dependency declarations include minimum-version ranges. The exact resolved versions must be read from `uv.lock`; do not infer the installed versions from the minimum constraints.
 
-* CI acceptance.
+Hypothesis is already declared as a development dependency. Do not add a second property-testing framework before evaluating how the existing Hypothesis installation is used.
 
-* Supply-chain security.
+pytest-xdist and pytest-random-order are also already declared. Their presence does not prove that the CI workflow currently uses them for the intended exploration campaigns.
 
-A coding agent following the old package structure could incorrectly conclude that the composition root belongs inside `services/`.
+## 2.2 Existing pytest configuration
 
-That is no longer true.
+The current `[tool.pytest.ini_options]` configuration includes:
 
-Stage 18 established `src/waxprep/composition/` as the authoritative composition root.
+- `testpaths = ["tests"]`;
+- strict markers;
+- function-scoped asyncio fixture loop configuration;
+- coverage enabled through pytest addopts;
+- terminal missing-line reporting;
+- XML coverage reporting;
+- strict warning handling with a documented Starlette deprecation exception.
 
-That distinction matters because a developer might otherwise put new infrastructure assembly in the wrong package.
+The current coverage source is `waxprep`.
 
-The README contains a statement that is now factually false.
+## 2.3 Existing Coverage.py configuration
 
-Its old Stage 03 section says that Prometheus and OpenTelemetry are not included.
+The current `[tool.coverage.run]` configuration declares:
 
-However, Stage 14 actually implemented OpenTelemetry with optional dependencies, real tracing and metrics export pipelines, and graceful degradation when telemetry is unavailable.
+- source `waxprep`;
+- omissions for test paths and Python cache paths;
+- an omission for `waxprep/detector/quality_gate.py`.
 
-A developer reading that old section could incorrectly conclude that observability infrastructure has not been built.
+The current `[tool.coverage.report]` configuration declares:
 
-The testing description is outdated.
+- `fail_under = 100`;
+- `precision = 2`;
+- `show_missing = true`.
 
-The original README describes the earlier testing categories and test directory layout.
+The observed configuration does not explicitly enable branch measurement.
 
-The current repository includes additional test directories for scheduling, observability, secrets and supply-chain security.
+The team must investigate why `waxprep/detector/quality_gate.py` is excluded, whether the reason remains valid, what behaviour that module contains, and whether its own integration tests provide adequate verification. Do not silently remove or retain this exclusion without a documented decision.
 
-It also describes the regression category as having no pinned tests. That is no longer true.
+## 2.4 Existing tests and categories
 
-There are now actual regression tests protecting CI acceptance, evidence, workflow integrity and related behaviour.
+`tests/README.md` currently describes these categories:
 
-The Import Linter description is outdated.
+- unit;
+- integration;
+- contract;
+- lifecycle;
+- architecture;
+- configuration;
+- regression;
+- detector tests, which are not a separate CI matrix category and are executed by the full-suite coverage job.
 
-The README says there are four Import Linter contracts.
+The test documentation describes the suite as hermetic, isolated, and deterministic. It also documents an autouse fixture that resets selected `waxprep.main` globals after each test, plus opt-in time and random-seed fixtures.
 
-The current `.importlinter` configuration contains 11 contracts, including the Stage 20 scheduling boundaries.
+The CI test matrix currently declares seven categories: unit, integration, contract, lifecycle, architecture, configuration, and regression.
 
-That is a material difference, especially when architecture enforcement is part of your foundation.
+The detector test directory is included in the full test suite but is not a separate matrix job.
 
-The configuration documentation is incomplete.
+The team must inspect actual test collection, markers, directory contents, and CI commands. Do not rely only on the documentation.
 
-The README's basic configuration section still focuses on the original four settings: environment, host, port and log level.
+## 2.5 Existing coverage test
 
-But `Settings` now also contains telemetry settings, authentication-token handling and logging configuration.
+`tests/integration/test_final_coverage.py` is an existing test file that covers a range of previously uncovered functions and edge paths. Its module documentation still refers to an earlier Stage 04 history.
 
-The full configuration reference is much better than the corresponding README section.
+This is a documentation-governance issue to review, not evidence that the test is invalid.
 
-The registry instructions are outdated.
+Do not delete or replace this test merely because a new coverage mechanism is introduced.
 
-The README tells developers to populate registries using `register_defaults()` during application startup.
+## 2.6 Existing GitHub Actions workflow
 
-That was the earlier design.
+The current `.github/workflows/quality-gate.yml` is named `CI — Quality Gate`.
 
-Stage 18 moved production adapter selection into `CompositionRoot`. The old `register_defaults()` mechanism is retained as a legacy convenience for tests and older embedding use.
+The observed workflow triggers include:
 
-This is exactly the kind of difference that can cause a future coding agent to implement the wrong thing.
+- `push` to `main`;
+- `pull_request` targeting `main`;
+- `workflow_dispatch`.
 
-The documentation index is incomplete.
+It currently has jobs for:
 
-The README has an active documentation list, but it does not include:
+- workflow integrity audit;
+- environment setup;
+- blocking static quality checks;
+- a seven-category test matrix;
+- a full-suite coverage gate;
+- application smoke testing;
+- supply-chain evidence;
+- advisory Pyright;
+- advisory Vulture;
+- final CI acceptance.
 
-* `docs/SCHEDULING.md`
+The coverage job runs the full test suite and supplies `--cov=waxprep`, XML and terminal reports, and `--cov-fail-under=100`. It does not explicitly pass `--cov-branch`.
 
-* `docs/STAGE_20_IMPLEMENTATION_REPORT.md`
+The current workflow does not mean every push to every non-main branch is independently triggered by the `push` event. A commit pushed to an open PR branch is covered by the pull-request synchronization event, but a branch commit without a PR is not covered by the current `push` branch filter.
 
-Those are two of the most important documents for understanding the latest stage.
+The proposed continuous model must address this deliberately.
 
-So somebody can enter through the README, follow the documentation links and never discover the canonical Stage 20 design documentation.
+## 2.7 Existing Stage 10 acceptance architecture
 
-That is not good.
+The current acceptance system is an important asset and must be extended rather than replaced.
 
-My recommendation is that we stop treating the README as the place where every stage's full technical explanation must live.
+`src/waxprep/ci/acceptance.py` contains a pure acceptance model with declared required jobs, advisory jobs, and test categories.
 
-The README should introduce the project, show the current architectural position, explain the main boundaries at a high level and direct people to the correct documents.
+`src/waxprep/ci/evidence.py` records and validates machine-readable job evidence.
 
-It should be a reliable entry point, not a historical collection of everything the team has ever implemented.
+The current `validate_coverage_xml()` implementation checks that:
 
-### 3\. The engineering standards and contributing guide contradict the current architecture
+- the XML exists and parses;
+- the root element is `coverage`;
+- the `line-rate` attribute exists and is numeric;
+- the line rate meets the configured minimum.
 
-This is another important finding.
+It does not currently independently validate a branch-rate requirement.
 
-We have three documents that overlap considerably:
+The current acceptance policy also validates a CycloneDX SBOM and binds evidence to the assessed commit.
 
-* [CONTRIBUTING.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/CONTRIBUTING.md?utm_source=chatgpt.com)
+The workflow audit in `src/waxprep/ci/workflows.py` checks workflow structure, including triggers, jobs, evidence recording, artifacts, dependencies, action pinning, permissions, and timeouts.
 
-* [ENGINEERING-STANDARDS.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/ENGINEERING-STANDARDS.md?utm_source=chatgpt.com)
+These are the correct existing integration points.
 
-* [PR_REVIEW_CHECKLIST.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/PR_REVIEW_CHECKLIST.md?utm_source=chatgpt.com)
+Do not create a parallel acceptance engine or a second quality gate.
 
-All three are important. The problem is that they repeat architectural rules, and some of those rules belong to an earlier architecture.
+## 2.8 Repository rules that govern this work
 
-Consider the description of `services/`.
+`AGENTS.md` requires:
 
-The contributing guide and review checklist still describe `services/` as the composition root.
+- work against the canonical repository;
+- inspection of the current checkout and commit;
+- scope discipline;
+- open-world design without speculative frameworks;
+- documentation updates;
+- actual test and CI evidence;
+- no weakened thresholds;
+- factual completion reports.
 
-The current architecture has a dedicated `composition/` package.
+The engineering standards, architecture boundaries, documentation governance, test reference, Stage 10 specification, and CI acceptance policy must be read before implementation.
 
-That is not a cosmetic difference. Composition is now responsible for assembling typed dependencies, selecting concrete implementations and constructing the dependency graph.
+---
 
-The lifecycle remains responsible for initialization, rollback and resource release.
+# 3. Correct mental model: coverage is not correctness
 
-Those responsibilities are explicitly separated.
+The team must understand these distinctions.
 
-The old documents do not consistently explain this.
+## 3.1 Statement coverage
 
-The engineering standards also contain an older, abstract architecture diagram using `interfaces`, `infrastructure`, `application` and `domain`.
+Statement coverage asks whether measured executable statements ran.
 
-That diagram is not a reliable representation of the actual WaxPrep package structure.
+A statement can execute while its result is not meaningfully asserted.
 
-The documents also stop their stage-specific guidance at Stage 19. There is no corresponding Stage 20 engineering section covering scheduling infrastructure.
+Statement coverage is useful, but it does not prove that the statement produced the correct result.
 
-So a developer can read an official-looking standard, follow its architecture diagram and still violate the architecture that the current code enforces.
+## 3.2 Branch coverage
 
-There is another problem here.
+Branch coverage asks whether measured control-flow destinations were exercised.
 
-The contributing guide says the README is the source of truth.
+For example, a conditional may have a true destination and a false destination. A test can execute the conditional and one destination while leaving the other destination unexplored.
 
-The engineering standards also say the README is the source of truth.
+Coverage.py measures line-to-line transitions and compares observed transitions with statically determined possible transitions.
 
-But the README itself is outdated.
+Branch coverage is not complete path coverage.
 
-We have effectively made an unreliable document the authority for several other documents.
+## 3.3 Condition coverage
 
-I recommend changing this arrangement.
+Condition coverage investigates the individual boolean conditions that contribute to a decision.
 
-The README should be the entry point. The technical documents should be authoritative for their respective subjects.
+It can reveal gaps that ordinary decision/branch coverage does not expose.
 
-For example:
+The team must define precisely which condition-coverage criterion is being measured. Do not use the phrase “condition coverage” as an ambiguous synonym for branch coverage.
 
-* The architecture document should define architectural boundaries.
+## 3.4 MC/DC
 
-* The composition document should define composition behaviour.
+Modified Condition/Decision Coverage demonstrates that each atomic condition can independently affect the overall decision outcome while the other relevant conditions are held appropriately constant.
 
-* The scheduling document should define scheduling behaviour.
+MC/DC is stronger than ordinary branch coverage and is used in particular safety-critical assurance contexts.
 
-* The CI acceptance policy should define acceptance.
+WaxPrep should eventually apply MC/DC selectively to decision logic whose consequences justify the additional effort.
 
-* The configuration reference should define actual configuration.
+Do not claim that Coverage.py supplies MC/DC. It does not.
 
-* The engineering standards should define general development expectations.
+Do not claim a custom MC/DC checker is trustworthy merely because it parses Python expressions. A sound implementation must address short-circuit evaluation, nested expressions, equivalent conditions, exceptions, and actual observed evaluations. Evaluate available tools and research maturity before selecting an implementation.
 
-The contributing guide should explain how to work on the repository, not reproduce every architectural rule.
+## 3.5 Path coverage
 
-The review checklist should tell reviewers what to verify, not duplicate hundreds of lines from other documents.
+Path coverage concerns complete execution paths through a function or system.
 
-We need fewer competing explanations, not more.
+The number of paths can grow rapidly. Loops, recursion, dynamic dispatch, concurrency, and unbounded input domains can make complete path coverage infeasible or infinite.
 
-### 4\. The architecture boundaries document has conflicting metadata
+Do not promise complete path coverage for the repository.
 
-[ARCHITECTURE_BOUNDARIES.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/ARCHITECTURE_BOUNDARIES.md?utm_source=chatgpt.com) is actually one of the more important documents in the repository.
+## 3.6 Behavioural exploration
 
-Its body has been updated to include the newer architecture, including Stages 18, 19 and 20.
+Behavioural exploration asks what happens when the system is subjected to a wide variety of generated inputs, operation sequences, dependency behaviours, faults, and execution interleavings.
 
-It correctly describes the dedicated composition root, worker and scheduler processes, and the separation between scheduling and execution.
+This is the major expansion proposed here.
 
-However, look at its introductory information.
+## 3.7 Test effectiveness
 
-The heading still identifies the boundaries as covering Stages 03 and 16–19.
+Mutation testing asks whether the test suite detects deliberately introduced defects.
 
-Its opening metadata says version 1.2 and gives a November 28 update associated with Stage 18.
+A test can execute a statement and both branches while still failing to detect a meaningful logic error.
 
-At the end of the same document, it identifies itself as version 1.4 and refers to Stage 20 scheduling.
+Mutation testing provides evidence about the sensitivity of tests to selected classes of defects. It is not a proof that all defects would be detected.
 
-Those statements cannot all be the current document metadata.
+---
 
-This is a relatively small correction, but it demonstrates the larger issue: even when the actual technical content is updated, the surrounding documentation can be forgotten.
+# 4. The target architecture
 
-And that is exactly what you are trying to prevent.
+The proposed system is named the **WaxPrep Behavioural Assurance and Exploration System**.
 
-### 5\. The tests documentation is also misleading
+This is a project name for the proposed capability, not a claim of a novel scientific technique or a claim that no other project has built similar systems.
 
-This one deserves attention because developers and coding agents frequently use the testing guide to determine what is being tested.
+Its design combines established methods behind an extensible orchestration and evidence model.
 
-[tests/README.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/tests/README.md?utm_source=chatgpt.com) describes an older testing arrangement.
+## 4.1 Architectural responsibilities
 
-It says that the regression directory currently contains no pinned tests.
+The system should contain the following logical responsibilities. These are conceptual responsibilities, not an instruction to create a package for each name immediately.
 
-The repository now has actual regression test files.
+### A. Repository inventory and classification
 
-It also describes an older CI arrangement, including a `gate-aggregate` job.
+Discovers repository files and classifies them by applicable verification policy.
 
-The current workflow uses the `ci-acceptance` job and its evidence-based acceptance decision.
+### B. Target discovery
 
-There is a further distinction worth explaining.
+Discovers executable Python modules, functions, classes, decision points, public contracts, stateful components, dependency boundaries, schemas, configuration files, and workflow definitions.
 
-The current CI matrix explicitly runs seven categories: unit, integration, contract, lifecycle, architecture, configuration and regression.
+### C. Exploration capability registry
 
-The full-suite coverage job runs the complete test suite, which also exercises additional stage-specific test directories.
+Registers available exploration engines and their capabilities.
 
-However, the README does not properly explain this difference.
+### D. Exploration planning
 
-That can lead a developer to believe that a test directory is completely separate from the blocking quality system when it may actually be covered by the full-suite gate.
+Selects work based on changed files, dependency impact, repository-wide obligations, historical findings, declared risk, and available bounded resources.
 
-The right solution is not necessarily to create a separate CI job for every directory.
+### E. Execution isolation
 
-The solution is to document exactly which tests run in the matrix, which run in the full-suite job, and how all of them contribute to acceptance.
+Runs generated or potentially unsafe test workloads in isolated processes/environments with time, memory, filesystem, network, and process restrictions appropriate to the engine.
 
-There is also an outdated introductory description in `tests/conftest.py`. It identifies the fixture and testing arrangement primarily with Stages 05 and 07, even though the fixture now resets the default application and process-wide observability state.
+### F. Observation and instrumentation
 
-Likewise, the opening documentation inside `tests/architecture/test_boundaries.py` still claims its authoritative dependency matrix is aligned with several older documents.
+Collects coverage, test outcomes, mutation outcomes, state transitions, faults, execution traces, timeouts, crashes, and other engine-specific evidence.
 
-That claim is no longer reliable.
+### G. Failure minimisation and reproduction
 
-The actual boundary rules have evolved to include scheduling and the newer infrastructure packages.
+Attempts to reduce failing generated scenarios and preserve exact reproduction information.
 
-This is important because comments and documentation inside test files are documentation too. They are not exempt just because they are inside `tests/`.
+### H. Discovery corpus and regression preservation
 
-### 6\. Stage 20 has a particularly interesting documentation contradiction
+Stores discovered inputs, sequences, seeds, minimized cases, and regression tests in a controlled way.
 
-Let's look specifically at the new scheduling infrastructure.
+### I. Evidence normalization
 
-[docs/SCHEDULING.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/SCHEDULING.md?utm_source=chatgpt.com) is a relatively strong design document.
+Converts engine-specific results into a versioned common evidence format without discarding engine-specific detail.
 
-It explains the separation between scheduling and background execution.
+### J. CI acceptance integration
 
-It explains recurrence, time zones, daylight-saving transitions, occurrence identities, claims, leases, fencing, compare-and-swap and the handoff into Stage 19.
+Makes Stage 10 validate that required engines ran for the exact commit and that their evidence satisfies policy.
 
-It also clearly explains that the scheduler does not execute the underlying work.
+## 4.2 Do not overbuild the first version
 
-Good.
+The first implementation should not build a generic distributed test platform, web dashboard, workflow engine, remote worker marketplace, or a new test runner.
 
-But the implementation report contains contradictions that need correcting.
+Start with the existing pytest, Coverage.py, Hypothesis, pytest-xdist, and existing CI acceptance infrastructure.
 
-[STAGE_20_IMPLEMENTATION_REPORT.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_20_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com) describes the scheduler startup order as:
+Add other tools only after a documented evaluation proves a concrete gap.
 
-Configuration, composition, materials, store, background and loop.
+---
 
-That is not the current implementation order.
+# 5. Repository-wide verification: every file category gets an appropriate method
 
-The actual scheduler starts the store before materialising contributed schedules.
+The user's requirement is repository-wide verification, not the meaningless application of Python code coverage to every file.
 
-The code in `src/waxprep/scheduler.py` correctly registers the store before the materialisation component.
+The system must inventory all tracked repository files and assign each to one or more verification categories.
 
-The scheduling design document also explains that order correctly.
+## 5.1 Required classification behaviour
 
-And here's the interesting part: the Stage 20 implementation report later describes the startup-order defect and explicitly says it was corrected.
+The inventory must:
 
-So the report contradicts itself.
+- enumerate tracked files from Git rather than blindly scanning all filesystem contents;
+- avoid dependency directories, virtual environments, generated caches, build output, and untracked runtime artifacts unless a policy explicitly includes them;
+- recognize renames and deletions;
+- identify binary files and generated files;
+- identify symlinks and submodules if present;
+- classify known file types by verification capability;
+- allow multiple verification methods for one file;
+- identify files that have no applicable verification handler;
+- fail the repository-inventory policy if a newly introduced tracked file category is silently ignored;
+- produce a machine-readable inventory report;
+- record classifier version and policy version.
 
-The old statement survived even though the correction was recorded elsewhere in the same document.
+Do not implement this as a closed hardcoded list of every possible extension. Use a registration mechanism or declarative policy mapping, with an explicit unknown/unclassified outcome.
 
-There is another issue.
+The system must not guess that an unknown file is harmless.
 
-The report says that adding a new recurrence kind means adding a new branch.
+## 5.2 Python production source
 
-The final implementation introduced an open-world `RecurrenceStrategy` and `RecurrenceRegistry`.
+Apply the full Python verification stack:
 
-A new recurrence strategy can be registered without modifying the core model or runtime.
+- syntax/compilation;
+- lint and formatting;
+- static type checks;
+- import and architecture boundary checks;
+- statement coverage;
+- branch coverage;
+- property-based tests where meaningful;
+- contract tests;
+- mutation testing where supported;
+- fuzzing for suitable input boundaries;
+- stateful exploration for stateful APIs;
+- fault and concurrency testing where applicable.
 
-The report needs to describe the final architecture, not the earlier implementation idea.
+The coverage source scope must include all intended executable production Python source, not merely a convenient subset.
 
-There is also an important qualification about durability.
+The team must inspect package discovery and source layout. A new Python package or module must not escape measurement simply because the coverage configuration was not updated.
 
-Stage 20 provides a durable storage contract and selection boundary, but the repository itself currently provides `InMemoryScheduleStore`, not a concrete production database-backed schedule store.
+Tests and tools may be outside production coverage scope, but they still need their own verification.
 
-Outside development and test, composition refuses to silently select volatile storage.
+## 5.3 Test infrastructure itself
 
-That is intentional and good.
+The test system is production-critical engineering infrastructure.
 
-But the documentation should consistently distinguish between a durability-capable infrastructure boundary and an actual production durable-storage implementation.
+Verify:
 
-I would not ask the team to build a database adapter just to make the documentation look complete. That would violate your stage-scope principle.
+- fixtures and teardown;
+- test markers and collection;
+- category-to-directory mapping;
+- coverage configuration;
+- exclusion policy;
+- generated test handling;
+- random seed handling;
+- subprocess isolation;
+- timeouts;
+- artifact generation;
+- evidence serialization;
+- evidence validation;
+- workflow audit;
+- acceptance logic.
 
-One final Stage 20 documentation issue:
+Test the test infrastructure adversarially.
 
-In `SCHEDULING.md`, the discussion of atomic claims says duplicate dispatch is impossible across multiple schedulers.
+A maliciously malformed report, a missing report, stale evidence, duplicate evidence, invalid percentages, or an unrecognized engine result must never be silently accepted.
 
-Later, the same document correctly explains that a crash after the background system accepts a message but before the scheduler records `DISPATCHED` can result in another submission.
+## 5.4 GitHub Actions workflows
 
-The actual guarantee is at-least-once, not exactly-once.
+YAML syntax alone is insufficient.
 
-The claim prevents competing schedulers from simultaneously owning the same live claim. It does not eliminate every duplicate-delivery possibility across crashes and recovery.
+Verify:
 
-That sentence needs to be made more precise.
+- workflow YAML parses;
+- expected event triggers exist;
+- push and pull-request behavior matches the continuous policy;
+- required jobs exist;
+- dependencies are correct;
+- every required job records evidence;
+- every evidence artifact is uploaded;
+- the acceptance job downloads the correct artifacts;
+- all required reports are validated;
+- actions remain pinned according to current repository policy;
+- permissions remain least-privilege;
+- timeouts are positive and bounded;
+- no required job is silently skipped;
+- concurrency settings do not cancel the only evidence-producing run for a commit;
+- expressions and event-specific SHA semantics are checked through actual CI runs, not only static YAML inspection.
 
-### 7\. Stage 16 and Stage 19 documentation did not fully catch up
+The existing workflow audit should be extended to verify the new jobs and their evidence wiring.
 
-There are two other places where implementation progress has outrun the documentation.
+## 5.5 TOML and configuration files
 
-First, [LIFECYCLE_OPERATIONS.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/LIFECYCLE_OPERATIONS.md?utm_source=chatgpt.com).
+Verify:
 
-It describes application initialization as configuration, registries and telemetry.
+- syntax parses;
+- required schemas or semantic validators pass;
+- unknown keys are handled according to each configuration contract;
+- defaults are tested;
+- invalid values are rejected;
+- configuration precedence is tested;
+- configuration changes affect the expected runtime behaviour;
+- the lockfile remains consistent with project metadata.
 
-The actual application composition registers configuration, composition, registries, background execution and telemetry.
+Do not invent one universal schema for unrelated TOML files.
 
-The document doesn't explain that complete arrangement.
+## 5.6 Lockfiles and dependency manifests
 
-It also says that no production background services exist yet.
+Verify:
 
-That needs more precise wording.
+- lockfile consistency;
+- pinned/resolved dependency integrity;
+- dependency source policy;
+- package metadata and hashes;
+- vulnerability and malicious-package policy;
+- SBOM generation;
+- license and provenance policy where already required.
 
-There are now Stage 19 background execution and worker infrastructure, and a Stage 20 scheduler process.
+Keep the existing Stage 09 supply-chain system as the authority for its domain.
 
-What has not been implemented is the actual product workload: product job handlers or product scheduling contributors.
+## 5.7 JSON, JSON Schema, and communication contracts
 
-Those are different statements.
+Verify:
 
-Second, [OPERATIONS_RUNBOOK.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/OPERATIONS_RUNBOOK.md?utm_source=chatgpt.com).
+- syntax;
+- schema validity;
+- schema compatibility;
+- versioning;
+- required/optional fields;
+- unknown-field policy;
+- serialization/deserialization round trips;
+- invalid payload rejection;
+- boundary values;
+- compatibility decisions;
+- producer/consumer contract behaviour.
 
-Its readiness failure list omits `lifecycle_not_ready`.
+Use the existing Stage 17 contract tooling and compatibility baseline.
 
-The application can return that reason when its lifecycle is not in the ready state.
+## 5.8 Markdown documentation
 
-The lifecycle operations document already explains it, but the operations runbook does not.
+Documentation must be verified for more than syntax.
 
-This is exactly the sort of inconsistency that confuses someone investigating a real issue.
+At minimum, investigate automated checks for:
 
-The Stage 19 [BACKGROUND_EXECUTION.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/BACKGROUND_EXECUTION.md?utm_source=chatgpt.com) also describes scheduling as deferred.
+- broken local links;
+- missing referenced files;
+- broken anchors where tooling can reliably detect them;
+- duplicate or conflicting authoritative claims;
+- references to renamed files;
+- stale stage/status statements;
+- examples that no longer match commands or configuration;
+- documentation ownership and index consistency;
+- unlabelled proposed versus implemented capabilities.
 
-That is understandable in a Stage 19 document because scheduling was outside Stage 19's responsibility.
+Where documentation makes a machine-verifiable claim about configuration, workflow jobs, command names, markers, or package paths, prefer checking it against the source of truth instead of maintaining duplicated hand-written values.
 
-But now Stage 20 implements the scheduling infrastructure.
+Do not attempt to automatically decide every question of prose accuracy. Human review remains necessary.
 
-The document should explain that scheduling is owned by the separate Stage 20 process, rather than leave readers with the impression that scheduling has not been implemented.
+## 5.9 Build metadata and packaging
 
-### 8\. The documentation inside the actual source code
+Verify:
 
-Now, this is the part of your request I particularly agree with.
+- package builds;
+- wheel/sdist metadata;
+- package discovery;
+- declared Python compatibility;
+- installed-package smoke behaviour;
+- console entry points;
+- optional extras;
+- source distribution contents.
 
-A developer doesn't only read Markdown.
+## 5.10 Unknown and new file categories
 
-They open a Python file, read the module docstring, look at a class, inspect comments above a method, and use those explanations to understand why the code was designed a particular way.
+A newly introduced file extension or artifact type must not silently disappear from the repository assurance report.
 
-Those explanations must be maintained.
+The inventory should emit an `unclassified` finding.
 
-I examined the source tree and inspected the explanatory comments and docstrings across most of its Python modules, with deeper checks of the main application, composition, lifecycle, background and scheduling implementations.
+The policy must decide whether the file is:
+- intentionally non-verifiable by automation but reviewed;
+- covered by an existing handler;
+- a generated artifact that should not be tracked;
+- a new category requiring a verification adapter.
 
-I found several examples.
+The system must not automatically classify arbitrary new files as safe.
 
-The package initializer.
+---
 
-`src/waxprep/__init__.py` still contains an introductory description that identifies the original Stages 01–04.
+# 6. Coverage implementation requirements
 
-It doesn't describe the current foundation.
+This is the first concrete capability to implement.
 
-Configuration.
+## 6.1 Baseline first
 
-`src/waxprep/config.py` introduces itself as Stage 11 configuration management, even though it now contains configuration added by Stages 12 and 14.
+Before changing configuration:
 
-The individual stage comments are useful, but the module-level description should reflect what the module currently owns.
+1. Record the exact commit SHA.
+2. Record the Python version.
+3. Record resolved Coverage.py and pytest-cov versions from `uv.lock`.
+4. Run the existing full test suite.
+5. capture the existing statement coverage XML and terminal report.
+6. Record measured file count, statement count, covered statements, excluded lines, and existing exclusions.
+7. Record test count and duration.
+8. Confirm the current 100% statement threshold passes.
+9. Inspect the excluded detector wrapper.
+10. Preserve the baseline as a review artifact.
 
-Architecture tests.
+Do not invent a baseline percentage from configuration alone.
 
-The first docstring in `tests/architecture/test_boundaries.py` describes an authoritative dependency matrix aligned with older architecture documents.
+## 6.2 Enable branch measurement
 
-That is no longer a dependable description of the current architectural standards.
+Use Coverage.py's branch measurement configuration as the single source of truth.
 
-Test fixtures.
+The team must inspect the interaction between:
 
-`tests/conftest.py` still introduces itself primarily as Stage 05 configuration.
+- `[tool.coverage.run]` branch configuration;
+- pytest-cov's `--cov` source argument;
+- pytest-cov's `--cov-branch` option;
+- pytest addopts;
+- command-line overrides;
+- subprocess coverage;
+- XML and JSON reporting.
 
-The actual fixture responsibilities have expanded substantially.
+Avoid configuring contradictory values in multiple places.
 
-These are not necessarily implementation defects. But they're precisely the kinds of inaccuracies that can influence a coding agent.
+The preferred configuration should make local test runs and CI measure the same source and branch scope.
 
-Think about it.
+## 6.3 Preserve statement coverage
 
-A coding agent is asked to modify application initialization. It opens the source file, reads the documentation, then checks the repository guide.
+Retain the existing 100% statement requirement.
 
-When those three places tell different stories, the agent must guess which one is authoritative.
+Do not lower the threshold.
 
-That's what we need to eliminate.
+Do not change the measured source scope to obtain a green result without an explicit reviewed scope decision.
 
-One principle I would establish is this:
+## 6.4 Branch threshold rollout
 
-A docstring must describe the current responsibility of the code, not merely the stage in which the file was first created.
+The user has approved the target of 100% measured branches, but wants the requirement introduced progressively after a baseline.
 
-Stage numbers can be included as historical context, but they must not make an old description look like the current architecture.
+Therefore:
 
-### 9\. One code issue I noticed beyond documentation
+- First measure branch coverage without silently changing acceptance.
+- Publish missing branch opportunities.
+- Investigate every missing opportunity.
+- Add meaningful tests where behaviour is valid and testable.
+- Investigate structural partial branches and exclusions.
+- Document justified exceptions.
+- Once the measured baseline is understood and the repository can satisfy the policy, enforce 100% branch coverage.
+- After enforcement, branch coverage is blocking.
+- Statement coverage remains independently visible and blocking.
 
-There's one architectural compatibility issue I don't want to ignore.
+Do not permanently leave branch coverage advisory merely because the first baseline is lower.
 
-It concerns application readiness.
+Do not force meaningless tests for structurally impossible branches.
 
-In `src/waxprep/main.py`, the readiness check expects specific registration names: `fake` and `fake_tool`.
+## 6.5 Separate statement and branch metrics
 
-But Stage 18 introduced `AdapterSelection`, where the composition root can receive different adapter implementations.
+Coverage XML has separate attributes and counters for line and branch measurement.
 
-The composition application component registers adapters using the names supplied by those implementations.
+The evidence validator must independently validate:
 
-The readiness check, however, still searches for the original fake names.
+- report root and format;
+- source/report identity;
+- line-rate;
+- branch-rate;
+- lines-valid and lines-covered;
+- branches-valid and branches-covered;
+- non-negative counts;
+- covered counts not greater than valid counts;
+- finite numeric rates in valid ranges;
+- consistency between counts and rates within documented rounding tolerance;
+- report commit identity through the enclosing evidence record or an explicit metadata manifest;
+- expected source scope and exclusion policy.
 
-That means a correctly registered custom adapter with a different name could cause the application to report that its registry is not initialized.
+Do not validate only a combined percentage.
 
-The current default fake-adapter setup passes, which is why this doesn't necessarily show up in the latest green gate.
+Do not parse XML with brittle string matching.
 
-But the composition boundary already supports alternative implementations.
+Use a well-defined parser and strict schema/semantic checks.
 
-Before real production adapters are introduced, this needs a deliberate test and probably a correction.
+## 6.6 Coverage XML and JSON
 
-Read the relevant files together:
+Keep XML if existing acceptance and tooling depend on it.
 
-[src/waxprep/main.py](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/main.py?utm_source=chatgpt.com).
+Evaluate adding Coverage.py JSON output because it can provide detailed file and branch information more directly for machine-readable analysis.
 
-[src/waxprep/composition/application.py](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/composition/application.py?utm_source=chatgpt.com).
+Do not add redundant report formats without a consumer.
 
-[src/waxprep/composition/bundles.py](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/composition/bundles.py?utm_source=chatgpt.com).
+The acceptance engine must validate the exact report artifacts produced by the coverage job.
 
-This is a good example of why reviewing the documentation alone is insufficient. Sometimes the documentation is outdated because the actual implementation has moved on; sometimes the implementation itself contains an assumption that no longer fits the architecture.
+## 6.7 Coverage exclusions
 
-### 10\. What I think is already working well
+Every exclusion must have:
 
-I don't want us to confuse documentation cleanup with architectural failure.
+- exact source location or rule;
+- reason;
+- owner or review reference;
+- evidence explaining why normal execution cannot or should not cover it;
+- review/expiry policy where appropriate;
+- visibility in reports.
 
-There are things the team has done well, and we should preserve them.
+Do not let a broad exclusion hide an entire new module.
 
-The open-world direction is becoming stronger.
+Do not use `pragma: no cover` merely to silence a failing threshold.
 
-Stage 19 uses an open-world job registry.
+Coverage exclusions alter the denominator. The report must show their impact.
 
-Stage 20 uses a recurrence strategy registry.
+## 6.8 Adversarial proof
 
-The schedule contributor mechanism allows different components to contribute schedules without creating a central catalogue of business jobs.
+Add tests proving that the validator rejects:
 
-This is the direction you want.
+- missing XML;
+- malformed XML;
+- wrong root;
+- missing line-rate;
+- missing branch-rate when branch policy is active;
+- non-numeric rates;
+- NaN or infinity;
+- negative values;
+- values above 1.0;
+- line rate below policy;
+- branch rate below policy;
+- impossible covered/valid count combinations;
+- empty or unexpectedly reduced measurement scope;
+- a stale or mismatched report manifest;
+- duplicate or conflicting reports.
 
-The separation of responsibilities is clearer.
+Also add an integration-level proof that a deliberately untested branch causes the configured coverage command to fail.
 
-Stage 16 owns lifecycle management.
+This proof must use a temporary isolated sample module or controlled test fixture. Do not deliberately mutate the production source tree in a way that can contaminate a developer's working directory.
 
-Stage 17 owns communication contracts.
+---
 
-Stage 18 owns dependency composition.
+# 7. Behavioural exploration engines
 
-Stage 19 owns background execution.
+Each technique below addresses a different uncertainty. The system must preserve that distinction in reports.
 
-Stage 20 owns scheduling.
+## 7.1 Property-based testing
 
-The scheduler does not become another web application, another worker, or another lifecycle system.
+Use the existing Hypothesis dependency.
 
-That is an important architectural achievement.
+A property is a general rule that should hold across a domain of inputs.
 
-The quality gate has meaningful evidence requirements.
+Examples of possible properties, subject to the actual contracts:
 
-It doesn't simply say that a workflow ran and some jobs appear green.
+- normalization is idempotent;
+- serialization followed by deserialization preserves a valid contract value;
+- a registry lookup returns the implementation that was registered under the key;
+- invalid registration does not partially mutate registry state;
+- a bounded retry policy never exceeds its configured attempt limit;
+- a cancelled operation does not later report successful completion;
+- repeated idempotent operations preserve the same observable result.
 
-It validates evidence associated with the specific commit.
+These are examples, not assertions that every current WaxPrep component already promises these behaviours.
 
-The CI acceptance system distinguishes blocking and advisory checks.
+Requirements:
 
-It rejects missing, skipped, cancelled or stale evidence for required jobs.
+- define the property independently of the implementation;
+- use strategies that represent the valid and invalid input domains;
+- include boundary and malformed inputs;
+- use Hypothesis shrinking;
+- retain failing examples and seeds;
+- make runs reproducible;
+- set explicit per-test example budgets in fast CI;
+- use larger budgets in the deeper per-commit campaign;
+- avoid meaningless properties that simply restate the implementation.
 
-The current main-branch CI is green.
+Do not set an enormous example count and assume that it guarantees exhaustive exploration.
 
-Stage 20 received a genuine correction pass.
+## 7.2 Stateful testing
 
-PR #14 contains mutation-tested corrections rather than relying exclusively on the claim that the tests passed.
+Use Hypothesis stateful testing where a component has meaningful state or operation sequences.
 
-That is valuable because a test passing once does not necessarily prove it detects the defect it was intended to protect against.
+The state machine must define:
 
-There is one related coverage distinction worth keeping clear: the current 100% acceptance threshold is based on the measured line coverage. The CI acceptance policy checks the coverage XML's line rate. This should not be described as 100% branch coverage.
+- operations available to the system;
+- input generation for each operation;
+- model/reference state where appropriate;
+- observable system state;
+- invariants that must hold after each operation;
+- preconditions for operations that are only valid in certain states;
+- cleanup and isolation.
 
-And importantly, I did not find an implemented dashboard or cost-control system in this repository.
+Candidate areas based on the current repository architecture include:
 
-The documentation discusses dashboards as deferred or unbuilt, and Stage 20 explicitly excludes dashboards and HTTP scheduling APIs.
+- lifecycle initialization, rollback, readiness and shutdown;
+- background task registration, submission, cancellation and result handling;
+- scheduler registration, enablement, due-time evaluation, claims, leases and dispatch handoff;
+- dependency graph construction and overrides;
+- registries and adapter selection;
+- contract serialization and compatibility workflows.
 
-We should preserve that boundary.
+The team must inspect actual APIs and semantics before writing state-machine rules.
 
-### 11\. Now, the repository-wide working guidelines I recommend
+Important: a stateful test must not duplicate the implementation's state machine as its only oracle. Use independently defined invariants and, where useful, a simpler reference model.
 
-This is the part I think will make the biggest long-term difference.
+## 7.3 Boundary-value exploration
 
-I don't think we need a collection of restrictive rules.
+Explore boundaries derived from actual contracts and validation rules.
 
-We need a small set of expectations that every developer and coding agent follows whenever it works on WaxPrep.
+Potential dimensions include:
 
-I would put these in a dedicated root-level working agreement, such as `AGENTS.md`, provided the coding environments you use are configured to load it.
+- empty and maximum-length strings;
+- zero, negative, minimum and maximum numeric values;
+- absent versus explicit null values;
+- empty versus populated collections;
+- duplicate identifiers;
+- timestamp boundaries;
+- timezone and daylight-saving boundaries where relevant;
+- expired and not-yet-due schedules;
+- retry count boundaries;
+- lease expiry boundaries;
+- maximum payload sizes;
+- invalid encodings;
+- deeply nested structured input.
 
-The README should link to it. The contributing guide should explain the human workflow.
+Do not hardcode one global list of boundaries. Discover them from declared constraints and test-specific domain knowledge.
 
-Here are the principles I would establish.
+## 7.4 Combinatorial testing
 
-### Principle 1: Documentation is part of implementation
+Use pairwise or higher-strength covering arrays when a component has multiple configuration dimensions.
 
-This should be one of the most important rules.
+This can reduce the number of combinations while still systematically covering interactions.
 
-When a developer or agent changes code, it must evaluate the documentation affected by that change before considering the work complete.
+The system must record:
+- parameters;
+- possible values;
+- constraints between parameters;
+- interaction strength;
+- generated cases;
+- combinations covered;
+- combinations intentionally excluded by constraints.
 
-That includes Markdown documents, README files, module docstrings, class docstrings, function docstrings, inline comments, architecture explanations, examples and configuration documentation.
+Pairwise coverage is not a guarantee against defects requiring three-way or higher-order interactions. Critical components may need higher interaction strength.
 
-The developer must identify what changed conceptually, not just which files were edited.
+Do not claim that pairwise testing covers every possible combination.
 
-For example, suppose somebody changes the way the scheduler initializes its storage.
+## 7.5 Mutation testing
 
-They must check the scheduler implementation, scheduling design document, implementation report, lifecycle explanation, architecture boundary documentation and any relevant tests or comments.
+Evaluate a Python mutation tool such as mutmut.
 
-They should not simply edit the Python file and assume someone else will repair the documentation later.
+Do not add it to the blocking CI path until compatibility, runtime, isolation, and output semantics have been validated against the repository's Python 3.14 environment and actual tests.
 
-Documentation changes should ordinarily be included in the same PR as the implementation.
+Mutation testing should:
+- create controlled mutants;
+- run relevant tests against each mutant;
+- distinguish killed, survived, timed out, invalid, and equivalent/undetermined outcomes;
+- preserve mutant identity and source location;
+- avoid modifying the developer's working tree;
+- support incremental execution;
+- bind results to exact source commit and tool version;
+- allow changed-code mutation analysis on every PR;
+- allow broader bounded repository-wide mutation analysis on every CI event.
 
-Not in another PR next week.
+A surviving mutant is a test-strength signal, not automatically proof of a production defect.
 
-Not as a reminder after merging.
+Equivalent mutants may be impossible to distinguish through the available test oracle. Do not automatically classify every survivor as equivalent.
 
-The implementation is incomplete from a repository-maintenance perspective until its relevant documentation has been reconciled.
+Do not demand a 100% mutation score as the initial target.
 
-### Principle 2: Documentation must describe reality, not intention
+Start with a measured baseline and a policy that prevents new meaningful survivors in changed, supported code from being silently ignored. Any waiver must be explicit, reasoned, and visible.
 
-This is another important rule.
+## 7.6 Coverage-guided fuzzing
 
-A developer must distinguish between:
+Evaluate Atheris for suitable Python targets.
 
-* What currently exists.
+Fuzzing is most useful at boundaries that accept complex or potentially hostile input:
+- parsers;
+- serializers;
+- schema validation;
+- protocol decoding;
+- configuration parsing;
+- normalization;
+- contract envelopes;
+- other pure or safely isolated functions.
 
-* What is supported.
+A fuzzer should have:
+- a clearly defined target;
+- a bounded execution environment;
+- a seed corpus;
+- generated corpus handling;
+- crash and timeout detection;
+- deterministic replay of saved inputs;
+- minimization;
+- regression promotion;
+- resource limits;
+- no production credentials or live external side effects.
 
-* What is deliberately excluded.
+Do not fuzz arbitrary application entrypoints with unrestricted filesystem or network access.
 
-* What is planned but not implemented.
+Do not run coverage instrumentation continuously inside a high-throughput fuzzer unless needed for analysis; instrumentation can slow fuzzing significantly.
 
-* What is merely an architectural extension point.
+The normal regression suite should replay retained crash-inducing inputs deterministically.
 
-These must never be mixed.
+A fuzzing campaign must report the actual run budget and duration.
 
-For example, Stage 20 has a storage protocol that permits a durable implementation.
+## 7.7 Fault injection
 
-That does not mean the repository already contains a production database-backed scheduling store.
+Introduce fault scenarios at existing dependency boundaries, not through hardcoded knowledge of future providers.
 
-Likewise, Stage 19 contains background execution infrastructure.
+A fault-injection capability should be able to simulate behaviours such as:
+- dependency unavailable;
+- timeout;
+- delayed response;
+- malformed response;
+- partial response;
+- connection interruption;
+- exception;
+- duplicate delivery;
+- rejected submission;
+- failure during cleanup;
+- failure during cancellation;
+- process termination.
 
-That does not mean WaxPrep already has its product jobs.
+These are examples of fault behaviours. The architecture must permit new fault models without rewriting the core.
 
-A document must never turn an intention into a statement of completed functionality.
+Fault injection must use controlled fakes, proxies, or test adapters. Never inject faults into real production services.
 
-And a developer must not describe an unfinished feature as implemented simply because its interface exists.
+Assertions must focus on defined contracts:
+- safe failure;
+- cleanup;
+- no resource leak;
+- no duplicate side effect where prohibited;
+- bounded retry;
+- preserved consistency;
+- useful error evidence;
+- correct lifecycle state.
 
-### Principle 3: The assigned stage is the implementation boundary
+Do not assume every failure should be retried. Retry policy is a contract of the relevant component.
 
-This is your most important architectural concern.
+## 7.8 Concurrency and interleaving exploration
 
-Suppose an agent is assigned Stage A.
+WaxPrep contains asynchronous and stateful infrastructure. Concurrency deserves a dedicated exploration capability.
 
-Its responsibility is to implement Stage A.
+Investigate:
+- cancellation at different await points;
+- shutdown during active work;
+- duplicate submissions;
+- simultaneous claims;
+- lease expiration during execution;
+- concurrent registration and lookup;
+- two operations modifying shared state;
+- ordering of callbacks and cleanup;
+- worker crash during a state transition;
+- repeated dispatch of the same occurrence.
 
-It should study the architecture, understand the future direction, and design Stage A so that later stages can extend it.
+Use deterministic synchronization primitives and controlled scheduling wherever possible.
 
-However, it must not start building Stage B, C and D.
+Avoid relying on arbitrary sleeps as the primary way to create race conditions.
 
-Thinking ahead is allowed.
+Use barriers, events, injected schedulers, deterministic clocks, controlled task release, and explicit synchronization points.
 
-Implementing future stages without authorization is not.
+Run selected tests repeatedly with varied interleavings and retain the seed/trace that reproduces a failure.
 
-The distinction is important.
+pytest-xdist process parallelism is useful for test isolation and throughput, but it is not by itself a systematic thread/task interleaving explorer.
 
-We want an architecture that can accommodate future requirements without prematurely implementing those requirements.
+A test that fails only under parallel execution may indicate shared state or order dependence. Treat it as a real investigation, not automatically as harmless flakiness.
 
-For example, the Stage 20 scheduling foundation needs a way to accept different recurrence strategies.
+## 7.9 Contract and protocol conformance
 
-That is an actual extension boundary required by the stage.
+For every relevant protocol or public contract:
+- test valid implementations;
+- test incomplete implementations;
+- test invalid return values;
+- test exception behaviour;
+- test serialization and deserialization;
+- test compatibility boundaries;
+- test optional capabilities;
+- test lifecycle expectations;
+- test cancellation semantics where applicable.
 
-It does not mean the developer should immediately implement every possible scheduling feature, product reminder, dashboard, workflow engine or scheduler administration interface.
+When multiple implementations of one interface exist, run the same reusable contract suite against each implementation.
 
-The architecture should remain extensible, but the implementation must stay within scope.
+A new adapter should be able to register for the contract suite without editing unrelated core tests.
 
-### Principle 4: Open-world extensibility, without speculative over-engineering
+## 7.10 Metamorphic testing
 
-The developer should avoid designs that assume the current known set of providers, channels, jobs, strategies or future scenarios will always remain fixed.
+Use metamorphic relations where exact expected output is difficult to calculate but relationships between executions are known.
 
-Where the current stage requires an extension point, use appropriate interfaces, protocols, registries, composition or configuration.
+Examples, only where the component contract supports them:
+- normalizing an already normalized value is stable;
+- adding irrelevant metadata does not change an unrelated decision;
+- reordering independent registrations does not alter the final mapping;
+- an idempotent operation repeated twice has the same observable state as once;
+- equivalent serialized representations produce equivalent domain values.
 
-But do not create abstractions merely because something might be needed someday.
+Every metamorphic relation must be justified by a requirement or contract. Do not assume an operation is idempotent merely because it sounds convenient.
 
-This distinction matters:
+## 7.11 Differential testing
 
-Build an extension point when the current architecture needs one. Do not build a speculative framework for imaginary future requirements.
+Where two implementations are intended to satisfy the same contract, feed them the same generated inputs and compare their observable results.
 
-A fixed lifecycle state machine, for example, may be perfectly appropriate because it represents a real, bounded lifecycle contract.
+Possible future use cases include:
+- alternative schedule recurrence implementations;
+- different storage adapters;
+- alternative serializers;
+- different protocol implementations;
+- reference model versus production implementation.
 
-The open-world principle does not mean that every list, enum or state machine must be infinitely extensible.
+Differential testing is only valid if the implementations are genuinely expected to be equivalent for the compared domain.
 
-It means we do not unnecessarily close off legitimate future extension points.
+Do not compare intentionally different implementations or configurations without defining the expected differences.
 
-### Principle 5: No unrequested scope expansion
+## 7.12 Symbolic execution and automated test generation
 
-I would make this explicit.
+Evaluate CrossHair and Pynguin as research candidates, not immediate mandatory dependencies.
 
-A coding agent must not introduce unrelated systems just because they might be useful later.
+CrossHair uses symbolic inputs and an SMT solver to search for counterexamples to declared contracts. It is not suitable for unrestricted side-effecting code and has important execution limitations.
 
-For WaxPrep, this includes your existing exclusions: no dashboard, no cost-control system, and no implementation of future product features outside the assigned stage.
+Pynguin generates Python tests using automated search-based techniques. Its own documentation warns that it executes the module under test and recommends isolation. It must not be pointed at arbitrary repository modules without a sandbox and scope review.
 
-Don't turn a scheduling task into an administration platform.
+Before adopting either:
+- verify Python 3.14 compatibility;
+- verify dependency and licensing implications;
+- run only in isolated environments;
+- evaluate supported constructs;
+- measure generated-test usefulness;
+- assess false positives and incomplete analysis;
+- prove generated cases are reproducible;
+- do not let generated assertions become the only source of truth.
 
-Don't turn a background execution task into a new workflow engine.
+---
 
-Don't turn a configuration change into a complete hosting-management system.
+# 8. The open-world exploration engine contract
 
-The agent can document a future consideration where relevant, but it should not quietly build it.
+The architecture must allow a new exploration engine to be introduced without changing unrelated engines or rewriting the orchestration core.
 
-### Principle 6: Review the entire change, not only the main implementation file
+Do not create a large plugin framework before a first engine proves the contract.
 
-After implementing a feature, the developer must inspect the complete set of changes.
+Start with the smallest useful protocol.
 
-That includes:
+An exploration engine should conceptually expose:
 
-The source files.
+## 8.1 Identity
 
-The tests.
+A stable engine identifier and version.
 
-The explanatory comments and docstrings.
+## 8.2 Capabilities
 
-The relevant documentation.
+A declaration of the kinds of targets and evidence it supports.
 
-The configuration files.
+Capabilities should be descriptive and extensible, not a closed enum that predicts every future testing technique.
 
-The architecture rules.
+## 8.3 Applicability
 
-The CI and quality-gate integration, where applicable.
+A way to determine whether the engine can safely and meaningfully examine a target.
 
-Any affected examples or references.
+## 8.4 Planning
 
-This is where I would introduce a specific requirement:
+A way to describe planned work, required resources, limits, and expected outputs before execution.
 
-Before a PR is marked ready, the developer must conduct a documentation and architecture consistency review.
+## 8.5 Execution
 
-The review should establish that the new implementation, the existing architecture and all relevant documentation describe the same system.
+A controlled execution entrypoint that receives an immutable target description and bounded execution policy.
 
-If a document has not changed, there should be a reason.
+## 8.6 Result
 
-For example, a contributor might explain that the implementation only changes an internal algorithm and has no effect on public contracts, architectural boundaries, configuration or operational behaviour.
+A structured result that reports:
+- started/completed state;
+- success/failure/incomplete state;
+- work attempted;
+- work completed;
+- budget consumed;
+- findings;
+- artifacts;
+- reproduction metadata;
+- limitations;
+- tool version;
+- source commit.
 
-That is acceptable.
+## 8.7 Isolation requirements
 
-Silently overlooking the documents is not.
+The engine must declare the isolation it requires. The orchestrator must refuse to run an engine if its required isolation cannot be provided.
 
-### Principle 7: Historical documents must not become current instructions
+## 8.8 Failure behaviour
 
-We need a clear distinction between active documentation and historical records.
+An engine crash, timeout, invalid report, missing artifact, or unsupported target must be represented explicitly. It must not be converted to success.
 
-Implementation reports, correction reports and archived research are valuable. We shouldn't simply delete them.
+## 8.9 Registration
 
-But archived documents must not be presented as current architectural instructions.
+New engines should be discoverable through an appropriate registry or composition mechanism. Do not hardcode every future engine into a central `if/elif` chain.
 
-A developer should consult an archive when tracing historical decisions, not use it as the authority for the latest implementation.
+## 8.10 No false completeness
 
-The current engineering documents should clearly identify which document is authoritative for each topic.
+An engine must report what it did not examine. It must not report 100% exploration merely because it completed its configured time budget.
 
-That prevents an old Stage 03 document from overriding a Stage 18 architecture decision.
+---
 
-### Principle 8: A green quality gate is necessary, but not sufficient
+# 9. The discovery and prioritization model
 
-A completed implementation must still have a valid test and verification story.
+The system should not spend identical effort on every possible target.
 
-The team should:
+It should make exploration choices based on observable evidence.
 
-* Run the relevant stage tests.
+## 9.1 Discoverable signals
 
-* Run the repository's blocking quality checks.
+Potential signals include:
+- changed source files;
+- reverse dependency impact;
+- newly added or modified decision points;
+- new public functions and protocols;
+- changed schemas;
+- new configuration fields;
+- stateful components;
+- exception boundaries;
+- external dependency boundaries;
+- previous defects;
+- surviving mutations;
+- missing branch destinations;
+- untested properties;
+- recent exploration findings;
+- unclassified repository files.
 
-* Verify the architectural boundaries.
+Do not invent a single opaque risk score and treat it as truth.
 
-* Check documentation references and examples.
+## 9.2 Explainable priority
 
-* Inspect the final PR diff.
+Every prioritization decision should include:
+- the target;
+- the evidence that caused it to be selected;
+- the exploration engine selected;
+- the allocated budget;
+- why the target was not selected for other engines;
+- what remains unexamined.
 
-* Confirm the final commit's required GitHub CI acceptance succeeded.
+## 9.3 Changed-code analysis
 
-The agent should not claim completion because its local tests passed.
+For every commit/PR:
+- identify changed files against the correct base;
+- handle added, modified, deleted, renamed, and generated files;
+- identify affected Python modules;
+- compute dependency impact using actual imports/contracts where possible;
+- run relevant focused exploration;
+- run repository-wide deterministic acceptance;
+- run the bounded repository-wide deeper campaign.
 
-The exact commit being merged needs the appropriate CI evidence.
+Changed-code coverage is not a replacement for full-source coverage. A changed module may affect callers and dependencies outside the diff.
 
-And a developer should never weaken a test, lower coverage, or change a blocking check into an advisory check merely to obtain a green result.
+## 9.4 Repository-wide exploration
 
-### 12\. How I would reorganise the documentation
+Every applicable CI event must include a repository-wide exploration pass within a defined budget.
 
-I would not immediately create another twenty documents.
+The budget may be allocated adaptively based on the discovered target inventory and available runner resources, but it must not silently skip entire categories.
 
-That would make the problem worse.
+If a category cannot run due to unsupported platform or missing capability, report it as unsupported or incomplete and apply the declared policy. Never report it as passed.
 
-I recommend a simpler arrangement.
+## 9.5 Learning from history
 
-First: the root README.
+Retain previous findings and use them to prioritize future exploration.
 
-Keep it focused on the project's identity, current stage, what exists, major architectural boundaries, getting started and links to the important documents.
+Historical evidence must be bound to:
+- source commit;
+- target identity;
+- engine version;
+- configuration/policy version;
+- environment fingerprint;
+- random seed or reproduction trace;
+- corpus identity.
 
-It should tell a new person where to go, not try to contain the entire engineering history.
+Do not reuse an old passing result as proof for a new commit.
 
-Second: a dedicated documentation index.
+Historical data can guide selection, but the current commit must still execute its required checks.
 
-A `docs/README.md` would be useful.
+---
 
-It should organise the documentation into clear groups:
+# 10. The feedback loop: discover, minimize, preserve, replay
 
-* Start here.
+This is a central capability.
 
-* Core architecture.
+When an exploration engine finds a failure:
 
-* Engineering standards and contribution.
+1. Capture the exact input or operation sequence.
+2. Capture the source commit and environment.
+3. Capture the engine/tool version and seed.
+4. Attempt to minimize the failure.
+5. Re-run the minimized case against the original commit.
+6. Determine whether the failure is deterministic, intermittent, environmental, or unsupported.
+7. Create a regression artifact or test candidate.
+8. Review the expected behaviour independently.
+9. Promote the case into the permanent regression suite when its correctness oracle is valid.
+10. Retain provenance linking the regression test to the original discovery.
 
-* Stage-specific specifications.
+Do not automatically commit every generated test.
 
-* Testing and quality gate.
+Generated tests can encode incorrect assumptions or brittle implementation details.
 
-* Security and operations.
+Promotion requires review of:
+- the intended contract;
+- the failure;
+- the minimized input;
+- the assertion;
+- test stability;
+- privacy and security;
+- licensing of any corpus data.
 
-* Implementation reports.
+The normal CI suite must replay promoted regressions deterministically.
 
-* Historical archive.
+---
 
-Every active document should appear in the appropriate place.
+# 11. Evidence model
 
-The root README should link to this index.
+The Stage 10 system currently records job evidence and validates required reports. Extend this model.
 
-Third: one authoritative engineering standards document.
+## 11.1 Required evidence identity
 
-I would make `ENGINEERING-STANDARDS.md` the canonical home for general engineering expectations.
+Every exploration report must be bound to:
+- full commit SHA;
+- workflow run ID and attempt;
+- engine identifier and version;
+- engine configuration/policy version;
+- source inventory identity;
+- target identity;
+- environment/runtime identity;
+- start and finish timestamps;
+- status;
+- exit/result code where applicable.
 
-`CONTRIBUTING.md` should explain how to work on WaxPrep: branch, implement, test, document, open a PR and merge.
+## 11.2 Evidence status vocabulary
 
-`PR_REVIEW_CHECKLIST.md` should remain a concise checklist that points to the actual standards.
+The exact schema should be designed and tested, but it must distinguish at least:
 
-We should remove unnecessary duplication rather than copy the same rules into all three documents.
+- completed successfully;
+- completed with findings;
+- completed with incomplete exploration;
+- failed;
+- timed out;
+- cancelled;
+- unsupported;
+- skipped by explicit policy;
+- infrastructure failure;
+- invalid evidence.
 
-Fourth: stage specifications and implementation reports should remain separate.
+Do not collapse “not run” and “passed.”
 
-A stage specification explains the intended boundaries and design.
+## 11.3 Evidence content
 
-An implementation report records what was actually built, the verification performed, and the limitations discovered.
+For each engine, retain:
+- targets discovered;
+- targets selected;
+- targets completed;
+- targets not selected;
+- budget allocated and consumed;
+- metrics and their definitions;
+- findings;
+- artifact references;
+- reproduction data;
+- limitations;
+- exclusions;
+- errors.
 
-Once a stage is complete, its active design document remains the reference for that system.
+## 11.4 Report authenticity and integrity
 
-The implementation report is historical evidence.
+Validate that:
+- reports are well-formed;
+- expected fields exist;
+- values are in valid ranges;
+- artifact paths are within allowed output locations;
+- the report belongs to the current run and commit;
+- engine identity is registered and expected;
+- duplicate or conflicting reports are rejected;
+- required artifacts exist;
+- file sizes and resource use are bounded;
+- untrusted report content cannot control acceptance logic.
 
-This means that when we revisit a stage, we should not have to guess whether we're reading an original proposal or the final architecture.
+Where useful, hash reports and corpora and record their digests.
 
-Fifth: source-code documentation should be maintained alongside the source.
+Do not treat a hash as proof that the report is true. It proves identity/integrity of the bytes, not correctness of the measurement.
 
-A module's docstring should explain the module's current role and boundary.
+## 11.5 Common envelope, engine-specific payload
 
-A class docstring should explain the class's responsibility and contract.
+Use a versioned common evidence envelope, with engine-specific payloads retained separately.
 
-A function docstring should explain meaningful behaviour and constraints.
+Do not force branch coverage, mutation results, fuzzing findings, and state-machine traces into one artificial universal metric.
 
-Inline comments should primarily explain why a non-obvious decision exists.
+---
 
-Old comments describing removed architecture should be updated or removed.
+# 12. CI execution model — every commit and every PR change
 
-We don't need comments on every line. We need accurate explanations where they help someone understand the design.
+This section is mandatory.
 
-### 13\. The implementation workflow I would expect from every teammate or coding agent
+The user has explicitly chosen continuous execution whenever new commits, PRs, or changes arrive. Do not make the primary system weekly, daily, or monthly.
 
-There is a straightforward way to bring all of this together.
+## 12.1 Required events
 
-Before implementation, the developer reads the stage specification, the relevant engineering guidance and the active documentation for the affected components.
+The workflow must cover:
+- commits pushed to branches;
+- pull requests opened;
+- pull request commits synchronized/updated;
+- pull requests reopened;
+- pull request changes marked ready for review where appropriate;
+- commits merged to the canonical branch;
+- manual dispatch for investigation/reproduction.
 
-They identify the scope and the explicit exclusions.
+The current workflow only has `push` restricted to `main`, plus pull requests targeting `main` and manual dispatch. This does not independently trigger on every non-PR feature branch commit.
 
-Then they inspect the existing source code and tests before deciding what to change.
+The team must propose and implement the correct trigger policy.
 
-During implementation, they follow the architectural boundaries and avoid introducing future-stage functionality.
+A reasonable starting point is:
+- `push` across the intended branch scope;
+- `pull_request` targeting the canonical integration branch with explicit event types covering opening, synchronization, reopening, and ready-for-review transitions;
+- `workflow_dispatch`;
+- `merge_group` only if a merge queue is actually configured.
 
-After implementation, they review the complete diff. They compare the resulting source code with its documentation, update the affected documents and check for obsolete comments or references.
+Do not use `pull_request_target` to execute untrusted PR code with privileged permissions.
 
-Before opening the PR, they perform a final consistency review.
+## 12.2 Duplicate event handling
 
-The PR should explain:
+A push to a branch with an open PR may result in both push and pull-request activity.
 
-* What was implemented.
+Design concurrency groups and event handling carefully.
 
-* Which stage and responsibility it belongs to.
+Do not accidentally cancel the only run that produces required evidence.
 
-* What was deliberately excluded.
+Do not reuse evidence from a different run or commit.
 
-* Which tests and checks were executed.
+If duplicate runs are intentionally coalesced, document the identity and acceptance semantics and prove them with workflow tests.
 
-* Which documentation was updated.
+## 12.3 Three execution lanes
 
-* Why documentation was unchanged, if there was genuinely no documentation impact.
+The target design has three logical lanes.
 
-After review, the final code goes through the required CI acceptance process before merging to `main`.
+### Lane A — Deterministic blocking acceptance
 
-This doesn't restrict the developer's freedom to make good technical decisions.
+Runs on every applicable event.
 
-It simply ensures that whatever they build becomes part of a coherent repository rather than another isolated implementation that future developers must decipher.
+Includes:
+- repository inventory/classification;
+- static checks;
+- architecture checks;
+- contract/schema checks;
+- full deterministic test suite;
+- full-source statement and branch coverage;
+- workflow integrity audit;
+- required smoke and supply-chain checks;
+- adversarial tests of the assurance system.
 
-### 14\. What I would fix first
+This lane remains the reliable, repeatable baseline.
 
-I would not begin by rewriting every single document at once.
+### Lane B — Changed-code and impact exploration
 
-That would create a huge change set, and it would be easy to introduce new mistakes.
+Runs on every applicable event.
 
-I would approach the cleanup in this order.
+Includes:
+- changed-file classification;
+- affected-module analysis;
+- relevant property-based tests;
+- relevant stateful tests;
+- targeted mutation testing where available;
+- contract tests for affected interfaces;
+- targeted fault/concurrency scenarios where relevant;
+- changed-code exploration evidence.
 
-First priority: establish the authoritative documentation structure.
+Do not restrict this lane to changed lines only. Include affected callers, contracts, and dependency relationships.
 
-Decide which document owns each subject, establish the root working agreement and make the README a reliable entry point.
+### Lane C — Bounded repository-wide deeper exploration
 
-Second priority: correct the documents that can actively mislead developers.
+Runs on every applicable event, not on a weekly or monthly schedule.
 
-Start with README, CONTRIBUTING, ENGINEERING-STANDARDS, PR_REVIEW_CHECKLIST, ARCHITECTURE_BOUNDARIES and tests/README.
+Includes a bounded, reproducible campaign across the repository's eligible exploration targets.
 
-These are the documents a developer or agent is most likely to consult before starting work.
+The campaign should:
+- reuse prior corpus and historical findings as starting knowledge;
+- revalidate current commit identity;
+- prioritize unexplored and high-risk targets;
+- run a defined budget for each supported engine;
+- retain all new discoveries;
+- report work completed and not completed;
+- produce a current-commit evidence artifact.
 
-Third priority: reconcile stage-specific documentation.
+The budget should be explicit and configurable. It may be adjusted as the repository grows, but the campaign must still run on every applicable event.
 
-Correct the Stage 20 startup order and recurrence description, the Stage 19 scheduling status, the Stage 16 lifecycle operations, the operations runbook and the coverage terminology.
+The deeper lane must not silently turn into a scheduled-only process.
 
-Fourth priority: inspect the code-side documentation.
+## 12.4 Determinism and random exploration
 
-Update stale module introductions, test descriptions and comments where their claims no longer match the actual implementation.
+The fast acceptance lane must be deterministic.
 
-Fifth priority: verify the repository as a whole.
+Generated exploration may use randomness, but:
+- seeds must be recorded;
+- failures must be reproducible;
+- the policy must define how seeds are selected;
+- rerunning the same seed and environment must reproduce the same scenario where the engine supports deterministic replay;
+- nondeterministic infrastructure failures must be distinguished from product failures.
 
-Check internal document links, paths, stage references, commands, configuration examples and architecture claims against the actual code.
+A useful approach is to combine:
+- a stable commit-derived seed for reproducible baseline exploration;
+- a persisted exploration seed/corpus history for continuity;
+- a controlled additional seed strategy for broader discovery.
 
-We should not declare the cleanup finished simply because all Markdown files have been formatted.
+Do not let an unrecorded random seed make failures impossible to reproduce.
 
-The goal is that someone can read the documentation and correctly understand the repository.
+## 12.5 No scheduled-only dependency
 
-### 15\. My overall assessment
+Do not add a cron schedule as the primary trigger.
 
-I think WaxPrep has reached a very good point to introduce this governance.
+A scheduled run may be useful for maintenance in the future, but it is not a substitute for the required per-commit and per-PR execution.
 
-The first stages established the foundation.
+The required behaviour is event-driven continuous exploration.
 
-Stages 16–20 introduced increasingly important infrastructure and architectural boundaries.
+---
 
-The repository has also accumulated the natural history of a project: original specifications, implementation reports, correction reports, updated architecture documents, code comments and newer stage-specific designs.
+# 13. Performance, budgets, and reliability
 
-That history is useful.
+The user has not asked for a system that skips deeper exploration to make CI fast. The objective is broad exploration on every change.
 
-But it now needs a clear system for maintaining the truth.
+Nevertheless, every engine must have explicit resource controls so that a pathological input or infinite operation cannot consume a runner indefinitely.
 
-The biggest risk isn't that the next coding agent will deliberately violate your architecture.
+## 13.1 Required limits
 
-It is that the agent will faithfully follow an outdated document and unintentionally violate the current architecture.
+Each engine must declare or receive:
+- wall-clock timeout;
+- CPU/time budget;
+- memory limit where available;
+- maximum generated examples or operations where relevant;
+- maximum corpus size;
+- maximum artifact size;
+- process limit;
+- network policy;
+- filesystem policy;
+- cancellation behaviour.
 
-We should make that much harder to happen.
+## 13.2 Budget transparency
 
-One final honesty note: this was a deep repository-wide first pass. I reviewed the current tree, the full visible main-branch commit list, the documentation inventory including archives, important hidden engineering configuration, the major active documents and the relevant source implementations. I have not yet performed a literal line-by-line semantic audit of every tracked file and every historical commit diff. I would not pretend that I have.
+Every report must state:
+- budget allocated;
+- budget consumed;
+- number of targets;
+- number of cases/operations/mutations executed;
+- number of findings;
+- number of timeouts/crashes;
+- number of targets not reached;
+- reason for incompleteness.
 
-My strongest recommendation is that we treat documentation governance as part of completing Phase Two, before allowing the next phase to accumulate more documentation debt.
+A completed budget is not proof that the target is fully explored.
 
-Not a new product feature. Not a dashboard. Not a new engineering framework.
+## 13.3 Incremental reuse
 
-Just a clear agreement: whatever gets built must be accurately represented in the repository, immediately, and only the assigned stage gets implemented.
+Reuse can reduce repeated work, but only with strict identity checks.
 
-That is the foundation I think we should establish now.
+Cache keys must account for relevant:
+- source content;
+- test content;
+- dependency lock;
+- runtime;
+- engine version;
+- engine configuration;
+- exploration policy;
+- relevant environment.
+
+Do not reuse results if an input affecting correctness changed.
+
+Do not let a cache hit substitute for current-commit acceptance evidence.
+
+## 13.4 Flaky test policy
+
+A flaky test is not a pass.
+
+When a test fails intermittently:
+- preserve the failing seed and trace;
+- rerun to classify reproducibility;
+- investigate isolation, shared state, timing, concurrency, and environment;
+- do not silently retry until green and discard the first failure;
+- do not permanently quarantine failures without an explicit owner and expiry policy.
+
+Randomized order and parallel execution can expose hidden dependencies. They can also reveal test pollution. Treat those results as evidence to investigate.
+
+---
+
+# 14. Security and isolation
+
+Generated testing tools execute code. Some can execute arbitrary code paths, import modules, or trigger side effects.
+
+The exploration environment must be treated as a security boundary.
+
+## 14.1 No production credentials
+
+Exploration jobs must not receive production secrets, API keys, database credentials, or deployment permissions.
+
+Use read-only repository permissions unless a specific capability requires more.
+
+## 14.2 Network isolation
+
+Default to no external network access for generated tests and fuzzers.
+
+Where network access is required for a controlled integration test, use an explicit allowlist and disposable test services.
+
+## 14.3 Filesystem isolation
+
+Run potentially unsafe engines in disposable workspaces or containers.
+
+Mount only the files required for the test.
+
+Prevent generated inputs from writing outside allowed directories.
+
+## 14.4 Process and resource isolation
+
+Use timeouts, memory limits, process limits, and cancellation.
+
+A fuzzer or generated test must not be able to hang the entire workflow indefinitely.
+
+## 14.5 Untrusted pull requests
+
+Treat PR code, generated artifacts, test inputs, corpus files, and tool output as untrusted.
+
+Do not expose write tokens or privileged secrets to untrusted code.
+
+Do not execute an untrusted artifact in a privileged acceptance job without validation and isolation.
+
+## 14.6 Privacy
+
+Do not place real student data, credentials, personal information, or private production payloads in corpora, fixtures, logs, or reports.
+
+Use synthetic data.
+
+---
+
+# 15. Stage 07 and Stage 10 ownership
+
+Keep the current architectural separation.
+
+## 15.1 Stage 07 owns quality mechanisms
+
+Stage 07 should own:
+- coverage measurement configuration;
+- exploration engine interfaces and execution mechanisms;
+- test policies;
+- report generation;
+- exploration configuration;
+- local developer commands;
+- test support and fixtures;
+- capability discovery.
+
+## 15.2 Stage 10 owns CI orchestration and acceptance
+
+Stage 10 should own:
+- workflow event triggers;
+- required job orchestration;
+- evidence collection;
+- artifact validation;
+- exact commit binding;
+- acceptance decision;
+- human-readable job summary;
+- workflow structural audit.
+
+Stage 10 must not reimplement the internals of each exploration engine.
+
+It validates the evidence and the declared policy.
+
+## 15.3 Extend existing evidence validation
+
+Extend `src/waxprep/ci/evidence.py` and its tests.
+
+Do not create a second evidence validator for the new system.
+
+The existing coverage validator must be upgraded to validate both statement and branch requirements.
+
+The acceptance model and workflow audit must be updated in a coordinated change.
+
+---
+
+# 16. Detailed implementation phases
+
+The following phases are ordered to reduce risk. Each phase requires its own review and evidence. Do not merge all phases into one unreviewable PR.
+
+## Phase 0 — Repository and toolchain re-audit
+
+Before coding:
+- inspect current branch and commit;
+- inspect working tree;
+- inspect all relevant files;
+- inspect actual resolved versions;
+- inspect full workflow;
+- inspect existing test inventory;
+- inspect documentation governance;
+- run the existing full checks;
+- establish baseline reports;
+- identify discrepancies between docs and implementation.
+
+Deliver:
+- baseline report;
+- exclusion audit;
+- current tool/version inventory;
+- workflow event analysis;
+- proposed changes with exact file paths;
+- risk and compatibility report.
+
+No production code changes in this phase.
+
+## Phase 1 — Branch coverage measurement and evidence
+
+Implement:
+- branch measurement;
+- separate line/branch reporting;
+- branch XML/JSON evidence;
+- validator support;
+- adversarial validator tests;
+- a temporary-module proof that missing branches fail;
+- documentation updates.
+
+Initially measure and report the baseline. Enforce 100% branch coverage only after the baseline and exclusions have been reviewed and the suite can satisfy the requirement.
+
+Keep 100% statements enforced throughout.
+
+Acceptance:
+- statement requirement remains unchanged;
+- branch data is real and independently validated;
+- a missing branch is detected;
+- exclusions are visible and justified;
+- Stage 10 rejects incomplete branch evidence.
+
+## Phase 2 — Repository inventory and verification classification
+
+Implement a tracked-file inventory and verification classification mechanism.
+
+It must not become a hardcoded closed extension list.
+
+It must support:
+- registered handlers;
+- policy mapping;
+- unknown-file reporting;
+- generated-file handling;
+- rename/delete handling;
+- machine-readable evidence.
+
+Add initial handlers for the repository's actual file categories.
+
+Acceptance:
+- every tracked file is accounted for;
+- every file has one or more applicable verification methods or an explicit reviewed disposition;
+- unknown categories cannot silently pass;
+- inventory is deterministic and commit-bound.
+
+## Phase 3 — Property-based testing expansion
+
+Audit existing Hypothesis usage.
+
+Add properties to real components where requirements support them.
+
+Prioritize:
+- pure functions;
+- parsers and serializers;
+- registry invariants;
+- contract validation;
+- configuration validation;
+- recurrence and identity functions;
+- error mapping and retry boundaries.
+
+Acceptance:
+- properties are independently justified;
+- generated failures are reproducible;
+- shrinking works;
+- deterministic fast settings and deeper campaign settings are separated;
+- no arbitrary meaningless properties.
+
+## Phase 4 — Stateful testing
+
+Add state-machine tests for selected stateful components.
+
+Prioritize lifecycle, background execution, scheduling, registries, and composition only after inspecting their real APIs.
+
+Acceptance:
+- operation sequences are generated;
+- invariants are checked after relevant transitions;
+- cleanup is reliable;
+- failures preserve a reproducible sequence;
+- the reference model does not simply duplicate production logic.
+
+## Phase 5 — Changed-code impact analysis
+
+Implement changed-file detection and dependency impact.
+
+Handle:
+- added;
+- modified;
+- deleted;
+- renamed;
+- generated;
+- configuration;
+- workflow;
+- documentation;
+- schema changes.
+
+Acceptance:
+- every changed file is classified;
+- affected Python modules and contracts are identified;
+- the system does not mistake changed-line coverage for full behavioural safety;
+- repository-wide deterministic checks still run.
+
+## Phase 6 — Mutation testing pilot
+
+Evaluate candidate tooling and compatibility.
+
+Start with a bounded pilot over selected production modules.
+
+Acceptance:
+- mutants are isolated;
+- the working tree is not contaminated;
+- results distinguish killed/survived/timeout/invalid/undetermined;
+- surviving meaningful mutants are inspectable;
+- run identity and source identity are recorded;
+- runtime and false-positive characteristics are measured.
+
+Only after the pilot should the team propose a blocking policy.
+
+## Phase 7 — Fault and concurrency exploration
+
+Add reusable controlled fault behaviours and deterministic concurrency tests.
+
+Acceptance:
+- no live production dependency is used;
+- scenarios are reproducible;
+- resource cleanup is verified;
+- cancellation and shutdown are tested at meaningful synchronization points;
+- faults are injected at real boundaries;
+- failure outcomes are checked against contracts.
+
+## Phase 8 — Fuzzing pilot
+
+Evaluate Atheris or another appropriate engine against safe, bounded targets.
+
+Acceptance:
+- target selection is explicit;
+- sandboxing is proven;
+- corpus handling is controlled;
+- crashes/timeouts are minimized and reproducible;
+- promoted regressions run in deterministic CI;
+- no arbitrary application code is fuzzed without safety review.
+
+## Phase 9 — Exploration registry and orchestration
+
+Only after multiple engines have demonstrated value, introduce the common engine contract and registry.
+
+Acceptance:
+- at least two genuinely different engines use the common contract;
+- a new engine can be registered without changing unrelated engines;
+- capability matching is explicit;
+- unsupported targets are reported;
+- engine failure cannot be interpreted as success;
+- the common evidence envelope preserves engine-specific details.
+
+## Phase 10 — Continuous CI integration and acceptance
+
+Integrate the lanes into `.github/workflows/quality-gate.yml`.
+
+Update:
+- workflow triggers;
+- concurrency semantics;
+- job dependencies;
+- evidence records;
+- artifact upload/download;
+- `REQUIRED_JOBS` or equivalent policy;
+- `src/waxprep/ci/workflows.py`;
+- `src/waxprep/ci/evidence.py`;
+- acceptance tests;
+- Stage 10 documentation;
+- tests README;
+- root documentation index.
+
+Acceptance:
+- each applicable push and PR update runs required checks;
+- changed-code exploration runs;
+- bounded repository-wide exploration runs;
+- reports bind to the exact commit;
+- missing, skipped, cancelled, stale, malformed, or incomplete required evidence is not accepted;
+- no scheduled run is required to satisfy the per-commit policy.
+
+---
+
+# 17. CI acceptance semantics
+
+This is a critical section.
+
+The final acceptance decision must distinguish product findings from incomplete infrastructure.
+
+## 17.1 Blocking deterministic checks
+
+A failed required deterministic check rejects the commit.
+
+A skipped or missing required check rejects the commit.
+
+A stale report rejects the commit.
+
+An invalid report rejects the commit.
+
+## 17.2 Exploration findings
+
+A reproducible defect that violates a defined contract or invariant must block acceptance.
+
+A newly discovered crash, data corruption, invariant violation, security-relevant failure, or deterministic regression must not be hidden because it came from a fuzzing or stateful engine.
+
+## 17.3 Incomplete exploration
+
+If a required engine did not run, crashed, timed out before completing its minimum required budget, or produced invalid evidence, the report must say so.
+
+The acceptance policy must not call that engine successful.
+
+For engines whose deeper search is explicitly bounded, completion means the configured per-commit budget was executed and reported. It does not mean exhaustive exploration.
+
+If an engine is required but its minimum campaign did not complete, acceptance must reject or explicitly follow a separately approved infrastructure-recovery policy. It must never silently pass.
+
+## 17.4 Nondeterministic findings
+
+A nondeterministic failure must be preserved and investigated.
+
+The policy should distinguish:
+- reproducible product defect;
+- intermittent product defect;
+- test flakiness;
+- infrastructure failure;
+- unsupported environment;
+- engine/tool failure.
+
+Do not erase a first failure by rerunning until green.
+
+For a suspected flaky product defect, the report must retain the original observation and the reproduction attempts.
+
+The policy may define a confirmation process, but uncertainty must remain visible and must not be mislabeled as success.
+
+## 17.5 No manual green override
+
+Preserve the current Stage 10 principle: a failed required check is fixed and rerun. Do not introduce an unrestricted override flag.
+
+Any future waiver mechanism must be narrowly scoped, auditable, expiring, and unable to waive foundational evidence such as commit identity or report integrity.
+
+---
+
+# 18. Adversarial testing of the assurance system itself
+
+The assurance system is part of the software and must be tested as rigorously as the application.
+
+Add adversarial tests for:
+
+- empty engine registry;
+- duplicate engine identity;
+- invalid engine version;
+- unsupported capability;
+- malformed engine result;
+- missing report;
+- malformed report;
+- oversized report;
+- path traversal in artifact references;
+- report from another commit;
+- report from another workflow run;
+- stale cached result;
+- duplicate evidence;
+- conflicting evidence;
+- engine timeout;
+- engine crash;
+- cancellation during execution;
+- incomplete budget;
+- unknown file category;
+- unknown engine;
+- missing required engine;
+- unregistered engine claiming success;
+- false 100% metric with zero measured targets;
+- invalid metric denominator;
+- zero-target reports;
+- target inventory mismatch;
+- missing exclusion justification;
+- exclusion policy changed without report version change;
+- report tampering;
+- invalid seed/reproduction metadata;
+- generated case that cannot be replayed;
+- failed artifact upload;
+- acceptance job running despite an upstream failure;
+- acceptance job accidentally omitting a required engine.
+
+The acceptance system must reject malformed or insufficient evidence.
+
+It must not trust a field merely because the engine wrote `"success"`.
+
+---
+
+# 19. Reporting: answer the questions, not just print percentages
+
+The final report should be useful to a developer reviewing a PR.
+
+It should include:
+
+## 19.1 Repository inventory
+
+- tracked files examined;
+- file categories;
+- files with verification handlers;
+- unclassified files;
+- files intentionally excluded from automation;
+- verification policy version.
+
+## 19.2 Coverage
+
+- statement percentage;
+- statement numerator/denominator;
+- branch percentage;
+- branch numerator/denominator;
+- missing branches with source locations;
+- excluded opportunities;
+- measured source files;
+- files omitted from measurement and reasons.
+
+## 19.3 Exploration
+
+- engines executed;
+- engine versions;
+- targets selected;
+- targets completed;
+- targets not selected;
+- budgets;
+- examples/operations/mutations executed;
+- state transitions explored;
+- fault models exercised;
+- fuzz corpus growth;
+- concurrency schedules explored;
+- limitations.
+
+## 19.4 Test effectiveness
+
+- mutation totals by status;
+- meaningful survivors;
+- equivalent/undetermined candidates;
+- regression tests promoted;
+- failures detected;
+- unresolved findings.
+
+## 19.5 Discoveries
+
+For each discovery:
+- stable finding identifier;
+- severity/confidence classification;
+- affected target;
+- commit;
+- engine;
+- reproduction input/sequence;
+- minimized case;
+- status;
+- regression test link or reason not promoted.
+
+## 19.6 Unknowns
+
+The report must explicitly state what remains unknown or unexamined.
+
+Examples:
+- unsupported file category;
+- uninstrumented native extension;
+- untested platform;
+- untested external service;
+- incomplete symbolic analysis;
+- unbounded path space;
+- campaign budget exhausted;
+- no suitable property oracle;
+- concurrency schedules not exhaustively enumerated.
+
+Do not hide limitations in a generic footer.
+
+---
+
+# 20. Quality policy and targets
+
+The intended policy evolves in stages.
+
+## 20.1 Initial enforced baseline
+
+- Existing 100% statement coverage remains blocking.
+- Branch coverage is measured and reported.
+- Repository inventory is complete.
+- Existing static and architectural checks remain blocking.
+- Existing Stage 10 evidence rules remain intact.
+
+## 20.2 After branch baseline review
+
+- 100% measured branch coverage becomes blocking.
+- Statement and branch metrics remain separately validated.
+- Exclusions are reviewed and visible.
+
+## 20.3 Behavioural exploration
+
+Do not begin with arbitrary 100% targets for mutation score, fuzzing, state sequences, or path exploration.
+
+For each technique:
+- establish a baseline;
+- define what is measured;
+- define what constitutes a meaningful finding;
+- define a bounded but repeatable per-commit budget;
+- set a policy for newly introduced regressions;
+- retain unresolved findings;
+- avoid gaming the metric.
+
+## 20.4 MC/DC
+
+Introduce only for selected decision logic after:
+- critical decisions are identified from actual requirements and consequence;
+- a trustworthy measurement method is selected;
+- limitations are documented;
+- the criterion is tested with known examples;
+- acceptance evidence can independently validate the result.
+
+Do not claim repository-wide MC/DC from ordinary branch coverage.
+
+---
+
+# 21. Tool evaluation policy
+
+The project already has a meaningful development toolchain. Evaluate before adding dependencies.
+
+## 21.1 Existing tools to use first
+
+- Coverage.py: statement and branch measurement.
+- pytest-cov: pytest integration and reporting.
+- pytest: test execution and fixtures.
+- Hypothesis: generated property-based and stateful testing.
+- pytest-xdist: parallel process execution where tests are isolated.
+- pytest-random-order: test-order exploration.
+- freezegun: deterministic time control where appropriate.
+- existing static analysis and architecture tools.
+- existing CI evidence and acceptance implementation.
+
+## 21.2 Candidates requiring evaluation
+
+- mutmut: Python mutation testing.
+- Atheris: coverage-guided Python fuzzing.
+- CrossHair: symbolic execution and contract counterexamples.
+- Pynguin: automated Python unit-test generation.
+- combinatorial test generation tools such as NIST ACTS or equivalent.
+- dedicated MC/DC tools or a carefully validated project-specific approach.
+
+For each candidate, evaluate:
+- Python 3.14 support;
+- dependency compatibility;
+- maintenance activity;
+- license;
+- security;
+- isolation requirements;
+- execution speed;
+- determinism;
+- report format;
+- integration surface;
+- false positives;
+- limitations;
+- incremental execution;
+- suitability for CI.
+
+Do not install all candidates at once.
+
+Do not add a tool simply because it is advanced.
+
+---
+
+# 22. Documentation requirements
+
+The implementation is incomplete until documentation reflects the actual system.
+
+Update the authoritative documents, as appropriate:
+
+- `pyproject.toml` comments and configuration;
+- `tests/README.md`;
+- Stage 07 quality specification;
+- Stage 10 CI specification;
+- CI acceptance policy;
+- workflow audit documentation;
+- root README where its current coverage description changes;
+- documentation index;
+- relevant testing and engineering standards.
+
+The documentation must distinguish:
+- implemented;
+- partially implemented;
+- proposed;
+- experimental;
+- advisory;
+- blocking;
+- unsupported;
+- excluded.
+
+Remove stale statements that say branch coverage is not enabled only after it is actually enabled.
+
+Do not update documentation to claim future phases are implemented.
+
+---
+
+# 23. Definition of done
+
+A phase is not complete because the code exists.
+
+The phase is complete only when all relevant conditions hold.
+
+## 23.1 Design
+
+- requirements are explicit;
+- responsibilities are correctly placed;
+- existing Stage 07 and Stage 10 boundaries are preserved;
+- open-world extensibility is proportionate;
+- no speculative unrelated subsystem was added.
+
+## 23.2 Implementation
+
+- production code is implemented;
+- configuration is correct;
+- errors are handled;
+- resource limits exist;
+- reports are versioned;
+- source and commit identity are bound;
+- unknown or unsupported conditions are explicit.
+
+## 23.3 Tests
+
+- normal cases pass;
+- boundary cases pass;
+- negative cases pass;
+- malformed evidence is rejected;
+- missing evidence is rejected;
+- stale evidence is rejected;
+- failure injection is tested where relevant;
+- a deliberate negative proof demonstrates that the new policy actually blocks an insufficient result.
+
+## 23.4 CI
+
+- workflow audit passes;
+- every required job records evidence;
+- artifacts are uploaded and downloaded correctly;
+- acceptance validates content, not merely artifact existence;
+- exact commit binding works;
+- every intended event triggers the workflow;
+- no required exploration lane is silently skipped.
+
+## 23.5 Documentation
+
+- authoritative specifications are updated;
+- tests README is updated;
+- root README is truthful;
+- examples match actual commands;
+- known limitations are recorded.
+
+## 23.6 Final review
+
+The final report must include:
+- exact scope;
+- changed files;
+- design decisions;
+- dependency changes;
+- tests executed;
+- exact command results;
+- CI run URL/identity;
+- final commit SHA;
+- evidence artifacts;
+- remaining limitations;
+- deferred work.
+
+No claim of success without execution evidence.
+
+---
+
+# 24. Explicit prohibitions
+
+The team must not:
+
+- lower the current 100% statement requirement;
+- report branch coverage when branch measurement is not enabled;
+- infer branch coverage from line coverage;
+- claim MC/DC from branch coverage;
+- claim exhaustive path coverage;
+- treat generated test count as quality;
+- treat mutation score as correctness proof;
+- treat fuzzing duration as exhaustive testing;
+- treat a campaign budget completion as complete exploration;
+- automatically promote every generated test;
+- hardcode a permanent universe of future components or failure scenarios;
+- create a second CI acceptance engine;
+- create a second quality gate;
+- add dashboards or unrelated product features;
+- introduce broad exclusions to obtain green CI;
+- silently skip unsupported file categories;
+- reuse stale reports as current-commit evidence;
+- hide timeouts, crashes, skipped engines, or incomplete work;
+- rerun failures until green and discard the original failure;
+- expose production secrets or real user data to generated testing;
+- execute arbitrary fuzzing/test-generation workloads with privileged credentials;
+- claim a tool is compatible without verifying it against the project's actual Python and dependency environment.
+
+---
+
+# 25. Recommended first pull request
+
+The first implementation PR should be deliberately narrow.
+
+It should do only the following:
+
+1. Re-audit the live repository and record the exact base SHA.
+2. Capture the current statement-coverage baseline.
+3. Inspect the resolved Coverage.py and pytest-cov versions.
+4. Enable branch measurement in the central configuration.
+5. Produce separate line and branch coverage metrics.
+6. Upgrade the existing Stage 10 coverage evidence validator.
+7. Add adversarial tests for branch evidence.
+8. Add an isolated proof that a missing branch causes failure.
+9. Preserve the existing statement threshold.
+10. Document the branch baseline and exclusions.
+11. Update the workflow audit if its structural expectations need to recognize the new coverage policy.
+12. Run the full existing quality gate and CI.
+
+If the current codebase does not yet satisfy 100% branch coverage, the first PR must report the real baseline and missing branches without weakening statement coverage. The enforcement transition must be explicit and separately reviewed. Do not claim the final branch policy is active before it is actually enforced.
+
+Do not implement fuzzing, mutation testing, a generic engine registry, and repository-wide inventory in this first PR.
+
+Those are subsequent phases.
+
+---
+
+# 26. Final engineering direction
+
+The system we are building should not be a machine that merely runs the tests developers remembered to write.
+
+It should be a system that continuously examines the repository from several independent directions.
+
+It should measure execution, explore inputs, generate operation sequences, challenge assertions with mutations, inject controlled failures, investigate concurrency, compare implementations where appropriate, and preserve discoveries.
+
+It should treat the repository as a whole while respecting the fact that Python code, YAML workflows, TOML configuration, schemas, documentation, lockfiles, and generated artifacts require different forms of verification.
+
+It should run on every relevant commit and PR update.
+
+It should combine deterministic acceptance with bounded deeper exploration on every CI event.
+
+It should retain what it learns without trusting stale results.
+
+It should expose what remains unknown.
+
+It should be extensible enough to accept future exploration engines without predicting their names today.
+
+Most importantly, it should make it difficult for an agent to declare success merely because it wrote tests and obtained a green percentage.
+
+The goal is not to prove that WaxPrep has tested everything.
+
+The goal is to continuously reduce important unexamined behaviour, preserve every meaningful discovery, and make the remaining uncertainty visible.
+
+---
+
+# 27. Research references and technical documentation
+
+The following sources informed the proposed techniques. They are starting points for implementation research, not endorsements that every tool is ready for WaxPrep or compatible with its current Python runtime.
+
+## Coverage and branch measurement
+
+- Coverage.py — Branch coverage measurement: https://coverage.readthedocs.io/en/latest/branch.html
+- Coverage.py — Measurement contexts: https://coverage.readthedocs.io/en/latest/contexts.html
+- pytest-cov — Configuration and `--cov-branch`: https://pytest-cov.readthedocs.io/en/stable/config.html
+
+Important details:
+- Coverage.py measures possible line-to-line destinations.
+- XML and JSON reports include branch information.
+- Excluding one side of a conditional can remove that branch opportunity from the denominator.
+- pytest-cov supports branch measurement through configuration or `--cov-branch`.
+- When using `--cov` with a source argument, pytest-cov can override Coverage.py's configured source; avoid conflicting sources.
+
+## Property-based and stateful testing
+
+- Hypothesis documentation: https://hypothesis.readthedocs.io/en/latest/
+- Hypothesis stateful testing: https://hypothesis.readthedocs.io/en/latest/stateful.html
+
+Important details:
+- Hypothesis generates data and shrinks failures.
+- Stateful testing generates sequences of actions, not merely isolated values.
+- Invariants can be checked after each operation.
+- Stateful tests need a meaningful model and independently justified invariants.
+
+## Mutation testing
+
+- mutmut documentation: https://mutmut.readthedocs.io/en/latest/
+
+Important details:
+- mutmut supports incremental execution and targeted mutation runs.
+- Mutation results need interpretation; survivors may represent weak tests, equivalent mutations, or limitations of the tool.
+- Verify compatibility with WaxPrep's Python version and environment before adoption.
+
+## Fuzzing
+
+- Google Atheris: https://github.com/google/atheris
+- OSS-Fuzz documentation: https://google.github.io/oss-fuzz/
+- OSS-Fuzz ideal integration and regression guidance: https://google.github.io/oss-fuzz/advanced-topics/ideal-integration/
+
+Important details:
+- Coverage-guided fuzzers use execution feedback to guide input generation.
+- Seed corpora can materially improve exploration.
+- Crashes and timeouts should be minimized and retained as regression inputs.
+- Fuzzing must be isolated and resource-bounded.
+
+## Symbolic execution and generated tests
+
+- CrossHair introduction: https://crosshair.readthedocs.io/en/latest/introduction.html
+- CrossHair contracts and limitations: https://crosshair.readthedocs.io/en/latest/contracts.html
+- Pynguin documentation: https://pynguin.readthedocs.io/latest/
+- Pynguin test-generation overview: https://pynguin.readthedocs.io/latest/dev/overview.html
+
+Important details:
+- Symbolic execution searches for inputs that violate declared contracts, but support and side-effect constraints matter.
+- Pynguin performs automated test generation and executes the module under test; use isolation and verify runtime compatibility.
+
+## Combinatorial testing
+
+- NIST combinatorial testing publication: https://www.nist.gov/publications/combinatorial-testing
+- NIST ACTS FAQ: https://csrc.nist.gov/Projects/automated-combinatorial-testing-for-software/faqs
+
+Important details:
+- Pairwise and t-way testing can reduce the number of combinations while systematically covering interactions.
+- Pairwise coverage does not prove that higher-order interactions are safe.
+
+## Flaky tests, order, and parallelism
+
+- pytest flaky-test guidance: https://docs.pytest.org/en/stable/explanation/flaky.html
+- pytest-xdist documentation: https://pytest-xdist.readthedocs.io/en/stable/
+- pytest-xdist distribution: https://pytest-xdist.readthedocs.io/en/latest/distribution.html
+
+Important details:
+- Test order and shared state can create flaky results.
+- Parallel process execution is useful but does not automatically explore all asynchronous/thread interleavings.
+- Preserve reproducible seeds and fix isolation problems rather than hiding them with retries.
+
+## MC/DC
+
+-  and aviation/software assurance literature should be consulted before defining a project criterion.
+- A Python MC/DC implementation candidate is not automatically a trustworthy measurement tool. Evaluate its semantic model, instrumentation, supported Python constructs, and known limitations.
+- Do not claim MC/DC from Coverage.py branch results.
+
+---
+
+**End of specification.**
