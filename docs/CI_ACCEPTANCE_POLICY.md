@@ -72,6 +72,16 @@ SBOM, validated by content.
 "Uploaded" is not "valid". The acceptance engine parses the XML and the SBOM and
 rejects empty, truncated or structurally wrong files.
 
+## 4a. Repository inventory (Phase 2)
+
+`python -m waxprep.ci.cli inventory` enumerates every **Git-tracked** file and
+classifies it by a registration rule (not a hardcoded extension chain). A
+tracked file that matches no rule and no explicitly reviewed disposition is
+reported as `unclassified`, and a tracked generated artifact is reported as
+`generated`; either makes the inventory **fail**. An unknown category is never
+treated as safe. The report records the classifier version, policy version and
+the exact commit it describes.
+
 A record is also checked internally, so that a malformed file can never be read
 as success:
 

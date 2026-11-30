@@ -31,6 +31,7 @@ from waxprep.ci.evidence import (
     validate_sbom_json,
     write_record,
 )
+from waxprep.ci.inventory import InventoryError, build_report, write_report
 from waxprep.ci.report import decision_to_dict, render_markdown
 from waxprep.ci.workflows import audit_workflows
 
@@ -85,6 +86,15 @@ def _parser() -> argparse.ArgumentParser:
 
     audit = subparsers.add_parser("audit", help="Audit workflow definitions")
     audit.add_argument("--root", default=".", help="Project root (default: .)")
+
+    inventory = subparsers.add_parser(
+        "inventory", help="Inventory tracked files and their verification methods"
+    )
+    inventory.add_argument("--root", default=".", help="Project root (default: .)")
+    inventory.add_argument(
+        "--output",
+        help="Write the machine-readable inventory JSON to this path",
+    )
     return parser
 
 
@@ -177,10 +187,33 @@ def _audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _inventory(args: argparse.Namespace) -> int:
+    try:
+        report = build_report(Path(args.root))
+    except InventoryError as exc:
+        print(f"Repository inventory error: {exc}", file=sys.stderr)
+        return 1
+
+    for line in report.summary_lines():
+        print(line)
+    if args.output:
+        write_report(report, Path(args.output))
+        print(f"Inventory written to {args.output}")
+
+    if not report.ok:
+        print(
+            "Repository inventory FAILED: unclassified or generated tracked files", file=sys.stderr
+        )
+        return 1
+    print("Repository inventory PASSED")
+    return 0
+
+
 _DISPATCH = {
     "record": _record,
     "accept": _accept,
     "audit": _audit,
+    "inventory": _inventory,
 }
 
 
