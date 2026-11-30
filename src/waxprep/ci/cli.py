@@ -73,6 +73,15 @@ def _parser() -> argparse.ArgumentParser:
         default=1.0,
         help="Required coverage line rate (default: 1.0)",
     )
+    accept.add_argument(
+        "--minimum-branch-coverage",
+        type=float,
+        default=1.0,
+        help=(
+            "Required coverage branch rate (default: 1.0). A report without a "
+            "branch-rate is rejected while this policy is active."
+        ),
+    )
 
     audit = subparsers.add_parser("audit", help="Audit workflow definitions")
     audit.add_argument("--root", default=".", help="Project root (default: .)")
@@ -101,7 +110,11 @@ def _record(args: argparse.Namespace) -> int:
 
 def _collect_report_failures(args: argparse.Namespace) -> list[str]:
     try:
-        validate_coverage_xml(Path(args.coverage), minimum=args.minimum_coverage)
+        validate_coverage_xml(
+            Path(args.coverage),
+            minimum=args.minimum_coverage,
+            minimum_branch=args.minimum_branch_coverage,
+        )
     except EvidenceError as exc:
         coverage_failure = str(exc)
         failures = [coverage_failure]

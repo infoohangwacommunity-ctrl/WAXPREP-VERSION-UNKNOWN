@@ -283,8 +283,13 @@ defects. Do not weaken assertions or delete meaningful tests to obtain a passing
 gate.
 
 - Test categories and directories are described in `tests/README.md`.
-- Coverage is line coverage with `fail_under = 100`. A new guard clause needs a
-  test; do not lower the threshold.
+- Coverage is measured with branch tracking enabled and enforced at
+  `fail_under = 100` for both line and branch coverage. A new guard clause needs
+  a test for each outcome; do not lower the threshold.
+- A structurally unreachable branch (for example a defensive `hasattr` on a node
+  that always has the attribute) may be marked `# pragma: no branch` **only**
+  with an adjacent comment explaining why it cannot be exercised. Never use the
+  pragma to silence a reachable, untested branch.
 - Regression tests live in `tests/regression/` and name the bug they guard.
 - Architecture rules are tested in `tests/architecture/` and also enforced by
   Import Linter. Do not weaken either to make a change pass.

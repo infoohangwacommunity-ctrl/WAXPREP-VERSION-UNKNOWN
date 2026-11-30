@@ -55,10 +55,16 @@ def write_evidence(directory: Path, commit: str = COMMIT) -> None:
         )
 
 
-def write_reports(directory: Path, rate: str = "1.0") -> tuple[Path, Path]:
+def write_reports(
+    directory: Path, rate: str = "1.0", branch_rate: str | None = "1.0"
+) -> tuple[Path, Path]:
     directory.mkdir(parents=True, exist_ok=True)
     coverage = directory / "coverage.xml"
-    coverage.write_text(f'<?xml version="1.0" ?><coverage line-rate="{rate}"></coverage>', "utf-8")
+    branch_attribute = "" if branch_rate is None else f' branch-rate="{branch_rate}"'
+    coverage.write_text(
+        f'<?xml version="1.0" ?><coverage line-rate="{rate}"{branch_attribute}></coverage>',
+        "utf-8",
+    )
     sbom = directory / "sbom.json"
     sbom.write_text(
         json.dumps({
@@ -276,6 +282,32 @@ def test_accept_rejects_coverage_below_the_policy_threshold(tmp_path: Path) -> N
 
     assert status == 1
     assert any("below the required" in failure for failure in written["failures"])
+
+
+def test_accept_rejects_branch_coverage_below_the_policy_threshold(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    write_evidence(evidence)
+    coverage, sbom = write_reports(tmp_path / "reports", branch_rate="0.97")
+
+    status = main(accept_arguments(tmp_path, evidence, coverage, sbom))
+
+    written = json.loads((tmp_path / "acceptance.json").read_text(encoding="utf-8"))
+
+    assert status == 1
+    assert any("branch-rate" in failure for failure in written["failures"])
+
+
+def test_accept_rejects_a_report_without_branch_measurement(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    write_evidence(evidence)
+    coverage, sbom = write_reports(tmp_path / "reports", branch_rate=None)
+
+    status = main(accept_arguments(tmp_path, evidence, coverage, sbom))
+
+    written = json.loads((tmp_path / "acceptance.json").read_text(encoding="utf-8"))
+
+    assert status == 1
+    assert any("no branch-rate attribute" in failure for failure in written["failures"])
 
 
 def test_accept_rejects_a_failing_required_job(tmp_path: Path) -> None:

@@ -453,6 +453,15 @@ class TestUnknownVariableDetection:
         warnings = settings.check_for_unknown_waxprep_variables(env_file=Path("/nonexistent/.env"))
         assert warnings == []
 
+    def test_critical_misspelling_is_reported_once_per_canonical_name(
+        self, isolated_env: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The exact-case key and its uppercase form collapse to one finding."""
+        monkeypatch.setenv("WAXPREP_LOG_LEVEl", "DEBUG")
+        settings = Settings(_env_file=None)
+        critical = settings.collect_critical_misspellings(env_file=None)
+        assert critical.count("WAXPREP_LOG_LEVEl") == 1
+
     def test_supported_variable_does_not_warn(
         self, isolated_env: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -509,6 +518,17 @@ class TestUnknownVariableDetection:
         assert loaded.port == 8000
         warnings = loaded.check_for_unknown_waxprep_variables(env_file=Path("/nonexistent/.env"))
         assert any("WAXPREP_PORRT" in w for w in warnings)
+
+    def test_duplicate_critical_misspelling_is_reported_once(
+        self, isolated_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # The typo appears in both the process environment and the .env file;
+        # the de-duplication guard must collapse both to a single finding.
+        env_file = tmp_path / ".env"
+        env_file.write_text("WAXPREP_PORRT=9000\n", encoding="utf-8")
+        monkeypatch.setenv("WAXPREP_PORRT", "9000")
+        loaded = load_settings(env_file=env_file)
+        assert loaded.collect_critical_misspellings(env_file=env_file).count("WAXPREP_PORRT") == 1
 
 
 # ---------------------------------------------------------------------------

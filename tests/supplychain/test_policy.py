@@ -317,6 +317,15 @@ def test_dependency_review_config_must_be_readable(tmp_path: Path) -> None:
         dependency_review_licenses(tmp_path / "missing.yml")
 
 
+def test_dependency_review_allow_list_skips_blank_and_ignores_empty_entries(tmp_path: Path) -> None:
+    config = tmp_path / "dependency-review-config.yml"
+    config.write_text(
+        'allow_licenses:\n\n# a comment line is not a licence\n\n  - ""\n  - MIT\n  - Apache-2.0\n',
+        encoding="utf-8",
+    )
+    assert dependency_review_licenses(config) == ("MIT", "Apache-2.0")
+
+
 def test_source_policy_checks() -> None:
     policy = SourcePolicy(
         allowed_registries=("https://pypi.org/simple",),

@@ -208,6 +208,133 @@ def test_expired_exception_blocks(project: Path) -> None:
     assert not assessment.passed
 
 
+def test_allowed_vcs_source_is_not_flagged(project: Path) -> None:
+    root = write_project(
+        project,
+        packages=(
+            lock_entry("alpha", "1.2.3"),
+            '[[package]]\nname = "beta"\nversion = "2.0.0"\n'
+            'source = { git = "https://example.invalid/beta" }\nhashes = ["sha256:beta"]\n',
+        ),
+        dependencies=("alpha>=1.0", "beta>=2.0"),
+        reviewed_majors="[reviewed_majors]\nalpha = [1]\nbeta = [2]\n",
+        purpose='[purpose]\nalpha = "test dependency"\nbeta = "vendored tool"\n',
+        owner='[owner]\nalpha = "team"\nbeta = "team"\n',
+    )
+    # Permit VCS sources so the ``vcs and not allow_vcs`` guard is False.
+    (root / "security" / "dependency-policy" / "source-policy.toml").write_text(
+        'allowed_registries = ["https://pypi.org/simple"]\n'
+        "allow_vcs = true\n"
+        "allow_url = false\n"
+        "[reviewed_majors]\n"
+        "alpha = [1]\n"
+        "beta = [2]\n",
+        encoding="utf-8",
+    )
+    assessment = assess(
+        root,
+        today=TODAY,
+        audit=lambda: controlled_audit(),
+        license_reader=mit,
+        online=False,
+    )
+    assert not any("Git source" in finding.message for finding in assessment.findings)
+
+
+def test_duplicate_expired_advisory_is_reported_once(project: Path) -> None:
+    # Two advisories for the same package map to the same expired-exception key,
+    # so the second must be suppressed by the ``reported_expired`` guard.
+    assessment = assess(
+        write_project(
+            project,
+            packages=(lock_entry("alpha", "1.2.3"),),
+            exceptions=(
+                "[[exceptions]]\n"
+                'advisory = "GHSA-EXP"\n'
+                'package = "alpha"\n'
+                'versions = ["1.2.3"]\n'
+                'reason = "r"\n'
+                'risk = "r"\n'
+                'owner = "o"\n'
+                "introduced = 2026-01-01\n"
+                "review_by = 2026-02-01\n"
+                'remediation_evidence = "e"\n'
+            ),
+        ),
+        today=TODAY,
+        audit=lambda: controlled_audit(
+            Advisory("GHSA-EXP", "alpha", "1.2.3"),
+            Advisory("GHSA-EXP", "alpha", "1.2.3"),
+        ),
+        license_reader=mit,
+        online=False,
+    )
+    expired = [finding for finding in assessment.findings if finding.code == "SC-011"]
+    assert len(expired) == 1
+
+
+def test_editable_source_is_reported_as_unexpected(project: Path) -> None:
+    # An editable source type is neither registry, vcs nor url, so the
+    # source-classification chain must report SC-005 rather than silently pass.
+    assessment = assess(
+        write_project(
+            project,
+            packages=(
+                lock_entry("alpha", "1.2.3"),
+                '[[package]]\nname = "beta"\nversion = "2.0.0"\n'
+                'source = { editable = "." }\nhashes = ["sha256:beta"]\n',
+            ),
+            dependencies=("alpha>=1.0", "beta>=2.0"),
+            reviewed_majors="[reviewed_majors]\nalpha = [1]\nbeta = [2]\n",
+            purpose='[purpose]\nalpha = "test dependency"\nbeta = "local package"\n',
+            owner='[owner]\nalpha = "team"\nbeta = "team"\n',
+        ),
+        today=TODAY,
+        audit=lambda: controlled_audit(),
+        license_reader=mit,
+        online=False,
+    )
+    unexpected = [
+        finding
+        for finding in assessment.findings
+        if finding.code == "SC-005" and "unexpected source type" in finding.message
+    ]
+    assert unexpected
+    assert not assessment.passed
+
+
+def test_expired_transitive_exception_blocks(project: Path) -> None:
+    # The expired exception names a transitive (non-direct) package, so the
+    # advisory is still reported as blocking SC-011.
+    assessment = assess(
+        write_project(
+            project,
+            packages=(lock_entry("alpha", "1.2.3"), lock_entry("transitive", "2.0.0")),
+            dependencies=("alpha>=1.0",),
+            exceptions=(
+                "[[exceptions]]\n"
+                'advisory = "GHSA-EXP"\n'
+                'package = "transitive"\n'
+                'versions = ["2.0.0"]\n'
+                'reason = "r"\n'
+                'risk = "r"\n'
+                'owner = "o"\n'
+                "introduced = 2026-01-01\n"
+                "review_by = 2026-02-01\n"
+                'remediation_evidence = "e"\n'
+            ),
+        ),
+        today=TODAY,
+        audit=lambda: controlled_audit(Advisory("GHSA-EXP", "transitive", "2.0.0")),
+        license_reader=mit,
+        online=False,
+    )
+    expired = [finding for finding in assessment.findings if finding.code == "SC-011"]
+    assert len(expired) == 1
+    assert expired[0].package == "transitive"
+    assert not assessment.passed
+
+
 def test_malicious_match_blocks_and_offline_is_review(project: Path) -> None:
     def poster(payload: dict[str, object]) -> object:
         return {"results": [{"vulns": [{"id": "MAL-1"}]}, {}]}

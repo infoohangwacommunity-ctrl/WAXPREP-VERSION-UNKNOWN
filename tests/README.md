@@ -22,8 +22,12 @@ Hermetic, isolated, deterministic tests.
 > a job in the CI test matrix (see [CI Workflow](#ci-workflow)); the tests also
 > run under the full-suite coverage job.
 >
-> Coverage is **line** coverage (`fail_under = 100`). Branch coverage is not
-> enabled; do not describe the gate as branch coverage.
+> Coverage is measured with **branch measurement enabled** and enforced at
+> `fail_under = 100` for both metrics: 100% line coverage **and** 100% branch
+> coverage over the declared source scope. `--cov-fail-under=100` (CI/local) and
+> `fail_under = 100` (`[tool.coverage.report]`) apply the same threshold. Stage 10
+> acceptance independently validates the report's `line-rate` and `branch-rate`;
+> a report without branch data is rejected.
 >
 > `tests/detector/` has no category marker and is not a matrix job; it runs only
 > in the full-suite coverage job.

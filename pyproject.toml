@@ -233,6 +233,7 @@ filterwarnings = [
 
 [tool.coverage.run]
 source = ["waxprep"]
+branch = true
 omit = [
     "*/tests/*",
     "*/__pycache__/*",
