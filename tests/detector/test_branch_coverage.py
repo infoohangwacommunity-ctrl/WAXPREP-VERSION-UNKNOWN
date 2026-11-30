@@ -46,6 +46,20 @@ def test_if_on_non_comparison_test_is_ignored(tmp_path: Path) -> None:
     assert "WHD-003" not in rule_ids(findings)
 
 
+def test_if_chain_with_a_non_string_operator_is_ignored(tmp_path: Path) -> None:
+    # The elif test is ``n < 5``: a Compare whose only operator is not one of
+    # Eq/NotEq/In/NotIn, so the operator check takes its false arm.
+    source = (
+        "def f(text, n):\n"
+        '    if text == "a":\n'
+        "        return 1\n"
+        "    elif n < 5:\n"
+        "        return 2\n"
+    )
+    findings = scan(tmp_path, source)
+    assert "WHD-003" not in rule_ids(findings)
+
+
 def test_if_elif_chain_with_non_comparison_test_expressions(tmp_path: Path) -> None:
     # Every test is a name/constant, not a Compare: the chain counter sees zero
     # string comparisons, and the nesting walker has no If body to descend into.

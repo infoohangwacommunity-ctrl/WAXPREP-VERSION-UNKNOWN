@@ -644,9 +644,7 @@ class UniversalHardcodingDetector:
                     def visit_Compare(self, node: ast.Compare) -> None:
                         # A Compare node always carries at least one operator.
                         for op in node.ops:
-                            if isinstance(
-                                op, (ast.Eq, ast.NotEq, ast.In, ast.NotIn)
-                            ):  # pragma: no branch
+                            if isinstance(op, (ast.Eq, ast.NotEq, ast.In, ast.NotIn)):
                                 for comp in node.comparators:
                                     if isinstance(comp, Constant) and isinstance(comp.value, str):
                                         self.count += 1
@@ -883,7 +881,8 @@ class UniversalHardcodingDetector:
                 statements are reported as three levels of nesting.
                 """
                 max_depth = current
-                # `node` is always an ast.If, which always has a ``body``.
+                # `node` is always an ast.If, which always has a ``body``; the
+                # body loop's exit arc is therefore always taken.
                 if hasattr(node, "body"):  # pragma: no branch
                     for stmt in node.body:
                         if isinstance(stmt, ast.If):
