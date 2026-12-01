@@ -131,10 +131,24 @@ class ScheduleStore(Protocol):
         self, schedule_name: str, scheduled_for: datetime
     ) -> ScheduleOccurrence | None: ...
 
-    async def has_unsettled_occurrence(self, schedule_name: str) -> bool:
-        """True when a predecessor occurrence is claimed but not yet dispatched.
+    async def has_unsettled_occurrence(
+        self, schedule_name: str, *, now: datetime | None = None
+    ) -> bool:
+        """True when a predecessor occurrence is claimed by a *live* lease.
 
         Used by the ``SKIP`` overlap policy to decide whether a new occurrence
-        should be suppressed. Volatile stores may return ``False`` always.
+        should be suppressed. A claim whose lease already expired is not settled,
+        but it is not *in flight* either: the previous scheduler is presumed dead,
+        so it must neither block a retry nor be missed. Passing ``now`` therefore
+        makes "unsettled" mean "another live scheduler still owns this", which is
+        the only reading under which a crash mid-dispatch can be recovered while
+        this store still protects ``SKIP``. Stores that cannot judge liveness may
+        return ``False`` always; the claim's own lease check still refuses a
+        second claim while a lease is live.
+
+        ``now=None`` is the legacy reading — "claimed at all", regardless of
+        liveness — kept only for callers with no clock to judge against. A
+        scheduler must pass ``now``, or an expired claim would suppress the
+        recovery of its own occurrence.
         """
         ...

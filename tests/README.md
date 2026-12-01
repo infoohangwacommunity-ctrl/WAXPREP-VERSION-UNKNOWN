@@ -194,6 +194,56 @@ It asserts the real **at-least-once** guarantee: an occurrence is not dispatched
 twice within one schedule *incarnation*; a delete-then-recreate legitimately
 reuses identity and may re-dispatch.
 
+## Fault & concurrency tests (§7.7)
+
+`tests/scheduling/test_dispatch_fault_tolerance.py` pins the two-scheduler race
+deferred from Phase 4. Every case is deterministic — two real `SchedulingRuntime`
+instances share one `InMemoryScheduleStore` and one `FrozenClock`; nothing sleeps
+and no thread is started.
+
+| Guarantee | Test |
+|---|---|
+| Two contending schedulers: exactly one claim wins, so only one dispatches (no concurrent dispatch without a crash) | `test_two_schedulers_never_both_dispatch_one_occurrence` |
+| A live lease refuses a rival claim (both directly and through a tick) | `test_live_lease_refuses_a_rival_claim` |
+| Only an expired lease may be reclaimed, with a strictly higher fence | `test_expired_lease_is_reclaimed_with_a_higher_fence` |
+| A stale holder cannot finalise over the winner (`finalise` returns `False`) | `test_stale_holder_cannot_finalise_over_the_winner` |
+| A crash between submit and finalise is recovered — redelivered at least once, same message identity | `test_crash_after_submit_reclaims_and_resubmits_at_least_once` |
+| A dispatch-boundary failure is recorded (`FAILED`), re-raised, and recovered on the next tick | `test_dispatch_failure_is_recorded_and_reraised` |
+
+The crash case depends on `has_unsettled_occurrence` judging liveness from the
+fence's lease stamp: an expired claim is not "in flight", so the `SKIP` overlap
+policy does not starve recovery.
+
+Two further cases cover §7.8's "cancellation at different await points" and
+"worker crash during a state transition" inside `SchedulingRuntime.tick()`:
+
+| Guarantee | Test |
+|---|---|
+| A tick cancelled at the submit await leaves a `CLAIMED` claim that is later reclaimed; cancellation is not recorded as a dispatch failure | `test_cancelling_during_submit_leaves_a_reclaimable_claim` |
+| A process killed at the finalise await (after Stage 19 accepted the message, before `DISPATCHED`) is redelivered after the lease | `test_a_crash_at_the_finalise_await_does_not_lose_the_occurrence` |
+
+### The fault seam (`tests/support/faults.py`)
+
+`the task` §7.7 asks for fault behaviour at *existing* dependency boundaries, an
+open set of fault models, and no production fault switch. `tests/support/faults.py`
+is the test-only implementation:
+
+- `FaultBehaviour` is a protocol: `Unavailable`, `Timeout`, `DelayedResponse`,
+  `Raises`, `DuplicateDelivery`, `RejectedSubmission`, `MalformedResponse`,
+  `PartialResponse`, `Terminated`, and `PassThrough`.
+- `FaultRegistry` is the extension seam — a new behaviour is registered by name,
+  never added to an `if/elif` chain in the core.
+- `FaultPlan` is an ordered list consumed one entry per invocation that sticks on
+  its last entry, so "the broker stays down" needs no clock or randomness.
+- `FaultInjectingRuntime` wraps a real `BackgroundRuntime`; `src/` cannot import
+  this module, so no deployed process can acquire a fault mode.
+- `ProcessTerminated` derives from `BaseException` on purpose, so a component
+  whose cleanup catches `Exception` cannot absorb a crashed-process fault.
+
+The seam deliberately does not retry: §7.7 says retry is a contract of the
+component, so the caller under test decides. `tests/unit/test_fault_seam.py`
+tests the machinery itself so it cannot quietly stop modelling what it claims.
+
 ## Philosophy
 
 1. **Hermetic** — Tests don't read the environment, the filesystem, network, or shared state unless they explicitly opt into it. No hidden dependencies.
