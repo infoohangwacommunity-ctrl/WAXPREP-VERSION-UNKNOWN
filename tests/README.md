@@ -203,8 +203,8 @@ and no thread is started.
 
 | Guarantee | Test |
 |---|---|
-| Two schedulers racing one occurrence dispatch it exactly once | `test_two_schedulers_never_both_dispatch_one_occurrence` |
-| A live lease refuses a rival claim | `test_live_lease_refuses_a_rival_claim` |
+| Two contending schedulers: exactly one claim wins, so only one dispatches (no concurrent dispatch without a crash) | `test_two_schedulers_never_both_dispatch_one_occurrence` |
+| A live lease refuses a rival claim (both directly and through a tick) | `test_live_lease_refuses_a_rival_claim` |
 | Only an expired lease may be reclaimed, with a strictly higher fence | `test_expired_lease_is_reclaimed_with_a_higher_fence` |
 | A stale holder cannot finalise over the winner (`finalise` returns `False`) | `test_stale_holder_cannot_finalise_over_the_winner` |
 | A crash between submit and finalise is recovered — redelivered at least once, same message identity | `test_crash_after_submit_reclaims_and_resubmits_at_least_once` |

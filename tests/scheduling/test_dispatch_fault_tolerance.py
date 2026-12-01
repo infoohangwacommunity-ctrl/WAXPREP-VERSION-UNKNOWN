@@ -34,8 +34,10 @@ from waxprep.scheduling.errors import DispatchError
 from waxprep.scheduling.memory import InMemoryScheduleStore
 from waxprep.scheduling.models import (
     OccurrenceStatus,
+    OverlapPolicy,
     ScheduleDefinition,
     ScheduleKind,
+    SchedulePolicy,
     ScheduleTarget,
     evolve,
 )
@@ -90,7 +92,12 @@ def _runtime(
     )
 
 
-async def _create(store: InMemoryScheduleStore, clock: FrozenClock) -> None:
+async def _create(
+    store: InMemoryScheduleStore,
+    clock: FrozenClock,
+    *,
+    overlap: OverlapPolicy = OverlapPolicy.SKIP,
+) -> None:
     manager = ScheduleManager(store=store, clock=clock)
     await manager.create(
         ScheduleSpec(
@@ -101,6 +108,7 @@ async def _create(store: InMemoryScheduleStore, clock: FrozenClock) -> None:
                 interval_seconds=60,
             ),
             target=ScheduleTarget(task_name="waxprep.fault.run"),
+            policy=SchedulePolicy(overlap=overlap),
         )
     )
 
@@ -138,7 +146,10 @@ def test_two_schedulers_never_both_dispatch_one_occurrence() -> None:
 def test_live_lease_refuses_a_rival_claim() -> None:
     async def scenario() -> None:
         store, clock = _store(), FrozenClock(START)
-        await _create(store, clock)
+        # ALLOW, deliberately: SKIP would short-circuit at the overlap check
+        # before the claim is ever attempted, so it would not exercise the
+        # claim guard this test is about.
+        await _create(store, clock, overlap=OverlapPolicy.ALLOW)
         background = RecordingBackground()
         runtime = _runtime(store, clock, background, "scheduler-a")
 
@@ -149,8 +160,11 @@ def test_live_lease_refuses_a_rival_claim() -> None:
         fence = await store.claim_occurrence(claim)
         assert fence is not None
 
-        # The lease is still live, so the rival's claim is refused — it neither
-        # submits nor overwrites the holder's occurrence.
+        # The rival's claim is asked of the store directly...
+        rival = make_claim(record, START, owner="scheduler-a", now=START, lease_seconds=300)
+        assert await store.claim_occurrence(rival) is None
+        # ...and the runtime's whole tick is refused too: it neither submits nor
+        # overwrites the holder's occurrence.
         await runtime.tick()
         assert background.submitted == []
         occurrence = await store.get_occurrence(NAME, START)

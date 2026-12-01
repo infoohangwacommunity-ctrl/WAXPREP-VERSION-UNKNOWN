@@ -143,7 +143,12 @@ class ScheduleStore(Protocol):
         makes "unsettled" mean "another live scheduler still owns this", which is
         the only reading under which a crash mid-dispatch can be recovered while
         this store still protects ``SKIP``. Stores that cannot judge liveness may
-        return ``False`` always; the claim's own lease check still prevents two
-        live schedulers from dispatching concurrently.
+        return ``False`` always; the claim's own lease check still refuses a
+        second claim while a lease is live.
+
+        ``now=None`` is the legacy reading — "claimed at all", regardless of
+        liveness — kept only for callers with no clock to judge against. A
+        scheduler must pass ``now``, or an expired claim would suppress the
+        recovery of its own occurrence.
         """
         ...
