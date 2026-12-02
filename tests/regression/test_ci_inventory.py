@@ -303,8 +303,10 @@ def test_write_report_round_trips(tmp_path: Path) -> None:
     root = make_repo(tmp_path, {"src/a.py": "x = 1\n"})
     out = write_report(build_report(root), tmp_path / "out" / "inventory.json")
     payload = json.loads(out.read_text(encoding="utf-8"))
-    assert payload["inventory_version"] == "1"
+    assert payload["inventory_version"] == "2"
+    assert payload["classifier_version"] == "2"
     assert payload["files"][0]["path"] == "src/a.py"
+    assert payload["files"][0]["categories"] == ["python"]
 
 
 def test_file_record_verified_property() -> None:

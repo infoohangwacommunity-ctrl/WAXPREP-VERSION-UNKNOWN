@@ -226,6 +226,8 @@ not redefine.
 | Lifecycle and startup/shutdown behaviour | `docs/LIFECYCLE_OPERATIONS.md` | Technical authority for lifecycle operations |
 | Operational diagnosis and response | `docs/OPERATIONS_RUNBOOK.md` | Procedures; links to the technical authorities |
 | CI/security workflow controls | `docs/CI_SECURITY.md` + workflow YAML | Explains controls; YAML is executable implementation |
+| Changed-tree classification and Python dependency impact | `docs/CHANGED_CODE_IMPACT.md` | Describes the Phase 5 CLI, report, limits and non-gating status |
+| CI acceptance decision and evidence requirements | `docs/CI_ACCEPTANCE_POLICY.md` | Acceptance contract; separate from impact prioritization |
 | Stage implementation evidence | `docs/STAGE_*_IMPLEMENTATION_REPORT.md` | Historical record of what shipped |
 | Historical proposals and superseded decisions | `docs/archive/` | Historical context only; never current instruction |
 
