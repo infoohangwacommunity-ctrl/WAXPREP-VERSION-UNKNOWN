@@ -117,16 +117,30 @@ async def _create(
 # ── Competing schedulers ────────────────────────────────────────────────────
 
 
-def test_two_schedulers_never_both_dispatch_one_occurrence() -> None:
-    class YieldingStore(InMemoryScheduleStore):
-        """Force both claims to be prepared before either is applied."""
+@pytest.mark.parametrize(
+    "start_order",
+    [("scheduler-a", "scheduler-b"), ("scheduler-b", "scheduler-a")],
+)
+def test_two_schedulers_never_both_dispatch_one_occurrence(
+    start_order: tuple[str, str],
+) -> None:
+    class RendezvousStore(InMemoryScheduleStore):
+        """Release both claimers only after each has reached the claim boundary."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.claim_arrivals = 0
+            self.both_claimers_ready = asyncio.Event()
 
         async def claim_occurrence(self, occurrence):  # type: ignore[override]
-            await asyncio.sleep(0)
+            self.claim_arrivals += 1
+            if self.claim_arrivals == 2:
+                self.both_claimers_ready.set()
+            await asyncio.wait_for(self.both_claimers_ready.wait(), timeout=5.0)
             return await super().claim_occurrence(occurrence)
 
     async def scenario() -> None:
-        store, clock = started_store(YieldingStore), FrozenClock(START)
+        store, clock = started_store(RendezvousStore), FrozenClock(START)
         await _create(store, clock)
         one, two = RecordingBackground(), RecordingBackground()
         first = _runtime(store, clock, one, "scheduler-a")
@@ -134,8 +148,15 @@ def test_two_schedulers_never_both_dispatch_one_occurrence() -> None:
 
         # Interleaved, not sequential: the yield makes both ticks reach the claim
         # before either records it, so they contend for real. Exactly one wins.
-        await asyncio.gather(first.tick(), second.tick())
+        ticks = {
+            "scheduler-a": first.tick(),
+            "scheduler-b": second.tick(),
+        }
+        await asyncio.wait_for(
+            asyncio.gather(*(ticks[owner] for owner in start_order)), timeout=10.0
+        )
 
+        assert store.claim_arrivals == 2
         assert len(one.submitted) + len(two.submitted) == 1
         occurrence = await store.get_occurrence(NAME, START)
         assert occurrence is not None
@@ -276,6 +297,37 @@ def test_crash_after_submit_reclaims_and_resubmits_at_least_once() -> None:
 
 
 # ── Fault at the dispatch boundary ──────────────────────────────────────────
+
+
+def test_connection_interruption_is_recorded_and_recoverable() -> None:
+    """A dropped connection fails safely and the pending occurrence can recover."""
+
+    async def scenario() -> None:
+        store, clock = _store(), FrozenClock(START)
+        await _create(store, clock)
+        inner = RecordingBackground()
+        background = FaultInjectingRuntime(
+            inner, plan_from_names(default_registry(), ["connection_interrupted", "none"])
+        )
+        runtime = _runtime(store, clock, background, "scheduler")
+
+        with pytest.raises(DispatchError) as raised:
+            await runtime.tick()
+        assert isinstance(raised.value.__cause__, ConnectionError)
+        assert inner.submitted == []
+
+        failed = await store.get_occurrence(NAME, START)
+        assert failed is not None
+        assert failed.status is OccurrenceStatus.FAILED
+        assert failed.last_error == "DispatchError"
+
+        await runtime.tick()
+        recovered = await store.get_occurrence(NAME, START)
+        assert recovered is not None
+        assert recovered.status is OccurrenceStatus.DISPATCHED
+        assert len(inner.submitted) == 1
+
+    asyncio.run(scenario())
 
 
 def test_dispatch_failure_is_recorded_and_reraised() -> None:
