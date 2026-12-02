@@ -619,3 +619,39 @@ def test_findings_are_scoped_to_the_offending_workflow(tmp_path: Path) -> None:
 
     assert findings
     assert {finding.workflow for finding in findings} == {"other.yml"}
+
+
+# ── Concurrency: a main run must not be cancellable by another event ────────
+
+
+def test_concurrency_group_must_distinguish_the_triggering_event(tmp_path: Path) -> None:
+    """A group keyed only on ref lets a manual dispatch cancel the push run.
+
+    Cancelling the push run strands `ci-acceptance` with a cancelled
+    `coverage-gate`, which it correctly reports as rejection — so the branch
+    looks broken through no fault of the commit.
+    """
+
+    def mutate(document: dict[str, Any]) -> None:
+        document["concurrency"] = {
+            "group": "${{ github.workflow }}-${{ github.ref }}",
+            "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+        }
+
+    findings = audit_mutation(tmp_path, mutate)
+
+    assert "cancellable-main-run" in {finding.rule for finding in findings}
+
+
+def test_repository_concurrency_keeps_main_uncancellable() -> None:
+    findings = audit_workflows(Path.cwd())
+    assert not [f for f in findings if f.rule == "cancellable-main-run"]
+
+
+def test_a_non_string_concurrency_group_is_reported(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        document["concurrency"] = {"group": 42, "cancel-in-progress": False}
+
+    findings = audit_mutation(tmp_path, mutate)
+
+    assert "cancellable-main-run" in {finding.rule for finding in findings}
