@@ -503,10 +503,38 @@ def _check_registration(name: str, job_map: Mapping[str, Any]) -> list[AuditFind
     ]
 
 
+def _check_concurrency(name: str, document: Mapping[Any, Any]) -> list[AuditFinding]:
+    """A main run must not be cancellable by a different event on the same ref.
+
+    The concurrency group is keyed on the ref. If it does not also distinguish
+    the triggering event, a ``workflow_dispatch`` or a re-run on ``main`` shares
+    the group with that commit's ``push`` run and cancels it. The acceptance job
+    then sees a cancelled ``coverage-gate`` and correctly rejects the commit.
+    """
+    concurrency = document.get("concurrency")
+    if not isinstance(concurrency, Mapping):
+        return []
+    group = concurrency.get("group")
+    if not isinstance(group, str):
+        return [AuditFinding(name, "cancellable-main-run", "concurrency group is not a string")]
+    if "github.event_name" in group:
+        return []
+    return [
+        AuditFinding(
+            name,
+            "cancellable-main-run",
+            "the concurrency group does not include github.event_name, so a manual "
+            "dispatch or re-run can cancel the push run that carries this commit's "
+            "acceptance evidence",
+        )
+    ]
+
+
 def _check_pipeline(name: str, document: Mapping[Any, Any]) -> list[AuditFinding]:
     job_map = _jobs(document)
     findings: list[AuditFinding] = []
     findings.extend(_check_triggers(name, document))
+    findings.extend(_check_concurrency(name, document))
     findings.extend(_check_required_jobs(name, job_map))
     findings.extend(_check_matrix(name, job_map))
     findings.extend(_check_evidence_recording(name, job_map))

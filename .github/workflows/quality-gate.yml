@@ -14,10 +14,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer pull-request run supersedes the older one; a main run is never
-# cancelled, because its evidence is the record for that commit.
+# A newer pull-request run supersedes the older one. A `main` run is NEVER
+# cancelled: its evidence is the record for that commit, and cancelling it
+# strands the acceptance job with a cancelled required job (which it correctly
+# reports as rejection). The group therefore also carries the event name, so a
+# manual dispatch or a re-run cannot cancel the push run producing the evidence.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

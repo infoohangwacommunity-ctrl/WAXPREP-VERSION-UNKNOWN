@@ -12,8 +12,9 @@ How to run, read, investigate and re-run the Stage 10 acceptance system.
 | Weekly schedule and push to `main` | `Dependency Security` (`dependency-security.yml`) |
 
 A pull-request run is superseded by a newer run for the same ref
-(`cancel-in-progress`). A `main` run is never cancelled, because its evidence is
-the record for that commit.
+(`cancel-in-progress`). A `main` run is never cancelled by another event: the
+concurrency group includes the event name, so a manual dispatch or a re-run
+cannot cancel the `push` run whose evidence is the record for that commit.
 
 ## 2. Reading the result
 
