@@ -264,9 +264,10 @@ tests the machinery itself so it cannot quietly stop modelling what it claims.
 ## Experimental mutation-testing pilot
 
 A bounded Phase 6 evaluation of mutmut 3.10.0 ran against one pure production
-module and its focused tests. It is documented in
-[`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](../docs/PHASE_6_MUTATION_TESTING_PILOT.md).
-The pilot is informational only: mutmut is not a project dependency, CI job, or
-acceptance requirement, and the repository-wide test and coverage checks remain
-unchanged. A raw surviving mutant requires review; it is not automatically
-classified as equivalent.
+module and its focused tests. The repeatable command is `scripts/mutation_pilot.py`;
+its clean-checkout requirements, invocation and evidence format are documented
+in [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](../docs/PHASE_6_MUTATION_TESTING_PILOT.md).
+Install the opt-in tool only for this work with `uv run --extra dev --extra mutation`.
+It is not in the normal dev extra or CI acceptance path, and repository-wide
+tests and coverage remain unchanged. A raw surviving mutant requires review; it
+is not automatically classified as equivalent.

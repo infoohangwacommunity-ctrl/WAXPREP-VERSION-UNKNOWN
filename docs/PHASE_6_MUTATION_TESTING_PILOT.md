@@ -1,15 +1,30 @@
 # Phase 6 — Mutation Testing Pilot
 
-**Status:** Historical — bounded experimental pilot; no CI or acceptance policy
-**Role:** Evidence record for the Phase 6 pilot in [`the task`](../the%20task)
-**Source commit:** `8aa4569b54351c5a70e198956c0c03684950dfb5`
-**Run identity:** `waxprep-phase6-mutmut-core-pure-8aa4569-01`
+**Status:** Experimental — local-only pilot; no CI or acceptance policy
+**Role:** Current run instructions and evidence record for Phase 6 of [`the task`](../the%20task)
+**Initial manual-pilot commit:** `8aa4569b54351c5a70e198956c0c03684950dfb5`
+**Initial manual run:** `waxprep-phase6-mutmut-core-pure-8aa4569-01`
 
 ## Decision
 
-A bounded trial of **mutmut 3.10.0** completed on one pure production module and its focused unit tests. The tool ran successfully on the repository's Python 3.14 / pytest 9.2 stack after its test selection was restricted to the target module's tests and the project's global coverage options were overridden for the mutation invocation only.
+A bounded trial of **mutmut 3.10.0** completed on one pure production module and its focused unit tests. The implementation is a repeatable command in `scripts/mutation_pilot.py`; it builds a temporary archive of a clean commit, installs the explicit `mutation` extra in a temporary environment, runs focused tests, and writes a JSON report outside the checkout. The pilot was first exercised manually, then the committed runner was validated separately against the same target. Both use the repository's Python 3.14 / pytest 9.2 stack; test selection is restricted to the target's tests and the project's global coverage options are overridden for the mutation invocation only.
 
-This is evidence that mutmut is a viable *pilot candidate* for this narrow case; it is not evidence that every project package, test type, or CI environment is compatible. The pilot adds no production code, dependency, workflow, gate, score threshold, or acceptance rule. Do not treat its score as a correctness claim.
+This is a bounded, advisory capability, not evidence that every project package, test type, or CI environment is compatible. The tool is in an opt-in extra and is not installed by the normal dev extra or CI. No workflow, gate, score threshold, or acceptance rule was added. Do not treat a mutation score as a correctness claim.
+
+## Repeatable command
+
+From a **clean committed checkout**, run:
+
+```bash
+uv run --extra dev --extra mutation python scripts/mutation_pilot.py \\
+  --target src/waxprep/core/pure.py \\
+  --tests tests/unit/test_core_pure.py \\
+  --output /tmp/waxprep-mutation-report.json
+```
+
+The command requires `git` and `uv` on `PATH`; the output location must be outside the checkout. It refuses dirty trees, untracked targets/tests, paths outside `src/` and `tests/`, invalid time/worker limits, or a mutmut version other than the lock-pinned 3.10.0. It archives `HEAD`, creates a temporary environment with the frozen lock, strips the inherited environment down to a small non-secret allowlist before running test code, copies the full `src/` tree for package imports, and mutates only the requested target. It uses `forkserver`, disables pytest coverage **only inside this focused mutation run**, enforces a wall-clock campaign timeout, and removes temporary source, environment, and mutant files afterward. The output JSON records source commit and target SHA-256, tool/runtime versions, limits, duration, raw mutant IDs/exit codes, category totals, bounded tool output and campaign status. A surviving mutant always needs review; unknown, skipped, interrupted, timeout, internal-error, no-test and incomplete outcomes are not treated as kills.
+
+The optional extra is explicit: `uv sync --extra dev --extra mutation --frozen`; normal `uv sync --extra dev --frozen` and CI do not install mutmut. `uv.lock` records the exact tool version and supporting packages.
 
 ## Research and tool selection
 
@@ -53,7 +68,7 @@ The pilot source SHA and run identifier are recorded above because mutmut's cons
 
 ## Results
 
-The first complete run generated **29 mutants** for the four functions and finished in about **13 seconds** (mutmut reported 3.63 mutations/second). The repeat run against the unchanged source took about **6 seconds**; it repeated collection and clean tests but did not execute the already cached mutants.
+The initial direct-tool experiment generated **29 mutants** for the four functions and finished in about **13 seconds** (mutmut reported 3.63 mutations/second). The repeat run against the unchanged source took about **6 seconds**; it repeated collection and clean tests but did not execute the already cached mutants. The repeatable runner is being validated against its committed implementation; its exact source commit, run id and outcomes will be appended after that run.
 
 | WaxPrep assessment | Raw mutmut result | Count | Notes |
 |---|---|---:|---|
