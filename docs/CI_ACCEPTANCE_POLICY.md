@@ -90,6 +90,11 @@ does). A method may only be recorded when this repository actually runs it — f
 example, markdown is reported as `reviewed` rather than `verified` because no
 link checker is configured here.
 
+Standalone Python maintenance tools under `scripts/` are classified for syntax,
+lint, type-check and test verification; they are not production coverage targets.
+The corresponding tracked scripts must have focused tests just like the mutation
+pilot runner.
+
 A record is also checked internally, so that a malformed file can never be read
 as success:
 

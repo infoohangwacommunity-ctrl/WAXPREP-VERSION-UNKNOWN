@@ -13,6 +13,7 @@ import json
 import os
 import platform
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -22,7 +23,7 @@ import uuid
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, TextIO
 
 TOOL_VERSION = "3.10.0"
 MAX_CAPTURED_OUTPUT = 40_000
@@ -112,11 +113,18 @@ def _run(
 
 
 def _minimal_environment(
-    *, venv: Path | None = None, uv_cache: str | None = None, uv_python_dir: str | None = None
+    *,
+    home: Path,
+    venv: Path | None = None,
+    uv_cache: str | None = None,
+    uv_python_dir: str | None = None,
 ) -> dict[str, str]:
-    """Do not pass user credentials or arbitrary environment into test code."""
-    keep = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "SYSTEMROOT", "WINDIR")
+    """Do not pass user credentials, home config, or arbitrary env to test code."""
+    keep = ("PATH", "TMPDIR", "LANG", "LC_ALL", "SYSTEMROOT", "WINDIR")
     env = {key: os.environ[key] for key in keep if key in os.environ}
+    env["HOME"] = str(home)
+    if os.name == "nt":
+        env["USERPROFILE"] = str(home)
     env["PYTHONNOUSERSITE"] = "1"
     env["UV_LINK_MODE"] = "copy"
     if uv_cache:
@@ -126,6 +134,42 @@ def _minimal_environment(
     if venv is not None:
         env["UV_PROJECT_ENVIRONMENT"] = str(venv)
     return env
+
+
+def _run_bounded(
+    command: list[str], *, cwd: Path, env: dict[str, str], timeout: int, log_file: TextIO
+) -> tuple[int, bool]:
+    """Run one process tree with a wall-clock bound and return exit/timed-out."""
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        text=True,
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
+        start_new_session=(os.name == "posix"),
+    )
+    try:
+        return process.wait(timeout=timeout), False
+    except subprocess.TimeoutExpired:
+        if os.name == "posix":
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+        else:
+            process.kill()
+            process.wait()
+        return process.returncode if process.returncode is not None else -signal.SIGKILL, True
 
 
 def _git(root: Path, *args: str) -> str:
@@ -170,7 +214,7 @@ def _extract_commit(root: Path, commit: str, destination: Path) -> None:
 
 
 def _read_mutmut_results(mutants_dir: Path, target: str) -> list[dict[str, Any]]:
-    metadata_path = mutants_dir / "src" / Path(target)
+    metadata_path = mutants_dir / Path(target)
     metadata_path = metadata_path.with_suffix(metadata_path.suffix + ".meta")
     try:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -178,7 +222,42 @@ def _read_mutmut_results(mutants_dir: Path, target: str) -> list[dict[str, Any]]
         raise ValueError(f"missing or malformed mutmut result metadata at {metadata_path}") from exc
     if not isinstance(metadata, dict):
         raise ValueError("mutmut result metadata must be a JSON object")
-    return classify_mutants(metadata.get("exit_code_by_key"))
+    results = classify_mutants(metadata.get("exit_code_by_key"))
+    spans = metadata.get("source_span_by_key", {})
+    removed = metadata.get("removed_span_by_key", {})
+    if not isinstance(spans, dict) or not isinstance(removed, dict):
+        raise ValueError("mutmut result metadata contains invalid source spans")
+    for result in results:
+        if result["id"] in spans:
+            result["source_span"] = spans[result["id"]]
+        if result["id"] in removed:
+            result["removed_span"] = removed[result["id"]]
+    return results
+
+
+def _attach_survivor_diffs(
+    mutants: list[dict[str, Any]], *, python: Path, cwd: Path, env: dict[str, str], timeout: int
+) -> None:
+    """Preserve inspectable mutation diffs in the report before temp cleanup."""
+    survivors = [mutant for mutant in mutants if mutant["outcome"] == "survived"]
+    for mutant in survivors:
+        try:
+            result = subprocess.run(
+                [str(python), "-m", "mutmut", "show", mutant["id"]],
+                cwd=cwd,
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=min(timeout, 30),
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            mutant["inspection_error"] = str(exc)
+            continue
+        mutant["mutation_diff"] = bounded_output(result.stdout + result.stderr)
+        mutant["inspection_exit_code"] = result.returncode
+        if result.returncode != 0:
+            mutant["inspection_error"] = "mutmut show failed"
 
 
 def _write_report(path: Path, report: dict[str, Any]) -> None:
@@ -238,6 +317,7 @@ def run_pilot(
         "outcomes": summarize_mutants([]),
         "mutants": [],
         "campaign_status": "invalid",
+        "campaign_timed_out": False,
         "review_required": True,
     }
     started = datetime.now(UTC)
@@ -249,9 +329,16 @@ def run_pilot(
         work.mkdir()
         mutants_dir = Path(temporary) / "mutants"
         venv = Path(temporary) / ".venv"
+        isolated_home = Path(temporary) / "home"
+        isolated_home.mkdir()
         cache_dir = os.environ.get("UV_CACHE_DIR")
         python_dir = os.environ.get("UV_PYTHON_INSTALL_DIR")
-        env = _minimal_environment(venv=venv, uv_cache=cache_dir, uv_python_dir=python_dir)
+        env = _minimal_environment(
+            home=isolated_home,
+            venv=venv,
+            uv_cache=cache_dir,
+            uv_python_dir=python_dir,
+        )
         try:
             _extract_commit(root, commit, work)
             pyproject_path = work / "pyproject.toml"
@@ -305,38 +392,48 @@ def run_pilot(
             if installed[0] != TOOL_VERSION:
                 raise ValueError(f"expected mutmut {TOOL_VERSION}, found {installed[0]}")
 
-            try:
-                run = subprocess.run(
-                    [str(python), "-m", "mutmut", "run", "--max-children", str(max_children)],
-                    cwd=work,
-                    env=env,
-                    text=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    timeout=timeout_seconds,
-                    check=False,
-                )
-                process_exit = run.returncode
-                stdout += "\n## mutmut run\n" + run.stdout
-                report["mutants"] = _read_mutmut_results(mutants_dir, target)
-                report["outcomes"] = summarize_mutants(report["mutants"])
-                if process_exit != 0:
-                    error = f"mutmut exited with status {process_exit}"
-                elif report["outcomes"]["invalid"] or report["outcomes"]["undetermined"]:
-                    error = "one or more mutant results are invalid or undetermined"
-                else:
-                    report["campaign_status"] = "complete"
-            except subprocess.TimeoutExpired as exc:
-                partial = exc.stdout or b""
-                stdout += "\n## mutmut run (timed out)\n" + (
-                    partial.decode(errors="replace") if isinstance(partial, bytes) else partial
-                )
-                error = f"mutation campaign exceeded {timeout_seconds} seconds"
+            run_log = Path(temporary) / "mutmut-output.log"
+            with run_log.open("w+", encoding="utf-8") as log_file:
                 try:
+                    process_exit, timed_out = _run_bounded(
+                        [str(python), "-m", "mutmut", "run", "--max-children", str(max_children)],
+                        cwd=work,
+                        env=env,
+                        timeout=timeout_seconds,
+                        log_file=log_file,
+                    )
+                    log_file.flush()
+                    log_file.seek(0)
+                    stdout += "\n## mutmut run\n" + log_file.read()
+                    report["campaign_timed_out"] = timed_out
                     report["mutants"] = _read_mutmut_results(mutants_dir, target)
+                    _attach_survivor_diffs(
+                        report["mutants"],
+                        python=python,
+                        cwd=work,
+                        env=env,
+                        timeout=timeout_seconds,
+                    )
                     report["outcomes"] = summarize_mutants(report["mutants"])
-                except ValueError:
-                    pass
+                    if not report["mutants"]:
+                        error = "mutmut generated no interpretable mutants"
+                    elif timed_out:
+                        error = f"mutation campaign exceeded {timeout_seconds} seconds"
+                    elif process_exit != 0:
+                        error = f"mutmut exited with status {process_exit}"
+                    elif report["outcomes"]["invalid"] or report["outcomes"]["undetermined"]:
+                        error = "one or more mutant results are invalid or undetermined"
+                    else:
+                        report["campaign_status"] = "complete"
+                except ValueError as exc:
+                    if timed_out:
+                        report["campaign_timed_out"] = True
+                        error = f"mutation campaign exceeded {timeout_seconds} seconds; {exc}"
+                    else:
+                        raise
+                    log_file.flush()
+                    log_file.seek(0)
+                    stdout += "\n## mutmut run\n" + log_file.read()
         except (
             OSError,
             subprocess.CalledProcessError,

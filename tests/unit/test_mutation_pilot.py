@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -67,6 +69,58 @@ def test_malformed_mutant_result_metadata_is_rejected() -> None:
 
 
 @pytest.mark.unit
+def test_mutmut_metadata_is_read_from_the_reported_source_path(tmp_path: Path) -> None:
+    metadata = tmp_path / "src" / "waxprep" / "core" / "pure.py.meta"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_text(
+        '{"exit_code_by_key": {"mutant": 1}, "source_span_by_key": {"mutant": [1, 2, 3, 4]}, '
+        '"removed_span_by_key": {}}',
+        encoding="utf-8",
+    )
+
+    assert mutation_pilot._read_mutmut_results(tmp_path, "src/waxprep/core/pure.py") == [
+        {
+            "id": "mutant",
+            "exit_code": 1,
+            "outcome": "killed",
+            "source_span": [1, 2, 3, 4],
+        }
+    ]
+
+
+@pytest.mark.unit
+def test_surviving_mutant_diff_is_preserved_in_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    captured: list[list[str]] = []
+
+    def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        captured.append(command)
+        return subprocess.CompletedProcess(
+            command, 0, stdout="--- original\\n+++ mutant\\n", stderr=""
+        )
+
+    monkeypatch.setattr(mutation_pilot.subprocess, "run", fake_run)
+    mutants = [
+        {"id": "survivor", "exit_code": 0, "outcome": "survived"},
+        {"id": "killed", "exit_code": 1, "outcome": "killed"},
+    ]
+
+    mutation_pilot._attach_survivor_diffs(
+        mutants,
+        python=Path("python"),
+        cwd=tmp_path,
+        env={},
+        timeout=60,
+    )
+
+    assert mutants[0]["mutation_diff"].startswith("--- original")
+    assert mutants[0]["inspection_exit_code"] == 0
+    assert "survivor" in captured[0]
+    assert "mutation_diff" not in mutants[1]
+
+
+@pytest.mark.unit
 def test_outcome_summary_keeps_all_required_categories() -> None:
     mutants = mutation_pilot.classify_mutants({"a": 1, "b": 0, "c": 36, "d": 3, "e": None})
 
@@ -102,20 +156,43 @@ def test_target_paths_must_be_safe_and_in_their_allowed_tree() -> None:
 
 
 @pytest.mark.unit
+def test_bounded_runner_terminates_a_timed_out_process_tree(tmp_path: Path) -> None:
+    command = [
+        sys.executable,
+        "-c",
+        "import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); time.sleep(30)",
+    ]
+    with (tmp_path / "child.log").open("w+", encoding="utf-8") as log_file:
+        exit_code, timed_out = mutation_pilot._run_bounded(
+            command,
+            cwd=tmp_path,
+            env=mutation_pilot._minimal_environment(home=tmp_path / "home"),
+            timeout=1,
+            log_file=log_file,
+        )
+
+    assert timed_out is True
+    assert exit_code != 0
+
+
+@pytest.mark.unit
 def test_subprocess_environment_does_not_inherit_credentials(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("PATH", "/safe/bin")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "not-forwarded")
     monkeypatch.setenv("PYTHONPATH", "/untrusted/imports")
+    monkeypatch.setenv("HOME", "/user/home-with-credentials")
 
     env = mutation_pilot._minimal_environment(
+        home=Path("/tmp/pilot-home"),
         venv=Path("/tmp/pilot-venv"),
         uv_cache="/tmp/uv-cache",
         uv_python_dir="/tmp/uv-python",
     )
 
     assert env["PATH"] == "/safe/bin"
+    assert env["HOME"] == "/tmp/pilot-home"
     assert env["UV_PROJECT_ENVIRONMENT"] == "/tmp/pilot-venv"
     assert env["UV_CACHE_DIR"] == "/tmp/uv-cache"
     assert env["UV_PYTHON_INSTALL_DIR"] == "/tmp/uv-python"

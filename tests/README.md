@@ -22,6 +22,7 @@ Hermetic, isolated, deterministic tests.
 > a job in the CI test matrix (see [CI Workflow](#ci-workflow)); the tests also
 > run under the full-suite coverage job.
 >
+
 > `tests/regression/` also covers repository inventory and Phase 5 impact
 > analysis. `test_ci_inventory.py` proves tracked files are classified by a rule or
 > an explicit reviewed disposition; unknown categories remain `unclassified`.
@@ -41,6 +42,9 @@ Hermetic, isolated, deterministic tests.
 >
 > `tests/detector/` has no category marker and is not a matrix job; it runs only
 > in the full-suite coverage job.
+
+`scripts/*.py` maintenance tools have their own inventory rule for syntax, lint,
+type-check and focused tests; they are not production-coverage targets.
 
 Two files under `tests/integration/` (`test_exception_handler_pattern.py`, `test_final_coverage.py`) cover pattern documentation and final coverage assertions respectively.
 
