@@ -19,6 +19,7 @@ agreement for contributors and coding agents: [`AGENTS.md`](AGENTS.md).
 
 - [Quick start](#quick-start)
 - [Commands](#commands)
+- [Branch protection on `main`](#branch-protection-on-main)
 - [Current implementation status](#current-implementation-status)
 - [Architecture](#architecture)
 - [Deliberately not implemented](#deliberately-not-implemented)
@@ -67,6 +68,8 @@ Verified against `pyproject.toml` and `.github/workflows/quality-gate.yml`:
 | `make semgrep` | Security pattern scan |
 | `make supply-chain` | Dependency and supply-chain gate |
 | `make ci-audit` | CI workflow integrity audit |
+| `make protection-check REPOSITORY=owner/name` | Verify live `main` protection matches the committed policy |
+| `make protection-apply REPOSITORY=owner/name` | Apply the committed branch protection (needs admin token) |
 | `make sbom` / `make trust` | CycloneDX SBOM / dependency trust report |
 | `make vulture` / `make pyright` | Advisory dead-code / type checks |
 
@@ -77,6 +80,105 @@ exist; they run the same commands.
 uploads evidence artefacts and makes an acceptance decision bound to the exact
 commit. See [`tests/README.md`](tests/README.md) and
 [`docs/CI_ACCEPTANCE_POLICY.md`](docs/CI_ACCEPTANCE_POLICY.md).
+
+---
+
+## Branch protection on `main`
+
+This repository is maintained by **one person**. The protection below is
+deliberately tuned for that: it stops the dangerous things without pretending
+there is a second reviewer to approve them.
+
+### What is enforced
+
+| Setting | Value | Why |
+|---|---|---|
+| Required status check | **`CI Acceptance — Independent Evidence Verification`** | That one job verifies the evidence of every other job, so requiring it is equivalent to requiring the whole gate. |
+| Required approvals | **0** | There is no second person to approve. |
+| Force pushes | **Blocked** | Published history on `main` cannot be rewritten. |
+| Branch deletion | **Blocked** | `main` cannot disappear. |
+| Enforce on admins | **Off** | Escape hatch. See "If you must push directly" below. |
+| Strict / up-to-date branch | **Off** | The gate already runs on the PR head; strict would re-run everything after every merge. |
+
+### The one thing that will stop you pushing
+
+If you see an error like this:
+
+```
+remote: error: GH006: Protected branch update failed for refs/heads/main.
+remote: error: Required status check "CI Acceptance — Independent Evidence Verification" is expected.
+```
+
+it means you are updating `main` in a way that has no successful
+`CI Acceptance` run for that commit. Protection is working as intended.
+
+### How to push — the normal path
+
+Open a pull request. CI runs automatically on the PR; when
+`CI Acceptance` turns green, merge.
+
+```bash
+git switch -c my-change
+# ... edit ...
+git add -A && git commit -m "feat: my change"
+git push -u origin my-change
+gh pr create --base main --head my-change --fill
+# wait for CI, then:
+gh pr merge --merge --delete-branch
+```
+
+Merging through GitHub creates the merge commit **on the server**, so the
+required check applies to the PR head — this is why the normal path is not
+blocked by the required check.
+
+### If you must push directly (emergency)
+
+`enforce_admins` is **off**, so the repository admin — you, or anyone holding
+your access token — can still push straight to `main`. That is a deliberate
+escape hatch, not a guarantee that a direct push will be accepted: the required
+status check still applies to the branch unless you are bypassing it as an
+admin. If a direct push is rejected, use one of these:
+
+1. **Preferred — re-run the gate, then push.** Run the acceptance workflow on
+   the commit you are pushing, and let it finish green.
+2. **Change the policy deliberately.** Edit
+   [`.github/branch-protection.json`](.github/branch-protection.json) and apply
+   it (below). The change is visible in review, which is the point.
+3. **Temporarily remove the requirement** via GitHub → *Settings → Branches →
+   `main` → Edit*. Put it back afterwards — `protection --check` will tell you
+   if you forgot.
+
+### The policy is a file, so drift is visible
+
+Intended protection lives in [`.github/branch-protection.json`](.github/branch-protection.json).
+Changes to it go through review like any other change.
+
+```bash
+# Verify the live settings match the committed policy (read-only):
+uv run python -m waxprep.ci.cli protection \
+  --repository <owner>/<repo>
+
+# Show the exact request body without sending it:
+uv run python -m waxprep.ci.cli protection \
+  --repository <owner>/<repo> --apply --dry-run
+
+# Apply the committed policy (needs a token with admin on the repo):
+uv run python -m waxprep.ci.cli protection \
+  --repository <owner>/<repo> --apply
+```
+
+`--check` is the default behaviour: it exits `1` and prints `DRIFT:` lines when
+anything differs from the policy. It does **not** touch the network beyond one
+`gh api` read, and it never reads a token itself — `gh` owns the credential.
+
+### Who can push with the maintainer token
+
+Anyone who possesses the repository's access token (a fine-grained PAT with
+**Administration: write** on this repository) can push to `main` in any way the
+settings above allow — because `enforce_admins` is off. That is intentional:
+the token is the maintainer's authority. Treat it like a password, and note its
+expiry date. If that token leaks, rotate it before anything else; protection
+settings do not help against a stolen admin token.
 
 ---
 

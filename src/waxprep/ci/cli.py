@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -32,8 +33,17 @@ from waxprep.ci.evidence import (
     write_record,
 )
 from waxprep.ci.inventory import InventoryError, build_report, write_report
+from waxprep.ci.protection import (
+    POLICY_FILENAME,
+    ProtectionPolicyError,
+    compare_policy,
+    load_policy,
+)
 from waxprep.ci.report import decision_to_dict, render_markdown
 from waxprep.ci.workflows import audit_workflows
+
+#: Seconds to wait for a ``gh api`` call before failing the command.
+_GH_TIMEOUT_SECONDS = 60
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -94,6 +104,30 @@ def _parser() -> argparse.ArgumentParser:
     inventory.add_argument(
         "--output",
         help="Write the machine-readable inventory JSON to this path",
+    )
+
+    protection = subparsers.add_parser(
+        "protection", help="Verify or apply the declared branch protection"
+    )
+    protection.add_argument("--root", default=".", help="Project root (default: .)")
+    protection.add_argument(
+        "--repository",
+        required=True,
+        help="GitHub repository as owner/name (required; no implicit network)",
+    )
+    protection.add_argument(
+        "--branch",
+        help="Branch to check (default: the policy's branch)",
+    )
+    protection.add_argument(
+        "--apply",
+        action="store_true",
+        help="Write the policy to GitHub (needs a token with admin on the repository)",
+    )
+    protection.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="With --apply, print the request body instead of sending it",
     )
     return parser
 
@@ -209,11 +243,93 @@ def _inventory(args: argparse.Namespace) -> int:
     return 0
 
 
+def _github_api(
+    arguments: Sequence[str], *, stdin: str | None = None
+) -> tuple[object | None, str | None]:
+    """Run ``gh api`` and return ``(parsed_json, error)``.
+
+    ``gh`` owns the credential; this command never reads a token and never talks
+    HTTP itself. Any non-zero exit is returned as an error string so the caller
+    can distinguish authentication failure from drift.
+    """
+    try:
+        completed = subprocess.run(
+            ["gh", "api", *arguments],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=_GH_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, f"cannot run gh: {exc}"
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout).strip() or "unknown error"
+        return None, detail
+    if not (completed.stdout or "").strip():
+        return None, None
+    try:
+        return json.loads(completed.stdout), None
+    except json.JSONDecodeError as exc:
+        return None, f"gh returned invalid JSON: {exc}"
+
+
+def _protection(args: argparse.Namespace) -> int:
+    try:
+        policy = load_policy(Path(args.root) / POLICY_FILENAME)
+    except ProtectionPolicyError as exc:
+        print(f"Branch protection policy error: {exc}", file=sys.stderr)
+        return 1
+    branch = args.branch or policy.branch
+    endpoint = f"repos/{args.repository}/branches/{branch}/protection"
+
+    if args.apply:
+        if args.dry_run:
+            print(json.dumps(policy.to_github_payload(), indent=2))
+            return 0
+        _, apply_error = _github_api(
+            ["-X", "PUT", endpoint, "--input", "-"],
+            stdin=json.dumps(policy.to_github_payload()),
+        )
+        if apply_error is not None:
+            print(f"Branch protection apply FAILED: {apply_error}", file=sys.stderr)
+            return 1
+        print(f"Branch protection applied to {branch!r}")
+        return 0
+
+    actual, error = _github_api([endpoint])
+    if error is not None:
+        # GitHub answers 404 when no protection is configured. That is drift,
+        # not an outage, so it must read as a finding rather than an error.
+        if "404" in error or "Not Found" in error:
+            actual = None
+        else:
+            print(f"Branch protection query FAILED: {error}", file=sys.stderr)
+            return 1
+
+    if actual is None:
+        findings: tuple[str, ...] = (f"branch {branch!r} has no protection configured",)
+    elif not isinstance(actual, Mapping):
+        print("Branch protection query FAILED: unexpected response shape", file=sys.stderr)
+        return 1
+    else:
+        findings = compare_policy(actual, policy)
+
+    if findings:
+        for finding in findings:
+            print(f"DRIFT: {finding}", file=sys.stderr)
+        print(f"Branch protection FAILED with {len(findings)} finding(s)", file=sys.stderr)
+        return 1
+    print(f"Branch protection PASSED for {branch!r}")
+    return 0
+
+
 _DISPATCH = {
     "record": _record,
     "accept": _accept,
     "audit": _audit,
     "inventory": _inventory,
+    "protection": _protection,
 }
 
 
