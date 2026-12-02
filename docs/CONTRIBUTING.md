@@ -134,6 +134,31 @@ Acceptance is not a claim in a pull request. It exists only when the workflow
 has executed for that exact commit and the acceptance job has succeeded. See
 [`docs/CI_ACCEPTANCE_POLICY.md`](CI_ACCEPTANCE_POLICY.md).
 
+### Branch protection on `main`
+
+`main` is protected by settings that live outside this repository. The intended
+state is committed in [`.github/branch-protection.json`](../.github/branch-protection.json)
+so a change to it is reviewable. `CI Acceptance — Independent Evidence
+Verification` is a required check; force-pushes and deletion are blocked; there
+is no required reviewer (solo maintainer) and `enforce_admins` is off (escape
+hatch). The full explanation, including how to push if you are blocked, is in
+the [README](../README.md#branch-protection-on-main).
+
+```bash
+# Does live GitHub match the committed policy? Exits 1 and prints DRIFT lines.
+uv run python -m waxprep.ci.cli protection --repository <owner>/<repo>
+
+# Show the PUT body without sending it:
+uv run python -m waxprep.ci.cli protection --repository <owner>/<repo> --apply --dry-run
+
+# Apply it (token needs Administration: write on this repository):
+uv run python -m waxprep.ci.cli protection --repository <owner>/<repo> --apply
+```
+
+Never remove the required check "temporarily" without a recorded reason.
+`protection --check` and `tests/regression/test_ci_protection.py` both flag
+drift.
+
 ## 7. Configuration changes
 
 When a new integration needs configuration:

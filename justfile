@@ -65,6 +65,14 @@ ci-audit:
 inventory:
 	uv run python -m waxprep.ci.cli inventory --output artifacts/repository-inventory.json
 
+# Verify live main-branch protection matches the committed policy
+protection-check repository:
+	uv run python -m waxprep.ci.cli protection --repository "{{repository}}"
+
+# Apply the committed branch protection (needs a token with admin on the repo)
+protection-apply repository:
+	uv run python -m waxprep.ci.cli protection --repository "{{repository}}" --apply
+
 # Run all tests
 test:
 	uv run pytest

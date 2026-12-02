@@ -1,0 +1,10 @@
+{
+  "_comment": "Intended GitHub branch protection for the default branch. Verified by `python -m waxprep.ci.cli protection --check` against the live settings. Applied with `--apply` (needs a token with admin on the repo). Designed for a solo maintainer: no required reviewer, enforce_admins off as an emergency escape hatch, but history cannot be rewritten or deleted silently.",
+  "branch": "main",
+  "required_checks": ["CI Acceptance — Independent Evidence Verification"],
+  "strict": false,
+  "enforce_admins": false,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_approving_review_count": 0
+}
