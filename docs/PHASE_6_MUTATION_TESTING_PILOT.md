@@ -1,0 +1,95 @@
+# Phase 6 — Mutation Testing Pilot
+
+**Status:** Historical — bounded experimental pilot; no CI or acceptance policy
+**Role:** Evidence record for the Phase 6 pilot in [`the task`](../the%20task)
+**Source commit:** `8aa4569b54351c5a70e198956c0c03684950dfb5`
+**Run identity:** `waxprep-phase6-mutmut-core-pure-8aa4569-01`
+
+## Decision
+
+A bounded trial of **mutmut 3.10.0** completed on one pure production module and its focused unit tests. The tool ran successfully on the repository's Python 3.14 / pytest 9.2 stack after its test selection was restricted to the target module's tests and the project's global coverage options were overridden for the mutation invocation only.
+
+This is evidence that mutmut is a viable *pilot candidate* for this narrow case; it is not evidence that every project package, test type, or CI environment is compatible. The pilot adds no production code, dependency, workflow, gate, score threshold, or acceptance rule. Do not treat its score as a correctness claim.
+
+## Research and tool selection
+
+| Criterion | mutmut 3.10.0 | Cosmic Ray 8.9.0 |
+|---|---|---|
+| Python support evidence | PyPI metadata explicitly lists Python 3.14; `Requires-Python >=3.10`. | `Requires-Python >=3.9`, but PyPI's classifiers stop at Python 3.13; 3.14 compatibility is not explicitly declared. |
+| Repository test stack | The changelog records Python 3.14 support and a pytest 9.2 stats-collection fix. The pilot passed on Python 3.14.3 / pytest 9.2.0. | No execution trial was done; the missing 3.14 classifier leaves compatibility unverified. |
+| Isolation / runtime | Supports `fork`, `forkserver`, and `spawn`; the pilot used `forkserver` and an external temporary checkout. | Runtime and isolation not evaluated in this pilot. |
+| Incremental behavior | Documents cached per-function results and test-change invalidation; a no-source-change rerun reused the pilot's mutant outcomes. | Not evaluated in this pilot. |
+| Result semantics | Distinguishes killed, survived, timeout, no-tests, skipped, suspicious, segfault, interrupted, not-checked, and type-check-caught outcomes. Equivalence still requires human review. | Not evaluated in this pilot. |
+| License / provenance | BSD-3-Clause. The 3.10.0 PyPI files had no provenance attestation at inspection time. The isolated `pip-audit` run found no known vulnerabilities. | MIT. PyPI reported full provenance for both 8.9.0 artifacts. |
+| Maturity / cost | PyPI labels the project Beta. Version 3.10.0 was uploaded on 2026-12-02, so it is a very recent release. The isolated environment added mutmut plus five supporting packages not in the repository lock. | Also labelled Beta; version 8.9.0 was released 2026-11-10. Its actual dependency/runtime cost was not measured here. |
+
+**Selection:** mutmut was chosen for the small experiment because it explicitly declares Python 3.14 support, has a documented pytest runner, isolated process modes, resumable per-function caching, and an inspectable result set. Cosmic Ray remains a candidate for later comparison, especially if PyPI provenance or mutmut's fresh Beta release becomes a blocker; it was not represented as Python-3.14-compatible without a direct test.
+
+## Reproducible pilot scope
+
+- Immutable source tree: commit `8aa4569b54351c5a70e198956c0c03684950dfb5`.
+- Interpreter and test runner: CPython 3.14.3, pytest 9.2.0.
+- Mutation tool: mutmut 3.10.0.
+- Production target: `src/waxprep/core/pure.py` only (four pure functions).
+- Tests: `tests/unit/test_core_pure.py`; clean baseline was **32 passed in 0.11 s**.
+- Process isolation: `forkserver`.
+- Mutant workspace: `/tmp/mutmut-pilot-mutants`; the project was created from `git archive` in `/tmp/mutmut-pilot`, not run against the developer's checkout.
+- `source_paths = ["src/"]` copies the package tree needed by the repository's root `tests/conftest.py`; `only_mutate` limits actual mutations to the single target file.
+- `pytest_add_cli_args = ["--no-cov"]` prevents the repository's global 100% coverage threshold from rejecting the intentionally partial, one-file test selection. This override is local to the mutation runner; the project coverage configuration and CI remain unchanged.
+
+The effective mutmut configuration in the isolated copy was:
+
+```toml
+[tool.mutmut]
+source_paths = ["src/"]
+only_mutate = ["src/waxprep/core/pure.py"]
+pytest_add_cli_args_test_selection = ["tests/unit/test_core_pure.py"]
+pytest_add_cli_args = ["--no-cov"]
+mutants_dir = "/tmp/mutmut-pilot-mutants"
+process_isolation = "forkserver"
+```
+
+The pilot source SHA and run identifier are recorded above because mutmut's console output is not itself bound to a WaxPrep commit. The source-file SHA-256 before and after execution in the isolated copy was identical: `6e7ae82daeb90436410749ee424d214869d35c9093796df1391b385c91b21b09`. The repository worktree remained clean.
+
+## Results
+
+The first complete run generated **29 mutants** for the four functions and finished in about **13 seconds** (mutmut reported 3.63 mutations/second). The repeat run against the unchanged source took about **6 seconds**; it repeated collection and clean tests but did not execute the already cached mutants.
+
+| WaxPrep assessment | Raw mutmut result | Count | Notes |
+|---|---|---:|---|
+| Killed | `killed` | 28 | A selected test failed under each mutation. |
+| Meaningful survivor | `survived` | 0 | None remained after manual review of the sole survivor. |
+| Equivalent | `survived` | 1 | `waxprep.core.pure.x_extract_keywords__mutmut_9`; see the review below. |
+| Timed out | `timeout` | 0 | No mutant reached the timeout condition. |
+| Invalid | Not a per-mutant mutmut status | 0 observed | All 29 generated mutants were evaluated; generation errors would fail the campaign and must be retained as an invalid/incomplete run, never counted as killed. |
+| Undetermined | `no tests`, `skipped`, `suspicious`, `segfault`, interrupted, or `not checked` | 0 | No such outcomes occurred. A future consumer must map these outcomes and unrecognized tool failures to undetermined, not pass. |
+
+### Review of the survivor
+
+`mutmut show waxprep.core.pure.x_extract_keywords__mutmut_9` reports this change:
+
+```diff
+- words = re.findall(r"[a-zA-Z0-9]+", text.lower())
++ words = re.findall(r"[a-za-z0-9]+", text.lower())
+```
+
+The input is converted to lowercase before matching, so the uppercase range is unreachable. The new pattern's duplicated lowercase range recognizes the same characters; this mutant is equivalent for the function's declared transformation. The surviving ID and source span remain inspectable through mutmut's result database. This is a human-reviewed equivalence judgment, not a tool conclusion or a rule for automatically waiving future survivors.
+
+The pilot does **not** claim a 100% mutation score, exhaustive defect detection, or that all generated survivors are equivalent. It reports the raw survivor separately from the disposition after review.
+
+## Compatibility, limits, and follow-up decision
+
+- Python 3.14.3, pytest 9.2.0, `forkserver`, focused source selection, clean baseline, result export, survivor inspection, and cached rerun all worked in this environment.
+- The first setup attempt intentionally revealed two configuration hazards: selecting a single file as `source_paths` copied too little of the package for the root `conftest.py`, and inherited pytest coverage options caused a focused stats run to fail its repository-wide threshold. Copying the whole source tree while limiting `only_mutate`, and using mutmut's `--no-cov` argument for this isolated run, resolved both without altering project coverage policy.
+- mutmut's result model has no dedicated per-mutant `invalid` or `equivalent` status. Generation failure is a campaign failure; suspicious, segfault, skipped, no-tests, interrupted, and not-checked results must remain undetermined. Equivalence is a separate manual review disposition.
+- Only a small pure module was tested. This does not establish safety for async tests, subprocess-dependent tests, stateful code, the full repository, other operating systems, or GitHub-hosted runners. Timeout behavior and failed mutant-generation behavior were not deliberately injected in this pilot.
+- The package's license is compatible, and the isolated dependency audit reported no known vulnerabilities. However, the just-published Beta release lacked PyPI provenance at inspection time. The pilot does not add this tool to `pyproject.toml`/`uv.lock` or the CI image; doing so would add transitive packages to routine setup. Any broader adoption needs a separately reviewed dependency/supply-chain decision, validation on the actual CI runner, explicit invalid/undetermined handling, and a bounded runtime policy.
+- No mutation score threshold or blocking policy is proposed. The task file calls for a measured pilot before any such policy.
+
+## Sources
+
+- [mutmut documentation](https://mutmut.readthedocs.io/en/latest/) — configuration, process isolation, cached runs, and result workflow.
+- [mutmut 3.10.0 on PyPI](https://pypi.org/project/mutmut/3.10.0/) — release metadata, Python classifiers, dependencies, license and provenance status.
+- [mutmut changelog](https://github.com/boxed/mutmut/blob/main/HISTORY.rst) — Python 3.14 and pytest 9.2 fixes and mutation-run behavior.
+- [mutmut license](https://github.com/boxed/mutmut/blob/main/LICENSE) — BSD-3-Clause text.
+- [Cosmic Ray 8.9.0 on PyPI](https://pypi.org/project/cosmic-ray/8.9.0/) and [documentation](https://cosmic-ray.readthedocs.io/en/latest/) — alternate candidate metadata and tool overview.

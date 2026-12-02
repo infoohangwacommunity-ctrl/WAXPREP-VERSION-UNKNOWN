@@ -69,6 +69,7 @@ current guidance.
 | [`docs/STAGE_18_IMPLEMENTATION_REPORT.md`](STAGE_18_IMPLEMENTATION_REPORT.md) | Stage 18 composition implementation evidence | Historical |
 | [`docs/STAGE_19_IMPLEMENTATION_REPORT.md`](STAGE_19_IMPLEMENTATION_REPORT.md) | Stage 19 background execution evidence | Historical |
 | [`docs/STAGE_20_IMPLEMENTATION_REPORT.md`](STAGE_20_IMPLEMENTATION_REPORT.md) | Stage 20 scheduling implementation evidence | Historical |
+| [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Bounded mutmut compatibility trial, raw outcomes, survivor review, and deferred adoption limits | Historical (experimental evidence) |
 
 Implementation reports record what shipped and what was corrected. They are not
 current design authority; for current behaviour link to the subsystem document

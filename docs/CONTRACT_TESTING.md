@@ -89,13 +89,16 @@ uv run python -m waxprep.contracts.cli enforce \
 make check
 ```
 
-## 7. Mutation-style check
+## 7. Mutation-style checks
 
 The suite deliberately feeds structurally invalid variants and asserts rejection,
 and `test_stage17_static.py` includes synthetic snippets that must be detected.
-This is a lightweight mutation check; it does not claim a full mutation-testing
-framework. A dedicated mutation tool can be added later without changing the
-contracts.
+These remain targeted adversarial checks, not a mutation-testing framework.
+A separate, bounded mutmut evaluation is recorded in
+[`PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md); it is
+experimental and is not a dependency, CI job, mutation-score gate, or contract
+acceptance rule. Any future expansion needs its own compatibility, supply-chain,
+resource, and evidence review.
 
 ## 8. Coverage is not proof
 
