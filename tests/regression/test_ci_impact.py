@@ -15,7 +15,9 @@ from waxprep.ci.impact import (
     ImpactAnalysisError,
     _call_name,
     _combine_graphs,
+    _DynamicCallScopeVisitor,
     _import_graph,
+    _ImportBindingScope,
     _ImportGraph,
     _module_name,
     _ModuleInfo,
@@ -23,8 +25,11 @@ from waxprep.ci.impact import (
     _read_blobs,
     _read_tree,
     _resolve_commit,
+    _resolve_dynamic_alias,
     _resolve_relative,
     _reverse_closure,
+    _scope_binds_name,
+    _ScopeBindingCollector,
     _snapshot,
     _TreeEntry,
     _TreeSnapshot,
@@ -608,6 +613,224 @@ def test_import_graph_resolves_aliased_dynamic_imports_and_reports_unknown_targe
         "src/waxprep/function_alias.py:3: dynamic import target is not a literal string" == item
         for item in graph.unresolved
     )
+
+
+def test_shadowed_import_alias_parameters_are_not_dynamic_imports(tmp_path: Path) -> None:
+    root, base = _make_repo(
+        tmp_path,
+        _seed_files()
+        | {
+            "src/waxprep/shadowed.py": (
+                "import importlib as loader\n"
+                "from importlib import import_module as load\n"
+                "def ordinary(load, loader):\n"
+                "    load(module_name)\n"
+                "    loader.import_module(module_name)\n"
+            )
+        },
+    )
+    shadowed = root / "src/waxprep/shadowed.py"
+    shadowed.write_text(shadowed.read_text(encoding="utf-8") + "# reviewed\n", encoding="utf-8")
+    head = _commit(root, "change module with shadowed alias parameters")
+
+    report = build_impact_report(root, base, head)
+
+    assert report.analysis_complete is True
+    assert not report.relevant_unresolved_dependencies
+
+
+def test_reassigned_import_alias_is_not_misread_as_dynamic_import(tmp_path: Path) -> None:
+    root, base = _make_repo(
+        tmp_path,
+        _seed_files()
+        | {
+            "src/waxprep/reassigned.py": (
+                "from importlib import import_module as load\n"
+                "def ordinary():\n"
+                "    load = local_loader\n"
+                "    load(module_name)\n"
+            )
+        },
+    )
+    path = root / "src/waxprep/reassigned.py"
+    path.write_text(path.read_text(encoding="utf-8") + "# changed\n", encoding="utf-8")
+    head = _commit(root, "change module with reassigned alias")
+
+    report = build_impact_report(root, base, head)
+
+    assert report.analysis_complete is True
+    assert not report.relevant_unresolved_dependencies
+
+
+def test_nested_function_resolves_outer_dynamic_import_alias(tmp_path: Path) -> None:
+    root, base = _make_repo(
+        tmp_path,
+        {
+            "src/waxprep/target.py": "VALUE = 1\n",
+            "src/waxprep/nested_loader.py": (
+                "from importlib import import_module as load\n"
+                "def outer():\n"
+                "    def inner():\n"
+                "        return load('waxprep.target')\n"
+                "    return inner()\n"
+            ),
+            "tests/test_nested_loader.py": (
+                "from waxprep.nested_loader import outer\ndef test_outer():\n    assert outer()\n"
+            ),
+        },
+    )
+    target = root / "src/waxprep/target.py"
+    target.write_text("VALUE = 2\n", encoding="utf-8")
+    head = _commit(root, "change target loaded in nested function")
+
+    report = build_impact_report(root, base, head)
+
+    assert report.analysis_complete is True
+    assert {"waxprep.nested_loader", "tests.test_nested_loader"}.issubset(
+        report.affected_python_modules
+    )
+    assert "tests/test_nested_loader.py" in report.candidate_tests
+
+
+def test_dynamic_alias_scope_resolution_handles_python_binding_forms() -> None:
+    source = b"""from importlib import import_module as load
+import importlib as loader
+import importlib.util as util
+import importlib.util
+from os import path as os_path
+importlib.import_module("waxprep.target")
+
+@load("waxprep.target")
+def decorated(value=load("waxprep.target"), *args, required, option=load(module_name), **kwargs) -> object:
+    return load("waxprep.target")
+
+async def asynchronous(value=load(module_name)):
+    return value
+
+class UsesAliases(load("waxprep.target"), metaclass=load(factory())):
+    def shadowed(self, load):
+        return load(module_name)
+    def inherited(self):
+        return loader.import_module(module_name)
+    def unusual(self):
+        return factory().import_module(module_name)
+
+def outer():
+    from importlib import import_module as inner_load
+    def inner():
+        nonlocal inner_load
+        return inner_load(module_name)
+    return inner
+
+def global_reference():
+    global load
+    return load(module_name)
+
+lambda_value = lambda value=load(module_name): load(module_name)
+required_keyword_lambda = lambda *, required: load(module_name)
+ordinary_attribute = object.method()
+builtin_value = __import__(module_name)
+def shadowed_builtin(__import__):
+    return __import__(module_name)
+__import__ = ordinary_loader
+def global_builtin_shadow():
+    global __import__
+    return __import__(module_name)
+"""
+    entries = {
+        "src/waxprep/module.py": _TreeEntry("100644", "1" * 40, "blob", "src/waxprep/module.py"),
+        "src/waxprep/target.py": _TreeEntry("100644", "2" * 40, "blob", "src/waxprep/target.py"),
+        "src/waxprep/builtin.py": _TreeEntry("100644", "3" * 40, "blob", "src/waxprep/builtin.py"),
+    }
+    graph = _import_graph(
+        _TreeSnapshot(
+            entries,
+            {
+                "1" * 40: source,
+                "2" * 40: b"VALUE = 1\n",
+                "3" * 40: b"def builtin(): return __import__(module_name)\n",
+            },
+        )
+    )
+
+    assert "waxprep.target" in graph.edges["waxprep.module"]
+    diagnostics = [
+        item for item in graph.unresolved if "dynamic import target is not a literal" in item
+    ]
+    assert len(diagnostics) == 9
+    assert not any(
+        ":17: dynamic import target is not a literal string" in item for item in diagnostics
+    )
+
+
+def test_comprehension_target_shadows_alias_only_inside_comprehension() -> None:
+    source = b"""from importlib import import_module as load
+def collect(values):
+    [load(module_name) for load in values]
+    return [load("waxprep.target") for value in values]
+set_value = {load("waxprep.target") for value in values}
+generator_value = (load("waxprep.target") for value in values)
+mapping = {load("waxprep.target"): load("waxprep.target") for value in values}
+nested = [load("waxprep.target") for outer in values for inner in load("waxprep.target") if load("waxprep.target")]
+"""
+    entries = {
+        "src/waxprep/module.py": _TreeEntry("100644", "1" * 40, "blob", "src/waxprep/module.py"),
+        "src/waxprep/target.py": _TreeEntry("100644", "2" * 40, "blob", "src/waxprep/target.py"),
+    }
+
+    graph = _import_graph(_TreeSnapshot(entries, {"1" * 40: source, "2" * 40: b"VALUE = 1\n"}))
+
+    assert "waxprep.target" in graph.edges["waxprep.module"]
+    assert not graph.unresolved
+
+
+def test_empty_comprehension_helpers_are_safe() -> None:
+    collector = _ScopeBindingCollector()
+    collector.visit(ast.parse("[value for value in ()]"))
+    visitor = _DynamicCallScopeVisitor(ast.parse(""))
+    visitor._visit_comprehension([], ())
+
+
+def test_nonlocal_binding_without_an_enclosing_function_is_conservative() -> None:
+    module = _ImportBindingScope(
+        parent=None,
+        kind="module",
+        dynamic_aliases={},
+        local_names=frozenset(),
+        global_names=frozenset(),
+        nonlocal_names=frozenset({"load", "__import__"}),
+    )
+    class_scope = _ImportBindingScope(
+        parent=module,
+        kind="class",
+        dynamic_aliases={},
+        local_names=frozenset(),
+        global_names=frozenset(),
+        nonlocal_names=frozenset({"load", "__import__"}),
+    )
+
+    assert _resolve_dynamic_alias(class_scope, "load") is None
+    assert _scope_binds_name(class_scope, "__import__") is False
+
+
+def test_global_alias_reference_resolves_module_import_binding() -> None:
+    sources = {
+        "src/waxprep/module.py": (
+            b"from importlib import import_module as load\n"
+            b"def call():\n"
+            b"    global load\n"
+            b"    return load(module_name)\n"
+        )
+    }
+    entries: dict[str, _TreeEntry] = {}
+    blobs: dict[str, bytes] = {}
+    path, content = next(iter(sources.items()))
+    entries[path] = _TreeEntry("100644", "a" * 40, "blob", path)
+    blobs["a" * 40] = content
+
+    graph = _import_graph(_TreeSnapshot(entries, blobs))
+
+    assert any("dynamic import target is not a literal string" in item for item in graph.unresolved)
 
 
 def test_changed_target_includes_importlib_module_alias_dependents(tmp_path: Path) -> None:
