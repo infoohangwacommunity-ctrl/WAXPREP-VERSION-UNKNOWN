@@ -37,7 +37,6 @@ IMPACT_REPORT_VERSION = "1"
 _GIT_TIMEOUT_SECONDS = 60
 _GIT_SHA = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
 _PYTHON_SUFFIX = ".py"
-_DYNAMIC_IMPORT_NAMES = frozenset({"__import__", "import_module", "importlib.import_module"})
 _EMPTY_DIFF_FIELD = b""
 _PACKAGE_INIT_STEM = "__init__"
 _WILDCARD_IMPORT = "*"
@@ -472,6 +471,305 @@ def _call_name(node: ast.expr) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class _ImportBindingScope:
+    """Import aliases and shadowing names in one Python lexical scope."""
+
+    parent: _ImportBindingScope | None
+    kind: str
+    dynamic_aliases: Mapping[str, str]
+    local_names: frozenset[str]
+    global_names: frozenset[str]
+    nonlocal_names: frozenset[str]
+
+
+class _ScopeBindingCollector(ast.NodeVisitor):
+    """Collect direct bindings without attributing nested scopes to their parent."""
+
+    def __init__(self) -> None:
+        self.dynamic_aliases: dict[str, set[str]] = defaultdict(set)
+        self.local_names: set[str] = set()
+        self.global_names: set[str] = set()
+        self.nonlocal_names: set[str] = set()
+
+    def visit_Name(self, node: ast.Name) -> None:
+        if isinstance(node.ctx, (ast.Store, ast.Del)):
+            self.local_names.add(node.id)
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            bound_name = alias.asname or alias.name.split(".", 1)[0]
+            if alias.name == "importlib" or (
+                alias.asname is None and alias.name.startswith("importlib.")
+            ):
+                self.dynamic_aliases[bound_name].add("module")
+            else:
+                self.local_names.add(bound_name)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        for alias in node.names:
+            # Wildcard is a finite Python import-grammar marker.
+            # nosemgrep: semgrep.whd-001-fixed-string-comparison
+            if alias.name == _WILDCARD_IMPORT:
+                continue
+            bound_name = alias.asname or alias.name
+            if node.module == "importlib" and alias.name == "import_module":
+                self.dynamic_aliases[bound_name].add("function")
+            else:
+                self.local_names.add(bound_name)
+
+    def _collect_function_bindings(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        self.local_names.add(node.name)
+        for expression in (*node.decorator_list, *node.args.defaults, *node.args.kw_defaults):
+            if expression is not None:
+                self.visit(expression)
+        if node.returns is not None:
+            self.visit(node.returns)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._collect_function_bindings(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._collect_function_bindings(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self.local_names.add(node.name)
+        for expression in (
+            *node.decorator_list,
+            *node.bases,
+            *(item.value for item in node.keywords),
+        ):
+            self.visit(expression)
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        for expression in (*node.args.defaults, *node.args.kw_defaults):
+            if expression is not None:
+                self.visit(expression)
+
+    def _visit_comprehension_expressions(
+        self, generators: list[ast.comprehension], values: Iterable[ast.expr]
+    ) -> None:
+        for generator in generators:
+            self.visit(generator.iter)
+            for condition in generator.ifs:
+                self.visit(condition)
+        for value in values:
+            self.visit(value)
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._visit_comprehension_expressions(node.generators, (node.elt,))
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._visit_comprehension_expressions(node.generators, (node.elt,))
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+        self._visit_comprehension_expressions(node.generators, (node.elt,))
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._visit_comprehension_expressions(node.generators, (node.key, node.value))
+
+    def visit_Global(self, node: ast.Global) -> None:
+        self.global_names.update(node.names)
+
+    def visit_Nonlocal(self, node: ast.Nonlocal) -> None:
+        self.nonlocal_names.update(node.names)
+
+
+def _new_binding_scope(
+    nodes: Iterable[ast.stmt],
+    parent: _ImportBindingScope | None,
+    kind: str,
+    arguments: ast.arguments | None = None,
+) -> _ImportBindingScope:
+    collector = _ScopeBindingCollector()
+    for statement in nodes:
+        collector.visit(statement)
+    if arguments is not None:
+        for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
+            collector.local_names.add(argument.arg)
+        if arguments.vararg is not None:
+            collector.local_names.add(arguments.vararg.arg)
+        if arguments.kwarg is not None:
+            collector.local_names.add(arguments.kwarg.arg)
+    aliases = {
+        name: next(iter(kinds))
+        for name, kinds in collector.dynamic_aliases.items()
+        if len(kinds) == 1 and name not in collector.local_names
+    }
+    local_names = frozenset(
+        (collector.local_names - collector.global_names - collector.nonlocal_names)
+        | collector.dynamic_aliases.keys()
+    )
+    return _ImportBindingScope(
+        parent,
+        kind,
+        aliases,
+        local_names,
+        frozenset(collector.global_names),
+        frozenset(collector.nonlocal_names),
+    )
+
+
+def _binding_parent(scope: _ImportBindingScope) -> _ImportBindingScope | None:
+    parent = scope.parent
+    if (
+        scope.kind in {"function", "comprehension"}
+        and parent is not None
+        and parent.kind == "class"
+    ):
+        return parent.parent
+    return parent
+
+
+def _resolve_dynamic_alias(scope: _ImportBindingScope, name: str) -> str | None:
+    """Resolve an alias through lexical scopes; nearer non-import bindings shadow it."""
+    current: _ImportBindingScope | None = scope
+    while current is not None:
+        if name in current.global_names:
+            while current.parent is not None:
+                current = current.parent
+            return current.dynamic_aliases.get(name)
+        if name in current.nonlocal_names:
+            current = _binding_parent(current)
+            while current is not None and current.kind != "function":
+                current = _binding_parent(current)
+            if current is None:
+                return None
+        if name in current.local_names:
+            return current.dynamic_aliases.get(name)
+        current = _binding_parent(current)
+    return None
+
+
+def _scope_binds_name(scope: _ImportBindingScope, name: str) -> bool:
+    """Return whether lexical lookup finds any local binding, including a shadow."""
+    current: _ImportBindingScope | None = scope
+    while current is not None:
+        if name in current.global_names:
+            while current.parent is not None:
+                current = current.parent
+            return name in current.local_names
+        if name in current.nonlocal_names:
+            current = _binding_parent(current)
+            while current is not None and current.kind != "function":
+                current = _binding_parent(current)
+            return current is not None and name in current.local_names
+        if name in current.local_names:
+            return True
+        current = _binding_parent(current)
+    return False
+
+
+class _DynamicCallScopeVisitor(ast.NodeVisitor):
+    """Visit calls with lexical binding context, avoiding false alias matches."""
+
+    def __init__(self, module: ast.Module) -> None:
+        self.scope = _new_binding_scope(module.body, None, "module")
+        self.calls: list[tuple[ast.Call, str | None]] = []
+
+    def _visit_in_scope(
+        self, kind: str, body: Iterable[ast.stmt], arguments: ast.arguments | None = None
+    ) -> None:
+        previous = self.scope
+        self.scope = _new_binding_scope(body, previous, kind, arguments)
+        for statement in body:
+            self.visit(statement)
+        self.scope = previous
+
+    def visit_Module(self, node: ast.Module) -> None:
+        for statement in node.body:
+            self.visit(statement)
+
+    def _visit_function_scope(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        for expression in (*node.decorator_list, *node.args.defaults, *node.args.kw_defaults):
+            if expression is not None:
+                self.visit(expression)
+        if node.returns is not None:
+            self.visit(node.returns)
+        self._visit_in_scope("function", node.body, node.args)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._visit_function_scope(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._visit_function_scope(node)
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        for expression in (*node.args.defaults, *node.args.kw_defaults):
+            if expression is not None:
+                self.visit(expression)
+        previous = self.scope
+        self.scope = _new_binding_scope((), previous, "function", node.args)
+        self.visit(node.body)
+        self.scope = previous
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        for expression in (
+            *node.decorator_list,
+            *node.bases,
+            *(item.value for item in node.keywords),
+        ):
+            self.visit(expression)
+        self._visit_in_scope("class", node.body)
+
+    def _visit_comprehension(
+        self, generators: list[ast.comprehension], values: Iterable[ast.expr]
+    ) -> None:
+        if not generators:
+            return
+        self.visit(generators[0].iter)
+        collector = _ScopeBindingCollector()
+        for generator in generators:
+            collector.visit(generator.target)
+        previous = self.scope
+        self.scope = _ImportBindingScope(
+            previous,
+            "comprehension",
+            {},
+            frozenset(collector.local_names),
+            frozenset(),
+            frozenset(),
+        )
+        for index, generator in enumerate(generators):
+            if index:
+                self.visit(generator.iter)
+            for condition in generator.ifs:
+                self.visit(condition)
+        for value in values:
+            self.visit(value)
+        self.scope = previous
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._visit_comprehension(node.generators, (node.elt,))
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._visit_comprehension(node.generators, (node.elt,))
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+        self._visit_comprehension(node.generators, (node.elt,))
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._visit_comprehension(node.generators, (node.key, node.value))
+
+    def visit_Call(self, node: ast.Call) -> None:
+        called = _call_name(node.func)
+        alias_kind: str | None = None
+        if isinstance(node.func, ast.Name):
+            alias_kind = _resolve_dynamic_alias(self.scope, node.func.id)
+            if (
+                node.func.id == "__import__"
+                and alias_kind is None
+                and not _scope_binds_name(self.scope, node.func.id)
+            ):
+                alias_kind = "function"
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "import_module":
+            if isinstance(node.func.value, ast.Name):
+                alias_kind = _resolve_dynamic_alias(self.scope, node.func.value.id)
+        if called is not None and alias_kind is not None:
+            self.calls.append((node, alias_kind))
+        self.generic_visit(node)
+
+
 def _import_graph(snapshot: _TreeSnapshot) -> _ImportGraph:
     """Build a static project import graph and surface unresolved internal edges."""
     modules: dict[str, _ModuleInfo] = {}
@@ -506,20 +804,9 @@ def _import_graph(snapshot: _TreeSnapshot) -> _ImportGraph:
     edges: dict[str, set[str]] = {name: set() for name in modules}
     for name, tree in parsed_trees.items():
         path = modules[name].path
-        dynamic_call_names = set(_DYNAMIC_IMPORT_NAMES)
-        for import_node in ast.walk(tree):
-            if isinstance(import_node, ast.Import):
-                dynamic_call_names.update(
-                    f"{alias.asname}.import_module"
-                    for alias in import_node.names
-                    if alias.name == "importlib" and alias.asname is not None
-                )
-            elif isinstance(import_node, ast.ImportFrom) and import_node.module == "importlib":
-                dynamic_call_names.update(
-                    alias.asname or alias.name
-                    for alias in import_node.names
-                    if alias.name == "import_module"
-                )
+        call_scope_visitor = _DynamicCallScopeVisitor(tree)
+        call_scope_visitor.visit(tree)
+        dynamic_calls = {id(call) for call, _kind in call_scope_visitor.calls}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
@@ -569,8 +856,7 @@ def _import_graph(snapshot: _TreeSnapshot) -> _ImportGraph:
                             missing_is_error=False,
                         )
             elif isinstance(node, ast.Call):
-                called = _call_name(node.func)
-                if called not in dynamic_call_names:
+                if id(node) not in dynamic_calls:
                     continue
                 if (
                     not node.args
