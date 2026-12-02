@@ -59,6 +59,7 @@ Verified against `pyproject.toml` and `.github/workflows/quality-gate.yml`:
 | Command | What it does |
 |---|---|
 | `make check` | The local quality gate: lint, format check, mypy, Import Linter, contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit, tests, coverage |
+| `make impact BASE=<sha> HEAD=<sha>` | Phase 5 changed-file classification and conservative Python dependency-impact report; does not replace `make check` |
 | `make test` | Full test suite |
 | `make coverage` | Tests with coverage, enforcing `fail_under = 100` for line and branch coverage |
 | `make lint` / `make format` | Ruff lint / format check |
@@ -207,6 +208,7 @@ Verified against the code at this commit. Labels follow
 | Background execution: job registry, submission boundary, Taskiq adapter, worker entrypoint | Implemented, Taskiq behind **optional extra** | `background/`, `worker.py` |
 | Scheduling: recurrence, occurrence identity, store seam, claim/lease, dispatch handoff, `waxprep-scheduler` | Implemented; **in-memory store is volatile**; no product schedules | `scheduling/`, `scheduler.py`, `docs/SCHEDULING.md` |
 | CI quality gate with evidence-bound acceptance | Implemented | `.github/workflows/`, `docs/CI_ACCEPTANCE_POLICY.md` |
+| Changed-code classification and Python dependency impact | Implemented as a local report; CI lane/evidence integration is Phase 10 | `waxprep.ci.cli impact`, `docs/CHANGED_CODE_IMPACT.md` |
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | Database, migrations, durable adapters | **Not implemented** | — |

@@ -22,11 +22,15 @@ Hermetic, isolated, deterministic tests.
 > a job in the CI test matrix (see [CI Workflow](#ci-workflow)); the tests also
 > run under the full-suite coverage job.
 >
-> `tests/regression/` also covers the Phase 2 repository inventory
-> (`test_ci_inventory.py`): every tracked file must be classified by a rule or an
-> explicit reviewed disposition, and an unknown category is reported as
-> `unclassified` rather than silently accepted. Run `python -m waxprep.ci.cli
-> inventory` to reproduce the report.
+> `tests/regression/` also covers repository inventory and Phase 5 impact
+> analysis. `test_ci_inventory.py` proves tracked files are classified by a rule or
+> an explicit reviewed disposition; unknown categories remain `unclassified`.
+> `test_ci_impact.py` exercises committed-tree diffs, path categories, rename and
+> delete handling, Python import dependents, contracts, incomplete-analysis
+> failures and deterministic report output. Run `make inventory` and
+> `make impact BASE=<full-base-sha> HEAD=<full-head-sha>` to reproduce the reports.
+> The impact report is a prioritization aid; it does not replace full-suite tests
+> or coverage, and an incomplete report is not a pass.
 >
 > Coverage is measured with **branch measurement enabled** and enforced at
 > `fail_under = 100` for both metrics: 100% line coverage **and** 100% branch
@@ -39,6 +43,9 @@ Hermetic, isolated, deterministic tests.
 > in the full-suite coverage job.
 
 Two files under `tests/integration/` (`test_exception_handler_pattern.py`, `test_final_coverage.py`) cover pattern documentation and final coverage assertions respectively.
+
+The repository inventory JSON format and classifier versions are both `2`;
+the changed-code impact report has independent format version `1`.
 
 ## Running Tests
 

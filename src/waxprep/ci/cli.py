@@ -32,6 +32,7 @@ from waxprep.ci.evidence import (
     validate_sbom_json,
     write_record,
 )
+from waxprep.ci.impact import ImpactAnalysisError, build_impact_report, write_impact_report
 from waxprep.ci.inventory import InventoryError, build_report, write_report
 from waxprep.ci.protection import (
     POLICY_FILENAME,
@@ -105,6 +106,14 @@ def _parser() -> argparse.ArgumentParser:
         "--output",
         help="Write the machine-readable inventory JSON to this path",
     )
+
+    impact = subparsers.add_parser(
+        "impact", help="Compare committed trees and report changed-code dependencies"
+    )
+    impact.add_argument("--root", default=".", help="Project repository root (default: .)")
+    impact.add_argument("--base", required=True, help="Full base commit SHA")
+    impact.add_argument("--head", required=True, help="Full head commit SHA")
+    impact.add_argument("--output", help="Write the machine-readable impact report JSON")
 
     protection = subparsers.add_parser(
         "protection", help="Verify or apply the declared branch protection"
@@ -243,6 +252,27 @@ def _inventory(args: argparse.Namespace) -> int:
     return 0
 
 
+def _impact(args: argparse.Namespace) -> int:
+    try:
+        report = build_impact_report(Path(args.root), args.base, args.head)
+    except ImpactAnalysisError as exc:
+        print(f"Changed-code impact analysis failed: {exc}", file=sys.stderr)
+        return 1
+
+    for line in report.summary_lines():
+        print(line)
+    if args.output:
+        write_impact_report(report, Path(args.output))
+        print(f"Impact report written to {args.output}")
+    if not report.analysis_complete:
+        print(
+            "Changed-code impact analysis is incomplete; use the full repository-wide checks.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
 def _github_api(
     arguments: Sequence[str], *, stdin: str | None = None
 ) -> tuple[object | None, str | None]:
@@ -329,6 +359,7 @@ _DISPATCH = {
     "accept": _accept,
     "audit": _audit,
     "inventory": _inventory,
+    "impact": _impact,
     "protection": _protection,
 }
 
