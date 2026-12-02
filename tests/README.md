@@ -260,3 +260,13 @@ tests the machinery itself so it cannot quietly stop modelling what it claims.
 3. **Deterministic** — Time and randomness are controlled via opt-in fixtures (`frozen_time`, `seeded_random`). Because they're not autouse, a test that doesn't request them remains visibly non-deterministic.
 4. **Marked** — Every test has a category marker. The CI splits categories into separate jobs so a slow integration test can't hide behind a fast unit test.
 5. **Contract-first** — Interfaces are tested independently of implementations, so refactors catch surprises early.
+
+## Experimental mutation-testing pilot
+
+A bounded Phase 6 evaluation of mutmut 3.10.0 ran against one pure production
+module and its focused tests. It is documented in
+[`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](../docs/PHASE_6_MUTATION_TESTING_PILOT.md).
+The pilot is informational only: mutmut is not a project dependency, CI job, or
+acceptance requirement, and the repository-wide test and coverage checks remain
+unchanged. A raw surviving mutant requires review; it is not automatically
+classified as equivalent.
