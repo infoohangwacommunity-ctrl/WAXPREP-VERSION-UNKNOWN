@@ -13,6 +13,7 @@ assessment instead of being read as a pass.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -25,6 +26,7 @@ from waxprep.ci.acceptance import CheckClass, ExecutionPhase, JobRecord, Status
 EVIDENCE_SUFFIX = ".json"
 COVERAGE_ROOT_TAG = "coverage"
 COVERAGE_RATE_ATTRIBUTE = "line-rate"
+COVERAGE_BRANCH_RATE_ATTRIBUTE = "branch-rate"
 SBOM_FORMAT = "CycloneDX"
 JOB_ID_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 RUN_ID_PATTERN = re.compile(r"^[1-9][0-9]*(?:-[1-9][0-9]*)?$")
@@ -226,8 +228,104 @@ def load_evidence(directory: Path) -> tuple[JobRecord, ...]:
     return tuple(read_record(path) for path in sorted(directory.glob(f"*{EVIDENCE_SUFFIX}")))
 
 
-def validate_coverage_xml(path: Path, minimum: float = 1.0) -> None:
-    """Require a real coverage report whose measured line rate meets policy."""
+def _require_rate(root: ElementTree.Element, attribute: str, path: Path) -> float:
+    """Return one numeric rate attribute; reject absent, non-numeric or out-of-range values."""
+    raw_rate = root.get(attribute)
+    if raw_rate is None:
+        raise EvidenceError(f"coverage report {path} has no {attribute} attribute")
+    try:
+        rate = float(raw_rate)
+    except ValueError as exc:
+        raise EvidenceError(
+            f"coverage report {path} has non-numeric {attribute} {raw_rate!r}"
+        ) from exc
+    if not 0.0 <= rate <= 1.0:
+        raise EvidenceError(
+            f"coverage report {path} records {attribute}={rate!r}, outside [0.0, 1.0]"
+        )
+    return rate
+
+
+#: Tolerated absolute difference between a stated rate and the rate derived from
+#: ``covered``/``valid`` counters (coverage.py rounds its own ratios).
+_RATE_TOLERANCE = 1e-4
+
+
+def _require_consistent_rate(
+    root: ElementTree.Element,
+    rate_attribute: str,
+    covered_attribute: str,
+    valid_attribute: str,
+    path: Path,
+) -> None:
+    """Reject a report whose stated rate is contradicted by its own counters.
+
+    A report can otherwise claim ``line-rate="1.0"`` while covering 3 of 1000
+    lines. When the counters are present the rate must agree with them; when
+    they are absent the rate is all the evidence there is and is accepted as
+    before (a report with no counters is not fabricated, merely minimal).
+    """
+    raw_valid = root.get(valid_attribute)
+    raw_covered = root.get(covered_attribute)
+    if raw_valid is None or raw_covered is None:
+        return
+    try:
+        valid = int(raw_valid)
+        covered = int(raw_covered)
+    except ValueError as exc:
+        raise EvidenceError(
+            f"coverage report {path} has non-integer {valid_attribute}/{covered_attribute}"
+        ) from exc
+    if valid < 0 or covered < 0:
+        raise EvidenceError(
+            f"coverage report {path} has negative {valid_attribute}/{covered_attribute}"
+        )
+    if covered > valid:
+        raise EvidenceError(
+            f"coverage report {path} records {covered_attribute}={covered} above "
+            f"{valid_attribute}={valid}"
+        )
+    stated = _require_rate(root, rate_attribute, path)
+    derived = covered / valid if valid else (1.0 if stated == 1.0 else 0.0)
+    if abs(stated - derived) > _RATE_TOLERANCE:
+        raise EvidenceError(
+            f"coverage report {path} records {rate_attribute}={stated!r} but "
+            f"{covered_attribute}/{valid_attribute}={covered}/{valid} yields "
+            f"{derived!r}; the rate contradicts its own counters"
+        )
+
+
+def _validated_minimum(minimum: float, name: str) -> float:
+    """Reject a policy threshold that is not a finite rate in [0.0, 1.0].
+
+    A ``nan`` threshold would silently pass every report (``rate < nan`` is
+    always False), and a threshold above 1.0 is unsatisfiable. Both are treated
+    as evidence errors rather than trusted.
+    """
+    if not (math.isfinite(minimum) and 0.0 <= minimum <= 1.0):
+        raise EvidenceError(f"policy {name}={minimum!r} must be a finite rate in [0.0, 1.0]")
+    return minimum
+
+
+def validate_coverage_xml(
+    path: Path,
+    minimum: float = 1.0,
+    *,
+    minimum_branch: float | None = 1.0,
+) -> None:
+    """Require a real coverage report whose measured rates meet policy.
+
+    Statement (``line-rate``) is always validated. Branch (``branch-rate``) is
+    validated independently when ``minimum_branch`` is not ``None``: the
+    report must carry the attribute and meet the minimum, so a report with no
+    branch measurement cannot pass a branch-aware policy. Pass
+    ``minimum_branch=None`` only when branch measurement is deliberately out of
+    scope.
+    """
+    minimum = _validated_minimum(minimum, "minimum")
+    if minimum_branch is not None:
+        minimum_branch = _validated_minimum(minimum_branch, "minimum_branch")
+
     try:
         root = ElementTree.parse(path).getroot()
     except OSError as exc:
@@ -240,20 +338,31 @@ def validate_coverage_xml(path: Path, minimum: float = 1.0) -> None:
             f"coverage report {path} has root element '{root.tag}', expected '{COVERAGE_ROOT_TAG}'"
         )
 
-    raw_rate = root.get(COVERAGE_RATE_ATTRIBUTE)
-    if raw_rate is None:
-        raise EvidenceError(f"coverage report {path} has no {COVERAGE_RATE_ATTRIBUTE} attribute")
-    try:
-        rate = float(raw_rate)
-    except ValueError as exc:
-        raise EvidenceError(
-            f"coverage report {path} has non-numeric {COVERAGE_RATE_ATTRIBUTE} {raw_rate!r}"
-        ) from exc
-
+    rate = _require_rate(root, COVERAGE_RATE_ATTRIBUTE, path)
+    _require_consistent_rate(root, COVERAGE_RATE_ATTRIBUTE, "lines-covered", "lines-valid", path)
     if rate < minimum:
         raise EvidenceError(
-            f"coverage report {path} records {COVERAGE_RATE_ATTRIBUTE}={rate:.4f}, "
+            f"coverage report {path} records {COVERAGE_RATE_ATTRIBUTE}={rate!r}, "
             f"below the required {minimum:.4f}"
+        )
+
+    if minimum_branch is None:
+        return
+
+    branch_rate = _require_rate(root, COVERAGE_BRANCH_RATE_ATTRIBUTE, path)
+    _require_consistent_rate(
+        root, COVERAGE_BRANCH_RATE_ATTRIBUTE, "branches-covered", "branches-valid", path
+    )
+    measured = root.get("branches-valid")
+    if measured is not None and int(measured) == 0:
+        raise EvidenceError(
+            f"coverage report {path} records branches-valid=0: no branches were "
+            "measured, so branch coverage is unproven rather than complete"
+        )
+    if branch_rate < minimum_branch:
+        raise EvidenceError(
+            f"coverage report {path} records {COVERAGE_BRANCH_RATE_ATTRIBUTE}={branch_rate!r}, "
+            f"below the required {minimum_branch:.4f}"
         )
 
 

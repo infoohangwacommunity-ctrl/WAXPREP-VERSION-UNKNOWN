@@ -31,6 +31,25 @@ from waxprep.ci.evidence import (
     validate_sbom_json,
     write_record,
 )
+from waxprep.ci.inventory import (
+    ClassificationRule,
+    ClassifierRegistry,
+    Disposition,
+    FileKind,
+    InventoryError,
+    InventoryPolicy,
+    InventoryReport,
+    ReviewedDisposition,
+    VerificationMethod,
+    build_report,
+    classify,
+    collect_tracked_files,
+    current_commit,
+    default_policy,
+    default_registry,
+    detect_kind,
+    write_report,
+)
 from waxprep.ci.report import decision_to_dict, render_markdown
 
 __all__ = [
@@ -57,4 +76,21 @@ __all__ = [
     "validate_coverage_xml",
     "validate_sbom_json",
     "write_record",
+    "build_report",
+    "write_report",
+    "InventoryError",
+    "InventoryReport",
+    "ClassifierRegistry",
+    "ClassificationRule",
+    "InventoryPolicy",
+    "ReviewedDisposition",
+    "VerificationMethod",
+    "Disposition",
+    "FileKind",
+    "classify",
+    "default_registry",
+    "default_policy",
+    "collect_tracked_files",
+    "current_commit",
+    "detect_kind",
 ]

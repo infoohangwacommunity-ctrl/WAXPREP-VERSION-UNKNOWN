@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from tests.support.stores import started_store
 from waxprep.contracts.envelopes import MessageEnvelope
 from waxprep.contracts.models.schedule import ScheduledInvocation
 from waxprep.contracts.validation import dump_contract, validate_contract
@@ -92,7 +93,7 @@ def build(
     owner: str = "test-scheduler",
     lease_seconds: int = 300,
 ) -> tuple[SchedulingRuntime, InMemoryScheduleStore, ScheduleManager]:
-    resolved_store = store or InMemoryScheduleStore.started_for_testing()
+    resolved_store = store or started_store(InMemoryScheduleStore)
     runtime = SchedulingRuntime(
         store=resolved_store,
         dispatcher=DueOccurrenceDispatcher(background),
@@ -345,6 +346,33 @@ class TestOverlap:
 
         asyncio.run(scenario())
 
+    def test_skip_policy_does_not_starve_recovery_of_an_expired_claim(self):
+        # A predecessor claimed by a scheduler that then died must not suppress
+        # the next firing forever: once its lease lapses it is not in flight, so
+        # SKIP overlap lets this occurrence dispatch (and the dead claim stays
+        # reclaimable on its own turn).
+        clock = FrozenClock(START)
+
+        async def scenario():
+            background = RecordingBackgroundRuntime()
+            runtime, store, manager = build(background, clock=clock)
+            await manager.create(interval_spec(seconds=60, overlap=OverlapPolicy.SKIP))
+            from waxprep.scheduling.dispatch import make_claim
+
+            record = await store.get_schedule("waxprep.test.schedule")
+            assert record is not None
+            # Lease already lapsed relative to the tick's ``now``.
+            await store.claim_occurrence(
+                make_claim(record, START - timedelta(minutes=10), owner="dead", now=START)
+            )
+            clock.advance(3600)
+            acted = await runtime.tick()
+            assert acted[0].status is OccurrenceStatus.DISPATCHED
+            assert acted[0].last_error != "skipped:overlap"
+            assert len(background.submitted) == 1
+
+        asyncio.run(scenario())
+
 
 class TestMisfire:
     def test_skip_misfire_consumes_only_the_cursor(self):
@@ -449,7 +477,7 @@ class TestLostLease:
 
         async def scenario():
             clock = FrozenClock(START)
-            store = ReclaimingStore.started_for_testing()
+            store = started_store(ReclaimingStore)
             runtime, _s, manager = build(RecordingBackgroundRuntime(), clock=clock, store=store)
             await manager.create(interval_spec())
             acted = await runtime.tick(now=START)
@@ -512,7 +540,7 @@ class TestClockSkewBudget:
         asyncio.run(scenario())
 
     def test_the_runtime_rejects_a_negative_skew_budget(self):
-        store = InMemoryScheduleStore.started_for_testing()
+        store = started_store(InMemoryScheduleStore)
         with pytest.raises(ValueError, match="clock_skew_seconds"):
             SchedulingRuntime(
                 store=store,
@@ -548,7 +576,7 @@ class TestConcurrentProgress:
 
         async def scenario():
             clock = FrozenClock(START)
-            store = RacingStore.started_for_testing()
+            store = started_store(RacingStore)
             runtime, _s, manager = build(RecordingBackgroundRuntime(), clock=clock, store=store)
             await manager.create(interval_spec())
             await runtime.tick(now=START)

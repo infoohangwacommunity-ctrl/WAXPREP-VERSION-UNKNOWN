@@ -8,7 +8,7 @@ default: check
 # ── Static Analysis ──────────────────────────────────────────────────────────
 
 # Run all static analysis tools (blocking tools only — matches CI quality-gate)
-check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit test coverage
+check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit inventory test coverage
 
 # Run ruff linting (expanded rules)
 lint:
@@ -60,6 +60,18 @@ trust:
 # Audit workflow integrity (Stage 10: pinning, permissions, jobs, matrix, evidence)
 ci-audit:
 	uv run python -m waxprep.ci.cli audit
+
+# Inventory tracked files and verification methods (Phase 2)
+inventory:
+	uv run python -m waxprep.ci.cli inventory --output artifacts/repository-inventory.json
+
+# Verify live main-branch protection matches the committed policy
+protection-check repository:
+	uv run python -m waxprep.ci.cli protection --repository "{{repository}}"
+
+# Apply the committed branch protection (needs a token with admin on the repo)
+protection-apply repository:
+	uv run python -m waxprep.ci.cli protection --repository "{{repository}}" --apply
 
 # Run all tests
 test:

@@ -22,13 +22,30 @@ Hermetic, isolated, deterministic tests.
 > a job in the CI test matrix (see [CI Workflow](#ci-workflow)); the tests also
 > run under the full-suite coverage job.
 >
-> Coverage is **line** coverage (`fail_under = 100`). Branch coverage is not
-> enabled; do not describe the gate as branch coverage.
+> `tests/regression/` also covers repository inventory and Phase 5 impact
+> analysis. `test_ci_inventory.py` proves tracked files are classified by a rule or
+> an explicit reviewed disposition; unknown categories remain `unclassified`.
+> `test_ci_impact.py` exercises committed-tree diffs, path categories, rename and
+> delete handling, Python import dependents, contracts, incomplete-analysis
+> failures and deterministic report output. Run `make inventory` and
+> `make impact BASE=<full-base-sha> HEAD=<full-head-sha>` to reproduce the reports.
+> The impact report is a prioritization aid; it does not replace full-suite tests
+> or coverage, and an incomplete report is not a pass.
+>
+> Coverage is measured with **branch measurement enabled** and enforced at
+> `fail_under = 100` for both metrics: 100% line coverage **and** 100% branch
+> coverage over the declared source scope. `--cov-fail-under=100` (CI/local) and
+> `fail_under = 100` (`[tool.coverage.report]`) apply the same threshold. Stage 10
+> acceptance independently validates the report's `line-rate` and `branch-rate`;
+> a report without branch data is rejected.
 >
 > `tests/detector/` has no category marker and is not a matrix job; it runs only
 > in the full-suite coverage job.
 
 Two files under `tests/integration/` (`test_exception_handler_pattern.py`, `test_final_coverage.py`) cover pattern documentation and final coverage assertions respectively.
+
+The repository inventory JSON format and classifier versions are both `2`;
+the changed-code impact report has independent format version `1`.
 
 ## Running Tests
 
@@ -153,6 +170,88 @@ are not part of the acceptance decision. See
 - Run with coverage: `uv run pytest tests/ --cov=waxprep --cov-report=term-missing`
 - `tests/integration/test_final_coverage.py` asserts final coverage thresholds — it's part of the suite, not a separate step.
 - The coverage configuration excludes `waxprep/detector/quality_gate.py` (see `pyproject.toml`); that module is an integration wrapper around the detector core.
+
+## Property-based tests (Hypothesis)
+
+- Two profiles are registered in `tests/hypothesis_profile.py`:
+  - `fast` — deterministic (`derandomize=True`) and cheap; suitable for a
+    blocking gate on every commit.
+  - `deep` — a longer campaign (`max_examples=300`, `deadline=None`).
+  `tests/conftest.py` loads **`deep`**, so day-to-day evidence is the stronger
+  campaign. Do not add per-test `@settings(max_examples=…)` unless the test is
+  genuinely slow; if you must, leave a comment explaining why.
+- Failing examples are stored in `.hypothesis/examples` and replayed
+  automatically on the next run. A minimised counterexample may be saved under
+  `repro/` for a bug report (both directories are git-ignored).
+
+## Stateful tests (Hypothesis `RuleBasedStateMachine`)
+
+Three **independent** state machines drive generated operation sequences against
+real components. Each compares the component to an independent model derived from
+the documented contract — never the implementation's own state machine — and each
+runs under an explicit small budget (`max_examples`/`stateful_step_count` in the
+tens) because stepped machines are slower than value properties.
+
+| File | Component | Model source |
+|---|---|---|
+| `tests/lifecycle/test_lifecycle_stateful.py` | `ApplicationLifecycle` | `docs/LIFECYCLE_OPERATIONS.md` |
+| `tests/unit/test_job_registry_stateful.py` | `JobRegistry` | the registry contract (dict mirror) |
+| `tests/scheduling/test_scheduler_stateful.py` | `ScheduleManager` + `SchedulingRuntime` | `docs/SCHEDULING.md` (at-least-once, `FrozenClock`) |
+
+The scheduler machine uses `FrozenClock` and an in-memory store — no real sleeps.
+It asserts the real **at-least-once** guarantee: an occurrence is not dispatched
+twice within one schedule *incarnation*; a delete-then-recreate legitimately
+reuses identity and may re-dispatch.
+
+## Fault & concurrency tests (§7.7)
+
+`tests/scheduling/test_dispatch_fault_tolerance.py` pins the two-scheduler race
+deferred from Phase 4. Every case is deterministic — two real `SchedulingRuntime`
+instances share one `InMemoryScheduleStore` and one `FrozenClock`; nothing sleeps
+and no thread is started.
+
+| Guarantee | Test |
+|---|---|
+| Two contending schedulers: exactly one claim wins, so only one dispatches (no concurrent dispatch without a crash) | `test_two_schedulers_never_both_dispatch_one_occurrence` |
+| A live lease refuses a rival claim (both directly and through a tick) | `test_live_lease_refuses_a_rival_claim` |
+| Only an expired lease may be reclaimed, with a strictly higher fence | `test_expired_lease_is_reclaimed_with_a_higher_fence` |
+| A stale holder cannot finalise over the winner (`finalise` returns `False`) | `test_stale_holder_cannot_finalise_over_the_winner` |
+| A crash between submit and finalise is recovered — redelivered at least once, same message identity | `test_crash_after_submit_reclaims_and_resubmits_at_least_once` |
+| A dispatch-boundary failure is recorded (`FAILED`), re-raised, and recovered on the next tick | `test_dispatch_failure_is_recorded_and_reraised` |
+
+The crash case depends on `has_unsettled_occurrence` judging liveness from the
+fence's lease stamp: an expired claim is not "in flight", so the `SKIP` overlap
+policy does not starve recovery.
+
+Two further cases cover §7.8's "cancellation at different await points" and
+"worker crash during a state transition" inside `SchedulingRuntime.tick()`:
+
+| Guarantee | Test |
+|---|---|
+| A tick cancelled at the submit await leaves a `CLAIMED` claim that is later reclaimed; cancellation is not recorded as a dispatch failure | `test_cancelling_during_submit_leaves_a_reclaimable_claim` |
+| A process killed at the finalise await (after Stage 19 accepted the message, before `DISPATCHED`) is redelivered after the lease | `test_a_crash_at_the_finalise_await_does_not_lose_the_occurrence` |
+
+### The fault seam (`tests/support/faults.py`)
+
+`the task` §7.7 asks for fault behaviour at *existing* dependency boundaries, an
+open set of fault models, and no production fault switch. `tests/support/faults.py`
+is the test-only implementation:
+
+- `FaultBehaviour` is a protocol: `Unavailable`, `Timeout`, `DelayedResponse`,
+  `Raises`, `DuplicateDelivery`, `RejectedSubmission`, `MalformedResponse`,
+  `PartialResponse`, `Terminated`, and `PassThrough`.
+- `FaultRegistry` is the extension seam — a new behaviour is registered by name,
+  never added to an `if/elif` chain in the core.
+- `FaultPlan` is an ordered list consumed one entry per invocation that sticks on
+  its last entry, so "the broker stays down" needs no clock or randomness.
+- `FaultInjectingRuntime` wraps a real `BackgroundRuntime`; `src/` cannot import
+  this module, so no deployed process can acquire a fault mode.
+- `ProcessTerminated` derives from `BaseException` on purpose, so a component
+  whose cleanup catches `Exception` cannot absorb a crashed-process fault.
+
+The seam deliberately does not retry: §7.7 says retry is a contract of the
+component, so the caller under test decides. `tests/unit/test_fault_seam.py`
+tests the machinery itself so it cannot quietly stop modelling what it claims.
 
 ## Philosophy
 

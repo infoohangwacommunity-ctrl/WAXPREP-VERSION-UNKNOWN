@@ -34,7 +34,10 @@ The rule set that decides whether a commit is accepted. Implemented in
 | A required job is recorded as advisory | Rejected |
 | The assessed commit is not a full 40-character SHA | Rejected |
 | The checked-out revision differs from `github.sha` | Rejected |
-| Coverage XML is missing, malformed, wrong root or below 1.0 | Rejected |
+| Coverage XML is missing, malformed, wrong root or `line-rate` below 1.0 | Rejected |
+| Coverage XML has no `branch-rate`, or `branch-rate` below 1.0 | Rejected |
+| Coverage XML's stated rate contradicts its own `covered`/`valid` counters | Rejected |
+| Coverage XML reports `branches-valid=0` while branch policy is active | Rejected |
 | SBOM is missing, not CycloneDX, empty or has components without `purl` | Rejected |
 | An advisory check executed and passed | Accepted, no warning |
 | An advisory check executed and failed | Accepted, warning `failed` |
@@ -54,7 +57,7 @@ Stage 10:
 - **Blocking:** workflow audit, environment preparation, ruff, ruff format,
   mypy (strict), import-linter, semgrep, Stage 09 supply-chain gate, Stage 08
   detector (its blocking rules), every test category, coverage at 100% of the
-  measured scope, smoke test, SBOM generation.
+  measured scope (line **and** branch), smoke test, SBOM generation.
 - **Advisory:** pyright (strict type check), vulture (dead code report).
 
 A blocking check is never reclassified to advisory to obtain a green pipeline.
@@ -70,6 +73,22 @@ SBOM, validated by content.
 
 "Uploaded" is not "valid". The acceptance engine parses the XML and the SBOM and
 rejects empty, truncated or structurally wrong files.
+
+## 4a. Repository inventory (Phase 2)
+
+`python -m waxprep.ci.cli inventory` enumerates every **Git-tracked** file and
+classifies it by a registration rule (not a hardcoded extension chain). A
+tracked file that matches no rule and no explicitly reviewed disposition is
+reported as `unclassified`, and a tracked generated artifact is reported as
+`generated`; either makes the inventory **fail**. An unknown category is never
+treated as safe. The report records the classifier version, policy version and
+the exact commit it describes.
+
+The inventory is a **classification** step: it records which verification
+methods apply to a file; it does not itself execute them (the blocking gate
+does). A method may only be recorded when this repository actually runs it — for
+example, markdown is reported as `reviewed` rather than `verified` because no
+link checker is configured here.
 
 A record is also checked internally, so that a malformed file can never be read
 as success:

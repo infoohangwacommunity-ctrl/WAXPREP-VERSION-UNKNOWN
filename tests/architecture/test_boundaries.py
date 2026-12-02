@@ -520,3 +520,38 @@ class TestArchitectureViolationsAreCaught:
             )
         finally:
             scratch.unlink(missing_ok=True)
+
+
+class TestBoundaryDeclarationsAreLive:
+    """Every declared boundary must be enforced, not carried as dead data."""
+
+    @pytest.mark.architecture
+    def test_every_allowed_entry_is_a_real_module_path(self):
+        """The ``allowed`` half of each rule must name modules that exist.
+
+        It was previously unused data. Kept as documentation it must at least be
+        accurate, or it misleads the next reader into thinking directionality is
+        checked when it is not.
+        """
+        import importlib.util
+
+        for package, (allowed, _forbidden) in BOUNDARY_RULES.items():
+            for module in allowed:
+                if module.split(".")[0] not in {"waxprep", "fastapi"}:
+                    continue
+                if not module.startswith("waxprep."):
+                    # Third-party modules are not importable under this check.
+                    continue
+                assert importlib.util.find_spec(module) is not None, (
+                    f"boundary rule for {package!r} allows non-existent module {module!r}"
+                )
+
+    @pytest.mark.architecture
+    def test_import_linter_has_no_commented_out_contract_claiming_coverage(self):
+        """The ``.importlinter`` file must not claim enforcement it does not have."""
+        repo_root = Path(__file__).resolve().parents[2]
+        text = (repo_root / ".importlinter").read_text(encoding="utf-8")
+        assert "validated by architecture tests instead" not in text, (
+            "contract 2 claims architecture tests validate directionality, but the "
+            "allowed half of BOUNDARY_RULES is never asserted; remove the claim"
+        )

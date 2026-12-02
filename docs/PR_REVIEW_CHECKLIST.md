@@ -116,7 +116,8 @@ Review checks:
 ## 10. Tests
 
 - [ ] New behaviour has tests that prove it, including important failure modes.
-- [ ] New guard clauses and branches are covered (`fail_under = 100`).
+- [ ] New guard clauses and branches are covered (`fail_under = 100`, line and
+      branch).
 - [ ] Defect fixes add a regression test in `tests/regression/` that names the
       bug.
 - [ ] No test was deleted, skipped, or had its assertion weakened to pass.

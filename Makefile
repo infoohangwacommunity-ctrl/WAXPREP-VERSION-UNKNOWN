@@ -2,7 +2,7 @@
 # `make check` runs the full local equivalent of the CI blocking gate.
 # One command. Deterministic. No paid APIs. Usable by humans and AI agents.
 
-.PHONY: check lint format type import-linter contracts semgrep lockfile-check supply-chain pip-audit sbom trust ci-audit test coverage vulture pyright help
+.PHONY: check lint format type import-linter contracts semgrep lockfile-check supply-chain pip-audit sbom trust ci-audit inventory impact protection-check protection-apply test coverage vulture pyright help
 
 # Default target
 default: check
@@ -11,7 +11,7 @@ default: check
 # Blocking gate — `make check` runs all of these (matches CI quality-gate)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit test coverage
+check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit inventory test coverage
 
 lint: ## Run ruff linting
 	uv run ruff check src/ tests/
@@ -51,6 +51,19 @@ trust: ## Generate the Dependency Trust Intelligence report
 
 ci-audit: ## Audit workflow integrity (Stage 10: pinning, permissions, jobs, matrix, evidence)
 	uv run python -m waxprep.ci.cli audit
+
+inventory: ## Inventory tracked files and verification methods (Phase 2)
+	uv run python -m waxprep.ci.cli inventory --output artifacts/repository-inventory.json
+
+impact: ## Analyze changed-code impact; provide BASE and HEAD full commit SHAs
+	@test -n "$(BASE)" -a -n "$(HEAD)" || (echo 'Usage: make impact BASE=<full-sha> HEAD=<full-sha>' >&2; exit 2)
+	uv run python -m waxprep.ci.cli impact --base "$(BASE)" --head "$(HEAD)" --output artifacts/impact-report.json
+
+protection-check: ## Verify live main-branch protection matches the committed policy
+	uv run python -m waxprep.ci.cli protection --repository "$(REPOSITORY)"
+
+protection-apply: ## Apply the committed branch protection (needs admin token)
+	uv run python -m waxprep.ci.cli protection --repository "$(REPOSITORY)" --apply
 
 test: ## Run all tests
 	uv run pytest

@@ -89,25 +89,31 @@ in section 3.
 | [`docs/security/DEPENDENCY_EXCEPTION_POLICY.md`](security/DEPENDENCY_EXCEPTION_POLICY.md) | Scoped dependency-vulnerability exceptions | Authoritative |
 | [`docs/security/STAGE_09_DEPENDENCY_SECURITY.md`](security/STAGE_09_DEPENDENCY_SECURITY.md) | Stage 9 dependency-security record | Historical |
 
-## 7. Configuration and environment setup
+## 7. Changed-code analysis
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/CHANGED_CODE_IMPACT.md`](CHANGED_CODE_IMPACT.md) | Changed-tree classification, Python dependency impact, completeness and limitations | Authoritative |
+
+## 8. Configuration and environment setup
 
 | Document | Purpose | Role |
 |---|---|---|
 | [`docs/CONFIGURATION_REFERENCE.md`](CONFIGURATION_REFERENCE.md) | Canonical catalogue of settings, defaults, types and secret classification | Authoritative |
 | [`docs/ENVIRONMENT_SETUP.md`](ENVIRONMENT_SETUP.md) | How to supply values locally and in supported deployments | Procedural |
 
-## 8. Operations and runbooks
+## 9. Operations and runbooks
 
 | Document | Purpose | Role |
 |---|---|---|
 | [`docs/OPERATIONS_RUNBOOK.md`](OPERATIONS_RUNBOOK.md) | Operational diagnosis and response procedures | Procedural |
 
-## 9. Implementation and correction reports
+## 10. Implementation and correction reports
 
 Correction reports (Stage 10, 11, 12–15) are listed with the stage reports in
 section 5. They are historical evidence of defects found and their resolution.
 
-## 10. Historical archive
+## 11. Historical archive
 
 Nothing in `docs/archive/` is current guidance.
 

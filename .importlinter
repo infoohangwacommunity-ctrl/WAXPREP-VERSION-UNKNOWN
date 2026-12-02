@@ -28,11 +28,12 @@ forbidden_modules =
     waxprep.contracts
     waxprep.composition
 
-# Contract 2: Outer-to-Inner directionality
-# REMOVED: type = allowed is not supported by this import-linter version.
-# Contract 1 (forbidden) already enforces the core-isolation rule.
-# Outer-layer → core dependencies are validated by architecture tests instead.
-# (Kept as a documented contract with no enforcement — see tests/architecture/)
+# Contract 2: Outer-to-Inner directionality — NOT ENFORCED
+# REMOVED: type = allowed is not supported by this import-linter version, and no
+# architecture test asserts the "allowed" half of the boundary table either.
+# Contract 1 (forbidden, core isolation) is the only directionality check that
+# actually runs. Do not claim otherwise until an allowed-type contract or an
+# equivalent test exists.
 
 # Contract 3: Adapter Isolation
 # waxprep.adapters may NOT import from waxprep.middleware or waxprep.main
@@ -194,3 +195,28 @@ source_modules =
 
 forbidden_modules =
     waxprep.main
+
+# Contract 12: CI acceptance tooling must stay independent of the application
+# `waxprep.ci` decides whether a commit is accepted. It must be independently
+# verifiable: the same code cannot be both the thing under test and the thing
+# that judges the test, and no application layer may import it.
+[importlinter:contract:12]
+name = "CI acceptance tooling does not import application layers"
+type = forbidden
+
+source_modules =
+    waxprep.ci
+
+forbidden_modules =
+    waxprep.main
+    waxprep.composition
+    waxprep.lifecycle
+    waxprep.scheduling
+    waxprep.background
+    waxprep.adapters
+    waxprep.registries
+    waxprep.observability
+    waxprep.middleware
+    waxprep.config
+    waxprep.contracts
+    waxprep.core

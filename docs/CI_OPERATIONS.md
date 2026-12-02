@@ -12,8 +12,17 @@ How to run, read, investigate and re-run the Stage 10 acceptance system.
 | Weekly schedule and push to `main` | `Dependency Security` (`dependency-security.yml`) |
 
 A pull-request run is superseded by a newer run for the same ref
-(`cancel-in-progress`). A `main` run is never cancelled, because its evidence is
-the record for that commit.
+(`cancel-in-progress`). A `main` run is never cancelled by another event: the
+concurrency group includes the event name, so a manual dispatch or a re-run
+cannot cancel the `push` run whose evidence is the record for that commit.
+
+### Local Phase 5 impact report
+
+To compare two commits locally, run `make impact BASE=<full-base-sha>
+HEAD=<full-head-sha>`. This creates `artifacts/impact-report.json`. The report
+is a prioritization aid, not a CI acceptance lane, and it never replaces the
+repository-wide deterministic checks. See [`CHANGED_CODE_IMPACT.md`](CHANGED_CODE_IMPACT.md)
+for report semantics, incomplete-analysis handling and static-import limitations.
 
 ## 2. Reading the result
 

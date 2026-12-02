@@ -19,6 +19,7 @@ agreement for contributors and coding agents: [`AGENTS.md`](AGENTS.md).
 
 - [Quick start](#quick-start)
 - [Commands](#commands)
+- [Branch protection on `main`](#branch-protection-on-main)
 - [Current implementation status](#current-implementation-status)
 - [Architecture](#architecture)
 - [Deliberately not implemented](#deliberately-not-implemented)
@@ -58,8 +59,9 @@ Verified against `pyproject.toml` and `.github/workflows/quality-gate.yml`:
 | Command | What it does |
 |---|---|
 | `make check` | The local quality gate: lint, format check, mypy, Import Linter, contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit, tests, coverage |
+| `make impact BASE=<sha> HEAD=<sha>` | Phase 5 changed-file classification and conservative Python dependency-impact report; does not replace `make check` |
 | `make test` | Full test suite |
-| `make coverage` | Tests with coverage, enforcing `fail_under = 100` |
+| `make coverage` | Tests with coverage, enforcing `fail_under = 100` for line and branch coverage |
 | `make lint` / `make format` | Ruff lint / format check |
 | `make type` | Mypy strict |
 | `make import-linter` | Architecture import contracts |
@@ -67,6 +69,8 @@ Verified against `pyproject.toml` and `.github/workflows/quality-gate.yml`:
 | `make semgrep` | Security pattern scan |
 | `make supply-chain` | Dependency and supply-chain gate |
 | `make ci-audit` | CI workflow integrity audit |
+| `make protection-check REPOSITORY=owner/name` | Verify live `main` protection matches the committed policy |
+| `make protection-apply REPOSITORY=owner/name` | Apply the committed branch protection (needs admin token) |
 | `make sbom` / `make trust` | CycloneDX SBOM / dependency trust report |
 | `make vulture` / `make pyright` | Advisory dead-code / type checks |
 
@@ -77,6 +81,109 @@ exist; they run the same commands.
 uploads evidence artefacts and makes an acceptance decision bound to the exact
 commit. See [`tests/README.md`](tests/README.md) and
 [`docs/CI_ACCEPTANCE_POLICY.md`](docs/CI_ACCEPTANCE_POLICY.md).
+
+---
+
+## Branch protection on `main`
+
+This repository is maintained by **one person**. The protection below is
+deliberately tuned for that: it stops the dangerous things without pretending
+there is a second reviewer to approve them.
+
+### What is enforced
+
+| Setting | Value | Why |
+|---|---|---|
+| Required status check | **`CI Acceptance — Independent Evidence Verification`** | That one job verifies the evidence of every other job, so requiring it is equivalent to requiring the whole gate. |
+| Required approvals | **0** | There is no second person to approve. |
+| Force pushes | **Blocked** | Published history on `main` cannot be rewritten. |
+| Branch deletion | **Blocked** | `main` cannot disappear. |
+| Enforce on admins | **Off** | Escape hatch. See "If you must push directly" below. |
+| Strict / up-to-date branch | **Off** | The gate already runs on the PR head; strict would re-run everything after every merge. |
+
+### The one thing that will stop you pushing
+
+If you see an error like this:
+
+```
+remote: error: GH006: Protected branch update failed for refs/heads/main.
+remote: error: Required status check "CI Acceptance — Independent Evidence Verification" is expected.
+```
+
+it means an update to `main` arrived without a successful `CI Acceptance` run
+for that commit, and the writer was **not** an admin — a collaborator pushing
+a branch, a bot, or a merge attempt before CI finished. Nothing is broken:
+either wait for the check, or push as the admin (see below).
+
+### How to push — the normal path
+
+Open a pull request. CI runs automatically on the PR; when
+`CI Acceptance` turns green, merge.
+
+```bash
+git switch -c my-change
+# ... edit ...
+git add -A && git commit -m "feat: my change"
+git push -u origin my-change
+gh pr create --base main --head my-change --fill
+# wait for CI, then:
+gh pr merge --merge --delete-branch
+```
+
+Merging through GitHub creates the merge commit **on the server**, so the
+required check applies to the PR head — this is why the normal path is not
+blocked by the required check.
+
+### If you must push directly (emergency)
+
+`enforce_admins` is **off**, and that is what makes this workable for one
+person: an admin is exempt from the required-check gate. You — or anyone
+holding your access token — can therefore push straight to `main` when you
+genuinely need to. Force-push and deletion stay blocked regardless.
+
+If a direct push is rejected anyway (for example because GitHub decided the
+commit's check had not run), you have three options:
+
+1. **Preferred — re-run the gate, then push.** Run the acceptance workflow on
+   the commit you are pushing, and let it finish green.
+2. **Change the policy deliberately.** Edit
+   [`.github/branch-protection.json`](.github/branch-protection.json) and apply
+   it (below). The change is visible in review, which is the point.
+3. **Temporarily remove the requirement** via GitHub → *Settings → Branches →
+   `main` → Edit*. Put it back afterwards — `protection --check` will tell you
+   if you forgot.
+
+### The policy is a file, so drift is visible
+
+Intended protection lives in [`.github/branch-protection.json`](.github/branch-protection.json).
+Changes to it go through review like any other change.
+
+```bash
+# Verify the live settings match the committed policy (read-only):
+uv run python -m waxprep.ci.cli protection \
+  --repository <owner>/<repo>
+
+# Show the exact request body without sending it:
+uv run python -m waxprep.ci.cli protection \
+  --repository <owner>/<repo> --apply --dry-run
+
+# Apply the committed policy (needs a token with admin on the repo):
+uv run python -m waxprep.ci.cli protection \
+  --repository <owner>/<repo> --apply
+```
+
+`protection` with no `--apply` is the check: it exits `1` and prints `DRIFT:`
+lines when anything differs from the policy. It never reads a token itself —
+`gh` owns the credential.
+
+### Who can push with the maintainer token
+
+Anyone who possesses the repository's access token (a fine-grained PAT with
+**Administration: write** on this repository) can push to `main` in any way the
+settings above allow — because `enforce_admins` is off. That is intentional:
+the token is the maintainer's authority. Treat it like a password, and note its
+expiry date. If that token leaks, rotate it before anything else; protection
+settings do not help against a stolen admin token.
 
 ---
 
@@ -101,6 +208,7 @@ Verified against the code at this commit. Labels follow
 | Background execution: job registry, submission boundary, Taskiq adapter, worker entrypoint | Implemented, Taskiq behind **optional extra** | `background/`, `worker.py` |
 | Scheduling: recurrence, occurrence identity, store seam, claim/lease, dispatch handoff, `waxprep-scheduler` | Implemented; **in-memory store is volatile**; no product schedules | `scheduling/`, `scheduler.py`, `docs/SCHEDULING.md` |
 | CI quality gate with evidence-bound acceptance | Implemented | `.github/workflows/`, `docs/CI_ACCEPTANCE_POLICY.md` |
+| Changed-code classification and Python dependency impact | Implemented as a local report; CI lane/evidence integration is Phase 10 | `waxprep.ci.cli impact`, `docs/CHANGED_CODE_IMPACT.md` |
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | Database, migrations, durable adapters | **Not implemented** | — |

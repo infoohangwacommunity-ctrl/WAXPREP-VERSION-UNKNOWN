@@ -15,11 +15,17 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from hypothesis import settings
 
+# Import registers the "deep" profile; loading makes it the default for every
+# property test, replacing the former per-test @settings(...) decorators.
+from tests import hypothesis_profile as _hypothesis_profile  # noqa: F401
 from waxprep.main import get_app
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelRegistry
 from waxprep.registries.tool import ToolRegistry
+
+settings.load_profile("deep")
 
 # ---------------------------------------------------------------------------
 # Markers

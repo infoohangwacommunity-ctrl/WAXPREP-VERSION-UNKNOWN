@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from tests.support.stores import started_store
 from waxprep.scheduling.errors import ScheduleDefinitionError
 from waxprep.scheduling.memory import InMemoryScheduleStore
 from waxprep.scheduling.models import (
@@ -366,7 +367,7 @@ class TestManagerEdgeCases:
             from waxprep.scheduling.clock import FrozenClock
 
             manager = ScheduleManager(
-                store=InMemoryScheduleStore.started_for_testing(), clock=FrozenClock(START)
+                store=started_store(InMemoryScheduleStore), clock=FrozenClock(START)
             )
             assert await manager.materialise(()) == ()
 
@@ -377,7 +378,7 @@ class TestManagerEdgeCases:
             from waxprep.scheduling.clock import FrozenClock
 
             manager = ScheduleManager(
-                store=InMemoryScheduleStore.started_for_testing(), clock=FrozenClock(START)
+                store=started_store(InMemoryScheduleStore), clock=FrozenClock(START)
             )
             await manager.create(
                 ScheduleSpec(
@@ -436,7 +437,7 @@ class TestRecurrenceFinishedBranches:
                 return "x"
 
         return SchedulingRuntime(
-            store=InMemoryScheduleStore.started_for_testing(),
+            store=started_store(InMemoryScheduleStore),
             dispatcher=DueOccurrenceDispatcher(_Null()),
         )
 
