@@ -4,6 +4,8 @@
 **Role:** Current run instructions and evidence record for Phase 6 of [`the task`](../the%20task)
 **Initial manual-pilot commit:** `8aa4569b54351c5a70e198956c0c03684950dfb5`
 **Initial manual run:** `waxprep-phase6-mutmut-core-pure-8aa4569-01`
+**Runner-validation commit:** `3ec5b9679d3708fe269f0c9da4267a80afd03c99`
+**Runner-validation run:** `waxprep-mutmut-3ec5b9679d37-39a64b0f38f0`
 
 ## Decision
 
@@ -36,7 +38,7 @@ The optional extra is explicit: `uv sync --extra dev --extra mutation --frozen`;
 | Incremental behavior | Documents cached per-function results and test-change invalidation; a no-source-change rerun reused the pilot's mutant outcomes. | Not evaluated in this pilot. |
 | Result semantics | Distinguishes killed, survived, timeout, no-tests, skipped, suspicious, segfault, interrupted, not-checked, and type-check-caught outcomes. Equivalence still requires human review. | Not evaluated in this pilot. |
 | License / provenance | BSD-3-Clause. The 3.10.0 PyPI files had no provenance attestation at inspection time. The isolated `pip-audit` run found no known vulnerabilities. | MIT. PyPI reported full provenance for both 8.9.0 artifacts. |
-| Maturity / cost | PyPI labels the project Beta. Version 3.10.0 was uploaded on 2026-12-02, so it is a very recent release. The isolated environment added mutmut plus five supporting packages not in the repository lock. | Also labelled Beta; version 8.9.0 was released 2026-11-10. Its actual dependency/runtime cost was not measured here. |
+| Maturity / cost | PyPI labels the project Beta. Version 3.10.0 was uploaded on 2026-12-02, so it is a very recent release. It is pinned in an opt-in extra; its five additional supporting packages are in `uv.lock` but are not installed by the normal dev extra or CI. | Also labelled Beta; version 8.9.0 was released 2026-11-10. Its actual dependency/runtime cost was not measured here. |
 
 **Selection:** mutmut was chosen for the small experiment because it explicitly declares Python 3.14 support, has a documented pytest runner, isolated process modes, resumable per-function caching, and an inspectable result set. Cosmic Ray remains a candidate for later comparison, especially if PyPI provenance or mutmut's fresh Beta release becomes a blocker; it was not represented as Python-3.14-compatible without a direct test.
 
@@ -68,7 +70,7 @@ The pilot source SHA and run identifier are recorded above because mutmut's cons
 
 ## Results
 
-The initial direct-tool experiment generated **29 mutants** for the four functions and finished in about **13 seconds** (mutmut reported 3.63 mutations/second). The repeat run against the unchanged source took about **6 seconds**; it repeated collection and clean tests but did not execute the already cached mutants. The repeatable runner is being validated against its committed implementation; its exact source commit, run id and outcomes will be appended after that run.
+The initial direct-tool experiment generated **29 mutants** for the four functions and finished in about **13 seconds** (mutmut reported 3.63 mutations/second). The repeat run against the unchanged source took about **6 seconds**; it repeated collection and clean tests but did not execute the already cached mutants. The committed repeatable runner was then exercised end to end on CPython 3.14.3 / pytest 9.2.0 / mutmut 3.10.0 at source commit `3ec5b9679d3708fe269f0c9da4267a80afd03c99`, run ID `waxprep-mutmut-3ec5b9679d37-39a64b0f38f0`. It completed in **22.85 seconds** and generated 29 mutants: **28 killed, 1 survived, 0 timed out, 0 invalid, 0 undetermined**. The runner saved the survivor's diff in its JSON report and set `review_required: true`. The earlier manual run and the reproducible runner returned the same outcome counts.
 
 | WaxPrep assessment | Raw mutmut result | Count | Notes |
 |---|---|---:|---|
@@ -88,9 +90,16 @@ The initial direct-tool experiment generated **29 mutants** for the four functio
 + words = re.findall(r"[a-za-z0-9]+", text.lower())
 ```
 
-The input is converted to lowercase before matching, so the uppercase range is unreachable. The new pattern's duplicated lowercase range recognizes the same characters; this mutant is equivalent for the function's declared transformation. The surviving ID and source span remain inspectable through mutmut's result database. This is a human-reviewed equivalence judgment, not a tool conclusion or a rule for automatically waiving future survivors.
+The input is converted to lowercase before matching, so the uppercase range is unreachable. The new pattern's duplicated lowercase range recognizes the same characters; this mutant is equivalent for the function's declared transformation. The surviving ID, source span, and diff are preserved in the runner's JSON evidence report. This is a human-reviewed equivalence judgment, not a tool conclusion or a rule for automatically waiving future survivors.
 
 The pilot does **not** claim a 100% mutation score, exhaustive defect detection, or that all generated survivors are equivalent. It reports the raw survivor separately from the disposition after review.
+
+### Verification of the runner change
+
+- `tests/unit/test_mutation_pilot.py` plus `tests/regression/test_ci_inventory.py`: **61 passed**.
+- Ruff lint and formatting, mypy for the runner and inventory module, contract schema/compatibility checks, Import Linter (11 kept, 0 broken), workflow audit, repository inventory (285 tracked, 0 unclassified), dependency trust audit (0 vulnerabilities), and `pip-audit` for the optional environment: passed.
+- Semgrep: **0 findings**; 8 files were partially analyzed by the tool and 3 configured exclusions were skipped.
+- The full suite with 100% coverage was attempted with 4 workers, but the local run exceeded the 150-second execution window without returning a summary. It is **not** reported as passing; exact-head CI/acceptance is required.
 
 ## Compatibility, limits, and follow-up decision
 
@@ -98,7 +107,7 @@ The pilot does **not** claim a 100% mutation score, exhaustive defect detection,
 - The first setup attempt intentionally revealed two configuration hazards: selecting a single file as `source_paths` copied too little of the package for the root `conftest.py`, and inherited pytest coverage options caused a focused stats run to fail its repository-wide threshold. Copying the whole source tree while limiting `only_mutate`, and using mutmut's `--no-cov` argument for this isolated run, resolved both without altering project coverage policy.
 - mutmut's result model has no dedicated per-mutant `invalid` or `equivalent` status. Generation failure is a campaign failure; suspicious, segfault, skipped, no-tests, interrupted, and not-checked results must remain undetermined. Equivalence is a separate manual review disposition.
 - Only a small pure module was tested. This does not establish safety for async tests, subprocess-dependent tests, stateful code, the full repository, other operating systems, or GitHub-hosted runners. Timeout behavior and failed mutant-generation behavior were not deliberately injected in this pilot.
-- The package's license is compatible, and the isolated dependency audit reported no known vulnerabilities. However, the just-published Beta release lacked PyPI provenance at inspection time. The pilot does not add this tool to `pyproject.toml`/`uv.lock` or the CI image; doing so would add transitive packages to routine setup. Any broader adoption needs a separately reviewed dependency/supply-chain decision, validation on the actual CI runner, explicit invalid/undetermined handling, and a bounded runtime policy.
+- The package's license is compatible, and the isolated dependency audit reported no known vulnerabilities. However, the just-published Beta release lacked PyPI provenance at inspection time. Mutmut is pinned in an explicit `mutation` extra and `uv.lock`; it is not installed by the normal dev extra or CI. Any broader adoption needs a separately reviewed dependency/supply-chain decision, validation on the actual CI runner, explicit invalid/undetermined handling, and a bounded runtime policy.
 - No mutation score threshold or blocking policy is proposed. The task file calls for a measured pilot before any such policy.
 
 ## Sources

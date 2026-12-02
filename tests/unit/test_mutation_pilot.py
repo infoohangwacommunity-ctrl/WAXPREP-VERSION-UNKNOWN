@@ -141,6 +141,30 @@ def test_outcome_summary_keeps_all_required_categories() -> None:
 
 
 @pytest.mark.unit
+def test_clean_checkout_is_commit_bound_and_dirty_checkout_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(
+        ["git", "-C", str(root), "config", "user.name", "mutation-pilot-test"], check=True
+    )
+    subprocess.run(
+        ["git", "-C", str(root), "config", "user.email", "mutation-pilot@example.invalid"],
+        check=True,
+    )
+    (root / "tracked.txt").write_text("committed\\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(root), "add", "tracked.txt"], check=True)
+    subprocess.run(["git", "-C", str(root), "commit", "-qm", "fixture"], check=True)
+
+    commit = mutation_pilot._verify_clean_checkout(root)
+    assert len(commit) == 40
+
+    (root / "untracked.txt").write_text("not committed\\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="dirty checkout"):
+        mutation_pilot._verify_clean_checkout(root)
+
+
+@pytest.mark.unit
 def test_target_paths_must_be_safe_and_in_their_allowed_tree() -> None:
     assert (
         mutation_pilot.validate_repo_path("src/waxprep/core/pure.py", root="src")
