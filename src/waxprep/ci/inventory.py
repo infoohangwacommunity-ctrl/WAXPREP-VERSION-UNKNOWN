@@ -323,11 +323,22 @@ def default_registry() -> ClassifierRegistry:
         ClassificationRule(
             name="python-other",
             patterns=("*.py",),
-            exclude=("src/*", "tests/*"),
+            exclude=("src/*", "tests/*", "scripts/*"),
             methods=(
                 VerificationMethod.SYNTAX,
                 VerificationMethod.LINT,
                 VerificationMethod.TYPECHECK,
+            ),
+            categories=(FileCategory.PYTHON,),
+        ),
+        ClassificationRule(
+            name="python-maintenance-tools",
+            patterns=("scripts/*.py",),
+            methods=(
+                VerificationMethod.SYNTAX,
+                VerificationMethod.LINT,
+                VerificationMethod.TYPECHECK,
+                VerificationMethod.TEST,
             ),
             categories=(FileCategory.PYTHON,),
         ),

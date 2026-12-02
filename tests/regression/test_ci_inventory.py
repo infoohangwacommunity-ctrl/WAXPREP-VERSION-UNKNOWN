@@ -128,6 +128,23 @@ def test_classify_verified_when_a_rule_matches() -> None:
     assert VerificationMethod.BRANCH_COVERAGE in record.methods
 
 
+def test_classify_maintenance_script_for_its_real_checks() -> None:
+    record = classify(
+        "scripts/mutation_pilot.py",
+        FileKind.TEXT,
+        registry=default_registry(),
+        policy=default_policy(),
+    )
+
+    assert record.disposition is Disposition.VERIFIED
+    assert set(record.methods) == {
+        VerificationMethod.SYNTAX,
+        VerificationMethod.LINT,
+        VerificationMethod.TYPECHECK,
+        VerificationMethod.TEST,
+    }
+
+
 def test_classify_reviewed_uses_policy_reason() -> None:
     record = classify(
         "LICENSE",

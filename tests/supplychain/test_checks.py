@@ -381,16 +381,20 @@ def test_review_license_blocks_until_explicitly_accepted(tmp_path: Path) -> None
     assert "SC-009" in codes(blocked)
     assert not blocked.passed
 
-    accepted = assess(
-        write_project(
-            tmp_path / "accepted",
-            packages=(lock_entry("alpha", "1.2.3"),),
-            license_policy=(
-                'approved = ["MIT"]\nreview = ["MPL-2.0"]\nprohibited = ["GPL-3.0-only"]\n'
-                '[reviewed]\n"MPL-2.0" = "accepted for the test fixture"\n'
-            ),
-            review=("MPL-2.0",),
+    accepted_root = write_project(
+        tmp_path / "accepted",
+        packages=(lock_entry("alpha", "1.2.3"),),
+        license_policy=(
+            'approved = ["MIT"]\nreview = ["MPL-2.0"]\nprohibited = ["GPL-3.0-only"]\n'
+            '[reviewed]\n"MPL-2.0" = "accepted for the test fixture"\n'
         ),
+        review=("MPL-2.0",),
+    )
+    (accepted_root / ".github" / "dependency-review-config.yml").write_text(
+        "allow_licenses:\n  - MIT\n  - MPL-2.0\n", encoding="utf-8"
+    )
+    accepted = assess(
+        accepted_root,
         today=TODAY,
         audit=lambda: controlled_audit(),
         license_reader=mpl,
@@ -446,7 +450,7 @@ def test_dependency_review_allow_list_must_not_omit_approved(project: Path) -> N
         online=False,
     )
     message = next(finding.message for finding in assessment.findings if finding.code == "SC-019")
-    assert "approved but not allowed: MIT" in message
+    assert "accepted but not allowed: MIT" in message
     assert not assessment.passed
 
 

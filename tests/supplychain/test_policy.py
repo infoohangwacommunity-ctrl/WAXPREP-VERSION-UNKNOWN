@@ -307,9 +307,14 @@ def test_reviewed_license_validation(tmp_path: Path, licenses: str, message: str
 def test_dependency_review_allow_list_matches_repository_policy() -> None:
     allowed = dependency_review_licenses(Path(".github/dependency-review-config.yml"))
     policy = load_policy(Path("."))
-    assert set(allowed) == set(policy.licenses.approved)
-    assert "MPL-2.0" not in allowed
+    assert set(allowed) == set(policy.licenses.approved) | set(policy.licenses.reviewed)
+    assert "MPL-2.0" in allowed
+    assert "Python-2.0" in allowed
+    assert "Python-2.0" not in policy.licenses.approved
+    assert policy.licenses.classify("Apache-2.0 AND MIT AND Python-2.0") is LicenseDecision.REVIEW
     assert policy.licenses.accepted("MPL-2.0")
+    assert policy.licenses.accepted("Apache-2.0 AND MIT AND Python-2.0")
+    assert "Re-review by 2027-06-30" in policy.licenses.reviewed["Python-2.0"]
 
 
 def test_dependency_review_config_must_be_readable(tmp_path: Path) -> None:

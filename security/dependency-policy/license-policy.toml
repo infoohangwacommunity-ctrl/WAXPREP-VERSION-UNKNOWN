@@ -6,9 +6,10 @@
 # reviewed below.
 #
 # A review-required or unknown licence blocks the gate until an entry in
-# [reviewed] records who accepted it, why, and when to revisit it. The same
-# allow-list must appear in .github/dependency-review-config.yml; the gate
-# fails if the two disagree.
+# [reviewed] records who accepted it, why, and when to revisit it. GitHub's
+# Dependency Review allow-list mirrors approved plus explicitly reviewed IDs;
+# the gate fails if those sets disagree. Reviewed entries remain distinct from
+# generally approved licences and must include a review-by date.
 #
 # This is an engineering policy, not legal advice. WaxPrep is distributed
 # under MIT; the lists reflect that distribution model.
@@ -25,6 +26,7 @@ approved = [
 
 review = [
     "MPL-2.0",
+    "Python-2.0",
 ]
 
 prohibited = [
@@ -36,3 +38,4 @@ prohibited = [
 
 [reviewed]
 "MPL-2.0" = "Accepted 2026-11-25 by WaxPrep Engineering Team: certifi (MPL-2.0) is an unmodified transitive runtime dependency of httpx; file-level copyleft does not change WaxPrep's MIT distribution. Re-review by 2027-06-30."
+"Python-2.0" = "Accepted 2026-12-02 by Oha-Ngwa Community for the optional mutation-testing toolchain: libcst 1.9.0 is a transitive dependency of mutmut, which is isolated in the opt-in mutation extra and is not part of the app runtime. Dependency Review reports the package expression as Apache-2.0 AND MIT AND Python-2.0; upstream describes LibCST as MIT-licensed. This project accepts Python-2.0 for this toolchain while preserving upstream license notices; this is not a general legal opinion. Re-review by 2027-06-30."

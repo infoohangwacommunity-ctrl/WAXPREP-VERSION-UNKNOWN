@@ -45,6 +45,11 @@ telemetry = [
 background = [
     "taskiq>=0.13.0",
 ]
+# Stage 6 mutation pilot only. This explicit opt-in does not add the tool to the
+# normal dev environment, runtime dependencies, or CI quality-gate workflow.
+mutation = [
+    "mutmut==3.10.0",
+]
 dev = [
     "mypy>=1.8.0",
     "pyright>=1.1.0",

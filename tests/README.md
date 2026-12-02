@@ -22,6 +22,7 @@ Hermetic, isolated, deterministic tests.
 > a job in the CI test matrix (see [CI Workflow](#ci-workflow)); the tests also
 > run under the full-suite coverage job.
 >
+
 > `tests/regression/` also covers repository inventory and Phase 5 impact
 > analysis. `test_ci_inventory.py` proves tracked files are classified by a rule or
 > an explicit reviewed disposition; unknown categories remain `unclassified`.
@@ -41,6 +42,9 @@ Hermetic, isolated, deterministic tests.
 >
 > `tests/detector/` has no category marker and is not a matrix job; it runs only
 > in the full-suite coverage job.
+
+`scripts/*.py` maintenance tools have their own inventory rule for syntax, lint,
+type-check and focused tests; they are not production-coverage targets.
 
 Two files under `tests/integration/` (`test_exception_handler_pattern.py`, `test_final_coverage.py`) cover pattern documentation and final coverage assertions respectively.
 
@@ -264,9 +268,10 @@ tests the machinery itself so it cannot quietly stop modelling what it claims.
 ## Experimental mutation-testing pilot
 
 A bounded Phase 6 evaluation of mutmut 3.10.0 ran against one pure production
-module and its focused tests. It is documented in
-[`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](../docs/PHASE_6_MUTATION_TESTING_PILOT.md).
-The pilot is informational only: mutmut is not a project dependency, CI job, or
-acceptance requirement, and the repository-wide test and coverage checks remain
-unchanged. A raw surviving mutant requires review; it is not automatically
-classified as equivalent.
+module and its focused tests. The repeatable command is `scripts/mutation_pilot.py`;
+its clean-checkout requirements, invocation and evidence format are documented
+in [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](../docs/PHASE_6_MUTATION_TESTING_PILOT.md).
+Install the opt-in tool only for this work with `uv run --extra dev --extra mutation`.
+It is not in the normal dev extra or CI acceptance path, and repository-wide
+tests and coverage remain unchanged. A raw surviving mutant requires review; it
+is not automatically classified as equivalent.
