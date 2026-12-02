@@ -33,12 +33,35 @@ def coverage_xml(
     rate: str | None = "1.0",
     branch_rate: str | None = "1.0",
     root: str = "coverage",
+    lines_valid: int | None = None,
+    lines_covered: int | None = None,
+    branches_valid: int | None = None,
+    branches_covered: int | None = None,
 ) -> Path:
+    """Write a coverage.py-shaped report.
+
+    Real ``coverage.xml`` always carries the covered/valid counts alongside the
+    rates. By default the counts are consistent with the requested rates so the
+    fixture mirrors a genuine report; pass explicit counts to build a report
+    whose stated rate contradicts its own counters.
+    """
     attributes = ""
     if rate is not None:
         attributes += f' line-rate="{rate}"'
     if branch_rate is not None:
         attributes += f' branch-rate="{branch_rate}"'
+    if lines_valid is not None or lines_covered is not None:
+        valid = 10000 if lines_valid is None else lines_valid
+        covered = lines_covered
+        if covered is None and rate is not None:
+            covered = round(float(rate) * valid)
+        attributes += f' lines-valid="{valid}" lines-covered="{covered}"'
+    if branches_valid is not None or branches_covered is not None:
+        valid = 10000 if branches_valid is None else branches_valid
+        covered = branches_covered
+        if covered is None and branch_rate is not None:
+            covered = round(float(branch_rate) * valid)
+        attributes += f' branches-valid="{valid}" branches-covered="{covered}"'
     path.write_text(f'<?xml version="1.0" ?><{root}{attributes}></{root}>', encoding="utf-8")
     return path
 
@@ -384,6 +407,77 @@ def test_branch_rate_above_one_is_rejected(tmp_path: Path) -> None:
         validate_coverage_xml(path)
 
 
+# ── Counter consistency: a rate that contradicts its own counts is not evidence ──
+
+
+def test_line_rate_contradicted_by_counts_is_rejected(tmp_path: Path) -> None:
+    # Claims 100% lines while covering 3 of 1000 — the exact forgery shape.
+    path = coverage_xml(
+        tmp_path / "coverage.xml",
+        rate="1.0",
+        lines_valid=1000,
+        lines_covered=3,
+        branches_valid=500,
+        branches_covered=500,
+    )
+
+    with pytest.raises(EvidenceError, match="line-rate=1.0 .* contradicts its own counters"):
+        validate_coverage_xml(path)
+
+
+def test_branch_rate_contradicted_by_counts_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(
+        tmp_path / "coverage.xml",
+        branch_rate="1.0",
+        lines_valid=100,
+        lines_covered=100,
+        branches_valid=500,
+        branches_covered=7,
+    )
+
+    with pytest.raises(EvidenceError, match="branch-rate=1.0 .* contradicts its own counters"):
+        validate_coverage_xml(path)
+
+
+def test_consistent_counts_are_accepted(tmp_path: Path) -> None:
+    validate_coverage_xml(
+        coverage_xml(
+            tmp_path / "coverage.xml",
+            lines_valid=1000,
+            lines_covered=1000,
+            branches_valid=400,
+            branches_covered=400,
+        )
+    )
+
+
+def test_coverage_report_without_branch_measurement_is_rejected(tmp_path: Path) -> None:
+    # Zero branches measured is not 100% branch coverage — it is no evidence.
+    path = coverage_xml(
+        tmp_path / "coverage.xml",
+        lines_valid=100,
+        lines_covered=100,
+        branches_valid=0,
+        branches_covered=0,
+    )
+
+    with pytest.raises(EvidenceError, match="no branches were measured"):
+        validate_coverage_xml(path)
+
+
+def test_zero_branch_measurement_passes_only_when_branch_policy_is_off(tmp_path: Path) -> None:
+    validate_coverage_xml(
+        coverage_xml(
+            tmp_path / "coverage.xml",
+            lines_valid=100,
+            lines_covered=100,
+            branches_valid=0,
+            branches_covered=0,
+        ),
+        minimum_branch=None,
+    )
+
+
 def test_nan_policy_minimum_is_rejected(tmp_path: Path) -> None:
     # A nan threshold would make ``rate < nan`` always False and pass anything.
     path = coverage_xml(tmp_path / "coverage.xml")
@@ -473,3 +567,69 @@ def test_sbom_component_without_purl_is_rejected(tmp_path: Path, component: obje
 
     with pytest.raises(EvidenceError, match="without a purl identifier"):
         validate_sbom_json(path)
+
+
+# ── Counter consistency: malformed counters are rejected, not trusted ───────
+
+
+def test_non_integer_counters_are_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(
+        tmp_path / "coverage.xml",
+        rate="1.0",
+        branch_rate="1.0",
+        lines_valid=100,
+        lines_covered=100,
+        branches_valid="lots",  # type: ignore[arg-type]
+        branches_covered=100,
+    )
+
+    with pytest.raises(EvidenceError, match="non-integer"):
+        validate_coverage_xml(path)
+
+
+def test_negative_counters_are_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(
+        tmp_path / "coverage.xml",
+        rate="1.0",
+        branch_rate="1.0",
+        lines_valid=100,
+        lines_covered=-1,
+        branches_valid=100,
+        branches_covered=100,
+    )
+
+    with pytest.raises(EvidenceError, match="negative"):
+        validate_coverage_xml(path)
+
+
+def test_covered_count_above_valid_count_is_rejected(tmp_path: Path) -> None:
+    path = coverage_xml(
+        tmp_path / "coverage.xml",
+        rate="1.0",
+        branch_rate="1.0",
+        lines_valid=10,
+        lines_covered=11,
+        branches_valid=10,
+        branches_covered=10,
+    )
+
+    with pytest.raises(EvidenceError, match="above lines-valid"):
+        validate_coverage_xml(path)
+
+
+def test_non_integer_branch_valid_is_rejected_by_the_zero_branch_check(tmp_path: Path) -> None:
+    # ``branches-valid`` is read twice (consistency and the zero-measurement
+    # check); a non-numeric value must raise EvidenceError from either path,
+    # never a bare ValueError escaping the validator.
+    path = coverage_xml(
+        tmp_path / "coverage.xml",
+        rate="1.0",
+        branch_rate="1.0",
+        lines_valid=100,
+        lines_covered=100,
+        branches_valid="many",  # type: ignore[arg-type]
+        branches_covered=100,
+    )
+
+    with pytest.raises(EvidenceError):
+        validate_coverage_xml(path)

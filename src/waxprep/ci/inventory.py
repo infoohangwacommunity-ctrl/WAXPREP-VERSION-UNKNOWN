@@ -22,6 +22,10 @@ INVENTORY_VERSION = "1"
 CLASSIFIER_VERSION = "1"
 POLICY_VERSION = "1"
 
+#: Seconds to wait for a git query before failing the inventory. A wedged git
+#: (index lock, hung hook, dead network filesystem) must not block acceptance.
+_GIT_TIMEOUT_SECONDS = 60
+
 #: Bytes read from the head of a file to decide text versus binary.
 BINARY_SNIFF_BYTES = 8000
 
@@ -324,11 +328,10 @@ def default_registry() -> ClassifierRegistry:
             patterns=("*.json",),
             methods=(VerificationMethod.SYNTAX,),
         ),
-        ClassificationRule(
-            name="markdown",
-            patterns=("*.md",),
-            methods=(VerificationMethod.DOC_LINK_CHECK,),
-        ),
+        # Markdown is deliberately *not* given a verification method: this
+        # repository has no markdown/link checker to run, so claiming one would
+        # report a check that never executed. Markdown files are handled by the
+        # explicit reviewed disposition below instead.
     ))
 
 
@@ -344,6 +347,10 @@ def default_policy() -> InventoryPolicy:
             ReviewedDisposition(".importlinter", "consumed by import-linter at check time"),
             ReviewedDisposition("the task", "specification document"),
             ReviewedDisposition("review from my team", "external review notes; human review"),
+            ReviewedDisposition(
+                "*.md",
+                "documentation; human review — no link checker is configured in this repository",
+            ),
         ),
         generated=(
             "*.pyc",
@@ -392,8 +399,9 @@ def collect_tracked_files(root: Path) -> tuple[tuple[str, str], ...]:
             capture_output=True,
             text=True,
             check=True,
+            timeout=_GIT_TIMEOUT_SECONDS,
         )
-    except (OSError, subprocess.CalledProcessError) as exc:
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         raise InventoryError(f"cannot enumerate tracked files: {exc}") from exc
 
     tracked: list[tuple[str, str]] = []
@@ -416,8 +424,9 @@ def current_commit(root: Path) -> str:
             capture_output=True,
             text=True,
             check=True,
+            timeout=_GIT_TIMEOUT_SECONDS,
         )
-    except (OSError, subprocess.CalledProcessError) as exc:
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         raise InventoryError(f"cannot determine commit: {exc}") from exc
     commit = completed.stdout.strip()
     if not commit:

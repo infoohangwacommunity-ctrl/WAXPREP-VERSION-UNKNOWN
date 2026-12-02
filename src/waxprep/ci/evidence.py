@@ -246,6 +246,55 @@ def _require_rate(root: ElementTree.Element, attribute: str, path: Path) -> floa
     return rate
 
 
+#: Tolerated absolute difference between a stated rate and the rate derived from
+#: ``covered``/``valid`` counters (coverage.py rounds its own ratios).
+_RATE_TOLERANCE = 1e-4
+
+
+def _require_consistent_rate(
+    root: ElementTree.Element,
+    rate_attribute: str,
+    covered_attribute: str,
+    valid_attribute: str,
+    path: Path,
+) -> None:
+    """Reject a report whose stated rate is contradicted by its own counters.
+
+    A report can otherwise claim ``line-rate="1.0"`` while covering 3 of 1000
+    lines. When the counters are present the rate must agree with them; when
+    they are absent the rate is all the evidence there is and is accepted as
+    before (a report with no counters is not fabricated, merely minimal).
+    """
+    raw_valid = root.get(valid_attribute)
+    raw_covered = root.get(covered_attribute)
+    if raw_valid is None or raw_covered is None:
+        return
+    try:
+        valid = int(raw_valid)
+        covered = int(raw_covered)
+    except ValueError as exc:
+        raise EvidenceError(
+            f"coverage report {path} has non-integer {valid_attribute}/{covered_attribute}"
+        ) from exc
+    if valid < 0 or covered < 0:
+        raise EvidenceError(
+            f"coverage report {path} has negative {valid_attribute}/{covered_attribute}"
+        )
+    if covered > valid:
+        raise EvidenceError(
+            f"coverage report {path} records {covered_attribute}={covered} above "
+            f"{valid_attribute}={valid}"
+        )
+    stated = _require_rate(root, rate_attribute, path)
+    derived = covered / valid if valid else (1.0 if stated == 1.0 else 0.0)
+    if abs(stated - derived) > _RATE_TOLERANCE:
+        raise EvidenceError(
+            f"coverage report {path} records {rate_attribute}={stated!r} but "
+            f"{covered_attribute}/{valid_attribute}={covered}/{valid} yields "
+            f"{derived!r}; the rate contradicts its own counters"
+        )
+
+
 def _validated_minimum(minimum: float, name: str) -> float:
     """Reject a policy threshold that is not a finite rate in [0.0, 1.0].
 
@@ -290,6 +339,7 @@ def validate_coverage_xml(
         )
 
     rate = _require_rate(root, COVERAGE_RATE_ATTRIBUTE, path)
+    _require_consistent_rate(root, COVERAGE_RATE_ATTRIBUTE, "lines-covered", "lines-valid", path)
     if rate < minimum:
         raise EvidenceError(
             f"coverage report {path} records {COVERAGE_RATE_ATTRIBUTE}={rate!r}, "
@@ -300,6 +350,15 @@ def validate_coverage_xml(
         return
 
     branch_rate = _require_rate(root, COVERAGE_BRANCH_RATE_ATTRIBUTE, path)
+    _require_consistent_rate(
+        root, COVERAGE_BRANCH_RATE_ATTRIBUTE, "branches-covered", "branches-valid", path
+    )
+    measured = root.get("branches-valid")
+    if measured is not None and int(measured) == 0:
+        raise EvidenceError(
+            f"coverage report {path} records branches-valid=0: no branches were "
+            "measured, so branch coverage is unproven rather than complete"
+        )
     if branch_rate < minimum_branch:
         raise EvidenceError(
             f"coverage report {path} records {COVERAGE_BRANCH_RATE_ATTRIBUTE}={branch_rate!r}, "

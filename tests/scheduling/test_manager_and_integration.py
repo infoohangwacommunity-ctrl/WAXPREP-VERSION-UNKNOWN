@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from tests.support.stores import started_store
 from waxprep.composition import CompositionRoot
 from waxprep.config import Settings, settings
 from waxprep.contracts.envelopes import MessageEnvelope
@@ -65,7 +66,7 @@ def manager(clock: FrozenClock | None = None) -> ScheduleManager:
     behaviour, so they hand the manager a store that is already started.
     """
     return ScheduleManager(
-        store=InMemoryScheduleStore.started_for_testing(), clock=clock or FrozenClock(START)
+        store=started_store(InMemoryScheduleStore), clock=clock or FrozenClock(START)
     )
 
 
@@ -210,7 +211,7 @@ class TestManager:
         """
 
         async def scenario():
-            store = InMemoryScheduleStore.started_for_testing()
+            store = started_store(InMemoryScheduleStore)
             m = ScheduleManager(store=store, clock=FrozenClock(START))
             await m.materialise((interval_spec(seconds=3600),))
             await m.delete("waxprep.test.schedule")
@@ -223,7 +224,7 @@ class TestManager:
 
     def test_a_deleted_schedule_can_be_deliberately_recreated(self):
         async def scenario():
-            store = InMemoryScheduleStore.started_for_testing()
+            store = started_store(InMemoryScheduleStore)
             m = ScheduleManager(store=store, clock=FrozenClock(START))
             await m.materialise((interval_spec(seconds=3600),))
             await m.delete("waxprep.test.schedule")
@@ -240,7 +241,7 @@ class TestManager:
         """A name that was never materialised and never deleted must be created."""
 
         async def scenario():
-            store = InMemoryScheduleStore.started_for_testing()
+            store = started_store(InMemoryScheduleStore)
             m = ScheduleManager(store=store, clock=FrozenClock(START))
             assert await store.is_deleted("waxprep.test.schedule") is False
             report = await m.reconcile((interval_spec(seconds=3600),))
@@ -262,7 +263,7 @@ class TestManager:
                 return False
 
         async def scenario():
-            store = RacingStore.started_for_testing()
+            store = started_store(RacingStore)
             m = ScheduleManager(store=store, clock=FrozenClock(START))
             await m.materialise((interval_spec(seconds=3600),))
             report = await m.reconcile((interval_spec(seconds=60),))

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
+import waxprep.ci.inventory as inventory_module
 from waxprep.ci.inventory import (
     ClassificationRule,
     ClassifierRegistry,
@@ -310,3 +312,78 @@ def test_file_record_verified_property() -> None:
         "src/a.py", FileKind.TEXT, registry=default_registry(), policy=default_policy()
     )
     assert record.verified is True
+
+
+# ── Honesty: a method must name a check that actually exists ─────────────────
+
+
+def test_markdown_is_reviewed_not_verified_by_a_nonexistent_tool() -> None:
+    # The repository has no markdown link checker, so claiming markdown is
+    # "verified" would report a false method. It is an explicit reviewed
+    # disposition instead, and the reason says so.
+    record = classify(
+        "docs/GUIDE.md",
+        FileKind.TEXT,
+        registry=default_registry(),
+        policy=default_policy(),
+    )
+
+    assert record.verified is False
+    assert record.disposition is Disposition.REVIEWED
+    assert "link" in record.reason.lower()
+
+
+def test_no_verification_method_names_a_tool_the_repository_lacks() -> None:
+    # Guard against inventing a method that no command in the repository ever
+    # executes. The repository has no markdown link checker, so ``DOC_LINK_CHECK``
+    # must never be reachable from the default rules; if one is ever added, this
+    # test forces the corresponding command to exist first.
+    root = Path(__file__).resolve().parents[2]
+    haystack = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (
+            root / "Makefile",
+            root / "justfile",
+            root / ".github" / "workflows" / "quality-gate.yml",
+        )
+    )
+    assert "doc-link-check" not in haystack, (
+        "a doc-link-check method was wired up but no link-check command exists"
+    )
+    for entry in build_report(root).entries:
+        assert VerificationMethod.DOC_LINK_CHECK not in entry.methods
+
+
+# ── Robustness: a hung git must not block the gate forever ──────────────────
+
+
+def test_git_calls_are_given_an_explicit_timeout() -> None:
+    # Both subprocess invocations must pass a timeout; without one a wedged git
+    # (index lock, network filesystem, hook) blocks acceptance indefinitely.
+    source = inspect.getsource(inventory_module)
+    calls = [chunk for chunk in source.split("subprocess.run(") if chunk.strip()]
+    assert len(calls) == 3  # module docstring, collect_tracked_files, current_commit
+    for chunk in calls[1:]:
+        assert "timeout=_GIT_TIMEOUT_SECONDS" in chunk, "a git subprocess call has no timeout"
+
+
+# ── Test-only affordances must not live in production classes ───────────────
+
+
+def test_schedule_store_has_no_test_only_constructor() -> None:
+    # A ``started_for_testing`` classmethod on the production store bypasses its
+    # own lifecycle guard. Test scaffolding belongs in ``tests/support``; the
+    # helper there drives the real ``start()`` instead.
+    from waxprep.scheduling.memory import InMemoryScheduleStore
+
+    assert not hasattr(InMemoryScheduleStore, "started_for_testing")
+
+
+def test_the_test_support_helper_still_produces_a_started_store() -> None:
+    from tests.support.stores import started_store
+    from waxprep.scheduling.memory import InMemoryScheduleStore
+
+    store = started_store()
+
+    assert isinstance(store, InMemoryScheduleStore)
+    assert store.started is True

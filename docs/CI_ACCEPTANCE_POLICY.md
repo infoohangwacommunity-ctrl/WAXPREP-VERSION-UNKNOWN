@@ -36,6 +36,8 @@ The rule set that decides whether a commit is accepted. Implemented in
 | The checked-out revision differs from `github.sha` | Rejected |
 | Coverage XML is missing, malformed, wrong root or `line-rate` below 1.0 | Rejected |
 | Coverage XML has no `branch-rate`, or `branch-rate` below 1.0 | Rejected |
+| Coverage XML's stated rate contradicts its own `covered`/`valid` counters | Rejected |
+| Coverage XML reports `branches-valid=0` while branch policy is active | Rejected |
 | SBOM is missing, not CycloneDX, empty or has components without `purl` | Rejected |
 | An advisory check executed and passed | Accepted, no warning |
 | An advisory check executed and failed | Accepted, warning `failed` |
@@ -81,6 +83,12 @@ reported as `unclassified`, and a tracked generated artifact is reported as
 `generated`; either makes the inventory **fail**. An unknown category is never
 treated as safe. The report records the classifier version, policy version and
 the exact commit it describes.
+
+The inventory is a **classification** step: it records which verification
+methods apply to a file; it does not itself execute them (the blocking gate
+does). A method may only be recorded when this repository actually runs it — for
+example, markdown is reported as `reviewed` rather than `verified` because no
+link checker is configured here.
 
 A record is also checked internally, so that a malformed file can never be read
 as success:
