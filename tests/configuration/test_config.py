@@ -567,11 +567,37 @@ class TestApplicationUsesValidatedConfiguration:
     """The application uses the validated configuration when starting."""
 
     def test_settings_are_imported_by_main(self) -> None:
-        """main.py imports the settings singleton from config.py."""
+        """main.py exposes the live ``waxprep.config`` settings singleton."""
+        import waxprep.config as config_module
         from waxprep.main import settings as main_settings
 
         assert main_settings is not None
-        assert isinstance(main_settings, Settings)
+        # Compare against the *live* class: a reload elsewhere in the suite
+        # replaces the class object, and this assertion must not go stale.
+        assert isinstance(main_settings, config_module.Settings)
+
+    def test_main_settings_stays_bound_to_the_live_config_module(self) -> None:
+        """A ``waxprep.config`` reload must not leave ``main.settings`` stale.
+
+        Reloading ``waxprep.config`` creates a **new** ``Settings`` class object,
+        so any instance ``main`` imported earlier is no longer an instance of
+        ``waxprep.config.Settings``. That made other tests fail depending on
+        order. The reload tests must rebind ``main.settings`` to the reloaded
+        singleton; this pins the invariant they have to preserve.
+        """
+        import importlib
+
+        import waxprep.config as config_module
+        import waxprep.main as main_module
+
+        try:
+            importlib.reload(config_module)
+            main_module.settings = config_module.settings
+            assert isinstance(main_module.settings, config_module.Settings)
+        finally:
+            # Restore a coherent module/instance pair for whatever runs next.
+            importlib.reload(config_module)
+            main_module.settings = config_module.settings
 
     def test_settings_environment_reachable_from_main(self) -> None:
         """The main module's settings instance exposes the environment."""
@@ -627,15 +653,21 @@ class TestWarningOutput:
         # Import first (so the module exists), then reload to trigger detection
         import waxprep.config as config_module
 
-        importlib.reload(config_module)
-        # Keep main.settings pointing at the reloaded singleton used by the app.
-        main_module.settings = config_module.settings
+        try:
+            importlib.reload(config_module)
+            # Keep main.settings pointing at the reloaded singleton used by the app.
+            main_module.settings = config_module.settings
 
-        captured = capsys.readouterr()
-        assert "WAXPREP_CONFIG_WARNING" in captured.err
-        assert "WAXPREP_PORRT" in captured.err
-        assert "WAXPREP_PORT" in captured.err
-        assert "9999" not in captured.err
+            captured = capsys.readouterr()
+            assert "WAXPREP_CONFIG_WARNING" in captured.err
+            assert "WAXPREP_PORRT" in captured.err
+            assert "WAXPREP_PORT" in captured.err
+            assert "9999" not in captured.err
+        finally:
+            # Reloading swaps the Settings class object; restore a coherent pair
+            # so later tests see main.settings as an instance of the live class.
+            importlib.reload(config_module)
+            main_module.settings = config_module.settings
 
     def test_no_warning_on_import_when_no_unknown_vars(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
@@ -648,11 +680,15 @@ class TestWarningOutput:
         monkeypatch.delenv("WAXPREP_PORRT", raising=False)
         import waxprep.config as config_module
 
-        importlib.reload(config_module)
-        main_module.settings = config_module.settings
+        try:
+            importlib.reload(config_module)
+            main_module.settings = config_module.settings
 
-        captured = capsys.readouterr()
-        assert "WAXPREP_CONFIG_WARNING" not in captured.err
+            captured = capsys.readouterr()
+            assert "WAXPREP_CONFIG_WARNING" not in captured.err
+        finally:
+            importlib.reload(config_module)
+            main_module.settings = config_module.settings
 
 
 class TestConfigurationSources:

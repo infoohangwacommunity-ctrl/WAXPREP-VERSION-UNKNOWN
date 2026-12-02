@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from tests.support.stores import started_store
 from waxprep.contracts.envelopes import MessageEnvelope
 from waxprep.contracts.models.schedule import ScheduledInvocation
 from waxprep.contracts.validation import dump_contract, validate_contract
@@ -92,7 +93,7 @@ def build(
     owner: str = "test-scheduler",
     lease_seconds: int = 300,
 ) -> tuple[SchedulingRuntime, InMemoryScheduleStore, ScheduleManager]:
-    resolved_store = store or InMemoryScheduleStore.started_for_testing()
+    resolved_store = store or started_store(InMemoryScheduleStore)
     runtime = SchedulingRuntime(
         store=resolved_store,
         dispatcher=DueOccurrenceDispatcher(background),
@@ -476,7 +477,7 @@ class TestLostLease:
 
         async def scenario():
             clock = FrozenClock(START)
-            store = ReclaimingStore.started_for_testing()
+            store = started_store(ReclaimingStore)
             runtime, _s, manager = build(RecordingBackgroundRuntime(), clock=clock, store=store)
             await manager.create(interval_spec())
             acted = await runtime.tick(now=START)
@@ -539,7 +540,7 @@ class TestClockSkewBudget:
         asyncio.run(scenario())
 
     def test_the_runtime_rejects_a_negative_skew_budget(self):
-        store = InMemoryScheduleStore.started_for_testing()
+        store = started_store(InMemoryScheduleStore)
         with pytest.raises(ValueError, match="clock_skew_seconds"):
             SchedulingRuntime(
                 store=store,
@@ -575,7 +576,7 @@ class TestConcurrentProgress:
 
         async def scenario():
             clock = FrozenClock(START)
-            store = RacingStore.started_for_testing()
+            store = started_store(RacingStore)
             runtime, _s, manager = build(RecordingBackgroundRuntime(), clock=clock, store=store)
             await manager.create(interval_spec())
             await runtime.tick(now=START)

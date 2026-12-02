@@ -21,6 +21,7 @@ from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
+from tests.support.stores import started_store
 from waxprep.contracts.envelopes import MessageEnvelope
 from waxprep.scheduling.clock import FrozenClock
 from waxprep.scheduling.dispatch import DueOccurrenceDispatcher
@@ -83,7 +84,7 @@ class SchedulerMachine(RuleBasedStateMachine):
         self._loop = asyncio.new_event_loop()
         self.background = RecordingBackgroundRuntime()
         self.clock = FrozenClock(START)
-        self.store = InMemoryScheduleStore.started_for_testing()
+        self.store = started_store(InMemoryScheduleStore)
         self.manager = ScheduleManager(store=self.store, clock=self.clock)
         self.runtime = SchedulingRuntime(
             store=self.store,

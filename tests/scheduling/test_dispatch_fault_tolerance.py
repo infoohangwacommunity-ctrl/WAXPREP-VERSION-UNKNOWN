@@ -27,6 +27,7 @@ from tests.support.faults import (
     default_registry,
     plan_from_names,
 )
+from tests.support.stores import started_store
 from waxprep.contracts.envelopes import MessageEnvelope
 from waxprep.scheduling.clock import FrozenClock
 from waxprep.scheduling.dispatch import DueOccurrenceDispatcher, make_claim
@@ -74,7 +75,7 @@ class RecordingBackground:
 
 
 def _store() -> InMemoryScheduleStore:
-    return InMemoryScheduleStore.started_for_testing()
+    return started_store(InMemoryScheduleStore)
 
 
 def _runtime(
@@ -125,7 +126,7 @@ def test_two_schedulers_never_both_dispatch_one_occurrence() -> None:
             return await super().claim_occurrence(occurrence)
 
     async def scenario() -> None:
-        store, clock = YieldingStore.started_for_testing(), FrozenClock(START)
+        store, clock = started_store(YieldingStore), FrozenClock(START)
         await _create(store, clock)
         one, two = RecordingBackground(), RecordingBackground()
         first = _runtime(store, clock, one, "scheduler-a")
@@ -384,7 +385,7 @@ def test_a_crash_at_the_finalise_await_does_not_lose_the_occurrence() -> None:
             return await super().finalise_occurrence(occurrence)
 
     async def scenario() -> None:
-        store, clock = CrashOnFinaliseStore.started_for_testing(), FrozenClock(START)
+        store, clock = started_store(CrashOnFinaliseStore), FrozenClock(START)
         await _create(store, clock)
         background = RecordingBackground()
         runtime = _runtime(store, clock, background, "scheduler-a")

@@ -166,11 +166,13 @@ are not part of the acceptance decision. See
 
 ## Property-based tests (Hypothesis)
 
-- The suite uses **one** Hypothesis profile named `deep`, registered in
-  `tests/hypothesis_profile.py` and loaded from `tests/conftest.py`, so every
-  `@given` test inherits it (`max_examples=300`, `deadline=None`). Do not add
-  per-test `@settings(max_examples=…)` unless the test is genuinely slow; if you
-  must, leave a comment explaining why.
+- Two profiles are registered in `tests/hypothesis_profile.py`:
+  - `fast` — deterministic (`derandomize=True`) and cheap; suitable for a
+    blocking gate on every commit.
+  - `deep` — a longer campaign (`max_examples=300`, `deadline=None`).
+  `tests/conftest.py` loads **`deep`**, so day-to-day evidence is the stronger
+  campaign. Do not add per-test `@settings(max_examples=…)` unless the test is
+  genuinely slow; if you must, leave a comment explaining why.
 - Failing examples are stored in `.hypothesis/examples` and replayed
   automatically on the next run. A minimised counterexample may be saved under
   `repro/` for a bug report (both directories are git-ignored).

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
+from tests.support.stores import started_store
 from waxprep.scheduling.clock import FrozenClock, SystemClock
 from waxprep.scheduling.errors import ScheduleDefinitionError, ScheduleStoreError
 from waxprep.scheduling.memory import InMemoryScheduleStore
@@ -226,7 +227,7 @@ class TestRecord:
 class TestInMemoryStoreContract:
     def _store(self) -> InMemoryScheduleStore:
         """A started store: the adapter refuses use before ``start()``."""
-        return InMemoryScheduleStore.started_for_testing()
+        return started_store(InMemoryScheduleStore)
 
     def test_save_get_list_delete(self):
         async def scenario():

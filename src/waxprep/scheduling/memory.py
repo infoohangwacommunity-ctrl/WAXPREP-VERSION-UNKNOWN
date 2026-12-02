@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from typing import Any
 
 from waxprep.scheduling.errors import ScheduleStoreError
 from waxprep.scheduling.models import (
@@ -74,17 +73,6 @@ class InMemoryScheduleStore:
     def durable(self) -> bool:
         """False: this store's state lives in the process and dies with it."""
         return False
-
-    @classmethod
-    def started_for_testing(cls, **kwargs: Any) -> InMemoryScheduleStore:
-        """Build a store that is already started.
-
-        For synchronous test helpers that cannot ``await store.start()``. The
-        lifecycle guard stays active for every other construction path.
-        """
-        store = cls(**kwargs)
-        store._started = True
-        return store
 
     def _require_started(self, operation: str) -> None:
         if not self._started:
