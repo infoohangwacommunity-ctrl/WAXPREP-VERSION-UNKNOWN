@@ -109,8 +109,10 @@ remote: error: GH006: Protected branch update failed for refs/heads/main.
 remote: error: Required status check "CI Acceptance — Independent Evidence Verification" is expected.
 ```
 
-it means you are updating `main` in a way that has no successful
-`CI Acceptance` run for that commit. Protection is working as intended.
+it means an update to `main` arrived without a successful `CI Acceptance` run
+for that commit, and the writer was **not** an admin — a collaborator pushing
+a branch, a bot, or a merge attempt before CI finished. Nothing is broken:
+either wait for the check, or push as the admin (see below).
 
 ### How to push — the normal path
 
@@ -133,11 +135,13 @@ blocked by the required check.
 
 ### If you must push directly (emergency)
 
-`enforce_admins` is **off**, so the repository admin — you, or anyone holding
-your access token — can still push straight to `main`. That is a deliberate
-escape hatch, not a guarantee that a direct push will be accepted: the required
-status check still applies to the branch unless you are bypassing it as an
-admin. If a direct push is rejected, use one of these:
+`enforce_admins` is **off**, and that is what makes this workable for one
+person: an admin is exempt from the required-check gate. You — or anyone
+holding your access token — can therefore push straight to `main` when you
+genuinely need to. Force-push and deletion stay blocked regardless.
+
+If a direct push is rejected anyway (for example because GitHub decided the
+commit's check had not run), you have three options:
 
 1. **Preferred — re-run the gate, then push.** Run the acceptance workflow on
    the commit you are pushing, and let it finish green.
@@ -167,9 +171,9 @@ uv run python -m waxprep.ci.cli protection \
   --repository <owner>/<repo> --apply
 ```
 
-`--check` is the default behaviour: it exits `1` and prints `DRIFT:` lines when
-anything differs from the policy. It does **not** touch the network beyond one
-`gh api` read, and it never reads a token itself — `gh` owns the credential.
+`protection` with no `--apply` is the check: it exits `1` and prints `DRIFT:`
+lines when anything differs from the policy. It never reads a token itself —
+`gh` owns the credential.
 
 ### Who can push with the maintainer token
 
