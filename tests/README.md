@@ -307,3 +307,19 @@ Install the opt-in tool only for this work with `uv run --extra dev --extra muta
 It is not in the normal dev extra or CI acceptance path, and repository-wide
 tests and coverage remain unchanged. A raw surviving mutant requires review; it
 is not automatically classified as equivalent.
+
+## Experimental coverage-guided fuzzing pilot
+
+Phase 8's `scripts/fuzz_pilot.py` is an opt-in, Linux-only Atheris 3.1.0 pilot.
+It fuzzes only the fixed `cron-parser` and `contract-validation` targets with
+tracked seed corpora under `fuzz/corpus/`. Install explicitly with
+`uv sync --extra dev --extra fuzzing --frozen`; use `--seconds`, `--seed`, and an
+output path outside the checkout. The runner archives a clean commit, tests its
+seccomp/network and resource controls, keeps generated corpora/artifacts
+external, and reports/replays/minimizes findings. Atheris and fuzz runs are not
+part of normal CI or the deterministic coverage gate. See
+[`docs/PHASE_8_FUZZING_PILOT.md`](../docs/PHASE_8_FUZZING_PILOT.md) for target
+selection, boundaries, sandbox limits, commands, results and known limitations.
+`tests/unit/test_fuzz_pilot.py` checks allowlisting, corpus bounds, environment
+stripping and the Linux sandbox self-test; the parser regression is separately
+replayed by `tests/scheduling/test_recurrence.py`.

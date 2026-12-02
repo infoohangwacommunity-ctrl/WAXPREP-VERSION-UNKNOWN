@@ -62,6 +62,25 @@ class TestCronParsing:
     def test_supported_syntax_parses(self, expression):
         assert parse_cron(expression).source == expression
 
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "- * * * *",
+            "-5 * * * *",
+            "5- * * * *",
+            "1--2 * * * *",
+            "1//2 * * * *",
+            "1/2/3 * * * *",
+            "/1 * * * *",
+            "*/ * * * *",
+            "-- * * * *",
+            "5-1 * * * *",
+        ],
+    )
+    def test_malformed_range_syntax_raises_typed_definition_error(self, expression):
+        with pytest.raises(ScheduleDefinitionError):
+            parse_cron(expression)
+
     def test_step_from_value_extends_to_maximum(self):
         expression = parse_cron("5/10 * * * *")
         # 5,15,25,35,45,55 — the last value below 60.

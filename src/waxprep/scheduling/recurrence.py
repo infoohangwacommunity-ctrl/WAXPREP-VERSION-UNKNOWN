@@ -65,26 +65,36 @@ def _expand_field(spec: str, low: int, high: int, *, label: str) -> frozenset[in
             raise ScheduleDefinitionError(
                 "cron field contains an empty list element", context={"field": label}
             )
+        components = part.split("/")
+        if len(components) > 2:
+            raise ScheduleDefinitionError(
+                "cron field contains an invalid step", context={"field": label}
+            )
+        base = components[0]
         step = 1
-        if "/" in part:
-            part, _, step_text = part.partition("/")
+        if len(components) == 2:
+            step_text = components[1]
             if not step_text.isdigit() or int(step_text) == 0:
                 raise ScheduleDefinitionError(
                     "cron step must be a positive integer", context={"field": label}
                 )
             step = int(step_text)
-        if "-" in part:
-            start_text, _, end_text = part.partition("-")
-            start, end = int(start_text), int(end_text)
-        elif part.isdigit():
-            start = end = int(part)
-            if step != 1:
-                # ``a/n`` means "from a to max, every n".
-                end = high
-        else:
-            # The character allowlist above leaves only the wildcard here, which
-            # means the whole permitted range.
+        if base == "*":
             start, end = low, high
+        elif base.isdigit():
+            start = int(base)
+            end = high if len(components) == 2 else start
+        elif base.count("-") == 1:
+            start_text, end_text = base.split("-", maxsplit=1)
+            if not start_text.isdigit() or not end_text.isdigit():
+                raise ScheduleDefinitionError(
+                    "cron range must contain two integer bounds", context={"field": label}
+                )
+            start, end = int(start_text), int(end_text)
+        else:
+            raise ScheduleDefinitionError(
+                "cron field contains invalid syntax", context={"field": label}
+            )
         if not (low <= start <= high and low <= end <= high) or start > end:
             raise ScheduleDefinitionError(
                 "cron field is outside its permitted range",
