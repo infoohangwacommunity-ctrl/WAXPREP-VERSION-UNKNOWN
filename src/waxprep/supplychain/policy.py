@@ -88,7 +88,7 @@ class LicensePolicy:
 
     ``approved`` passes, ``review`` requires a human decision and
     ``prohibited`` blocks. Anything not listed is unknown and requires review.
-    Compound expressions are accepted only when every atom is approved.
+    Compound expressions are accepted only when every atom is approved or explicitly reviewed.
     """
 
     approved: frozenset[str]
@@ -276,9 +276,9 @@ def _load_license_policy(path: Path) -> LicensePolicy:
 def dependency_review_licenses(path: Path) -> tuple[str, ...]:
     """Read ``allow_licenses`` from the GitHub Dependency Review config.
 
-    The Dependency Review workflow must never allow a license the internal
-    policy does not approve, or a review-required license could become
-    approved silently in pull requests.
+    A license may appear in the Dependency Review allow-list only when it is
+    generally approved or has an explicit human acceptance in the internal
+    policy. An unreviewed license must never be allowed silently.
 
     Raises:
         PolicyError: when the config cannot be read.

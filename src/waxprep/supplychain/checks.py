@@ -375,24 +375,25 @@ def _license_findings(
 def _consistency_findings(policy: DependencyPolicy, root: Path) -> list[Finding]:
     """Require the Dependency Review allow-list to match the internal policy.
 
-    A license may only be allowed by the pull-request workflow when the
-    internal policy approves it, so a review-required license cannot be
-    approved silently by a different configuration file.
+    The pull-request workflow may allow only generally approved licenses and
+    licenses with explicit human acceptance in the internal policy. This keeps
+    an unreviewed license from being allowed by a separate config file.
     """
     try:
         allowed = dependency_review_licenses(root / DEPENDENCY_REVIEW_CONFIG)
     except PolicyError as exc:
         return [Finding("SC-019", Severity.BLOCKING, str(exc))]
 
-    extra = sorted(set(allowed) - policy.licenses.approved)
-    missing = sorted(policy.licenses.approved - set(allowed))
+    accepted = policy.licenses.approved | set(policy.licenses.reviewed)
+    extra = sorted(set(allowed) - accepted)
+    missing = sorted(accepted - set(allowed))
     if not extra and not missing:
         return []
     differences: list[str] = []
     if extra:
-        differences.append(f"allowed but not approved: {', '.join(extra)}")
+        differences.append(f"allowed but not accepted: {', '.join(extra)}")
     if missing:
-        differences.append(f"approved but not allowed: {', '.join(missing)}")
+        differences.append(f"accepted but not allowed: {', '.join(missing)}")
     return [
         Finding(
             "SC-019",

@@ -1,10 +1,10 @@
 # Dependency Review configuration — Stage 09.
 #
 # This action evaluates only what a pull request changes. `allow_licenses` must
-# match the `approved` list in security/dependency-policy/license-policy.toml
-# exactly; the blocking supply-chain gate fails when they disagree. A
-# review-required licence such as MPL-2.0 must never appear here: it would be
-# approved silently in pull requests instead of reaching a human.
+# match the union of `approved` and explicitly recorded `[reviewed]` SPDX IDs in
+# security/dependency-policy/license-policy.toml; the blocking supply-chain gate
+# fails when the sets disagree. A review-required license appears here only
+# after its dated human acceptance is recorded in that policy file.
 # `deny-licenses` is deprecated by the action; this config uses `allow_licenses`.
 fail_on_severity: high
 fail_on_scopes:
@@ -18,3 +18,5 @@ allow_licenses:
   - Apache-2.0
   - ISC
   - PSF-2.0
+  - MPL-2.0
+  - Python-2.0

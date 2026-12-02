@@ -42,6 +42,12 @@ The optional extra is explicit: `uv sync --extra dev --extra mutation --frozen`;
 
 **Selection:** mutmut was chosen for the small experiment because it explicitly declares Python 3.14 support, has a documented pytest runner, isolated process modes, resumable per-function caching, and an inspectable result set. Cosmic Ray remains a candidate for later comparison, especially if PyPI provenance or mutmut's fresh Beta release becomes a blocker; it was not represented as Python-3.14-compatible without a direct test.
 
+### Reviewed transitive license
+
+The PR's dependency review reported `libcst==1.9.0` with the compound expression `Apache-2.0 AND MIT AND Python-2.0`, which was not on the repository's allow-list. LibCST's PyPI project page and upstream repository describe the project as MIT-licensed; the Python-2.0 term still requires an explicit decision under this repository's policy. On 2026-12-02, Oha-Ngwa Community approved that license for this optional, isolated mutation-tool dependency, with re-review due by 2027-06-30. The recorded decision is in [`license-policy.toml`](../security/dependency-policy/license-policy.toml). The allow-list includes explicitly reviewed IDs only when that decision and a review-by date are present; the general approved-license list and runtime dependency set are unchanged. This is a project policy decision, not legal advice.
+
+References: [LibCST on PyPI](https://pypi.org/project/libcst/1.9.0/) and [SPDX Python-2.0 license text](https://spdx.org/licenses/Python-2.0.html).
+
 ## Reproducible pilot scope
 
 - Immutable source tree: commit `8aa4569b54351c5a70e198956c0c03684950dfb5`.
@@ -107,7 +113,7 @@ The pilot does **not** claim a 100% mutation score, exhaustive defect detection,
 - The first setup attempt intentionally revealed two configuration hazards: selecting a single file as `source_paths` copied too little of the package for the root `conftest.py`, and inherited pytest coverage options caused a focused stats run to fail its repository-wide threshold. Copying the whole source tree while limiting `only_mutate`, and using mutmut's `--no-cov` argument for this isolated run, resolved both without altering project coverage policy.
 - mutmut's result model has no dedicated per-mutant `invalid` or `equivalent` status. Generation failure is a campaign failure; suspicious, segfault, skipped, no-tests, interrupted, and not-checked results must remain undetermined. Equivalence is a separate manual review disposition.
 - Only a small pure module was tested. This does not establish safety for async tests, subprocess-dependent tests, stateful code, the full repository, other operating systems, or GitHub-hosted runners. Timeout behavior and failed mutant-generation behavior were not deliberately injected in this pilot.
-- The package's license is compatible, and the isolated dependency audit reported no known vulnerabilities. However, the just-published Beta release lacked PyPI provenance at inspection time. Mutmut is pinned in an explicit `mutation` extra and `uv.lock`; it is not installed by the normal dev extra or CI. Any broader adoption needs a separately reviewed dependency/supply-chain decision, validation on the actual CI runner, explicit invalid/undetermined handling, and a bounded runtime policy.
+- The isolated dependency audit reported no known vulnerabilities. The package's own license is BSD-3-Clause; the transitive LibCST Python-2.0 license is explicitly accepted for this optional toolchain through 2027-06-30 as recorded above. The mutmut release lacked PyPI provenance at inspection time. Mutmut is pinned in an explicit `mutation` extra and `uv.lock`; it is not installed by the normal dev extra or CI. Any broader adoption needs validation on the actual CI runner, explicit invalid/undetermined handling, and a bounded runtime policy.
 - No mutation score threshold or blocking policy is proposed. The task file calls for a measured pilot before any such policy.
 
 ## Sources
