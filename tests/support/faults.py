@@ -106,6 +106,16 @@ class Timeout:
 
 
 @dataclass(frozen=True, slots=True)
+class ConnectionInterrupted:
+    """The connection drops before the dependency accepts the operation."""
+
+    name: str = field(default="connection_interrupted", init=False)
+
+    async def run(self, operation: Callable[[], Awaitable[Any]]) -> Any:
+        raise ConnectionError("dependency connection interrupted")
+
+
+@dataclass(frozen=True, slots=True)
 class DelayedResponse:
     """A slow success: calls the operation after an injected delay."""
 
@@ -249,6 +259,7 @@ def default_registry() -> FaultRegistry:
         "none": PassThrough,
         "unavailable": Unavailable,
         "timeout": Timeout,
+        "connection_interrupted": ConnectionInterrupted,
         "delayed": DelayedResponse,
         "exception": lambda: Raises(RuntimeError("injected failure")),
         "duplicate_delivery": DuplicateDelivery,

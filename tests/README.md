@@ -211,8 +211,15 @@ reuses identity and may re-dispatch.
 
 `tests/scheduling/test_dispatch_fault_tolerance.py` pins the two-scheduler race
 deferred from Phase 4. Every case is deterministic — two real `SchedulingRuntime`
-instances share one `InMemoryScheduleStore` and one `FrozenClock`; nothing sleeps
-and no thread is started.
+instances share one `InMemoryScheduleStore` and one `FrozenClock`; the competing
+claim test explores both task-start orders and uses an `asyncio.Event`
+rendezvous with bounded waits, not a timing sleep or thread.
+
+Faults are applied only to test doubles at existing dependency boundaries. The
+suite does not contact or disrupt live services. Lifecycle cleanup and
+cancellation cases use explicit Events to stop at a named release/await point;
+retry, shutdown, error reporting and later resource release are asserted against
+the lifecycle or scheduling contract.
 
 | Guarantee | Test |
 |---|---|
@@ -222,6 +229,8 @@ and no thread is started.
 | A stale holder cannot finalise over the winner (`finalise` returns `False`) | `test_stale_holder_cannot_finalise_over_the_winner` |
 | A crash between submit and finalise is recovered — redelivered at least once, same message identity | `test_crash_after_submit_reclaims_and_resubmits_at_least_once` |
 | A dispatch-boundary failure is recorded (`FAILED`), re-raised, and recovered on the next tick | `test_dispatch_failure_is_recorded_and_reraised` |
+| A connection interruption before acceptance is recorded as `FAILED` and can recover | `test_connection_interruption_is_recorded_and_recoverable` |
+| Competing schedulers wait at an Event rendezvous at the claim boundary before racing | `test_two_schedulers_never_both_dispatch_one_occurrence` |
 
 The crash case depends on `has_unsettled_occurrence` judging liveness from the
 fence's lease stamp: an expired claim is not "in flight", so the `SKIP` overlap
@@ -235,14 +244,23 @@ Two further cases cover §7.8's "cancellation at different await points" and
 | A tick cancelled at the submit await leaves a `CLAIMED` claim that is later reclaimed; cancellation is not recorded as a dispatch failure | `test_cancelling_during_submit_leaves_a_reclaimable_claim` |
 | A process killed at the finalise await (after Stage 19 accepted the message, before `DISPATCHED`) is redelivered after the lease | `test_a_crash_at_the_finalise_await_does_not_lose_the_occurrence` |
 
+Lifecycle fault behavior is covered at resource release too: the registered
+failure is reported, cleanup continues for remaining resources, and the lifecycle
+ends in its documented failed/partial-cleanup state
+(`test_registered_fault_at_cleanup_boundary_is_reported_and_cleanup_continues`).
+The surrounding lifecycle cancellation tests similarly pause on an Event, cancel
+at the active release, verify later resources are still released, and assert
+cancellation is propagated.
+
 ### The fault seam (`tests/support/faults.py`)
 
 `the task` §7.7 asks for fault behaviour at *existing* dependency boundaries, an
 open set of fault models, and no production fault switch. `tests/support/faults.py`
 is the test-only implementation:
 
-- `FaultBehaviour` is a protocol: `Unavailable`, `Timeout`, `DelayedResponse`,
-  `Raises`, `DuplicateDelivery`, `RejectedSubmission`, `MalformedResponse`,
+- `FaultBehaviour` is a protocol: `Unavailable`, `Timeout`,
+  `ConnectionInterrupted`, `DelayedResponse`, `Raises`, `DuplicateDelivery`,
+  `RejectedSubmission`, `MalformedResponse`,
   `PartialResponse`, `Terminated`, and `PassThrough`.
 - `FaultRegistry` is the extension seam — a new behaviour is registered by name,
   never added to an `if/elif` chain in the core.
@@ -256,6 +274,20 @@ is the test-only implementation:
 The seam deliberately does not retry: §7.7 says retry is a contract of the
 component, so the caller under test decides. `tests/unit/test_fault_seam.py`
 tests the machinery itself so it cannot quietly stop modelling what it claims.
+
+**Why this is an in-process pilot:** established chaos practice frames failures
+as controlled experiments against observable steady-state behavior; network
+faults can be added behind a test proxy such as Toxiproxy when a real TCP-backed
+adapter exists. AWS Fault Injection Service likewise requires declared
+steady-state alarms and stop conditions for its workload experiments. WaxPrep's
+current Phase 7 scope has no real production service boundary to proxy, so it
+uses local test doubles and contract outcomes instead—no production experiment,
+network fault proxy, or new dependency. The Event gates make the local race
+reproducible and keep cleanup/cancellation at named await points.
+
+References: [Principles of Chaos Engineering](https://principlesofchaos.org/),
+[Shopify Toxiproxy](https://github.com/Shopify/toxiproxy), and
+[AWS FIS stop conditions](https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html).
 
 ## Philosophy
 

@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from tests.support.faults import (
+    ConnectionInterrupted,
     DuplicateDelivery,
     FaultPlan,
     FaultRegistry,
@@ -42,6 +43,7 @@ def test_registry_exposes_every_documented_fault_model() -> None:
         "none",
         "unavailable",
         "timeout",
+        "connection_interrupted",
         "delayed",
         "exception",
         "duplicate_delivery",
@@ -131,6 +133,22 @@ def test_timeout_never_runs_the_operation() -> None:
     async def scenario() -> None:
         with pytest.raises(TimeoutError):
             await Timeout().run(operation)
+
+    asyncio.run(scenario())
+    assert ran is False
+
+
+def test_connection_interruption_never_runs_the_operation() -> None:
+    ran = False
+
+    async def operation() -> str:  # noqa: RUF029 - boundary shape
+        nonlocal ran
+        ran = True
+        return "value"
+
+    async def scenario() -> None:
+        with pytest.raises(ConnectionError, match="interrupted"):
+            await ConnectionInterrupted().run(operation)
 
     asyncio.run(scenario())
     assert ran is False

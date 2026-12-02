@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from hypothesis import given
 from hypothesis import strategies as st
 
+from tests.support.faults import Raises
 from waxprep.lifecycle import (
     ApplicationLifecycle,
     BackgroundTaskSupervisor,
@@ -542,6 +543,34 @@ class TestLifecycleStartup:
 
         run(scenario())
         assert recorder.events[-3:] == ["release:c", "release:b", "release:a"]
+
+    def test_registered_fault_at_cleanup_boundary_is_reported_and_cleanup_continues(self):
+        recorder = Recorder()
+        lifecycle = ApplicationLifecycle()
+        attempts: list[str] = []
+        lifecycle.register(recorder.component("a"))
+        faulty = recorder.component("faulty")
+
+        async def fail_release() -> None:
+            attempts.append("faulty")
+            await Raises(ReleaseError("injected release failure")).run(faulty.release)
+
+        lifecycle.register(
+            LifecycleComponent(name="faulty", initialize=faulty.initialize, release=fail_release)
+        )
+
+        async def scenario():
+            await lifecycle.start()
+            report = await lifecycle.shutdown()
+            assert lifecycle.state is LifecycleState.FAILED
+            assert report.cleanup_status is CleanupStatus.PARTIAL
+            assert report.cleanup_failures[0].name == "faulty"
+            assert report.cleanup_failures[0].error_type == "ReleaseError"
+
+        run(scenario())
+        assert attempts == ["faulty"]
+        assert recorder.events[-1] == "release:a"
+        assert recorder.release_counts == {"a": 1}
 
     def test_component_timeout_rolls_back(self):
         recorder = Recorder()
