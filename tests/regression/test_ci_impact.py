@@ -615,6 +615,73 @@ def test_import_graph_resolves_aliased_dynamic_imports_and_reports_unknown_targe
     )
 
 
+def test_parameter_annotation_dynamic_import_impacts_importer_and_candidate_test(
+    tmp_path: Path,
+) -> None:
+    root, base = _make_repo(
+        tmp_path,
+        {
+            "src/waxprep/target.py": "class Target:\n    pass\n",
+            "src/waxprep/annotation_loader.py": (
+                "from importlib import import_module as load\n"
+                "def use_target(value: load('waxprep.target').Target) -> None:\n"
+                "    pass\n"
+            ),
+            "tests/test_annotation_loader.py": (
+                "from waxprep.annotation_loader import use_target\n"
+                "def test_use_target():\n"
+                "    assert use_target is not None\n"
+            ),
+        },
+    )
+    target = root / "src/waxprep/target.py"
+    target.write_text("class Target:\n    changed = True\n", encoding="utf-8")
+    head = _commit(root, "change target loaded by a parameter annotation")
+
+    report = build_impact_report(root, base, head)
+
+    assert report.analysis_complete is True
+    assert {"waxprep.annotation_loader", "tests.test_annotation_loader"}.issubset(
+        report.affected_python_modules
+    )
+    assert "tests/test_annotation_loader.py" in report.candidate_tests
+
+
+def test_parameter_annotations_cover_all_argument_kinds_and_async_functions() -> None:
+    source = b"""from importlib import import_module as load
+
+def positional_only(value: load(target_name), /):
+    pass
+
+def positional_or_keyword(value: load(target_name)):
+    pass
+
+def variadic(*values: load(target_name)):
+    pass
+
+def keyword_only(*, value: load(target_name)):
+    pass
+
+def keyword_variadic(**values: load(target_name)):
+    pass
+
+async def asynchronous(value: load(target_name)):
+    pass
+"""
+    path = "src/waxprep/parameter_annotations.py"
+    entry = _TreeEntry("100644", "a" * 40, "blob", path)
+
+    graph = _import_graph(_TreeSnapshot({path: entry}, {entry.object_id: source}))
+
+    diagnostics = {
+        item for item in graph.unresolved if "dynamic import target is not a literal string" in item
+    }
+    assert diagnostics == {
+        f"{path}:{line}: dynamic import target is not a literal string"
+        for line in (3, 6, 9, 12, 15, 18)
+    }
+
+
 def test_shadowed_import_alias_parameters_are_not_dynamic_imports(tmp_path: Path) -> None:
     root, base = _make_repo(
         tmp_path,
