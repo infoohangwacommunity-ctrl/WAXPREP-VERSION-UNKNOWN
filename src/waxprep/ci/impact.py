@@ -684,6 +684,17 @@ class _DynamicCallScopeVisitor(ast.NodeVisitor):
         for expression in (*node.decorator_list, *node.args.defaults, *node.args.kw_defaults):
             if expression is not None:
                 self.visit(expression)
+        parameters = (
+            *node.args.posonlyargs,
+            *node.args.args,
+            *((node.args.vararg,) if node.args.vararg is not None else ()),
+            *node.args.kwonlyargs,
+            *((node.args.kwarg,) if node.args.kwarg is not None else ()),
+        )
+        for parameter in parameters:
+            if parameter.annotation is not None:
+                # Annotation expressions belong to the definition's enclosing scope.
+                self.visit(parameter.annotation)
         if node.returns is not None:
             self.visit(node.returns)
         self._visit_in_scope("function", node.body, node.args)
