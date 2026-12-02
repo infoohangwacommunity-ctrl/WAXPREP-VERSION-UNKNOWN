@@ -506,6 +506,20 @@ def _import_graph(snapshot: _TreeSnapshot) -> _ImportGraph:
     edges: dict[str, set[str]] = {name: set() for name in modules}
     for name, tree in parsed_trees.items():
         path = modules[name].path
+        dynamic_call_names = set(_DYNAMIC_IMPORT_NAMES)
+        for import_node in ast.walk(tree):
+            if isinstance(import_node, ast.Import):
+                dynamic_call_names.update(
+                    f"{alias.asname}.import_module"
+                    for alias in import_node.names
+                    if alias.name == "importlib" and alias.asname is not None
+                )
+            elif isinstance(import_node, ast.ImportFrom) and import_node.module == "importlib":
+                dynamic_call_names.update(
+                    alias.asname or alias.name
+                    for alias in import_node.names
+                    if alias.name == "import_module"
+                )
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
@@ -556,7 +570,7 @@ def _import_graph(snapshot: _TreeSnapshot) -> _ImportGraph:
                         )
             elif isinstance(node, ast.Call):
                 called = _call_name(node.func)
-                if called not in _DYNAMIC_IMPORT_NAMES:
+                if called not in dynamic_call_names:
                     continue
                 if (
                     not node.args

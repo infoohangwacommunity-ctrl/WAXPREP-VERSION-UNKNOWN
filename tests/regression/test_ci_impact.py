@@ -573,6 +573,97 @@ def test_import_graph_resolves_internal_and_relative_edges_and_flags_gaps() -> N
     assert _import_graph(star_import).edges["waxprep.module"] == frozenset({"waxprep.module"})
 
 
+def test_import_graph_resolves_aliased_dynamic_imports_and_reports_unknown_targets() -> None:
+    sources = {
+        "src/waxprep/target.py": b"VALUE = 1\n",
+        "src/waxprep/module_alias.py": (
+            b"import importlib as loader\n"
+            b"import os\n"
+            b"from importlib import util\n"
+            b"loader.import_module('waxprep.target')\n"
+            b"loader.import_module(dynamic_name)\n"
+        ),
+        "src/waxprep/function_alias.py": (
+            b"from importlib import import_module as load\n"
+            b"load('waxprep.target')\n"
+            b"load(dynamic_name)\n"
+        ),
+    }
+    entries: dict[str, _TreeEntry] = {}
+    blobs: dict[str, bytes] = {}
+    for index, (path, content) in enumerate(sources.items()):
+        oid = f"{index:040x}"
+        entries[path] = _TreeEntry("100644", oid, "blob", path)
+        blobs[oid] = content
+
+    graph = _import_graph(_TreeSnapshot(entries, blobs))
+
+    assert "waxprep.target" in graph.edges["waxprep.module_alias"]
+    assert "waxprep.target" in graph.edges["waxprep.function_alias"]
+    assert any(
+        "src/waxprep/module_alias.py:5: dynamic import target is not a literal string" == item
+        for item in graph.unresolved
+    )
+    assert any(
+        "src/waxprep/function_alias.py:3: dynamic import target is not a literal string" == item
+        for item in graph.unresolved
+    )
+
+
+def test_changed_target_includes_importlib_module_alias_dependents(tmp_path: Path) -> None:
+    root, base = _make_repo(
+        tmp_path,
+        {
+            "src/waxprep/target.py": "VALUE = 1\n",
+            "src/waxprep/alias_loader.py": (
+                "import importlib as loader\n"
+                "def load_target():\n"
+                "    return loader.import_module('waxprep.target')\n"
+            ),
+            "tests/test_alias_loader.py": (
+                "from waxprep.alias_loader import load_target\n"
+                "def test_load_target():\n"
+                "    assert load_target()\n"
+            ),
+        },
+    )
+    (root / "src/waxprep/target.py").write_text("VALUE = 2\n", encoding="utf-8")
+    head = _commit(root, "change target reached by aliased dynamic import")
+
+    report = build_impact_report(root, base, head)
+
+    assert report.analysis_complete is True
+    assert {"waxprep.alias_loader", "tests.test_alias_loader"}.issubset(
+        report.affected_python_modules
+    )
+    assert "tests/test_alias_loader.py" in report.candidate_tests
+
+
+@pytest.mark.parametrize(
+    ("source", "diagnostic_line"),
+    [
+        ("import importlib as loader\nloader.import_module(module_name)\n", 2),
+        ("from importlib import import_module as load\nload(module_name)\n", 2),
+    ],
+)
+def test_changed_aliased_dynamic_import_with_unknown_target_is_incomplete(
+    source: str, diagnostic_line: int, tmp_path: Path
+) -> None:
+    root, base = _make_repo(tmp_path, _seed_files())
+    alias_path = root / "src/waxprep/alias_loader.py"
+    alias_path.write_text(source, encoding="utf-8")
+    head = _commit(root, "add aliased dynamic import")
+
+    report = build_impact_report(root, base, head)
+
+    assert report.analysis_complete is False
+    assert any(
+        f"src/waxprep/alias_loader.py:{diagnostic_line}: dynamic import target is not a literal string"
+        == item
+        for item in report.relevant_unresolved_dependencies
+    )
+
+
 def test_import_graph_handles_an_empty_absolute_import_target(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
