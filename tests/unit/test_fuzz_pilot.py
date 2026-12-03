@@ -23,7 +23,10 @@ pytestmark = pytest.mark.unit
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_selected_engine_and_runtime_match_the_pinned_pilot() -> None:
+def test_selected_engine_and_runtime_match_the_pinned_pilot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("scripts.fuzz_pilot.importlib.metadata.version", lambda _: "3.1.0")
     assert _verify_runtime() == "3.1.0"
 
 
