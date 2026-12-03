@@ -1,125 +1,1255 @@
-# Stage 24: Data Integrity and Transaction Management
+Worked for 6m 12s
 
-Stage 24 of the WaxPrep roadmap is all about **making our data reliable and consistent**. In practical terms this means enforcing ACID principles (Atomicity, Consistency, Isolation, Durability) so that every change to the database is correct, complete and recoverable even if something goes wrong. In other words, each user operation (like saving a lesson result or updating a student profile) should be treated as a single “all-or-nothing” transaction. If any step fails (e.g. a system crash or a validation error), the database must roll everything back so that no partial or corrupted data remains. Likewise, the database must enforce rules like uniqueness (e.g. no two students with the same email) automatically, and it must handle multiple users doing things at once without mixing them up. Finally, once a transaction is committed, its effects must be durably stored (often via write-ahead logs) so data is not lost on crashes.
+### Stage 26 — Data Security and Privacy
 
-WaxPrep needs Stage 24 because it guarantees that **data stays correct and trustworthy** as the system operates and grows. Without these guarantees, the app could easily end up with inconsistent or duplicate records (for example, a student’s score might be saved twice or not at all if two servers handled it at the same time). As one expert notes, *“Without ACID, you risk data inconsistencies that can’t be traced…[and] corruption of critical data during failures”*. In human terms, this protects WaxPrep (and its students) from confusing bugs like lost progress, double-charged subscriptions, or user data disappearing. Good transaction management is the foundation of user trust in any system that stores important information.
+I understand what you're trying to prevent. You're not asking us to write Terms and Conditions or build a data-deletion system. You're asking a more fundamental question:
 
-**How this fits into WaxPrep:** Stage 24 builds on the previous stages of the data stack. Stage 21 chooses the database technology (we assume a relational, ACID-capable database like PostgreSQL or MySQL/InnoDB, but that decision comes from Stage 21). Stage 22 defines the schema and migrations (so it knows what “valid state” means). Stage 23 provides the data-access layer – this is where we would wrap operations in transactions. Stage 24 will *use* those tools to enforce integrity and transactions. It also prepares for later features: for example, future stages for messaging or event outbox (Stage 54) will need the ability to reliably log events in the same transaction as data changes, and backup/restore plans (Stage 69) will rely on Stage 24’s durable storage. We should avoid duplicating work from those stages: Stage 24 **does not** build the messaging system or backup system itself, but ensures the DB design supports them (for example, by using timestamps or log tables).
+How do we make sure WaxPrep never gives one student's information to another student, even when thousands or millions of people are using it, several requests happen simultaneously, a process crashes, or an application component makes a mistake?
 
-For example, if Stage 23 implements a function to “move a student from one lesson section to another,” Stage 24 should ensure that function runs inside a transaction so that either *all* relevant records update or none do. If Stage 25 adds user identity, Stage 24 must enforce per-user constraints (a student can only update *their own* records) and protect against race conditions where two admins might try to change the same student simultaneously. If later stages introduce features like conversation history or group chat (Stages 33–35, 44–45), Stage 24 will ensure those data writes are atomic and won’t cause partial or inconsistent threads.
+That's the heart of Stage 26.
 
-## Key Concepts (in Plain Language)
+Student A could be in Kano and Student B in Abuja. They could ask exactly the same question, at exactly the same time. WaxPrep must still know which student is asking, which information that student is allowed to access, and which information must never enter that student's response.
 
-To make these guarantees, we rely on standard database **transaction** concepts:
+And there is something important here: the AI model itself is not the main security boundary. WaxPrep's infrastructure must enforce the boundary before information reaches the AI.
 
-- **Atomicity (All-or-Nothing):** Every operation in a transaction happens together or not at all. For WaxPrep, if saving a quiz score involves several database updates (say, updating the score and logging it in history), atomicity ensures we don’t end up with only half the updates done if there’s an interruption.
-- **Consistency (Valid States):** Each transaction must take the database from one valid state to another, obeying all rules (like data formats, foreign keys, unique emails, etc.). For instance, if we require that each course code is unique, the DB will reject any duplicate and roll back the transaction. This keeps the data trustworthy (e.g. no “double-bookings” or conflicting scores).
-- **Isolation (No Interference):** Even if multiple things happen at once (say two tutors grading the same student), it should look as if the transactions happened one after another. The database uses locks or versioning so that simultaneous updates don’t overwrite each other unexpectedly. One write may wait for another to finish, or operate on a snapshot of the data. This prevents anomalies like lost updates or reading half-written data.
-- **Durability (Lasting Changes):** Once a transaction succeeds and is committed, its results will survive crashes or power loss. In practice, the database writes to a log (write-ahead log) and flushes to disk, so that when the system comes back up, it can “replay” committed transactions. For WaxPrep, durability means we don’t lose completed lesson scores or attendance records even if the server fails immediately after.
+Let's go through it properly.
 
-These four ACID properties form the backbone of Stage 24’s objectives. In addition, WaxPrep needs **uniqueness constraints** (e.g. no two users share the same email) and **referential integrity** (e.g. every score record must link to a valid student and lesson). Those are enforced by database constraints (UNIQUE, FOREIGN KEY, CHECK, etc.), which are part of “Consistency” in ACID. For example, a UNIQUE constraint in the schema tells the database itself to reject duplicates, even under concurrent use. One tutorial notes that violating a UNIQUE rule in a transaction will be rejected, preserving consistency. (We must then handle the error in code, perhaps showing the user a clear message.)
+### 1\. First, let's establish exactly where Stage 26 belongs
 
-## Why WaxPrep Needs Strong Transaction Guarantees
+I inspected the uploaded `waxprep-construction-roadmap.md`, particularly the Data Foundation section. Its sequence is clear:
 
-In human terms: strong data integrity means **the system never lies or forgets**. Suppose a student performs a drill, and the app needs to update both the student’s total practice time and log an entry in the session history. Without proper transactions, an interruption might update the time but skip the log, or vice versa, and the two parts would be out of sync. Concurrency (multiple servers or tutors working) can introduce strange bugs: one process might overwrite another’s changes if not isolated. These kinds of issues destroy user trust. As one expert puts it, ACID is *“the foundation of any system that needs to maintain data integrity under stress”*.  
+| Stage | Responsibility                                                                                |
+| ----- | --------------------------------------------------------------------------------------------- |
+| 21    | Database technology and architecture                                                          |
+| 22    | Database schema and migration management                                                      |
+| 23    | Data access layer                                                                             |
+| 24    | Data integrity and transaction management                                                     |
+| 25    | Identity and student ownership                                                                |
+| 26    | Data security and privacy                                                                     |
+| 27    | Object and file storage                                                                       |
+| 28    | Data lifecycle management: retention, correction, expiration, deletion, recovery and archival |
 
-The cost of not having Stage 24 would be high: lost or inconsistent data, bugs that are extremely hard to diagnose, or even security holes (imagine mis-applied permissions due to race conditions). In contrast, if transactions are correctly used, we gain “predictable, reliable data behavior” and *“confidence in [the] system’s resilience”*. In short, Stage 24 builds the safety net under all data operations.
+Source: Uploaded WaxPrep construction roadmap.
 
-## Interfaces and Dependencies
+So we are not doing Stage 28 now. Stage 26 must not turn into a deletion project.
 
-Stage 24 sits at the heart of WaxPrep’s data layer. Its **inputs** come from the data model (Stage 22) and the data access code (Stage 23). For example, Stage 22 defines what tables and fields exist, and what constraints (like unique or foreign keys) should hold. Stage 24 will ensure those constraints are applied in the database schema or migrations, and will use them to enforce integrity. Stage 23 likely provides functions or methods to fetch and modify data. Stage 24 should wrap or decorate those operations in transactions. For instance, if Stage 23 offers a function `saveScore(studentId, score)`, Stage 24’s plan might be: “Call that inside a `BEGIN TRANSACTION`; on success, `COMMIT`; on error, `ROLLBACK`.”
+There is one documentation problem I found, though. The repository's `docs/DATABASE_ARCHITECTURE.md` describes Stage 26 as including retention and deletion, and describes Stage 28 in terms of backup, restore and disaster recovery. That wording does not match the construction roadmap you supplied.
 
-Looking outward, Stage 24 must prepare for later stages but not implement them. For example:
+That discrepancy should be corrected during Stage 26's documentation work. Otherwise, a future coding agent might read the database document and start implementing deletion prematurely.
 
-- **Transaction Outbox & Message Reliability (Stages 54–55):** WaxPrep may later need to reliably publish events (e.g. “StudentCompletedLesson”) after writing to the DB. The common approach is the **Transactional Outbox** pattern, where we store messages in the same transaction as data changes. Stage 24 won’t build the messaging system, but it should ensure the DB schema can support an outbox table and that transactions can include writing to it atomically.
-- **Cross-Service Consistency:** Any interaction with external services (payment processors, email, etc.) cannot be handled with a single ACID transaction. Instead, Stage 24 should design the application so that *database updates come first*, and external calls are done after (or by a separate process). If something fails post-commit, the system will rely on retries or compensating actions (often part of a Saga or outbox pattern). In any case, Stage 24’s job is to isolate the pure data side.
-- **Backup and Recovery (Stage 69):** Stage 24 is responsible for normal DB durability, but big-picture backups (off-site archives, point-in-time recovery, disaster drills) belong to Stage 69. However, Stage 24 should plan for them by, for example, using a database that supports snapshots or PITR (many do) and by not storing critical data only in memory or on local ephemeral disk.
+For this research, the uploaded construction roadmap is the scope we're following.
 
-On the security side (Stage 26) and object storage (Stage 27), Stage 24 does not handle encryption or file storage directly. But it must respect those rules. For instance, if Stage 27 says “audio files go to S3 and only a pointer is in the DB,” then Stage 24 should treat that pointer atomically: the DB insert of the pointer should only commit if the file upload succeeded (or vice versa, depending on design).
+### 2\. What has actually been built in the repository?
 
-## Technology Options and Trade-Offs
+I inspected the canonical repository:
 
-Stage 24 is largely about choosing the right **database and transaction mechanisms**. The safest default is a traditional relational database that fully supports ACID. Nearly all major RDBMS do this out of the box: for example, PostgreSQL and MySQL (InnoDB) are fully ACID-compliant with robust transaction management, as are Oracle and SQL Server. According to database experts, *“most relational DBMS are ACID by default”*, ensuring data integrity through transactions. PostgreSQL in particular uses **MVCC (Multi-Version Concurrency Control)** which lets readers and writers work in parallel without blocking each other unduly. It also uses a write-ahead log for durability. These features make PostgreSQL a strong candidate (and a common choice in modern applications). 
+[WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
 
-If Stage 21 chose a different kind of database, we’d have to adapt. For example, many NoSQL databases did not traditionally offer ACID transactions across multiple documents or collections. If WaxPrep ever considered a NoSQL approach (for schemaless data), we’d need to check its transaction support. Some newer versions of MongoDB or cloud databases now allow multi-document transactions, but they often come with performance costs. In general, for a system that needs strong data rules, a relational store is easiest to work with. (If a distributed SQL database like Google Spanner or CockroachDB were chosen, they also support ACID but add complexity and are usually more expensive; for now, assume a single Postgres or MySQL instance.)
+At the time of inspection, its `main` branch was at:
 
-Within whichever database we pick, there are settings and patterns to choose:
+`b163d8f2e00b14ed74433c581696447bcc3a899f`
 
-- **Isolation Level:** Default `READ COMMITTED` is often fine, but some critical operations might require `SERIALIZABLE` isolation to avoid subtle anomalies. Serializability gives the strongest guarantee (no anomalies) but can lead to higher overhead or retries. We should weigh the need: high isolation for key financial or enrollment transactions, and lower isolation (or optimistic checks) for less critical updates.
-- **Optimistic vs. Pessimistic Concurrency:** By default, relational DBs use locks (often row-level locks) to enforce isolation. This is “pessimistic” locking. It’s simple but can cause deadlocks or contention under high write load. An alternative is **optimistic concurrency**, where we allow concurrent reads and check at commit time if data changed (often implemented via a version/timestamp column). For example, before updating a student’s profile, the app checks if the version number matches; if not, it retries. This avoids holding locks for a long time but means handling conflicts in code. Depending on expected load, WaxPrep may use a mix: let Postgres handle locking for simple updates, and use optimistic checks for complex multi-row updates.
-- **Retry and Idempotency:** Sometimes a transaction will be aborted by the DB (e.g. due to a deadlock or serialization error). The application should catch these and retry the transaction safely. This is especially important in a web app with multiple servers: if two requests try to insert the same data, one might fail due to a unique constraint. We should treat that as a normal condition (the database “enforced consistency”) and handle it rather than letting it crash the service. Designing operations to be idempotent (safe to retry) helps too; if a user accidentally clicks “submit” twice, retrying the same transaction shouldn’t double-count their action.
-- **Indexes and Constraints:** For performance and integrity, define the right indexes and constraints in Stage 22’s schema. For example, an index on the student ID column speeds up lookups. Unique indexes enforce uniqueness quickly (rather than checking manually in code). Foreign keys ensure referential integrity. Stage 24 must ensure these are turned on; they are *invariants* that are good to enforce at the database level rather than in application code. (For example, the uniqueness of an email address is a true invariant – it should never happen – so a UNIQUE constraint in the DB is preferred over a hand-rolled check in code, which might miss race conditions.)
+That commit merges Stage 25, titled `stage25: add principal, external identity, and tenant ownership`.
 
-We must **avoid hardcoding rules in the code or DB** where possible. For example, business rules like “max practice sessions per day” or “grading thresholds” might change over time. Instead of baking those numbers into application code, we should store them in a configuration table or environment variable, so they can be tweaked without redeploying. Likewise, don’t hardcode credentials or connection details – use configuration or secrets management (Stage 26 will cover security in detail). The database should *encapsulate* fixed logic (like data types and relationships) but *not* business policies that may evolve. 
+I reviewed the relevant database architecture, identity implementation, migrations, security documentation, repository tests and CI workflow. This is a source review, not a penetration test or a fresh execution of the current CI run.
 
-## Implementation Outline
+### What the existing stages give us
 
-Putting this all together, Stage 24’s design might proceed roughly as follows:
+Stage 21 — Database foundation
 
-1. **Schema & Constraints (using Stage 22):** Define database constraints for all invariants: primary keys, foreign keys, NOT NULL, UNIQUE, and CHECK constraints. For example, student email must be unique; quiz scores must be within valid range; a score record must reference an existing student and lesson, etc. These are **hard invariants** and should live in the DB schema. This ensures even if the application has bugs, the database itself will reject invalid data.
+WaxPrep selected PostgreSQL, SQLAlchemy 2.x and asyncpg.
 
-2. **Transactional Boundaries:** Identify the natural “units of work” in the application. For each operation in Stage 23 (e.g. creating a lesson, updating progress, enrolling a student), decide which steps must be in one transaction. Implement using the DB’s transaction support. In code, that often means wrapping a group of queries between `BEGIN` and `COMMIT`. If using an ORM or framework, use its transaction API. Ensure that the data-access layer (Stage 23) doesn’t commit midway; Stage 24 should enforce one commit per logical action. 
+The database connection runtime supports TLS verification by default through `verify-full`. However, the database is optional and disabled by default, and the repository does not provision a production database or its security roles.
 
-3. **Concurrency Control:** Decide on locking or versioning strategies. For many cases, relying on the database’s row-level locks is fine. If two transactions update the same row, one will wait or deadlock, and the DB will abort one – we should catch that and retry. If certain tables see high contention (e.g. maybe a shared settings table), we might use advisory locks or application-level synchronization to prevent conflicts. If the application includes multiple worker processes (e.g. background tasks updating stats), they all go through the same database; MVCC means readers see a consistent view, and writers don’t block readers. We should also consider adding a version number column to tables where “lost update” risks are high, so the app can do “compare-and-swap” updates (optimistic locking).
+The database architecture document explicitly says that dedicated least-privilege application roles and a separate migration role remain to be finalized in Stage 26.
 
-4. **Unique Keys & Error Handling:** When inserting potentially conflicting data (like a new user or course code), rely on the database’s unique index to catch duplicates. In the application, catch the exception or error (e.g. “duplicate key”) and handle it gracefully (e.g. return an error to the user or retry if appropriate). This avoids any need for a separate “is this free?” check before insert, which can itself have race conditions. Tests should include simulating two processes inserting the same key at once, verifying that exactly one succeeds.
+[Read the database architecture](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATABASE_ARCHITECTURE.md?utm_source=chatgpt.com)
 
-5. **Failure Scenarios:** Design what happens on errors. A transaction should roll back on any failure. If the app crashes mid-transaction, the database will automatically roll back the partial changes. We should build monitoring or logs to detect any rollbacks due to errors. For catastrophic failures (like DB crash), rely on the database’s recovery (since it uses WAL). For even bigger disasters (data center loss), Stage 69 will ensure off-site backups – Stage 24 should integrate with that (e.g. by not disabling automated backups and ensuring foreign key cascades don’t orphan data).
+Stage 24 — Transactions
 
-6. **Operational Practices:** Plan for routine tasks. For example, schedule regular automated backups of the database. Keep the data migration tools (Stage 22) updated so we can evolve the schema safely (for instance, adding a new constraint without downtime). Monitor database locks and deadlocks: if deadlocks become frequent, we may need to revisit transaction order or add retry logic. Also consider setting connection timeouts and maximum transaction durations to avoid long-held locks. 
+WaxPrep already has a database transaction boundary.
 
-7. **Performance Tuning:** As WaxPrep scales, we’ll need to tune. That might include adding indexes (for query speed) and considering database scaling strategies. PostgreSQL (as an example) can do read replicas for scaling reads, and can handle many writes per second on modest hardware. However, ACID does add overhead: writing to disk and checking constraints takes time, especially if thousands of transactions happen per second. The system should measure actual load: if concurrent writes become a bottleneck, we might offload some data to caches or batch operations asynchronously, but always ensuring final consistency. We should also consider sharding or partitioning only after the core functionality is proven.
+Its PostgreSQL transaction context commits when an operation succeeds, rolls back on an exception or cancellation, and closes the session. Each transaction obtains its own session.
 
-## Performance and Scalability
+That is a useful foundation for preventing partially completed database operations.
 
-Modern databases can handle very high throughput. As one source notes, *“modern database systems routinely handle thousands to millions of concurrent transactions per second”*, coordinating them under the hood so apps stay consistent. In practice, WaxPrep’s initial load will be much lower, but we should still plan for growth. ACID transactions do introduce some latency: for example, every committed transaction requires a disk write to the log. This means individual writes might take a few milliseconds. In a well-indexed system, simple reads/writes should generally complete quickly (tens of milliseconds) under moderate load. If we need faster response times for certain queries, we might add caching (while ensuring caches are invalidated on commit).
+But remember something:
 
-Scaling out (adding more database instances) is trickier with ACID. Traditional single-node relational databases scale best by getting a bigger machine (more CPU, RAM, faster disks) or by adding read replicas for queries. Multi-master or sharded SQL clusters are possible but complex (and often require the use of advanced distributed transactions, which come with their own trade-offs). For now, assume WaxPrep can run on one primary database. If needed, read replicas can improve read-heavy tasks (like fetching lesson content or history), but all writes still go to the main DB.
+Database transaction isolation and student data isolation are two different things.
 
-We should be aware of trade-offs: strict ACID means we sometimes sacrifice raw availability or speed. If WaxPrep ever needs global distribution, we might revisit these choices (since distributed ACID can require consensus protocols that add latency). But for the core launch, reliability is more important than microseconds of speed. We should set reasonable expectations (e.g., most transactional operations under 100ms in normal use) and then monitor. If performance becomes an issue, we can optimize queries, add caching, or consider more sophisticated tools at that time.
+Stage 24's transaction isolation helps prevent competing database operations from interfering with each other. It does not automatically prevent Student A from reading Student B's records.
 
-## Testing and Acceptance Criteria
+You can have a perfectly valid ACID transaction that reads the wrong student's record. Stage 26 has to prevent that.
 
-To be confident Stage 24 is done correctly, we need a thorough test plan. Acceptance criteria might include:
+[Read the transaction design](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATA_TRANSACTIONS.md?utm_source=chatgpt.com)
 
-- **Correctness Tests:** Automated tests that perform typical multi-step operations inside transactions and then simulate failures. For example, start a transaction to transfer points between two students, then forcibly break it mid-way; verify the database rolled back to the prior state. Try concurrent inserts of the same unique key and ensure only one succeeds. These tests verify **atomicity and consistency**.
-- **Concurrency Tests:** Stress-test with multiple threads or processes doing reads and writes on the same tables. Check for deadlocks or lost updates. For instance, two simulated tutors update the same student record at the same time; the result should be deterministic (one update fully applied, or they merge correctly) thanks to isolation. Use test flags to ensure no phantom reads or dirty reads occur under normal isolation level.
-- **Recovery Tests:** Simulate a crash. For example, run transactions and then crash the database server; after restart, verify that all committed data is present and incomplete transactions were rolled back (durability and atomicity tested). Also test backup/restore: take a backup at a point in time, then restore it and check data integrity.
-- **Performance Criteria:** Define acceptable throughput and latency. For example, under a load of _N_ concurrent users (e.g. 100), basic operations should succeed within _x_ ms. While exact numbers depend on hardware, we might set initial goals like “the system should sustain 100 TPS (transactions per second) without violating constraints” and “single-row updates should typically lock only 1–2 rows, finishing under 50ms”.
-- **Error Handling:** Ensure that when a transaction fails due to a conflict (deadlock, constraint violation), the system surfaces a clear error message (or retries) rather than crashing. This can be tested by intentionally causing conflicts and checking the response.
-- **Acceptance of Load:** As WaxPrep grows, we can ramp up load tests to see how the system behaves and refine. The system should degrade gracefully under extreme load (e.g., by queueing or rejecting excess requests rather than corrupting data).
+Stage 25 — Identity and ownership
 
-Meeting these criteria will demonstrate that Stage 24 provides the promised guarantees: data consistency, correctness under concurrency, and resilience to failures.
+This is particularly important.
 
-## Recommendations and Next Steps
+Stage 25 introduced four concepts:
 
-- **Use an ACID-Compliant Database:** Based on the above, we recommend using a standard relational database system (e.g. PostgreSQL or MySQL/InnoDB) unless Stage 21 has already locked in another choice. These databases *do* provide the needed guarantees. If a non-ACID store is chosen, we’d need to carefully implement ACID-like logic at the application layer, which is error-prone.
-- **Enforce Constraints in the Database:** All truly invariant rules (unique keys, foreign keys, not-null, domain checks) should be declared as database constraints, not just checked in application code. This eliminates many races and bugs.
-- **Handle Transactions in the Application Layer:** Ensure that every high-level operation from Stage 23 is wrapped in an explicit transaction. The default should be that each user action is one transaction, possibly involving multiple queries. Document which functions span transactions so that other developers know how transactions are used.
-- **Avoid Hardcoded Logic:** Business rules that may change should be configurable. For example, if there’s a rule that a student cannot schedule more than 3 practice sessions per day, that “3” should come from a settings table or configuration file, not a `const` in code. This makes the system adaptable and prevents “magic numbers” from sneaking into logic where they break easily.
-- **Plan for Idempotency and Outbox:** Although not implemented yet, design transaction boundaries with external calls in mind. That means: commit database changes first, then trigger any external messages (or better, insert outbox messages before commit so they will be published once we know the transaction succeeded). This will interface smoothly with Stage 54 (transactional outbox) later.
-- **Monitor and Tune:** After building, monitor database health (locks, slow queries, index usage). Stage 24 should include adding appropriate indexes (as advised by schema design) and watching for performance hotspots. As load grows, revisit isolation levels or consider sharding if absolutely necessary (with caution—see risks below).
+| Concept           | Meaning                                             |
+| ----------------- | --------------------------------------------------- |
+| Principal         | The internal account-bearing identity               |
+| External identity | An external provider identity mapped to a principal |
+| Tenant            | An independent data-ownership scope                 |
+| Membership        | The relationship between a principal and a tenant   |
 
-## Limitations and Failure Modes
+When a verified external identity is enrolled for the first time, the repository creates a principal, a personal tenant, an owner membership and the external identity mapping in one transaction.
 
-Even with ACID, systems have limits. We must acknowledge:
+A principal can also belong to more than one tenant.
 
-- **Deadlocks:** In rare cases, two transactions may lock each other out. The database will automatically pick one to abort. Our code should catch such abort errors and retry the transaction as needed. We should test for deadlock scenarios, but they are an inherent possibility.
-- **Serialization Failures:** If we use the highest isolation level (Serializable), some concurrent transactions that conflict will fail and have to be retried. We should anticipate and handle these failures.
-- **Single Point of Failure:** A single master database can become a bottleneck or failure point. We should ensure regular backups and possibly a warm standby database (depending on budget) to minimize downtime.
-- **Distributed Consistency:** Stage 24 can’t magically make external systems (like payment gateways or messaging systems) fully consistent with the database. Any integration points will have eventual consistency. The recommended pattern (outbox/saga) will be applied in later stages to mitigate this.
-- **Performance vs. Consistency Trade-offs:** If we find that strict ACID is too slow for certain non-critical use-cases (e.g. analytics or logs), we may consider a compromise like asynchronous writes or relaxed isolation for those parts. But by default, assume correctness is priority.
+The database has tables for:
 
-## Open Questions
+* `principals`
 
-- **Database Choice (Stage 21 Dependent):** If we choose a non-Postgres database (e.g. a NoSQL store or a cloud SQL), how exactly will we get ACID? Some NoSQL systems now offer transactions, but are there limits on transaction scope or performance? We need clarity from Stage 21 on the DB vendor and version.
-- **Isolation Level Defaults:** Should WaxPrep use SERIALIZABLE isolation by default, or is READ COMMITTED sufficient? SERIALIZABLE avoids most anomalies but may require more retries. We should experiment with typical scenarios to see what levels make sense.
-- **Business Invariants:** What are all the true invariants vs. “soft rules”? For example, is student email permanently unique, or could the business decide to allow duplicates (unlikely)? Identifying these will tell us which constraints to bake into the DB.
-- **Failure Recovery Plan:** In addition to the database’s automatic rollback, what is the plan if a transaction repeatedly fails due to an application bug? We may need monitoring alerts or admin tools to fix locked data.
-- **Scaling Strategy:** If WaxPrep grows rapidly (say, millions of users), how will we scale the database? Sharding by student ID? Introducing caching layers? These questions will be addressed in later planning but Stage 24 should not preclude them. For now, ensure the design can at least shard tables or use read replicas if needed.
-- **Backup/Restore Policies:** How often should backups run, and how quickly must we be able to restore (RTO/RPO targets)? These will interact with Stage 69 (disaster recovery) but should be noted. For example, “Take full backups nightly and transaction logs every 15 minutes.”
-- **Testing Strategy:** Do we have a CI environment that can simulate multi-transaction concurrency and recovery? Planning automated tests for these scenarios might need additional tools or scripts.
+* `external_identities`
 
-In summary, Stage 24’s job is to **ensure that the WaxPrep database always stays in a valid, reliable state**. By using proven database technologies and careful design, we can make most data bugs impossible. The path forward is to define the exact transactional workflows (in Stage 23 code) and enforce them with robust database support. The acceptance criterion is that **every core operation must be ACID-compliant and pass concurrency tests**. Any further questions about specific implementations (which database, which libraries) can be resolved in conjunction with Stage 21/22 decisions and actual prototyping. Above all, the design should remain flexible and avoid rigid “magic” constants, favoring data-driven rules and clear transactional boundaries. 
+* `tenants`
 
-**Sources:** Standard database and ACID transaction principles, plus guidance on concurrency and performance trade-offs.
+* `tenant_memberships`
+
+It also has database constraints and a uniqueness index for the external identity mapping.
+
+[Read the Stage 25 identity design](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/IDENTITY_AND_TENANCY.md?utm_source=chatgpt.com)
+
+### But here is the important gap
+
+Stage 25 did not implement production authentication or complete tenant isolation.
+
+The identity document explicitly defers:
+
+* Provider authentication and proof verification.
+
+* Login and session management.
+
+* Resource-level authorization.
+
+* PostgreSQL Row-Level Security on content.
+
+* Application database role provisioning.
+
+* Encryption and key management.
+
+* Privacy classification and audit trails.
+
+There are also no student-profile, conversation, message or learning-content tables yet.
+
+This means Stage 25 has given us the identity and ownership foundation, but it has not yet built the complete security barrier around students' information.
+
+One detail deserves special attention: `VerifiedExternalIdentity` is a value object. Its name does not mean it verifies a Telegram identity, an OIDC token or any other provider proof. The caller is responsible for actually verifying the provider before passing that object into the repository.
+
+A future implementation must not mistake a valid-looking WAX ID or a manually supplied principal ID for proof that a person owns an account.
+
+My conclusion from the code: Stage 26 is where we establish how the existing identity and tenant foundation becomes an enforceable security boundary for every future data operation.
+
+### 3\. The biggest problem Stage 26 must prevent
+
+Let's use your example.
+
+The dangerous situation
+
+### A
+
+Student A
+
+Kano
+
+Asks: "Explain cell division."
+
+### B
+
+Student B
+
+Abuja
+
+Asks: "Explain cell division."
+
+Both requests enter WaxPrep
+
+Security failure
+
+A shared context, cache, retrieval query or incorrectly reused session puts Student B's private information into Student A's AI request.
+
+The questions may be identical. The students' personal contexts must not become interchangeable.
+
+Notice something: the two students do not need to have the same name, location, school or account number for this mistake to happen.
+
+It could happen because of:
+
+* A database query that forgot to filter by the correct owner.
+
+* A shared memory object that was not reset between requests.
+
+* A cache that used the question but not the student's identity as part of its key.
+
+* A background task that resumed with stale information.
+
+* A retrieval system that fetched Student B's learning history.
+
+* A reused database connection with improperly managed request context.
+
+* A crash or retry that accidentally reused another request's state.
+
+A new AI model instance would not automatically solve this. A shared AI endpoint is perfectly normal. The real danger is sending the wrong student's information into that endpoint.
+
+This is why I want Stage 26 to cover more than the database.
+
+### 4\. The security architecture WaxPrep needs
+
+The correct approach is to protect student information at multiple boundaries.
+
+```mermaid
+
+flowchart TD
+    A["Incoming student request"] --> B["Verify trusted identity proof"]
+    B --> C["Resolve internal principal"]
+    C --> D["Check active membership in requested tenant"]
+    D --> E{"Is access authorized?"}
+    E -->|No| X["Reject request — no private data retrieved"]
+    E -->|Yes| F["Create request-scoped security context"]
+    F --> G["Scoped application data access"]
+    G --> H["PostgreSQL tenant and resource restrictions"]
+    H --> I["Authorized memory, cache and retrieval"]
+    I --> J["Prepare minimum permitted AI context"]
+    J --> K["AI model or future AI provider"]
+    K --> L["Return response to the requesting student"]
+```
+
+Let's examine the parts.
+
+### 4.1 Authentication: who is actually making the request?
+
+Authentication answers:
+
+Who is this person or system?
+
+For a future Telegram integration, WaxPrep must distinguish the actual sender from the chat or group in which a message appeared.
+
+For another identity provider, it must verify the actual provider proof before trusting its identity claims.
+
+This is not the same as accepting a WAX ID from a user.
+
+For example, somebody could send a request containing:
+
+`principal_id = Student_B`
+
+That does not establish that the person sending the request is Student B.
+
+WaxPrep must derive the trusted principal from a verified authentication boundary.
+
+Stage 25 gives us the identity mapping structure. Stage 26 needs to establish the security rules around trusting that structure. Provider-specific login and messaging integration should still follow the stages that actually introduce those providers; we should not build every possible provider now.
+
+### 4.2 Authorization: what is this person allowed to do?
+
+Authentication answers who someone is.
+
+Authorization answers what that person may do.
+
+For example:
+
+* Student A can read their own private learning history.
+
+* Student A cannot read Student B's private learning history.
+
+* A teacher may have permission to access certain students' records, but only through a properly defined relationship.
+
+* A system component may be allowed to read a limited set of records but not modify them.
+
+* A suspended principal must not continue using previously granted access.
+
+This is where Stage 25's membership becomes useful.
+
+However, an active membership in a school tenant must not automatically mean that every student in that school can read every other student's information.
+
+Tenant membership and access to an individual resource are not the same permission.
+
+A tenant can contain multiple people. WaxPrep still needs to know whether the requesting principal is allowed to access the particular student record, notebook, conversation, file or other resource.
+
+OWASP recommends checking authorization for every request, denying access by default and applying least privilege. OWASP Cheat Sheet Series
+
+That is the standard I would use here.
+
+### 4.3 Tenant isolation: where does the information belong?
+
+This is one of the most important parts of Stage 26.
+
+Every piece of student-owned information must have an explicit ownership boundary.
+
+Imagine future records like these:
+
+| Record                   | Ownership information WaxPrep must enforce |
+| ------------------------ | ------------------------------------------ |
+| Student profile          | Authorized student and tenant              |
+| Conversation             | Authorized conversation owner and tenant   |
+| Message                  | Parent conversation's authorized ownership |
+| Student Notebook         | Authorized student and tenant              |
+| Learning history         | Authorized student and tenant              |
+| Uploaded file            | Authorized file owner and tenant           |
+| Retrieved document chunk | Authorized source document and tenant      |
+
+The important principle is that every operation must use the correct ownership information.
+
+An identifier by itself does not grant access.
+
+This is particularly important because UUIDs are not a security mechanism. Someone can still obtain or guess an object's identifier and try to request it. OWASP's Broken Object Level Authorization guidance specifically warns that UUIDs do not remove the need for object-level permission checks. OWASP API Security Top 10
+
+### One important distinction
+
+If Student A and Student B each have completely separate personal tenants, the tenant boundary can separate them.
+
+But imagine that both students eventually belong to one school tenant. A tenant-only filter might allow each student to see information belonging to the same school.
+
+That is not enough.
+
+WaxPrep must also apply the appropriate student-level ownership or sharing relationship. A tenant boundary is one layer; resource-level authorization is another.
+
+### 5\. PostgreSQL Row-Level Security: an important protection
+
+There is a PostgreSQL feature I particularly want WaxPrep to investigate and test in Stage 26.
+
+It is called Row-Level Security (RLS).
+
+In normal language, it lets the database itself enforce which rows a database user is permitted to see or modify.
+
+Suppose a future table contains private student records:
+
+| Record ID | Tenant   | Student   | Private information  |
+| --------- | -------- | --------- | -------------------- |
+| 101       | Tenant A | Student A | A's learning history |
+| 102       | Tenant B | Student B | B's learning history |
+
+WaxPrep's application code should filter its queries correctly.
+
+But what happens if a developer accidentally forgets the ownership filter?
+
+Without another protection, the database may return both records.
+
+With properly configured RLS, the database has another opportunity to reject access to the wrong records.
+
+PostgreSQL supports policies for reading, inserting, updating and deleting rows. If RLS is enabled and no applicable policy permits access, access is denied by default. postgresql.org
+
+### Illustrative SQL — not existing WaxPrep code
+
+This is the type of rule Stage 26 should research and test. `tenant_records`, `owner_principal_id` and `waxprep_app` below are illustrative names, not tables or roles that currently exist in the repository.
+
+```sql
+ALTER TABLE waxprep.tenant_records
+ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE waxprep.tenant_records
+FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY student_record_scope
+ON waxprep.tenant_records
+FOR ALL
+TO waxprep_app
+USING (
+    tenant_id =
+        NULLIF(
+            current_setting('waxprep.tenant_id', true),
+            ''
+        )::uuid
+
+    AND owner_principal_id =
+        NULLIF(
+            current_setting('waxprep.principal_id', true),
+            ''
+        )::uuid
+)
+WITH CHECK (
+    tenant_id =
+        NULLIF(
+            current_setting('waxprep.tenant_id', true),
+            ''
+        )::uuid
+
+    AND owner_principal_id =
+        NULLIF(
+            current_setting('waxprep.principal_id', true),
+            ''
+        )::uuid
+);
+```
+
+This demonstrates two protections:
+
+* The record must belong to the authorized tenant.
+
+* The record must also belong to the authorized student under this simple personal-student example.
+
+Later, when a school or teacher needs legitimate access, the policy must support explicit, approved relationships. We must not solve that by casually allowing everyone in a school tenant to access everything.
+
+### Where does the database get the tenant information?
+
+The application establishes it only after verifying the request and checking the student's membership.
+
+That context must be set inside the same database transaction used for the protected operation.
+
+For example:
+
+```sql
+SELECT set_config(
+    'waxprep.tenant_id',
+    :authorized_tenant_id,
+    true
+);
+
+SELECT set_config(
+    'waxprep.principal_id',
+    :authenticated_principal_id,
+    true
+);
+```
+
+The final `true` makes the settings transaction-local.
+
+That matters because PostgreSQL connections are pooled and reused. We do not want Student A's tenant information remaining on a database connection that later handles Student B's request.
+
+PostgreSQL documents that transaction-local settings last only until the transaction ends, whether it commits or rolls back. postgresql.org
+
+### A warning about RLS
+
+There is a trap that Stage 26 must not miss.
+
+PostgreSQL table owners normally bypass RLS, and superusers or roles with `BYPASSRLS` always bypass it. `FORCE ROW LEVEL SECURITY` changes the normal table-owner behaviour, but it does not turn a superuser into an ordinary restricted user. postgresql.org
+
+That means WaxPrep should have separate database responsibilities:
+
+| Database identity        | Responsibility                                                       |
+| ------------------------ | -------------------------------------------------------------------- |
+| Migration/owner role     | Owns schema changes and performs authorized migrations               |
+| Runtime application role | Executes permitted application operations with restricted privileges |
+| Other service roles      | Added only where a real service needs a distinct level of access     |
+
+The public-facing application should not casually connect as a database superuser or table owner.
+
+And RLS is a second fence, not a replacement for application authorization. The application must still verify the person and resource permissions.
+
+### 6\. The protection must extend beyond PostgreSQL
+
+This is where I want us to be especially careful.
+
+A system can have perfect database restrictions and still leak student information through other parts of the infrastructure.
+
+### 6.1 Memory and context
+
+WaxPrep's future intelligence system must not use a shared, mutable current-student context.
+
+Each incoming request should have its own security context.
+
+Conceptually:
+
+```python
+from dataclasses import dataclass
+from uuid import UUID
+
+@dataclass(frozen=True, slots=True)
+class SecurityContext:
+    principal_id: UUID
+    tenant_id: UUID
+    request_id: str
+```
+
+This is an illustrative design, not a type already present in WaxPrep.
+
+The important properties are:
+
+* The context is created from a trusted identity.
+
+* It is specific to one request or job.
+
+* It cannot be changed by arbitrary user input.
+
+* It is not kept as a global current-user variable.
+
+* It is not reused across students.
+
+* It is discarded when the operation ends.
+
+This also needs to work correctly when an asynchronous task fails or is cancelled.
+
+### 6.2 Cache isolation
+
+Suppose Student B asks:
+
+"What was the question I got wrong yesterday?"
+
+WaxPrep retrieves B's learning history and generates a personalized answer.
+
+Now Student A asks the same question.
+
+A careless cache may see that the text is identical and return B's personalized response.
+
+That is a privacy failure.
+
+For personalized results, the cache key must include the relevant ownership and conversation scope. A cached answer based on Student B's private history must never be treated as a generic answer that Student A can receive.
+
+For example, conceptually:
+
+```text
+Unsafe:
+cache["What was the question I got wrong yesterday?"]
+
+Safer:
+cache[
+    tenant_id,
+    principal_id,
+    conversation_id,
+    request_version
+]
+```
+
+A completely general biology explanation might be shared safely if it contains no student-specific context. But personalized responses should not be globally shared by default.
+
+### 6.3 AI retrieval and student context
+
+This is particularly important for Waza and WaxPrep's future tutor.
+
+Imagine the system later stores thousands of notebook entries and conversation messages.
+
+When Student A asks a question, the retrieval system searches for relevant information.
+
+It must search only information Student A is authorized to access.
+
+It is not enough to retrieve information from everyone, give it to the AI, and then ask the AI to ignore Student B's information.
+
+The authorization check must happen before the information enters the AI context.
+
+This applies to:
+
+* Conversation history.
+
+* Student Notebook.
+
+* Learning records.
+
+* Retrieved documents.
+
+* Embeddings and vector-search results.
+
+* Any future long-term memory.
+
+A vector search filter must be enforced during retrieval, not merely applied after results have already been obtained.
+
+OWASP's 2026 guidance for sensitive information disclosure in AI systems specifically recommends authorization at document and chunk level inside the retrieval query, and minimizing the information sent to external model providers. OWASP Gen AI Security Project
+
+The AI should receive only the information needed to answer the current student's question.
+
+It should never be responsible for deciding which student is allowed to see a record.
+
+### 6.4 Background jobs and crashes
+
+Remember Stages 19 and 20?
+
+WaxPrep already has a foundation for background execution and scheduling.
+
+Those systems introduce another possible privacy problem.
+
+Suppose a task is submitted for Student B, the worker crashes, and the task is retried.
+
+When it resumes, it must not inherit another student's request context or an old session.
+
+The task should carry the required ownership identifiers, but it should not blindly trust them. When it executes, it must revalidate the relevant authority.
+
+That means:
+
+* No shared database session across independent tasks.
+
+* No reused global student context.
+
+* No unverified ownership information in job payloads.
+
+* No stale authorization being treated as permanent.
+
+* Proper cleanup when a task fails or is cancelled.
+
+* Reauthorization when a delayed job executes.
+
+Stage 24 has already established separate database sessions per unit of work. Stage 26 must build the security boundary around that existing behaviour.
+
+### 6.5 Logging and monitoring
+
+WaxPrep must be able to investigate a security incident without creating another copy of students' private information in its logs.
+
+For example, an audit record can capture:
+
+| Information            | Purpose                            |
+| ---------------------- | ---------------------------------- |
+| Actor's internal ID    | Who performed the operation        |
+| Tenant ID              | Which ownership scope was involved |
+| Action                 | Read, update, download, deny, etc. |
+| Resource identifier    | What kind of object was affected   |
+| Outcome                | Allowed or denied                  |
+| Timestamp              | When it happened                   |
+| Request/correlation ID | Which operation it belongs to      |
+
+But the audit record should not contain the student's entire question, password, token or private learning history.
+
+This is different from ordinary debugging logs.
+
+The existing Stage 12 secret-redaction system is useful, but the repository itself says that redaction is not a substitute for access control. Redaction also does not automatically create a full student-data audit trail.
+
+[Read the existing secret-management design](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/SECURITY_AND_SECRETS.md?utm_source=chatgpt.com)
+
+### 7\. A complete picture of the isolation boundaries
+
+```mermaid
+
+flowchart TB
+    A["Student request"] --> B["Trusted identity and authorization"]
+    B --> C["Request-scoped principal and tenant"]
+    C --> D["Application repositories"]
+    C --> E["Memory and retrieval"]
+    C --> F["Cache"]
+    C --> G["Background jobs"]
+    D --> H["PostgreSQL RLS"]
+    E --> I["Only authorized student context"]
+    F --> I
+    G --> J["Revalidate before execution"]
+    J --> D
+    H --> I
+    I --> K["Minimal authorized AI input"]
+    K --> L["AI provider"]
+    L --> M["Response to the same student"]
+```
+
+| Boundary        | What must be protected                                        |
+| --------------- | ------------------------------------------------------------- |
+| Identity        | One request cannot impersonate another principal              |
+| Authorization   | A principal cannot perform an unapproved operation            |
+| Database        | Queries and writes cannot cross ownership boundaries          |
+| Memory          | One student's context cannot become another student's context |
+| Cache           | Personalized answers cannot cross student boundaries          |
+| Retrieval       | Only authorized records are retrieved                         |
+| Background jobs | Retries cannot reuse stale or wrong ownership context         |
+| File storage    | A student cannot download another student's protected files   |
+| AI provider     | Only authorized, necessary data leaves WaxPrep                |
+| Logs            | Diagnostics cannot expose the data being protected            |
+
+Notice that actual object/file storage belongs to Stage 27. We should define its security requirements here, but not start implementing the storage system prematurely.
+
+### 8\. Encryption: what exactly are we protecting?
+
+Encryption is another major part of Stage 26.
+
+But I want to separate three things that people often mix together.
+
+### A. Encryption in transit
+
+This protects data while it travels between systems.
+
+Examples include:
+
+* Student device to WaxPrep server.
+
+* WaxPrep server to PostgreSQL.
+
+* WaxPrep server to an external AI provider.
+
+* Future worker or service communication.
+
+* Future file-storage transfers.
+
+The current database configuration already defaults to TLS certificate and hostname verification through `verify-full`.
+
+That is a good starting point, but it is not evidence that every future connection is protected. Each connection path must be considered separately.
+
+### B. Encryption at rest
+
+This protects stored data.
+
+Examples:
+
+* Database storage volumes.
+
+* Database snapshots.
+
+* Backups.
+
+* Future file storage.
+
+* Persistent storage on hosting infrastructure.
+
+The current Stage 21 document explicitly says WaxPrep does not provision database-volume encryption, backups or production infrastructure.
+
+So we cannot claim that all stored application data is encrypted just because the connection uses TLS.
+
+### C. Application-level encryption
+
+This is encryption applied by WaxPrep itself before certain data is stored.
+
+It could become useful for particularly sensitive fields or records.
+
+For example, a sensitive item could be encrypted before it reaches PostgreSQL, meaning that someone who obtains raw database access cannot simply read the plaintext value.
+
+But encryption has consequences. It can make ordinary searching, filtering and indexing harder. We should not encrypt every database field without examining what the application actually needs to do with it.
+
+### How should the encryption system be designed?
+
+I would research a managed key-management approach and envelope encryption.
+
+```mermaid
+
+flowchart TD
+    A["Sensitive student data"] --> B["Generate or obtain data encryption key"]
+    B --> C["Encrypt data using authenticated encryption"]
+    C --> D["Store ciphertext, nonce, authentication tag and key version"]
+    B --> E["Key management service protects key-encryption key"]
+    E --> F["Wrap data encryption key"]
+    F --> G["Store wrapped data key separately from plaintext key"]
+    D --> H["Authorized application operation"]
+    G --> H
+    H --> I["Retrieve and unwrap key when authorized"]
+    I --> J["Decrypt only for permitted use"]
+```
+
+The general idea is:
+
+* Generate a strong encryption key for the data.
+
+* Encrypt the data using an established authenticated-encryption method.
+
+* Protect the data key using a separate key-management system.
+
+* Store the encrypted data and wrapped key, not the raw master key.
+
+* Keep key versions so future rotation can be managed.
+
+* Plan what happens when a key is rotated, revoked or compromised.
+
+OWASP's cryptographic-storage guidance recommends minimizing stored sensitive data, using established cryptographic implementations and managing keys separately from the encrypted data. OWASP Cheat Sheet Series
+
+We should not invent our own encryption algorithm or key-management system.
+
+The exact provider, implementation and encryption scope should depend on the actual hosting environment and the classification of the data.
+
+There is also an important point about existing identity records: the external provider's subject identifier may be pseudonymous, but it can still be personal data when it can be linked back to a student. Stage 26 should classify it properly and decide what protection it requires. It should not automatically encrypt everything without considering how identity resolution works.
+
+### 9\. What does privacy actually mean in this stage?
+
+This is where I want to distinguish the engineering meaning of privacy from the legal documents you mentioned.
+
+Privacy is not simply hiding information.
+
+Privacy also means WaxPrep should not collect, use or share information unnecessarily.
+
+For example, suppose a student wants help with Anatomy.
+
+Does WaxPrep need their entire contact list?
+
+Does the AI need their exact home address?
+
+Does every service need to know their full identity?
+
+Does the logging system need to record all their conversations?
+
+Usually, no.
+
+That brings us to four important principles:
+
+| Principle          | Meaning for WaxPrep                                    |
+| ------------------ | ------------------------------------------------------ |
+| Data minimization  | Collect and use only what is needed                    |
+| Purpose limitation | Use information for approved purposes                  |
+| Confidentiality    | Do not expose it to unauthorized people                |
+| Accountability     | Be able to demonstrate how it is protected and handled |
+
+The Nigeria Data Protection Act 2023 explicitly requires fair and lawful processing, purpose limitation, data minimization, storage limitation, accuracy and appropriate security. It also establishes a duty of care and accountability. ndpc.gov.ng
+
+This is why privacy is not just a document. It must influence the actual infrastructure.
+
+### What kind of privacy policies are we talking about?
+
+I would divide them into three categories.
+
+1\. Internal privacy and security engineering policy
+
+Stage 26
+
+These are the rules the code and infrastructure must follow.
+
+Examples: who can access student data, which information can be sent to an AI provider, what can be logged, how data is classified and how access is audited.
+
+2\. Public Privacy Notice / Privacy Policy
+
+Prepare before collecting real student data
+
+This explains to students what information is collected, why it is processed, who receives it, what their rights are and how to raise a complaint.
+
+We should not invent a final document before knowing the actual data flows, providers and purposes.
+
+3\. Terms and Conditions
+
+Separate legal/documentation work
+
+These cover the relationship between the service and its users, including rules for use of the platform.
+
+They are not the same thing as encryption, authorization or technical privacy controls.
+
+The public Privacy Notice is not something to ignore until after deletion is implemented, though.
+
+Under Section 27 of the Nigerian Data Protection Act, people must receive relevant information before their personal data is collected. The NDPC's 2025 implementation guidance explains that information includes the controller's identity, lawful basis, data categories, processing purposes, third-party access and the data subject's rights. It also distinguishes providing information from requesting consent. ndpc.gov.ng ndpc.gov.ng
+
+So Stage 26 should establish the facts and controls that a later accurate privacy notice will need.
+
+### 10\. Nigeria's legal requirements make this more important
+
+You mentioned that WaxPrep could eventually serve thousands or millions of students and become visible to the public.
+
+That is an important concern.
+
+I checked the official Nigeria Data Protection Act and the NDPC's 2025 General Application and Implementation Directive.
+
+There are several points we should not overlook.
+
+### 10.1 Data protection impact assessment
+
+The NDPC's GAID 2025 lists circumstances where a Data Privacy Impact Assessment (DPIA) is mandatory.
+
+Among those circumstances are:
+
+* Educational services processing records relating to students or pupils.
+
+* Software designed to communicate with data subjects.
+
+* Processing involving vulnerable data subjects.
+
+* Profiling and certain forms of automated decision-making.
+
+* Certain sensitive data and high-risk technologies.
+
+It also requires the DPIA to be vetted by a duly accredited Data Protection Officer and, where required, submitted before processing begins. ndpc.gov.ng
+
+This is directly relevant to what WaxPrep intends to become.
+
+I would therefore make DPIA preparation a formal Stage 26 workstream, not something we discover after the application has started collecting thousands of students' records.
+
+The completed assessment and formal regulatory obligations must be handled with an appropriately qualified privacy professional.
+
+### 10.2 Children and younger students
+
+This matters because an education platform may serve students who are not adults.
+
+Section 31 of the NDPA addresses children and people lacking legal capacity to consent. Where the controller relies on consent for a child, the Act requires the applicable parent or legal guardian's consent and appropriate mechanisms to verify age and consent. ndpc.gov.ng
+
+Stage 26 should therefore establish:
+
+* How WaxPrep treats information about children.
+
+* What information is necessary to establish age where required.
+
+* How guardian consent is handled where applicable.
+
+* How access to children's records is restricted.
+
+* How the system avoids unnecessary exposure of their information.
+
+We should not assume every student is an adult.
+
+### 10.3 Third-party AI providers and data transfers
+
+Imagine WaxPrep sends a student's conversation to an AI provider whose processing infrastructure is outside Nigeria.
+
+That may involve cross-border processing.
+
+Sections 41–43 of the Act establish rules for transfers of personal data from Nigeria to other countries, including the need for an adequate protection basis or an applicable alternative condition, with the transfer basis recorded. ndpc.gov.ng
+
+So before WaxPrep sends actual student information to an external provider, we need to know:
+
+* What information is being sent?
+
+* Why does that provider need it?
+
+* Where is it processed?
+
+* What contractual protections apply?
+
+* What happens to the data after processing?
+
+* What are the provider's confidentiality and security responsibilities?
+
+This is not a reason to build all AI-provider integrations now. It is a reason to establish the security and privacy requirements before those integrations arrive.
+
+### 10.4 Security incidents
+
+The Act requires appropriate technical and organisational protection. Section 39 describes measures proportionate to data sensitivity, potential harm, processing scale, retention and other factors. It mentions measures such as pseudonymisation, encryption, resilience, risk assessment and regular testing. ndpc.gov.ng
+
+The NDPC's GAID also explains notification obligations, including notification to the Commission within 72 hours where a breach is likely to create a risk to individuals' rights and freedoms, and immediate notification to affected data subjects in the high-risk circumstances described there. ndpc.gov.ng
+
+This is why Stage 26 should give WaxPrep the ability to detect, investigate and contain unauthorized exposure.
+
+A privacy breach is not necessarily a deletion problem. We need to recognize and respond to it even when no data has been deleted.
+
+### 10.5 Registration as a data controller or processor of major importance
+
+There is another relevant legal development.
+
+The NDPC's Guidance Notice on registration of Data Controllers and Data Processors of Major Importance provides designation criteria that include processing personal data of more than 200 data subjects within six months, certain commercial ICT services and processing in listed sectors including education. It also gives different categories for different types and levels of processing. ndpc.gov.ng
+
+Whether WaxPrep falls into a particular category depends on its actual legal and commercial arrangement, including whether it acts as a controller, processor or both in different relationships. We should have a qualified professional determine the applicable obligations rather than assume that a particular number of users automatically settles everything.
+
+For the business-registration document you were trying to remember, the CAC uses an electronic Certificate of Incorporation for a company or a Certificate of Registration for a business name. That is separate from NDPC data-protection registration. cac.gov.ng cac.gov.ng
+
+### 11\. Now, the testing issue you raised
+
+This is probably one of the most important parts of your message.
+
+You're saying that we have spent a lot of time writing tests with mocks, fakes and isolated components. Now you want a stronger connection between those tests and the actual infrastructure.
+
+I agree with the direction.
+
+But there is one distinction we need to preserve:
+
+We should not eliminate unit tests. We should stop treating mock-only tests as sufficient evidence for infrastructure security.
+
+A fake test can verify that an application component calls an authorization function.
+
+It cannot prove that PostgreSQL actually blocks Student A from reading Student B's data.
+
+A fake database cannot demonstrate that an RLS policy works.
+
+A mock cache cannot demonstrate that a real pooled connection has not carried the previous student's tenant context into another request.
+
+We need both levels.
+
+### 11.1 What WaxPrep already has
+
+There is already a useful foundation.
+
+The current GitHub Actions workflow has a blocking job named:
+
+`PostgreSQL and Migration Integration — 18 and 19`
+
+It starts real PostgreSQL 18 and PostgreSQL 19 service containers and runs:
+
+* `tests/integration/test_postgres_live.py`
+
+* `tests/integration/test_migrations_live.py`
+
+The existing live tests connect through the real async PostgreSQL adapter and exercise transaction commits, rollbacks and concurrent uniqueness enforcement.
+
+[Inspect the existing CI workflow](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/.github/workflows/quality-gate.yml?utm_source=chatgpt.com)
+
+This is exactly the direction we should extend.
+
+However, I found an important limitation: the current PostgreSQL CI services are configured using the `postgres` database account. That's fine for the existing connection and migration tests, but it is not sufficient proof that RLS protects data for an ordinary restricted application account.
+
+For Stage 26, the test must create a separate application role with restricted privileges and exercise the protected tables through that role.
+
+We must not test RLS only as a superuser and then claim that tenant isolation has been proved.
+
+### 11.2 The bridge between tests and real infrastructure
+
+I would structure the verification like this:
+
+```mermaid
+
+flowchart TD
+    A["Stage 26 implementation"] --> B["Unit tests"]
+    B --> C["Real application composition"]
+    C --> D["Actual PostgreSQL 18 and 19 services"]
+    D --> E["Real migrations and schema"]
+    E --> F["Restricted runtime database role"]
+    F --> G["Real authorization and repository operations"]
+    G --> H["Adversarial student A / student B tests"]
+    H --> I["Concurrent requests and connection reuse"]
+    I --> J["Security scans and regression tests"]
+    J --> K["Blocking CI evidence and acceptance"]
+```
+
+Notice what happens here.
+
+We are not connecting the tests to a live production application with real student data.
+
+Instead, the tests execute the same production components using an isolated environment and synthetic student records.
+
+That is the bridge.
+
+The application code is real. The database is real. The migrations are real. The ownership checks are real. The database role is real.
+
+Only the external services that should not be contacted unnecessarily, such as a paid AI provider, should be replaced at the outer boundary with a test adapter.
+
+### 11.3 The most important real tests
+
+Here is the test plan I would want Stage 26 to research and implement.
+
+| Test                     | What it does                                                   | What must happen                              |
+| ------------------------ | -------------------------------------------------------------- | --------------------------------------------- |
+| Cross-student read       | Student A requests Student B's record ID                       | No B data returned                            |
+| Cross-student write      | Student A attempts to modify B's record                        | Operation denied                              |
+| Cross-tenant query       | A request uses another tenant ID                               | No unauthorized data returned                 |
+| Same school tenant       | Two students share a tenant but own separate records           | Student-level restrictions still work         |
+| Revoked membership       | Membership is revoked before another request                   | Access denied                                 |
+| Suspended principal      | A suspended principal tries to access information              | Access denied                                 |
+| Missing security context | A database operation runs without an authorized tenant context | No protected rows returned or written         |
+| Connection reuse         | A pooled connection handles A and subsequently B               | No A context remains                          |
+| Concurrent operations    | Many students make simultaneous requests                       | No cross-student data exposure                |
+| Crash and retry          | A task fails and resumes                                       | Reauthorization occurs, with no stale context |
+| Logging                  | A request uses a unique private-data marker                    | Marker absent from logs and diagnostics       |
+| RLS enforcement          | Application queries are executed using the restricted DB role  | Database rejects unauthorized access          |
+
+I would also add tests for updates and deletes, not just reading.
+
+A system that prevents Student A from viewing Student B's notebook but permits A to overwrite it is not secure.
+
+### 11.4 An example of the test we actually want
+
+This is a proposed test shape. It is not an existing WaxPrep API endpoint or an existing test function.
+
+```python
+@pytest.mark.integration
+async def test_student_a_cannot_access_student_b_record(
+    real_app,
+    postgres_database,
+):
+    student_a = await create_test_student(
+        postgres_database,
+        name="Student A",
+    )
+
+    student_b = await create_test_student(
+        postgres_database,
+        name="Student B",
+    )
+
+    private_marker = "STUDENT_B_PRIVATE_SENTINEL"
+
+    record_b = await create_private_record(
+        postgres_database,
+        student=student_b,
+        content=private_marker,
+    )
+
+    response = await request_as_student(
+        real_app,
+        student=student_a,
+        resource_id=record_b.id,
+    )
+
+    assert response.status_code in {403, 404}
+
+    assert private_marker not in response.text
+```
+
+The important part is that `real_app` and `postgres_database` are not fake versions of the application and database.
+
+They are the actual WaxPrep application components running in a test environment.
+
+This also gives us a clean way to test AI privacy without paying for an external model call.
+
+We can use a recording model adapter at the model boundary. It records the context WaxPrep is about to send to the model.
+
+Then test:
+
+```python
+assert "STUDENT_B_PRIVATE_SENTINEL" not in recorded_ai_context
+```
+
+This proves that Student B's information never entered Student A's AI request.
+
+The database and retrieval paths remain real; only the external model call is substituted.
+
+That is a sensible use of a test double.
+
+### 11.5 Test concurrency, not just sequential access
+
+I would also make this a mandatory adversarial case:
+
+* A request for Student A starts.
+
+* A request for Student B starts.
+
+* Both use the same application process.
+
+* Both use the same database connection pool.
+
+* They are allowed to overlap.
+
+* Their operations are deliberately interleaved.
+
+The test should repeat these operations with controlled concurrency and verify that each student receives only permitted information.
+
+A particularly valuable test is to set a small database pool so connections are reused frequently.
+
+This helps reveal bugs where someone accidentally uses a session-level setting instead of a transaction-local setting, or fails to reset request-specific context.
+
+### 11.6 What should remain mock-based?
+
+Mocks are still useful for a few specific things.
+
+| Component                         | Recommended approach                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| Pure authorization decision logic | Unit tests                                                                           |
+| Invalid identity input            | Unit tests                                                                           |
+| Exception handling                | Unit tests                                                                           |
+| PostgreSQL RLS                    | Real PostgreSQL                                                                      |
+| Database grants and roles         | Real PostgreSQL                                                                      |
+| Tenant ownership filters          | Real PostgreSQL integration                                                          |
+| Actual application composition    | Real application components                                                          |
+| External identity proof           | Locally signed test credentials through the real verifier, once that verifier exists |
+| AI prompt-context boundary        | Real context-building path with a recording model adapter                            |
+| External paid AI provider         | No live call required for ordinary security CI                                       |
+
+This is how we reduce unnecessary mock-only testing without turning every test into a slow, complicated environment.
+
+### One more important point about existing quality checks
+
+WaxPrep already has a demanding CI system involving the test matrix, coverage, static checks, security scanning, mutation testing and Atheris exploration.
+
+We should extend the existing quality gate rather than invent a second competing testing system.
+
+In particular, Stage 26's real PostgreSQL security tests should be added to the existing blocking integration path, and the repository's exact-commit acceptance system should continue deciding whether the changes are accepted.
+
+The repository already requires its CI evidence to be tied to the exact commit. That is important because a successful test on an older commit must not count as proof for newer code.
+
+### 12\. What Stage 26 should actually deliver
+
+I would make the stage produce a small but meaningful set of architectural results.
+
+| Deliverable                                 | What it establishes                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| Data classification and threat model        | What information needs protection and what can go wrong                  |
+| Trusted identity and authorization boundary | How a verified principal becomes an authorized request                   |
+| Resource-level access rules                 | What each principal can read, change or download                         |
+| Tenant isolation strategy                   | How cross-tenant and cross-student access is prevented                   |
+| PostgreSQL security design                  | Runtime roles, grants, RLS and transaction-local context                 |
+| Encryption decision                         | What is encrypted, where keys live and how they are managed              |
+| Privacy engineering standard                | Rules for collection, access, use, disclosure and third-party processing |
+| Audit and incident-readiness design         | How unauthorized access is detected and investigated                     |
+| Real integration tests                      | Evidence that the actual infrastructure enforces these rules             |
+| Documentation reconciliation                | One accurate Stage 26 and Stage 28 boundary                              |
+
+I would create one authoritative Stage 26 document, perhaps:
+
+`docs/DATA_SECURITY_AND_PRIVACY.md`
+
+That document should own the security decisions rather than duplicating the same architecture in five different documents.
+
+It should update the existing documentation where necessary and resolve the Stage 26/28 discrepancy.
+
+### What I would specifically keep out of this stage
+
+| Work                                            | Correct scope                                                     |
+| ----------------------------------------------- | ----------------------------------------------------------------- |
+| Student-data deletion and erasure workflows     | Stage 28                                                          |
+| Expiration and retention automation             | Stage 28                                                          |
+| Archival and recovery workflows                 | Stage 28                                                          |
+| Actual object/file storage system               | Stage 27                                                          |
+| Final public Terms and Conditions               | Separate legal/documentation work                                 |
+| Complete user-facing privacy notice             | Prepare accurate inputs now; finalize before collecting real data |
+| Every future login provider                     | Their respective identity/channel integration stages              |
+| Full AI tutor or model orchestration            | Its designated later stages                                       |
+| New dashboard or speculative security framework | Not required                                                      |
+
+We do need to understand retention limits because privacy-by-design includes not keeping data longer than necessary. But that does not authorize us to implement Stage 28's deletion machinery now.
+
+### 13\. My recommended order for researching and building Stage 26
+
+I would not start by immediately installing an encryption package or writing an RLS migration.
+
+That would be doing implementation before we understand the security boundaries.
+
+I would proceed in this order:
+
+First: identify what WaxPrep currently stores and what it will eventually store.
+
+The current identity tables are real. Student profiles, messages, notebooks and learning history are not yet present. The research must distinguish those two categories instead of pretending future data structures already exist.
+
+Second: define the threats.
+
+The most important threat is unauthorized disclosure between students. But include unauthorized modification, impersonation, stale authorization, privilege escalation, accidental logging, compromised credentials and third-party exposure.
+
+Third: design authorization.
+
+Use the existing principal and tenant foundation. Establish how trusted identity becomes an immutable request-scoped security context and how permissions are checked for each operation.
+
+Fourth: design isolation across infrastructure.
+
+That means PostgreSQL, caches, memory, retrieval, background execution and future file storage. Use the existing architecture rather than introducing unnecessary additional infrastructure.
+
+Fifth: settle the encryption strategy.
+
+Distinguish transport encryption, storage encryption and application-level encryption. Decide what genuinely needs which protection and how keys will be managed.
+
+Sixth: establish privacy engineering requirements.
+
+Classify information, minimize data use, define third-party processing rules, establish the requirements for children and prepare the DPIA workstream.
+
+Seventh: implement the controls that have a real target in the current foundation.
+
+For example, database role separation, request-scoped security context, access enforcement and RLS testing can be researched against the existing PostgreSQL and identity infrastructure. Do not invent student-content tables merely to claim that RLS has been implemented for the product.
+
+Eighth: prove the controls using real integration tests.
+
+Use the actual application components and real PostgreSQL services with synthetic records. Test Student A and Student B, simultaneous requests, connection reuse, denied access, and the restricted application database role.
+
+Only then should the stage be considered complete.
+
+### 14\. What would convince me that Stage 26 is genuinely finished?
+
+I would not accept a report saying:
+
+* "Encryption implemented."
+
+* "Authorization added."
+
+* "Tenant isolation completed."
+
+* "All tests passed."
+
+Those statements are too vague.
+
+I would want evidence for specific claims.
+
+For example:
+
+| Claim                                   | Evidence required                                                                              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Student A cannot read B's information   | A real integration test proving denial against PostgreSQL                                      |
+| Student A cannot modify B's information | A real write-denial test                                                                       |
+| RLS is enforced                         | Test using a non-owner, non-superuser application role                                         |
+| Request context does not leak           | Concurrent and connection-reuse tests                                                          |
+| The AI only receives authorized context | Captured model-request test with private sentinel values                                       |
+| Encryption works                        | Algorithm, key-handling and tamper-detection tests where application encryption is implemented |
+| Secrets are protected                   | Existing redaction tests plus checks for new security paths                                    |
+| Privacy requirements are understood     | Classification, purpose and DPIA documentation                                                 |
+| A breach can be investigated            | Audit-event and incident-readiness evidence                                                    |
+| Future stages can safely add data       | Documented ownership and isolation rules that those stages must follow                         |
+
+Also, 100% line and branch coverage does not itself prove that student data cannot leak. The actual adversarial scenarios must be tested.
+
+### Final conclusion
+
+Stage 26 is not about deleting student information. It is not about writing Terms and Conditions. It is not about building a privacy-policy webpage.
+
+It is about building the protective system around the information students entrust to WaxPrep.
+
+The most important rule I would establish is:
+
+No student-owned information may be accessed, retrieved, cached, processed, passed to an AI provider or returned to a user until WaxPrep has established that the requesting principal is authorized to access that specific information.
+
+And we must enforce that rule at multiple layers, not rely on one developer remembering to add a filter.
+
+My biggest findings from the repository are:
+
+* Stage 25 has established principal and tenant ownership, but it has not completed authentication or content isolation.
+
+* PostgreSQL RLS and restricted application roles are not yet configured.
+
+* The current database transaction foundation is useful, but it does not provide student-level security by itself.
+
+* WaxPrep has a real PostgreSQL 18/19 integration-testing foundation that Stage 26 should extend.
+
+* The existing database integration job needs restricted-role tests before it can prove RLS.
+
+* The Stage 26/28 documentation conflict must be corrected so deletion is not implemented early.
+
+* Nigerian data-protection requirements make DPIA preparation, children's data and third-party processing important parts of this work.
+
+My recommendation is to define Stage 26 as the Data Security and Privacy Engineering Foundation. Its first responsibility is to prove that WaxPrep can keep each student's information inside the correct ownership and authorization boundaries, even under concurrency, failures and future growth.
+
+We should not give the team an instruction to "add encryption and privacy policies" yet. We should give them the researched security specification, its explicit boundaries, and the real integration tests that will prove those boundaries are enforced.
+
+That is the standard I would use before trusting WaxPrep with real students' private information.
