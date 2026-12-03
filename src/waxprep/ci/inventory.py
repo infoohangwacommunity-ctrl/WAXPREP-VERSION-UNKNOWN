@@ -431,6 +431,16 @@ def default_policy() -> InventoryPolicy:
             ReviewedDisposition(".gitignore", "VCS configuration"),
             ReviewedDisposition(".env.example", "configuration template; reviewed manually"),
             ReviewedDisposition(".importlinter", "consumed by import-linter at check time"),
+            # Keep deleted legacy root files classified in changed-tree reports
+            # when a PR migrates them into docs/reviews/.
+            ReviewedDisposition(
+                "the task",
+                "legacy root document migrated to docs/reviews/; historical review source",
+            ),
+            ReviewedDisposition(
+                "review from my team",
+                "legacy root document migrated to docs/reviews/; non-authoritative review",
+            ),
             ReviewedDisposition(
                 "fuzz/corpus/*",
                 "small reviewed seed inputs for the opt-in, target-specific Phase 8 fuzz pilot",

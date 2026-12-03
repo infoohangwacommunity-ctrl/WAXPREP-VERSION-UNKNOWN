@@ -147,6 +147,19 @@ def test_classify_maintenance_script_for_its_real_checks() -> None:
     }
 
 
+def test_migrated_root_documents_remain_classified_for_deletion_diffs() -> None:
+    policy = default_policy()
+    for legacy_path in ("the task", "review from my team"):
+        record = classify(
+            legacy_path,
+            FileKind.TEXT,
+            registry=default_registry(),
+            policy=policy,
+        )
+        assert record.disposition is Disposition.REVIEWED
+        assert "migrated" in record.reason
+
+
 def test_classify_reviewed_uses_policy_reason() -> None:
     record = classify(
         "LICENSE",
