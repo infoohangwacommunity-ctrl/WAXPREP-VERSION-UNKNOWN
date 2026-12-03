@@ -1,1 +1,257 @@
-IyBXYXhQcmVwIENvbmZpZ3VyYXRpb24gUmVmZXJlbmNlIOKAlCBTdGFnZSAxMQoKKipTdGF0dXM6KiogQWN0aXZlIOKAlCBhdXRob3JpdGF0aXZlIGd1aWRhbmNlLgoKIyMgT3ZlcnZpZXcKCldheFByZXAgdXNlcyBhIHNpbmdsZSB2YWxpZGF0ZWQgY29uZmlndXJhdGlvbiBtb2RlbCBkZWZpbmVkIGluIGBzcmMvd2F4cHJlcC9jb25maWcucHlgLgpBbGwgb3BlcmF0aW9uYWwgdmFsdWVzIGFyZSBjb25maWd1cmVkIHRocm91Z2ggYFdBWFBSRVBfYCBlbnZpcm9ubWVudCB2YXJpYWJsZXMuClRoZSBzYW1lIGFwcGxpY2F0aW9uIGJpbmFyeSBydW5zIGluIGV2ZXJ5IGVudmlyb25tZW50OyB0aGUgaG9zdGluZyBlbnZpcm9ubWVudCBzdXBwbGllcwp0aGUgYXBwcm9wcmlhdGUgdmFsdWVzLgoKQ29uZmlndXJhdGlvbiBzb3VyY2VzIChpbiBwcmVjZWRlbmNlIG9yZGVyKToKCjEuIEV4cGxpY2l0IHJ1bnRpbWUgb3IgdGVzdCBvdmVycmlkZXMgKHdoZXJlIGludGVudGlvbmFsbHkgc3VwcG9ydGVkKQoyLiBPcGVyYXRpbmctc3lzdGVtIGVudmlyb25tZW50IHZhcmlhYmxlcwozLiBMb2NhbCBgLmVudmAgZmlsZQo0LiBWYWxpZGF0ZWQgZGV2ZWxvcG1lbnQgZGVmYXVsdHMKClRoZSBhcHBsaWNhdGlvbiBtdXN0IG5vdCBzdGFydCB3aXRoIGludmFsaWQgY29uZmlndXJhdGlvbi4gSW52YWxpZCBjb25maWd1cmF0aW9uCnByb2R1Y2VzIGEgY2xlYXIgdmFsaWRhdGlvbiBlcnJvciB3aXRob3V0IGV4cG9zaW5nIHNlY3JldHMuCgojIyBTdXBwb3J0ZWQgU2V0dGluZ3MKCnwgTmFtZSB8IEVudmlyb25tZW50IFZhcmlhYmxlIHwgRGF0YSBUeXBlIHwgRGVmYXVsdCB8IFJlcXVpcmVkIGluIFByb2R1Y3Rpb24gfCBTZW5zaXRpdmUgfCBBbGxvd2VkIFZhbHVlcyAvIFZhbGlkYXRpb24gfCBQdXJwb3NlIHwKfC0tLS0tLXwtLS0tLS0tLS0tLS0tLS0tLS0tLS18LS0tLS0tLS0tLS18LS0tLS0tLS0tfC0tLS0tLS0tLS0tLS0tLS0tLS0tLS18LS0tLS0tLS0tLS18LS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLXwtLS0tLS0tLS18CnwgRW52aXJvbm1lbnQgfCBgV0FYUFJFUF9FTlZJUk9OTUVOVGAgfCBgRW52aXJvbm1lbnRgIGVudW0gfCBgZGV2ZWxvcG1lbnRgIHwgWWVzIOKAlCBtdXN0IGJlIGV4cGxpY2l0bHkgc2V0IHwgTm8gfCBgZGV2ZWxvcG1lbnRgLCBgdGVzdGAsIGBzdGFnaW5nYCwgYHByb2R1Y3Rpb25gIHwgSWRlbnRpZmllcyB0aGUgYWN0aXZlIGRlcGxveW1lbnQgZW52aXJvbm1lbnQgfAp8IEhvc3QgfCBgV0FYUFJFUF9IT1NUYCB8IGBzdHJgIHwgYDAuMC4wLjBgIHwgWWVzIOKAlCBtdXN0IGJlIGV4cGxpY2l0bHkgc2V0IHwgTm8gfCBOb24tZW1wdHkgc3RyaW5nIHwgTmV0d29yayBpbnRlcmZhY2UgdG8gYmluZCB0aGUgQVNHSSBzZXJ2ZXIgdG8gfAp8IFBvcnQgfCBgV0FYUFJFUF9QT1JUYCB8IGBpbnRgIHwgYDgwMDBgIHwgWWVzIOKAlCBtdXN0IGJlIGV4cGxpY2l0bHkgc2V0IHwgTm8gfCBJbnRlZ2VyIDHigJM2NTUzNSB8IFRDUCBwb3J0IHRoZSBBU0dJIHNlcnZlciBsaXN0ZW5zIG9uIHwKfCBMb2cgTGV2ZWwgfCBgV0FYUFJFUF9MT0dfTEVWRUxgIHwgYExvZ0xldmVsYCBlbnVtIHwgYElORk9gIHwgWWVzIOKAlCBtdXN0IGJlIGV4cGxpY2l0bHkgc2V0IHwgTm8gfCBgREVCVUdgLCBgSU5GT2AsIGBXQVJOSU5HYCwgYEVSUk9SYCwgYENSSVRJQ0FMYCB8IFN0cnVjdHVyZWQgbG9nZ2luZyB2ZXJib3NpdHkgKGNhc2UtaW5zZW5zaXRpdmUpIHwKCiMjIFZhbGlkYXRpb24gUnVsZXMKCi0gKipFbnZpcm9ubWVudCoqOiBNdXN0IGJlIG9uZSBvZiB0aGUgZm91ciByZWNvZ25pc2VkIHZhbHVlcy4gSW52YWxpZCB2YWx1ZXMgKGluY2x1ZGluZwogIG1pc3NwZWxsaW5ncyBsaWtlIGBwcm9kdWNvbmApIGFyZSByZWplY3RlZCBhdCBzdGFydHVwIHdpdGggYSBgVmFsaWRhdGlvbkVycm9yYC4KLSAqKkhvc3QqKjogTXVzdCBiZSBhIG5vbi1lbXB0eSBzdHJpbmcuIFdoaXRlc3BhY2Utb25seSB2YWx1ZXMgYXJlIHJlamVjdGVkLgotICoqUG9ydCoqOiBNdXN0IGJlIGFuIGludGVnZXIgYmV0d2VlbiAxIGFuZCA2NTUzNSBpbmNsdXNpdmUuIFplcm8sIG5lZ2F0aXZlLCBmbG9hdGluZy1wb2ludCwKICBhbmQgbm9uLW51bWVyaWMgdmFsdWVzIGFyZSByZWplY3RlZC4KLSAqKkxvZyBMZXZlbCoqOiBNdXN0IGJlIG9uZSBvZiB0aGUgZml2ZSByZWNvZ25pc2VkIGxldmVscy4gVmFsdWVzIGFyZSBub3JtYWxpc2VkIHRvIHVwcGVyY2FzZSwKICBzbyBgaW5mb2AgYW5kIGBJTkZPYCBiZWhhdmUgaWRlbnRpY2FsbHkuIEludmFsaWQgdmFsdWVzIGFyZSByZWplY3RlZC4KLSAqKkRlZmF1bHRzKio6IFRoZSBkZXZlbG9wbWVudCBkZWZhdWx0cyB0aGVtc2VsdmVzIHBhc3MgdmFsaWRhdGlvbi4gVGhlIGFwcGxpY2F0aW9uIGNhbm5vdAogIHN0YXJ0IHdpdGggaW52YWxpZCBkZWZhdWx0cy4KLSAqKlByb2R1Y3Rpb24qKjogV2hlbiBgV0FYUFJFUF9FTlZJUk9OTUVOVD1wcm9kdWN0aW9uYCwgaG9zdCwgcG9ydCwgYW5kIGxvZyBsZXZlbCBtdXN0IGJlCiAgc3VwcGxpZWQgZXhwbGljaXRseS4gUmVseWluZyBvbiBkZXZlbG9wbWVudCBkZWZhdWx0cyBpbiBwcm9kdWN0aW9uIGlzIHJlamVjdGVkLgoKIyMgQ29uZmlndXJhdGlvbiBTb3VyY2UgUHJlY2VkZW5jZQoKMS4gKipFeHBsaWNpdCBydW50aW1lL3Rlc3Qgb3ZlcnJpZGVzKiog4oCUIHRlc3RzIG1heSBzZXQgZW52aXJvbm1lbnQgdmFyaWFibGVzIHZpYSBtb25rZXlwYXRjaC4KICAgVGhlIHJ1bm5pbmcgYXBwbGljYXRpb24gcmVjZWl2ZXMgdmFsdWVzIGZyb20gdGhlIE9TIGVudmlyb25tZW50IG9yIGAuZW52YCBmaWxlLgoyLiAqKk9TIGVudmlyb25tZW50IHZhcmlhYmxlcyoqIOKAlCBgV0FYUFJFUF8qYCB2YXJpYWJsZXMgc2V0IGluIHRoZSBzaGVsbCBvciBjb250YWluZXIKICAgZW52aXJvbm1lbnQgdGFrZSBwcmVjZWRlbmNlIG92ZXIgdGhlIGAuZW52YCBmaWxlLgozLiAqKmAuZW52YCBmaWxlKiog4oCUIEEgYC5lbnZgIGZpbGUgaW4gdGhlIHdvcmtpbmcgZGlyZWN0b3J5IGlzIGxvYWRlZCBhdXRvbWF0aWNhbGx5IGJ5CiAgIFB5ZGFudGljIFNldHRpbmdzLiBUaGlzIGlzIGZvciBsb2NhbCBkZXZlbG9wbWVudCBhbmQgY29udHJvbGxlZCB0ZXN0aW5nIG9ubHkuCjQuICoqVmFsaWRhdGVkIGRlZmF1bHRzKiog4oCUIFdoZW4gbm8gb3ZlcnJpZGUgaXMgc3VwcGxpZWQsIGRldmVsb3BtZW50IGRlZmF1bHRzIGFyZSB1c2VkLgoKT1MgZW52aXJvbm1lbnQgdmFyaWFibGVzIGFsd2F5cyB3aW4gb3ZlciBgLmVudmAgZmlsZSB2YWx1ZXMuCgpTYWZlIG9yaWdpbiBkaWFnbm9zdGljcyBhcmUgYXZhaWxhYmxlIHZpYSBgU2V0dGluZ3MuY29uZmlndXJhdGlvbl9zb3VyY2VzKClgLCB3aGljaCByZXBvcnRzCndoZXRoZXIgZWFjaCBmaWVsZCBjYW1lIGZyb20gYGVudmlyb25tZW50YCwgYGVudl9maWxlYCwgb3IgYGRlZmF1bHRgIHdpdGhvdXQgZXhwb3NpbmcgdmFsdWVzLgoKIyMgVW5rbm93biBWYXJpYWJsZSBEZXRlY3Rpb24KClB5ZGFudGljIFNldHRpbmdzIGlnbm9yZXMgdW5rbm93biBPUyBlbnZpcm9ubWVudCB2YXJpYWJsZXMgYnkgZGVmYXVsdC4gVGhpcyBtZWFucyBhIHR5cG8Kc3VjaCBhcyBgV0FYUFJFUF9QT1JSVD04MDAwYCB3b3VsZCBzaWxlbnRseSBmYWxsIGJhY2sgdG8gdGhlIGRlZmF1bHQgcG9ydCB3aXRob3V0IHdhcm5pbmcuCgpXYXhQcmVwIGFkZHJlc3NlcyB0aGlzIHdpdGggYW4gZXhwbGljaXQgY2hlY2sgdGhhdCBpbnNwZWN0cyBib3RoIHRoZSBwcm9jZXNzIGVudmlyb25tZW50IGFuZAp0aGUgbG9jYWwgYC5lbnZgIGZpbGUgZm9yIHVuc3VwcG9ydGVkIGBXQVhQUkVQX2AgdmFyaWFibGVzIGR1cmluZyBgbG9hZF9zZXR0aW5ncygpYC4KS25vd24gbWlzc3BlbGxpbmdzIGFyZSBtYXBwZWQgdG8gdGhlaXIgY29ycmVjdCBuYW1lcyBhbmQgcHJvZHVjZSBhY3Rpb25hYmxlIHdhcm5pbmdzLgoKS25vd24gbWlzc3BlbGxpbmdzIGRldGVjdGVkOgoKfCBNaXNzcGVsbGVkIFZhcmlhYmxlIHwgQ29ycmVjdCBWYXJpYWJsZSB8CnwtLS0tLS0tLS0tLS0tLS0tLS0tLS18LS0tLS0tLS0tLS0tLS0tLS0tfAp8IGBXQVhQUkVQX1BPUlJUYCB8IGBXQVhQUkVQX1BPUlRgIHwKfCBgV0FYUFJFUF9FTlZJUk9OTUVUYCB8IGBXQVhQUkVQX0VOVklST05NRU5UYCB8CnwgYFdBWFBSRVBfTE9HX0xFVkVsYCB8IGBXQVhQUkVQX0xPR19MRVZFTGAgfAp8IGBXQVhQUkVQX0hPU1RUYCB8IGBXQVhQUkVQX0hPU1RgIHwKCldhcm5pbmdzIGFyZSB3cml0dGVuIHRvIHN0ZGVyciB3aXRoIHRoZSBwcmVmaXggYFdBWFBSRVBfQ09ORklHX1dBUk5JTkdgLiBUaGV5IGluY2x1ZGUgdGhlCmluY29ycmVjdCBuYW1lLCBzdWdnZXN0ZWQgY29ycmVjdGlvbiwgYW5kIHNvdXJjZSAoYGVudmlyb25tZW50YCBvciBgZW52X2ZpbGVgKS4gVGhleSBuZXZlcgppbmNsdWRlIHRoZSB2YXJpYWJsZSdzIHZhbHVlLgoKVW5yZWxhdGVkIGVudmlyb25tZW50IHZhcmlhYmxlcyAoZS5nLiBgUEFUSGAsIGBIT01FYCkgYXJlIG5ldmVyIGZsYWdnZWQuCgojIyMgU2V2ZXJpdHkgcG9saWN5CgotICoqTm9uLXByb2R1Y3Rpb24qKjogdW5rbm93biBvciBtaXNzcGVsbGVkIGBXQVhQUkVQX2AgdmFyaWFibGVzIGVtaXQgd2FybmluZ3M7IHN0YXJ0dXAgY29udGludWVzLgotICoqUHJvZHVjdGlvbioqOiBhIGtub3duIG1pc3NwZWxsaW5nIG9mIGEgY3JpdGljYWwgc2V0dGluZyAoYFBPUlRgLCBgRU5WSVJPTk1FTlRgLCBgSE9TVGAsCiAgYExPR19MRVZFTGApIGJsb2NrcyBzdGFydHVwIHdpdGggYSBgVmFsdWVFcnJvcmAgdGhhdCBuYW1lcyB0aGUgbWlzc3BlbGxlZCB2YXJpYWJsZXMgb25seS4KCiMjIFByb2R1Y3Rpb24gQ29uZmlndXJhdGlvbiBQb2xpY3kKClByb2R1Y3Rpb24gZGVwbG95bWVudHMgbXVzdDoKCi0gRXhwbGljaXRseSBzZXQgYFdBWFBSRVBfRU5WSVJPTk1FTlQ9cHJvZHVjdGlvbmAuCi0gRXhwbGljaXRseSBzdXBwbHkgYFdBWFBSRVBfSE9TVGAsIGBXQVhQUkVQX1BPUlRgLCBhbmQgYFdBWFBSRVBfTE9HX0xFVkVMYC4KLSBOZXZlciByZWx5IG9uIGRldmVsb3BtZW50IGRlZmF1bHRzIGZvciBvcGVyYXRpb25hbCBwYXJhbWV0ZXJzLgotIENvcnJlY3QgYW55IGtub3duIGNyaXRpY2FsIG1pc3NwZWxsaW5ncyBiZWZvcmUgdGhlIHByb2Nlc3Mgd2lsbCBzdGFydC4KCkRhdGFiYXNlIGNyZWRlbnRpYWxzIGFyZSBub3cgcmVwcmVzZW50ZWQgYnkgYFdBWFBSRVBfREFUQUJBU0VfVVJMYCBhcyBhCmBTZWNyZXRTdHJgOyBpdCBpcyBub3QgbG9nZ2VkIG9yIGluY2x1ZGVkIGluIHNldHRpbmdzIHJlcHJlc2VudGF0aW9ucy4gU3VwcGx5IGl0Cm9ubHkgdGhyb3VnaCBhIHByb3RlY3RlZCBzZWNyZXQgc291cmNlLiBNZXNzYWdpbmcgY3JlZGVudGlhbHMgYW5kIHByb2R1Y3QKaW50ZWdyYXRpb24gc2VjcmV0cyByZW1haW4gb3V0c2lkZSB0aGUgY3VycmVudCBjb25maWd1cmF0aW9uIG1vZGVsLgoKVGhlIG9wdGlvbmFsIFBvc3RncmVTUUwgY29ubmVjdGlvbiBydW50aW1lIGlzIGRpc2FibGVkIGJ5IGRlZmF1bHQuIEVuYWJsaW5nIGl0CnJlcXVpcmVzIGEgVVJMIGFuZCBhZGRzIGEgbWFuZGF0b3J5IGRhdGFiYXNlIHN0YXJ0dXAgcHJvYmU7IGl0IGRvZXMgbm90IGNyZWF0ZQpzY2hlbWEgb3IgcnVuIG1pZ3JhdGlvbnMuIFNlZSBbYERBVEFCQVNFX0FSQ0hJVEVDVFVSRS5tZGBdKERBVEFCQVNFX0FSQ0hJVEVDVFVSRS5tZCkuCgojIyBTdGFnZSAyMSDigJQgUG9zdGdyZVNRTCBjb25uZWN0aW9uIHNldHRpbmdzCgp8IFZhcmlhYmxlIHwgVHlwZSB8IERlZmF1bHQgfCBSZXF1aXJlZCB8IFNlY3JldCB8IFZhbGlkYXRpb24gLyBlZmZlY3QgfAp8LS0tfC0tLXwtLS06fC0tLXwtLS18LS0tfAp8IGBXQVhQUkVQX0RBVEFCQVNFX0VOQUJMRURgIHwgYm9vbCB8IGBmYWxzZWAgfCBubyB8IG5vIHwgRXhwbGljaXQgb3B0LWluLiBXaGVuIHRydWUsIGEgVVJMIGlzIG1hbmRhdG9yeSBhbmQgdGhlIGRhdGFiYXNlIGxpZmVjeWNsZSBjb21wb25lbnQgbXVzdCBwYXNzIGl0cyBzdGFydHVwIHByb2JlLiB8CnwgYFdBWFBSRVBfREFUQUJBU0VfVVJMYCB8IGBTZWNyZXRTdHJgIHwg4oCUIHwgd2hlbiBlbmFibGVkIHwgKip5ZXMqKiB8IFBvc3RncmVTUUwgVVJMIHVzaW5nIGBwb3N0Z3Jlc3FsOi8vYCwgYHBvc3RncmVzOi8vYCwgb3IgYHBvc3RncmVzcWwrcHN5Y29wZzovL2AuIFRoZSBmaXJzdCB0d28gZm9ybXMgbm9ybWFsaXplIHRvIFBzeWNvcGcgMy4gfAp8IGBXQVhQUkVQX0RBVEFCQVNFX1BPT0xfU0laRWAgfCBpbnQgfCBgNWAgfCBubyB8IG5vIHwgMeKAkzEwMCBwZXJzaXN0ZW50IHBvb2wgY29ubmVjdGlvbnMgcGVyIHByb2Nlc3MuIHwKfCBgV0FYUFJFUF9EQVRBQkFTRV9NQVhfT1ZFUkZMT1dgIHwgaW50IHwgYDVgIHwgbm8gfCBubyB8IDDigJMxMDAgdGVtcG9yYXJ5IG92ZXJmbG93IGNvbm5lY3Rpb25zIHBlciBwcm9jZXNzLiB8CnwgYFdBWFBSRVBfREFUQUJBU0VfUE9PTF9USU1FT1VUX1NFQ09ORFNgIHwgZmxvYXQgfCBgMTAuMGAgfCBubyB8IG5vIHwgTXVzdCBiZSBwb3NpdGl2ZSBhbmQgYXQgbW9zdCAzMDAgc2Vjb25kcy4gfAp8IGBXQVhQUkVQX0RBVEFCQVNFX1BPT0xfUkVDWUNMRV9TRUNPTkRTYCB8IGludCB8IGAxODAwYCB8IG5vIHwgbm8gfCAw4oCTODY0MDA7IDAgcmVxdWVzdHMgbm8gY29ubmVjdGlvbiByZWN5Y2xpbmcuIHwKfCBgV0FYUFJFUF9EQVRBQkFTRV9DT05ORUNUX1RJTUVPVVRfU0VDT05EU2AgfCBpbnQgfCBgNWAgfCBubyB8IG5vIHwgMeKAkzEyMCBzZWNvbmRzLCBwYXNzZWQgdG8gUHN5Y29wZy4gfAp8IGBXQVhQUkVQX0RBVEFCQVNFX1NTTE1PREVgIHwgZW51bSB8IGB2ZXJpZnktZnVsbGAgfCBubyB8IG5vIHwgTGlicHEgVExTIG1vZGU6IGBkaXNhYmxlYCwgYGFsbG93YCwgYHByZWZlcmAsIGByZXF1aXJlYCwgYHZlcmlmeS1jYWAsIG9yIGB2ZXJpZnktZnVsbGAuIFRoZSBkZWZhdWx0IHZhbGlkYXRlcyBDQSBhbmQgaG9zdG5hbWU7IGRpc2FibGluZyBUTFMgc2hvdWxkIGJlIHJlc3RyaWN0ZWQgdG8gbG9jYWwgZGV2ZWxvcG1lbnQuIHwKClRoZSB0b3RhbCBwZXItcHJvY2VzcyBjb25uZWN0aW9uIGNlaWxpbmcgaXMgYHBvb2xfc2l6ZSArIG1heF9vdmVyZmxvd2AuIE11bHRpcGx5CmJ5IHRoZSBudW1iZXIgb2Ygd29ya2VyL2FwcGxpY2F0aW9uIHByb2Nlc3NlcyBhbmQgcmVwbGljYXMgd2hlbiBidWRnZXRpbmcgc2VydmVyCmNvbm5lY3Rpb25zLiBQb29sIHNldHRpbmdzIGFyZSBkZWZhdWx0cywgbm90IGNhcGFjaXR5IGd1YXJhbnRlZXMuIFRoZSBwYXNzd29yZAptdXN0IGJlIFVSTC1lc2NhcGVkIHdoZW4gZW1iZWRkZWQgaW4gYSBVUkwuIFByZWZlciBhIG1hbmFnZWQgc2VjcmV0IHZhbHVlIGFuZAphdm9pZCBwbGFjaW5nIGl0IGluIHNoZWxsIGhpc3RvcnkuIFRoZSBhZGFwdGVyIGRvZXMgbm90IGVuZm9yY2UgcHJvZHVjdGlvbiBUTFMsCnJvbGUgcHJpdmlsZWdlcywgc2NoZW1hIHZlcnNpb24sIG9yIHJ1bnRpbWUgaGVhbHRoIGFmdGVyIHRoZSBzdGFydHVwIHByb2JlOyBzZWUKdGhlIGRhdGFiYXNlIGFyY2hpdGVjdHVyZSBhbmQgbGF0ZXItc3RhZ2Ugc2VjdXJpdHkvb3BlcmF0aW9ucyByZXF1aXJlbWVudHMuCgpFeGFtcGxlIChkdW1teSBsb2NhbCBjcmVkZW50aWFscyBvbmx5OyBkbyBub3QgdXNlIGluIGEgZGVwbG95ZWQgZW52aXJvbm1lbnQpOgoKYGBgYmFzaApXQVhQUkVQX0RBVEFCQVNFX0VOQUJMRUQ9dHJ1ZQpXQVhQUkVQX0RBVEFCQVNFX1VSTD0ncG9zdGdyZXNxbCtwc3ljb3BnOi8vd2F4cHJlcDpsb2NhbC1vbmx5QDEyNy4wLjAuMTo1NDMyL3dheHByZXAnCmBgYAoKIyMgRXJyb3IgSGFuZGxpbmcKCnwgU2l0dWF0aW9uIHwgT3V0Y29tZSB8CnwtLS0tLS0tLS0tLXwtLS0tLS0tLS18CnwgVmFsaWQgY29uZmlndXJhdGlvbiBzdXBwbGllZCB8IEFwcGxpY2F0aW9uIHN0YXJ0cyBub3JtYWxseSB8CnwgSW52YWxpZCBlbnZpcm9ubWVudCBuYW1lIHwgYFZhbGlkYXRpb25FcnJvcmAgYXQgc3RhcnR1cDsgYXBwbGljYXRpb24gZG9lcyBub3Qgc3RhcnQgfAp8IEludmFsaWQgbG9nIGxldmVsIHwgYFZhbGlkYXRpb25FcnJvcmAgYXQgc3RhcnR1cDsgYXBwbGljYXRpb24gZG9lcyBub3Qgc3RhcnQgfAp8IFBvcnQgb3V0IG9mIHJhbmdlIHwgYFZhbGlkYXRpb25FcnJvcmAgYXQgc3RhcnR1cDsgYXBwbGljYXRpb24gZG9lcyBub3Qgc3RhcnQgfAp8IE5vbi1pbnRlZ2VyIHBvcnQgfCBgVmFsaWRhdGlvbkVycm9yYCBhdCBzdGFydHVwOyBhcHBsaWNhdGlvbiBkb2VzIG5vdCBzdGFydCB8CnwgRW1wdHkgaG9zdCB8IGBWYWxpZGF0aW9uRXJyb3JgIGF0IHN0YXJ0dXA7IGFwcGxpY2F0aW9uIGRvZXMgbm90IHN0YXJ0IHwKfCBQcm9kdWN0aW9uIG1pc3NpbmcgZXhwbGljaXQgaG9zdC9wb3J0L2xvZyBsZXZlbCB8IGBWYWxpZGF0aW9uRXJyb3JgIGF0IHN0YXJ0dXA7IGFwcGxpY2F0aW9uIGRvZXMgbm90IHN0YXJ0IHwKfCBNaXNzcGVsbGVkIGBXQVhQUkVQX2AgdmFyaWFibGUgKG5vbi1wcm9kdWN0aW9uKSB8IFdhcm5pbmcgcHJpbnRlZCB0byBzdGRlcnI7IGFwcGxpY2F0aW9uIGNvbnRpbnVlcyB3aXRoIGRlZmF1bHQgfAp8IENyaXRpY2FsIG1pc3NwZWxsaW5nIGluIHByb2R1Y3Rpb24gfCBgVmFsdWVFcnJvcmAgYXQgc3RhcnR1cDsgYXBwbGljYXRpb24gZG9lcyBub3Qgc3RhcnQgfAp8IFVua25vd24gYFdBWFBSRVBfYCB2YXJpYWJsZSB8IFdhcm5pbmcgcHJpbnRlZCB0byBzdGRlcnI7IGFwcGxpY2F0aW9uIGNvbnRpbnVlcyB3aXRoIGRlZmF1bHQgfAoKVmFsaWRhdGlvbiBlcnJvcnMgYW5kIHdhcm5pbmdzIGRvIG5vdCBleHBvc2Ugc2VjcmV0IHZhbHVlcy4gTWVzc2FnZXMgcmVmZXJlbmNlIHRoZSBmaWVsZCBvcgp2YXJpYWJsZSBuYW1lIGFuZCB0aGUgcnVsZSB0aGF0IHdhcyB2aW9sYXRlZCDigJQgbmV2ZXIgdGhlIGNvbmZpZ3VyZWQgdmFsdWUuCgojIyBGaWxlcwoKLSBgc3JjL3dheHByZXAvY29uZmlnLnB5YCDigJQgU2V0dGluZ3MgbW9kZWwsIHZhbGlkYXRpb24sIHVua25vd24tdmFyaWFibGUgZGV0ZWN0aW9uLCBzb3VyY2UgZGlhZ25vc3RpY3MKLSBgLmVudi5leGFtcGxlYCDigJQgU2FmZSBleGFtcGxlIHdpdGggbm9uLXNlY3JldCBkZXZlbG9wbWVudCBkZWZhdWx0cwotIGAuZW52YCDigJQgTG9jYWwgb3ZlcnJpZGVzIChleGNsdWRlZCBmcm9tIEdpdCB2aWEgYC5naXRpZ25vcmVgKQotIGB0ZXN0cy9jb25maWd1cmF0aW9uL3Rlc3RfY29uZmlnLnB5YCDigJQgQ29tcHJlaGVuc2l2ZSBjb25maWd1cmF0aW9uIHRlc3RzCgojIyBRdWljayBSZWZlcmVuY2UKClRoZSBjYW5vbmljYWwgc3RhcnR1cCBtZXRob2QgaXMgYHB5dGhvbiAtbSB3YXhwcmVwLm1haW5gIChvciB0aGUgYHdheHByZXBgCmNvbnNvbGUgc2NyaXB0KS4gSXQgYXBwbGllcyB0aGUgdmFsaWRhdGVkIGBXQVhQUkVQX0hPU1RgIGFuZCBgV0FYUFJFUF9QT1JUYCB0bwp0aGUgYWN0dWFsIFV2aWNvcm4gbGlzdGVuZXIuCgpgYGBiYXNoCiMgRGV2ZWxvcG1lbnQgZGVmYXVsdHMgKG5vIGVudmlyb25tZW50IHZhcmlhYmxlcyBuZWVkZWQpCnV2IHJ1biBweXRob24gLW0gd2F4cHJlcC5tYWluCgojIE92ZXJyaWRlIHZpYSBlbnZpcm9ubWVudCDigJQgdGhlIHNlcnZlciBiaW5kcyAwLjAuMC4wOjkwMDAKV0FYUFJFUF9FTlZJUk9OTUVOVD1zdGFnaW5nIFdBWFBSRVBfUE9SVD05MDAwIFwKICB1diBydW4gcHl0aG9uIC1tIHdheHByZXAubWFpbgoKIyBQcm9kdWN0aW9uIChhbGwgb3BlcmF0aW9uYWwgc2V0dGluZ3MgbXVzdCBiZSBleHBsaWNpdCkKV0FYUFJFUF9FTlZJUk9OTUVOVD1wcm9kdWN0aW9uIFwKV0FYUFJFUF9IT1NUPTAuMC4wLjAgXApXQVhQUkVQX1BPUlQ9ODAwMCBcCldBWFBSRVBfTE9HX0xFVkVMPWluZm8gXAogIHV2IHJ1biBweXRob24gLW0gd2F4cHJlcC5tYWluCgojIFdpdGggLmVudiBmaWxlIChjb3B5IC5lbnYuZXhhbXBsZSB0byAuZW52IGFuZCBlZGl0KQpjcCAuZW52LmV4YW1wbGUgLmVudgp1diBydW4gcHl0aG9uIC1tIHdheHByZXAubWFpbgpgYGAKCkludm9raW5nIGB1dmljb3JuIHdheHByZXAubWFpbjpnZXRfYXBwYCBkaXJlY3RseSBpcyBzdXBwb3J0ZWQgZm9yIGRlYnVnZ2luZyBhbmQKYXV0by1yZWxvYWQsIGJ1dCBVdmljb3JuJ3Mgb3duIGAtLWhvc3RgL2AtLXBvcnRgIGRlZmF1bHRzIGFwcGx5IHVubGVzcyB5b3UgcGFzcwp0aGVtIGV4cGxpY2l0bHkuIFVzZSB0aGUgZW50cnlwb2ludCBhYm92ZSBmb3IgZGVwbG95bWVudHMuCgotLS0KCiMjIFN0YWdlcyAxMuKAkzE0IHNldHRpbmdzCgpDYW5vbmljYWwgY2F0YWxvZ3VlLiBgRU5WSVJPTk1FTlRfU0VUVVAubWRgIGxpbmtzIGhlcmUgcmF0aGVyIHRoYW4gcmVwZWF0aW5nIGl0LgoKfCBWYXJpYWJsZSB8IFR5cGUgfCBEZWZhdWx0IHwgUmVxdWlyZWQgfCBTZWNyZXQgfCBOb3RlcyB8CnwtLS18LS0tfC0tLXwtLS18LS0tfC0tLXwKfCBgV0FYUFJFUF9URUxFTUVUUllfRU5BQkxFRGAgfCBib29sIHwgYGZhbHNlYCB8IG5vIHwgbm8gfCBNYXN0ZXIgc3dpdGNoIGZvciBPcGVuVGVsZW1ldHJ5IGV4cG9ydCB8CnwgYFdBWFBSRVBfVEVMRU1FVFJZX0VORFBPSU5UYCB8IHN0ciB8IOKAlCB8ICoqeWVzIHdoZW4gZW5hYmxlZCoqIHwgbm8gfCBPVExQL0hUVFAgdHJhY2UgZW5kcG9pbnQgfAp8IGBXQVhQUkVQX1RFTEVNRVRSWV9NRVRSSUNTX0VORFBPSU5UYCB8IHN0ciB8IOKAlCB8IG5vIHwgbm8gfCBPVExQL0hUVFAgbWV0cmljcyBlbmRwb2ludDsgZGVmYXVsdHMgdG8gdGhlIHRyYWNlIGVuZHBvaW50IHdpdGggYC92MS90cmFjZXNgIOKGkiBgL3YxL21ldHJpY3NgIHwKfCBgV0FYUFJFUF9URUxFTUVUUllfU0FNUExFX1JBVElPYCB8IGZsb2F0IHwgYDEuMGAgfCBubyB8IG5vIHwgMC4w4oCTMS4wOyBvdXQgb2YgcmFuZ2UgZmFpbHMgc3RhcnR1cCB8CnwgYFdBWFBSRVBfVEVMRU1FVFJZX0FVVEhfVE9LRU5gIHwgc2VjcmV0IHwg4oCUIHwgY29uZGl0aW9uYWwgfCAqKnllcyoqIHwgYFNlY3JldFN0cmA7IHNlbnQgYXMgYSBgQmVhcmVyYCBoZWFkZXIgb24gYm90aCBPVExQIGV4cG9ydGVycywgbmV2ZXIgbG9nZ2VkL3NlcmlhbGl6ZWQgfAp8IGBXQVhQUkVQX0xPR19KU09OYCB8IGJvb2wgfCBgdHJ1ZWAgfCBubyB8IG5vIHwgYGZhbHNlYCA9IGNvbnNvbGUgb3V0cHV0IGZvciBsb2NhbCBkZXYgfAoKIyMjIFZhbGlkYXRpb24gcnVsZXMgYWRkZWQgaW4gdGhlc2Ugc3RhZ2VzCgotIGB0ZWxlbWV0cnlfc2FtcGxlX3JhdGlvYCBvdXRzaWRlIGAwLjDigJMxLjBgIOKGkiB2YWxpZGF0aW9uIGVycm9yIG5hbWluZyB0aGUgZmllbGQuCi0gYHRlbGVtZXRyeV9lbmFibGVkPXRydWVgIHdpdGggYW4gZW1wdHkgZW5kcG9pbnQg4oaSIHN0YXJ0dXAgcmVmdXNlZCB3aXRoIGEgY2xlYXIKICBtZXNzYWdlLiBBbiBleHBsaWNpdGx5IGVuYWJsZWQgZXhwb3J0ZXIgd2l0aG91dCBhIGRlc3RpbmF0aW9uIGlzIGEKICBjb25maWd1cmF0aW9uIG1pc3Rha2UsIG5vdCBzb21ldGhpbmcgdG8gaWdub3JlIHNpbGVudGx5LgotIEEgKiptaXNzaW5nIFNESyoqIHdoaWxlIHRlbGVtZXRyeSBpcyBlbmFibGVkIGlzICpub3QqIGEgc3RhcnR1cCBmYWlsdXJlOiBpdAogIGRlZ3JhZGVzIHRvIGBzZGtfdW5hdmFpbGFibGVgIGFuZCBsb2dzIHRoZSByZWFzb24uIFBhY2thZ2luZyBzdGF0ZSBtdXN0IG5vdAogIGJsb2NrIGJvb3QuCgojIyMgTWV0cmljcyBlbmRwb2ludCBhbmQgYXV0aGVudGljYXRpb24gYmVoYXZpb3VyCgpXaGVuIGVuYWJsZWQsIHRlbGVtZXRyeSBidWlsZHMgcmVhbCBPVExQIHRyYWNlICoqYW5kKiogbWV0cmljcyBwaXBlbGluZXMuIElmCmBXQVhQUkVQX1RFTEVNRVRSWV9NRVRSSUNTX0VORFBPSU5UYCBpcyBvbWl0dGVkLCB0aGUgbWV0cmljcyBleHBvcnRlciByZXVzZXMKYFdBWFBSRVBfVEVMRU1FVFJZX0VORFBPSU5UYDogYSBmdWxsIGAvdjEvdHJhY2VzYCBVUkwgYmVjb21lcyBgL3YxL21ldHJpY3NgLCBhbmQgYQpiYXJlIGJhc2UgVVJMIGlzIHBhc3NlZCB0aHJvdWdoIHNvIHRoZSBleHBvcnRlciBhcHBlbmRzIHRoZSBzaWduYWwgcGF0aCBpdHNlbGYuCkEgbm9uLWVtcHR5IGBXQVhQUkVQX1RFTEVNRVRSWV9BVVRIX1RPS0VOYCBpcyBzZW50IGFzCmBBdXRob3JpemF0aW9uOiBCZWFyZXIgPHRva2VuPmAgb24gYm90aCBleHBvcnRlcnM7IHRoZSB2YWx1ZSBpcyBuZXZlciBsb2dnZWQsCnNlcmlhbGl6ZWQsIG9yIGluY2x1ZGVkIGluIGByZXByKClgLgoKIyMjIFB5dGhvbiBzdXBwb3J0IHJhbmdlCgpgcHlwcm9qZWN0LnRvbWxgIGRlY2xhcmVzIGByZXF1aXJlcy1weXRob24gPSAiPj0zLjE0LDwzLjE1ImAuIE9ubHkgUHl0aG9uIDMuMTQgaXMKc3VwcG9ydGVkIGFuZCB0ZXN0ZWQuIFRoZSBwcmV2aW91cyBvcGVuLWVuZGVkIGA+PTMuMTRgIGRlY2xhcmF0aW9uIGltcGxpZWQgMy4xNQpjb21wYXRpYmlsaXR5IHRoYXQgZGVwZW5kZW5jeSByZXNvbHV0aW9uIChub3RhYmx5IFNlbWdyZXAncyBPcGVuVGVsZW1ldHJ5CmNvbnN0cmFpbnQpIGRvZXMgbm90IHByb3ZpZGUsIHdoaWNoIGJyb2tlIERlcGVuZGFib3QuIFdpZGVuIHRoZSByYW5nZSBvbmx5IGFmdGVyCnRoZSB0b29sY2hhaW4gcmVzb2x2ZXMgYW5kIENJIHRlc3RzIHRoZSBuZXcgdmVyc2lvbi4KCiMjIyBXaGF0IGlzIGRlbGliZXJhdGVseSAqbm90KiBjb25maWd1cmFibGUKClRoZXJlIGlzIG5vIHNldHRpbmcgdG8gZGlzYWJsZSByZWRhY3Rpb24sIHRvIGxvZyByZXF1ZXN0IGJvZGllcywgb3IgdG8gcmFpc2UKbWV0cmljIGNhcmRpbmFsaXR5LiBUaG9zZSBhcmUgc2FmZXR5IHByb3BlcnRpZXMsIG5vdCBvcGVyYXRvciBwcmVmZXJlbmNlcy4KCiMjIFJlYWRpbmVzcyByZWFzb24gdm9jYWJ1bGFyeQoKYEdFVCAvaGVhbHRoL3JlYWRpbmVzc2AgcmV0dXJucyBgNTAzYCB3aXRoIGEgYHJlYXNvbmAgZHJhd24gZnJvbSBhIGNsb3NlZCBzZXQgb2YKY29uc3RhbnRzIGluIGBzcmMvd2F4cHJlcC9tYWluLnB5YC4gVGhpcyB2b2NhYnVsYXJ5IGlzIHBhcnQgb2YgdGhlIG9wZXJhdGlvbmFsCmNvbnRyYWN0OyB0cmVhdCBpdCBhcyBzdGFibGUgYW5kIGRvY3VtZW50ZWQuCgp8IENvbnN0YW50IHwgVmFsdWUgfCBSYWlzZWQgd2hlbiB8CnwtLS18LS0tfC0tLXwKfCBgUkVBRElORVNTX0xJRkVDWUNMRV9OT1RfUkVBRFlgIHwgYGxpZmVjeWNsZV9ub3RfcmVhZHlgIHwgTGlmZWN5Y2xlIGlzIG5vdCBgUkVBRFlgIChub3Qgc3RhcnRlZCwgZHJhaW5pbmcsIHN0b3BwaW5nLCBzdG9wcGVkIG9yIGZhaWxlZCkgfAp8IGBSRUFESU5FU1NfQ09ORklHVVJBVElPTl9OT1RfTE9BREVEYCB8IGBjb25maWd1cmF0aW9uX25vdF9sb2FkZWRgIHwgYHNldHRpbmdzLmVudmlyb25tZW50YCBpcyBhYnNlbnQgb3IgZW1wdHkgfAp8IGBSRUFESU5FU1NfUkVHSVNUUklFU19OT1RfSU5JVElBTElaRURgIHwgYHJlZ2lzdHJpZXNfbm90X2luaXRpYWxpemVkYCB8IEFwcCBzdGF0ZSBtaXNzaW5nLCBvciB0aGUgcmVnaXN0cmllcyBjb21wb25lbnQgbmV2ZXIgYmVjYW1lIHJlYWR5IHwKfCBgUkVBRElORVNTX0NIQU5ORUxfTk9UX0lOSVRJQUxJWkVEYCB8IGBjaGFubmVsX3JlZ2lzdHJ5X25vdF9pbml0aWFsaXplZGAgfCBUaGUgZXhwZWN0ZWQgY2hhbm5lbCBhZGFwdGVyIGlzIG5vdCByZWdpc3RlcmVkIHwKfCBgUkVBRElORVNTX01PREVMX05PVF9JTklUSUFMSVpFRGAgfCBgbW9kZWxfcmVnaXN0cnlfbm90X2luaXRpYWxpemVkYCB8IFRoZSBleHBlY3RlZCBtb2RlbCBhZGFwdGVyIGlzIG5vdCByZWdpc3RlcmVkIHwKfCBgUkVBRElORVNTX1RPT0xfTk9UX0lOSVRJQUxJWkVEYCB8IGB0b29sX3JlZ2lzdHJ5X25vdF9pbml0aWFsaXplZGAgfCBUaGUgZXhwZWN0ZWQgdG9vbCBhZGFwdGVyIGlzIG5vdCByZWdpc3RlcmVkIHwKCk9wZXJhdGlvbmFsIGludGVycHJldGF0aW9uIG9mIGVhY2ggcmVhc29uOgpbYGRvY3MvT1BFUkFUSU9OU19SVU5CT09LLm1kYF0oT1BFUkFUSU9OU19SVU5CT09LLm1kIzEtZmlyc3QtZml2ZS1taW51dGVzKS4KTGlmZWN5Y2xlIHN0YXRlIHRyYW5zaXRpb25zOgpbYGRvY3MvTElGRUNZQ0xFX09QRVJBVElPTlMubWRgXShMSUZFQ1lDTEVfT1BFUkFUSU9OUy5tZCkuCg==
+# WaxPrep Configuration Reference — Stage 11
+
+**Status:** Active — authoritative guidance.
+
+## Overview
+
+WaxPrep uses a single validated configuration model defined in `src/waxprep/config.py`.
+All operational values are configured through `WAXPREP_` environment variables.
+The same application binary runs in every environment; the hosting environment supplies
+the appropriate values.
+
+Configuration sources (in precedence order):
+
+1. Explicit runtime or test overrides (where intentionally supported)
+2. Operating-system environment variables
+3. Local `.env` file
+4. Validated development defaults
+
+The application must not start with invalid configuration. Invalid configuration
+produces a clear validation error without exposing secrets.
+
+## Supported Settings
+
+| Name | Environment Variable | Data Type | Default | Required in Production | Sensitive | Allowed Values / Validation | Purpose |
+|------|---------------------|-----------|---------|----------------------|-----------|----------------------------|---------|
+| Environment | `WAXPREP_ENVIRONMENT` | `Environment` enum | `development` | Yes — must be explicitly set | No | `development`, `test`, `staging`, `production` | Identifies the active deployment environment |
+| Host | `WAXPREP_HOST` | `str` | `0.0.0.0` | Yes — must be explicitly set | No | Non-empty string | Network interface to bind the ASGI server to |
+| Port | `WAXPREP_PORT` | `int` | `8000` | Yes — must be explicitly set | No | Integer 1–65535 | TCP port the ASGI server listens on |
+| Log Level | `WAXPREP_LOG_LEVEL` | `LogLevel` enum | `INFO` | Yes — must be explicitly set | No | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | Structured logging verbosity (case-insensitive) |
+
+## Validation Rules
+
+- **Environment**: Must be one of the four recognised values. Invalid values (including
+  misspellings like `producon`) are rejected at startup with a `ValidationError`.
+- **Host**: Must be a non-empty string. Whitespace-only values are rejected.
+- **Port**: Must be an integer between 1 and 65535 inclusive. Zero, negative, floating-point,
+  and non-numeric values are rejected.
+- **Log Level**: Must be one of the five recognised levels. Values are normalised to uppercase,
+  so `info` and `INFO` behave identically. Invalid values are rejected.
+- **Defaults**: The development defaults themselves pass validation. The application cannot
+  start with invalid defaults.
+- **Production**: When `WAXPREP_ENVIRONMENT=production`, host, port, and log level must be
+  supplied explicitly. Relying on development defaults in production is rejected.
+
+## Configuration Source Precedence
+
+1. **Explicit runtime/test overrides** — tests may set environment variables via monkeypatch.
+   The running application receives values from the OS environment or `.env` file.
+2. **OS environment variables** — `WAXPREP_*` variables set in the shell or container
+   environment take precedence over the `.env` file.
+3. **`.env` file** — A `.env` file in the working directory is loaded automatically by
+   Pydantic Settings. This is for local development and controlled testing only.
+4. **Validated defaults** — When no override is supplied, development defaults are used.
+
+OS environment variables always win over `.env` file values.
+
+Safe origin diagnostics are available via `Settings.configuration_sources()`, which reports
+whether each field came from `environment`, `env_file`, or `default` without exposing values.
+
+## Unknown Variable Detection
+
+Pydantic Settings ignores unknown OS environment variables by default. This means a typo
+such as `WAXPREP_PORRT=8000` would silently fall back to the default port without warning.
+
+WaxPrep addresses this with an explicit check that inspects both the process environment and
+the local `.env` file for unsupported `WAXPREP_` variables during `load_settings()`.
+Known misspellings are mapped to their correct names and produce actionable warnings.
+
+Known misspellings detected:
+
+| Misspelled Variable | Correct Variable |
+|---------------------|------------------|
+| `WAXPREP_PORRT` | `WAXPREP_PORT` |
+| `WAXPREP_ENVIRONMET` | `WAXPREP_ENVIRONMENT` |
+| `WAXPREP_LOG_LEVEl` | `WAXPREP_LOG_LEVEL` |
+| `WAXPREP_HOSTT` | `WAXPREP_HOST` |
+
+Warnings are written to stderr with the prefix `WAXPREP_CONFIG_WARNING`. They include the
+incorrect name, suggested correction, and source (`environment` or `env_file`). They never
+include the variable's value.
+
+Unrelated environment variables (e.g. `PATH`, `HOME`) are never flagged.
+
+### Severity policy
+
+- **Non-production**: unknown or misspelled `WAXPREP_` variables emit warnings; startup continues.
+- **Production**: a known misspelling of a critical setting (`PORT`, `ENVIRONMENT`, `HOST`,
+  `LOG_LEVEL`) blocks startup with a `ValueError` that names the misspelled variables only.
+
+## Production Configuration Policy
+
+Production deployments must:
+
+- Explicitly set `WAXPREP_ENVIRONMENT=production`.
+- Explicitly supply `WAXPREP_HOST`, `WAXPREP_PORT`, and `WAXPREP_LOG_LEVEL`.
+- Never rely on development defaults for operational parameters.
+- Correct any known critical misspellings before the process will start.
+
+Database credentials are now represented by `WAXPREP_DATABASE_URL` as a
+`SecretStr`; it is not logged or included in settings representations. Supply it
+only through a protected secret source. Messaging credentials and product
+integration secrets remain outside the current configuration model.
+
+The optional PostgreSQL connection runtime is disabled by default. Enabling it
+requires a URL and adds a mandatory database startup probe; it does not create
+schema or run migrations. See [`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md).
+
+## Stage 21 — PostgreSQL connection settings
+
+| Variable | Type | Default | Required | Secret | Validation / effect |
+|---|---|---:|---|---|---|
+| `WAXPREP_DATABASE_ENABLED` | bool | `false` | no | no | Explicit opt-in. When true, a URL is mandatory and the database lifecycle component must pass its startup probe. |
+| `WAXPREP_DATABASE_URL` | `SecretStr` | — | when enabled | **yes** | PostgreSQL URL using `postgresql://`, `postgres://`, or `postgresql+psycopg://`. The first two forms normalize to Psycopg 3. |
+| `WAXPREP_DATABASE_POOL_SIZE` | int | `5` | no | no | 1–100 persistent pool connections per process. |
+| `WAXPREP_DATABASE_MAX_OVERFLOW` | int | `5` | no | no | 0–100 temporary overflow connections per process. |
+| `WAXPREP_DATABASE_POOL_TIMEOUT_SECONDS` | float | `10.0` | no | no | Must be positive and at most 300 seconds. |
+| `WAXPREP_DATABASE_POOL_RECYCLE_SECONDS` | int | `1800` | no | no | 0–86400; 0 requests no connection recycling. |
+| `WAXPREP_DATABASE_CONNECT_TIMEOUT_SECONDS` | int | `5` | no | no | 1–120 seconds, passed to Psycopg. |
+| `WAXPREP_DATABASE_SSLMODE` | enum | `verify-full` | no | no | Libpq TLS mode: `disable`, `allow`, `prefer`, `require`, `verify-ca`, or `verify-full`. The default validates CA and hostname; disabling TLS should be restricted to local development. |
+
+The total per-process connection ceiling is `pool_size + max_overflow`. Multiply
+by the number of worker/application processes and replicas when budgeting server
+connections. Pool settings are defaults, not capacity guarantees. The password
+must be URL-escaped when embedded in a URL. Prefer a managed secret value and
+avoid placing it in shell history. The adapter does not enforce production TLS,
+role privileges, schema version, or runtime health after the startup probe; see
+the database architecture and later-stage security/operations requirements.
+
+Example (dummy local credentials only; do not use in a deployed environment):
+
+```bash
+WAXPREP_DATABASE_ENABLED=true
+WAXPREP_DATABASE_URL='postgresql+psycopg://waxprep:local-only@127.0.0.1:5432/waxprep'
+```
+
+## Error Handling
+
+| Situation | Outcome |
+|-----------|---------|
+| Valid configuration supplied | Application starts normally |
+| Invalid environment name | `ValidationError` at startup; application does not start |
+| Invalid log level | `ValidationError` at startup; application does not start |
+| Port out of range | `ValidationError` at startup; application does not start |
+| Non-integer port | `ValidationError` at startup; application does not start |
+| Empty host | `ValidationError` at startup; application does not start |
+| Production missing explicit host/port/log level | `ValidationError` at startup; application does not start |
+| Misspelled `WAXPREP_` variable (non-production) | Warning printed to stderr; application continues with default |
+| Critical misspelling in production | `ValueError` at startup; application does not start |
+| Unknown `WAXPREP_` variable | Warning printed to stderr; application continues with default |
+
+Validation errors and warnings do not expose secret values. Messages reference the field or
+variable name and the rule that was violated — never the configured value.
+
+## Files
+
+- `src/waxprep/config.py` — Settings model, validation, unknown-variable detection, source diagnostics
+- `.env.example` — Safe example with non-secret development defaults
+- `.env` — Local overrides (excluded from Git via `.gitignore`)
+- `tests/configuration/test_config.py` — Comprehensive configuration tests
+
+## Quick Reference
+
+The canonical startup method is `python -m waxprep.main` (or the `waxprep`
+console script). It applies the validated `WAXPREP_HOST` and `WAXPREP_PORT` to
+the actual Uvicorn listener.
+
+```bash
+# Development defaults (no environment variables needed)
+uv run python -m waxprep.main
+
+# Override via environment — the server binds 0.0.0.0:9000
+WAXPREP_ENVIRONMENT=staging WAXPREP_PORT=9000 \
+  uv run python -m waxprep.main
+
+# Production (all operational settings must be explicit)
+WAXPREP_ENVIRONMENT=production \
+WAXPREP_HOST=0.0.0.0 \
+WAXPREP_PORT=8000 \
+WAXPREP_LOG_LEVEL=info \
+  uv run python -m waxprep.main
+
+# With .env file (copy .env.example to .env and edit)
+cp .env.example .env
+uv run python -m waxprep.main
+```
+
+Invoking `uvicorn waxprep.main:get_app` directly is supported for debugging and
+auto-reload, but Uvicorn's own `--host`/`--port` defaults apply unless you pass
+them explicitly. Use the entrypoint above for deployments.
+
+---
+
+## Stages 12–14 settings
+
+Canonical catalogue. `ENVIRONMENT_SETUP.md` links here rather than repeating it.
+
+| Variable | Type | Default | Required | Secret | Notes |
+|---|---|---|---|---|---|
+| `WAXPREP_TELEMETRY_ENABLED` | bool | `false` | no | no | Master switch for OpenTelemetry export |
+| `WAXPREP_TELEMETRY_ENDPOINT` | str | — | **yes when enabled** | no | OTLP/HTTP trace endpoint |
+| `WAXPREP_TELEMETRY_METRICS_ENDPOINT` | str | — | no | no | OTLP/HTTP metrics endpoint; defaults to the trace endpoint with `/v1/traces` → `/v1/metrics` |
+| `WAXPREP_TELEMETRY_SAMPLE_RATIO` | float | `1.0` | no | no | 0.0–1.0; out of range fails startup |
+| `WAXPREP_TELEMETRY_AUTH_TOKEN` | secret | — | conditional | **yes** | `SecretStr`; sent as a `Bearer` header on both OTLP exporters, never logged/serialized |
+| `WAXPREP_LOG_JSON` | bool | `true` | no | no | `false` = console output for local dev |
+
+### Validation rules added in these stages
+
+- `telemetry_sample_ratio` outside `0.0–1.0` → validation error naming the field.
+- `telemetry_enabled=true` with an empty endpoint → startup refused with a clear
+  message. An explicitly enabled exporter without a destination is a
+  configuration mistake, not something to ignore silently.
+- A **missing SDK** while telemetry is enabled is *not* a startup failure: it
+  degrades to `sdk_unavailable` and logs the reason. Packaging state must not
+  block boot.
+
+### Metrics endpoint and authentication behaviour
+
+When enabled, telemetry builds real OTLP trace **and** metrics pipelines. If
+`WAXPREP_TELEMETRY_METRICS_ENDPOINT` is omitted, the metrics exporter reuses
+`WAXPREP_TELEMETRY_ENDPOINT`: a full `/v1/traces` URL becomes `/v1/metrics`, and a
+bare base URL is passed through so the exporter appends the signal path itself.
+A non-empty `WAXPREP_TELEMETRY_AUTH_TOKEN` is sent as
+`Authorization: Bearer <token>` on both exporters; the value is never logged,
+serialized, or included in `repr()`.
+
+### Python support range
+
+`pyproject.toml` declares `requires-python = ">=3.14,<3.15"`. Only Python 3.14 is
+supported and tested. The previous open-ended `>=3.14` declaration implied 3.15
+compatibility that dependency resolution (notably Semgrep's OpenTelemetry
+constraint) does not provide, which broke Dependabot. Widen the range only after
+the toolchain resolves and CI tests the new version.
+
+### What is deliberately *not* configurable
+
+There is no setting to disable redaction, to log request bodies, or to raise
+metric cardinality. Those are safety properties, not operator preferences.
+
+## Readiness reason vocabulary
+
+`GET /health/readiness` returns `503` with a `reason` drawn from a closed set of
+constants in `src/waxprep/main.py`. This vocabulary is part of the operational
+contract; treat it as stable and documented.
+
+| Constant | Value | Raised when |
+|---|---|---|
+| `READINESS_LIFECYCLE_NOT_READY` | `lifecycle_not_ready` | Lifecycle is not `READY` (not started, draining, stopping, stopped or failed) |
+| `READINESS_CONFIGURATION_NOT_LOADED` | `configuration_not_loaded` | `settings.environment` is absent or empty |
+| `READINESS_REGISTRIES_NOT_INITIALIZED` | `registries_not_initialized` | App state missing, or the registries component never became ready |
+| `READINESS_CHANNEL_NOT_INITIALIZED` | `channel_registry_not_initialized` | The expected channel adapter is not registered |
+| `READINESS_MODEL_NOT_INITIALIZED` | `model_registry_not_initialized` | The expected model adapter is not registered |
+| `READINESS_TOOL_NOT_INITIALIZED` | `tool_registry_not_initialized` | The expected tool adapter is not registered |
+
+Operational interpretation of each reason:
+[`docs/OPERATIONS_RUNBOOK.md`](OPERATIONS_RUNBOOK.md#1-first-five-minutes).
+Lifecycle state transitions:
+[`docs/LIFECYCLE_OPERATIONS.md`](LIFECYCLE_OPERATIONS.md).

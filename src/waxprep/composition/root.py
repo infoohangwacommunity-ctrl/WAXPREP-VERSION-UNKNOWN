@@ -1,1 +1,390 @@
-IiIiVGhlIGF1dGhvcml0YXRpdmUgYXBwbGljYXRpb24gY29tcG9zaXRpb24gcm9vdC4KCmBgQ29tcG9zaXRpb25Sb290YGAgaXMgdGhlIG9ubHkgcHJvZHVjdGlvbiBsb2NhdGlvbiB0aGF0IHNlbGVjdHMgY29uY3JldGUKaW5mcmFzdHJ1Y3R1cmUgaW1wbGVtZW50YXRpb25zIGFuZCBidWlsZHMgdGhlIGFwcGxpY2F0aW9uIGRlcGVuZGVuY3kgZ3JhcGguIEl0CnJldHVybnMgYSB0eXBlZCwgaW1tdXRhYmxlIGBgQXBwbGljYXRpb25EZXBlbmRlbmNpZXNgYCBidW5kbGU7IGl0IGRvZXMgbm90IGV4cG9zZQphIHNlcnZpY2UgbG9jYXRvciwgcHJvY2VzcyBtZXNzYWdlcyBvciBjb250YWluIGJ1c2luZXNzIGxvZ2ljLgoKQ29uc3RydWN0aW9uIGlzIHN5bmNocm9ub3VzIGFuZCBpbi1tZW1vcnkuIEFzeW5jaHJvbm91cyByZXNvdXJjZSBpbml0aWFsaXphdGlvbgphbmQgcmVsZWFzZSBhcmUgZGVsZWdhdGVkIHRvIHRoZSBsaWZlY3ljbGUgbWFuYWdlciwgd2hpY2ggb3ducyB0aGUgY29tcG9uZW50Cm9yZGVyLCByb2xsYmFjayBhbmQgcmV2ZXJzZSBjbGVhbnVwLgoiIiIKCmZyb20gX19mdXR1cmVfXyBpbXBvcnQgYW5ub3RhdGlvbnMKCmZyb20gY29sbGVjdGlvbnMuYWJjIGltcG9ydCBDYWxsYWJsZSwgTWFwcGluZywgU2VxdWVuY2UKZnJvbSB0eXBpbmcgaW1wb3J0IEFueSwgY2FzdAoKZnJvbSB3YXhwcmVwLmFkYXB0ZXJzLmZha2VfY2hhbm5lbCBpbXBvcnQgRmFrZUNoYW5uZWxBZGFwdGVyCmZyb20gd2F4cHJlcC5hZGFwdGVycy5mYWtlX21vZGVsIGltcG9ydCBGYWtlTW9kZWxBZGFwdGVyCmZyb20gd2F4cHJlcC5hZGFwdGVycy5mYWtlX3Rvb2wgaW1wb3J0IEZha2VUb29sCmZyb20gd2F4cHJlcC5iYWNrZ3JvdW5kLnJlZ2lzdHJhdGlvbiBpbXBvcnQgSm9iQ29udHJpYnV0b3IKZnJvbSB3YXhwcmVwLmJhY2tncm91bmQucmVnaXN0cnkgaW1wb3J0IEpvYlJlZ2lzdHJ5CmZyb20gd2F4cHJlcC5iYWNrZ3JvdW5kLnJ1bnRpbWUgaW1wb3J0ICgKICAgIEJhY2tncm91bmRSdW50aW1lLAogICAgVW5hdmFpbGFibGVCYWNrZ3JvdW5kUnVudGltZSwKICAgIFdvcmtlckJhY2tncm91bmRSdW50aW1lLAopCmZyb20gd2F4cHJlcC5jb21wb3NpdGlvbi5idW5kbGVzIGltcG9ydCAoCiAgICBBZGFwdGVyU2VsZWN0aW9uLAogICAgQXBwbGljYXRpb25EZXBlbmRlbmNpZXMsCiAgICBTY2hlZHVsZXJEZXBlbmRlbmNpZXMsCiAgICBXb3JrZXJEZXBlbmRlbmNpZXMsCikKZnJvbSB3YXhwcmVwLmNvbXBvc2l0aW9uLmdyYXBoIGltcG9ydCBEZXBlbmRlbmN5R3JhcGgsIFByb3ZpZGVyU3BlYwpmcm9tIHdheHByZXAuY29tcG9zaXRpb24ubGlmZXRpbWVzIGltcG9ydCBMaWZldGltZQpmcm9tIHdheHByZXAuY29uZmlnIGltcG9ydCBTZXR0aW5ncwpmcm9tIHdheHByZXAuZGF0YWJhc2UuZXJyb3JzIGltcG9ydCBEYXRhYmFzZUNvbmZpZ3VyYXRpb25FcnJvcgpmcm9tIHdheHByZXAuZGF0YWJhc2UucnVudGltZSBpbXBvcnQgRGF0YWJhc2VSdW50aW1lCmZyb20gd2F4cHJlcC5saWZlY3ljbGUgaW1wb3J0IEFwcGxpY2F0aW9uTGlmZWN5Y2xlLCBCYWNrZ3JvdW5kVGFza1N1cGVydmlzb3IKZnJvbSB3YXhwcmVwLnJlZ2lzdHJpZXMuY2hhbm5lbCBpbXBvcnQgQ2hhbm5lbFJlZ2lzdHJ5CmZyb20gd2F4cHJlcC5yZWdpc3RyaWVzLm1vZGVsIGltcG9ydCBNb2RlbFJlZ2lzdHJ5CmZyb20gd2F4cHJlcC5yZWdpc3RyaWVzLnRvb2wgaW1wb3J0IFRvb2xSZWdpc3RyeQpmcm9tIHdheHByZXAuc2NoZWR1bGluZy5kaXNwYXRjaCBpbXBvcnQgRHVlT2NjdXJyZW5jZURpc3BhdGNoZXIKZnJvbSB3YXhwcmVwLnNjaGVkdWxpbmcuZXJyb3JzIGltcG9ydCBVbnNhZmVTY2hlZHVsaW5nQ29uZmlndXJhdGlvbkVycm9yCmZyb20gd2F4cHJlcC5zY2hlZHVsaW5nLm1lbW9yeSBpbXBvcnQgSW5NZW1vcnlTY2hlZHVsZVN0b3JlCmZyb20gd2F4cHJlcC5zY2hlZHVsaW5nLnJlZ2lzdHJ5IGltcG9ydCAoCiAgICBTY2hlZHVsZUJ1aWxkZXIsCiAgICBTY2hlZHVsZUNvbnRyaWJ1dG9yLAogICAgU2NoZWR1bGVNYW5hZ2VyLAogICAgU2NoZWR1bGVTcGVjLAopCmZyb20gd2F4cHJlcC5zY2hlZHVsaW5nLnJ1bnRpbWUgaW1wb3J0IFNjaGVkdWxpbmdSdW50aW1lCmZyb20gd2F4cHJlcC5zY2hlZHVsaW5nLnN0b3JlIGltcG9ydCBTY2hlZHVsZVN0b3JlCgoKY2xhc3MgQ29tcG9zaXRpb25Sb290OgogICAgIiIiQXNzZW1ibGUgb25lIGFwcGxpY2F0aW9uIGRlcGVuZGVuY3kgYnVuZGxlLiIiIgoKICAgIGRlZiBfX2luaXRfXygKICAgICAgICBzZWxmLAogICAgICAgIGFwcF9zZXR0aW5nczogU2V0dGluZ3MsCiAgICAgICAgKiwKICAgICAgICBhZGFwdGVyczogQWRhcHRlclNlbGVjdGlvbiB8IE5vbmUgPSBOb25lLAogICAgICAgIG92ZXJyaWRlczogTWFwcGluZ1t0eXBlW0FueV0sIEFueV0gfCBOb25lID0gTm9uZSwKICAgICAgICBqb2JfY29udHJpYnV0b3JzOiBTZXF1ZW5jZVtKb2JDb250cmlidXRvcl0gPSAoKSwKICAgICAgICBiYWNrZ3JvdW5kX21pZGRsZXdhcmVzOiBTZXF1ZW5jZVtBbnldID0gKCksCiAgICAgICAgYmFja2dyb3VuZF9mYWN0b3J5OiBDYWxsYWJsZVtbSm9iUmVnaXN0cnksIGJvb2xdLCBXb3JrZXJCYWNrZ3JvdW5kUnVudGltZV0gfCBOb25lID0gTm9uZSwKICAgICAgICBkYXRhYmFzZV9mYWN0b3J5OiBDYWxsYWJsZVtbU2V0dGluZ3NdLCBEYXRhYmFzZVJ1bnRpbWVdIHwgTm9uZSA9IE5vbmUsCiAgICAgICAgc2NoZWR1bGVfY29udHJpYnV0b3JzOiBTZXF1ZW5jZVtTY2hlZHVsZUNvbnRyaWJ1dG9yXSA9ICgpLAogICAgICAgIHNjaGVkdWxlX3N0b3JlX2ZhY3Rvcnk6IENhbGxhYmxlW1tdLCBTY2hlZHVsZVN0b3JlXSB8IE5vbmUgPSBOb25lLAogICAgKSAtPiBOb25lOgogICAgICAgIHNlbGYuX3NldHRpbmdzID0gYXBwX3NldHRpbmdzCiAgICAgICAgc2VsZi5fYWRhcHRlcnMgPSBhZGFwdGVycwogICAgICAgIHNlbGYuX292ZXJyaWRlcyA9IGRpY3Qob3ZlcnJpZGVzIG9yIHt9KQogICAgICAgIHNlbGYuX2pvYl9jb250cmlidXRvcnMgPSB0dXBsZShqb2JfY29udHJpYnV0b3JzKQogICAgICAgIHNlbGYuX2JhY2tncm91bmRfbWlkZGxld2FyZXMgPSB0dXBsZShiYWNrZ3JvdW5kX21pZGRsZXdhcmVzKQogICAgICAgIHNlbGYuX2JhY2tncm91bmRfZmFjdG9yeSA9IGJhY2tncm91bmRfZmFjdG9yeQogICAgICAgIHNlbGYuX2RhdGFiYXNlX2ZhY3RvcnkgPSBkYXRhYmFzZV9mYWN0b3J5CiAgICAgICAgc2VsZi5fc2NoZWR1bGVfY29udHJpYnV0b3JzID0gdHVwbGUoc2NoZWR1bGVfY29udHJpYnV0b3JzKQogICAgICAgIHNlbGYuX3NjaGVkdWxlX3N0b3JlX2ZhY3RvcnkgPSBzY2hlZHVsZV9zdG9yZV9mYWN0b3J5CgogICAgQHByb3BlcnR5CiAgICBkZWYgc2V0dGluZ3Moc2VsZikgLT4gU2V0dGluZ3M6CiAgICAgICAgcmV0dXJuIHNlbGYuX3NldHRpbmdzCgogICAgZGVmIGJ1aWxkKAogICAgICAgIHNlbGYsCiAgICAgICAgKiwKICAgICAgICBsaWZlY3ljbGU6IEFwcGxpY2F0aW9uTGlmZWN5Y2xlLAogICAgICAgIHN1cGVydmlzb3I6IEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvciwKICAgICkgLT4gQXBwbGljYXRpb25EZXBlbmRlbmNpZXM6CiAgICAgICAgZ3JhcGggPSBEZXBlbmRlbmN5R3JhcGgoKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKAogICAgICAgICAgICBQcm92aWRlclNwZWMoCiAgICAgICAgICAgICAgICBTZXR0aW5ncywKICAgICAgICAgICAgICAgIGxhbWJkYTogc2VsZi5fc2V0dGluZ3MsCiAgICAgICAgICAgICAgICBsaWZldGltZT1MaWZldGltZS5QUk9DRVNTLAogICAgICAgICAgICAgICAgbmFtZT0ic2V0dGluZ3MiLAogICAgICAgICAgICApCiAgICAgICAgKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKAogICAgICAgICAgICBQcm92aWRlclNwZWMoCiAgICAgICAgICAgICAgICBEYXRhYmFzZVJ1bnRpbWUsCiAgICAgICAgICAgICAgICBzZWxmLl9zZWxlY3RfZGF0YWJhc2UsCiAgICAgICAgICAgICAgICBsaWZldGltZT1MaWZldGltZS5BUFBMSUNBVElPTiwKICAgICAgICAgICAgICAgIG5hbWU9ImRhdGFiYXNlLXJ1bnRpbWUiLAogICAgICAgICAgICApCiAgICAgICAgKQogICAgICAgIGZvciByZWdpc3RyeV90eXBlLCBuYW1lIGluICgKICAgICAgICAgICAgKENoYW5uZWxSZWdpc3RyeSwgImNoYW5uZWwtcmVnaXN0cnkiKSwKICAgICAgICAgICAgKE1vZGVsUmVnaXN0cnksICJtb2RlbC1yZWdpc3RyeSIpLAogICAgICAgICAgICAoVG9vbFJlZ2lzdHJ5LCAidG9vbC1yZWdpc3RyeSIpLAogICAgICAgICk6CiAgICAgICAgICAgIGdyYXBoLnJlZ2lzdGVyKFByb3ZpZGVyU3BlYyhyZWdpc3RyeV90eXBlLCByZWdpc3RyeV90eXBlLCBuYW1lPW5hbWUpKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKAogICAgICAgICAgICBQcm92aWRlclNwZWMoCiAgICAgICAgICAgICAgICBBZGFwdGVyU2VsZWN0aW9uLAogICAgICAgICAgICAgICAgc2VsZi5fc2VsZWN0X2FkYXB0ZXJzLAogICAgICAgICAgICAgICAgbGlmZXRpbWU9TGlmZXRpbWUuQVBQTElDQVRJT04sCiAgICAgICAgICAgICAgICBuYW1lPSJhZGFwdGVyLXNlbGVjdGlvbiIsCiAgICAgICAgICAgICkKICAgICAgICApCiAgICAgICAgZ3JhcGgucmVnaXN0ZXIoCiAgICAgICAgICAgIFByb3ZpZGVyU3BlYygKICAgICAgICAgICAgICAgIEpvYlJlZ2lzdHJ5LAogICAgICAgICAgICAgICAgc2VsZi5fbmV3X2pvYl9yZWdpc3RyeSwKICAgICAgICAgICAgICAgIGxpZmV0aW1lPUxpZmV0aW1lLkFQUExJQ0FUSU9OLAogICAgICAgICAgICAgICAgbmFtZT0iam9iLXJlZ2lzdHJ5IiwKICAgICAgICAgICAgKQogICAgICAgICkKICAgICAgICBncmFwaC5yZWdpc3RlcigKICAgICAgICAgICAgUHJvdmlkZXJTcGVjKAogICAgICAgICAgICAgICAgQmFja2dyb3VuZFJ1bnRpbWUsCiAgICAgICAgICAgICAgICBzZWxmLl9zZWxlY3RfYmFja2dyb3VuZCwKICAgICAgICAgICAgICAgIGRlcGVuZGVuY2llcz0oSm9iUmVnaXN0cnksKSwKICAgICAgICAgICAgICAgIGxpZmV0aW1lPUxpZmV0aW1lLkFQUExJQ0FUSU9OLAogICAgICAgICAgICAgICAgbmFtZT0iYmFja2dyb3VuZC1ydW50aW1lIiwKICAgICAgICAgICAgKQogICAgICAgICkKICAgICAgICBncmFwaC5yZWdpc3RlcigKICAgICAgICAgICAgUHJvdmlkZXJTcGVjKAogICAgICAgICAgICAgICAgQXBwbGljYXRpb25MaWZlY3ljbGUsCiAgICAgICAgICAgICAgICBsYW1iZGE6IGxpZmVjeWNsZSwKICAgICAgICAgICAgICAgIGxpZmV0aW1lPUxpZmV0aW1lLkFQUExJQ0FUSU9OLAogICAgICAgICAgICAgICAgbmFtZT0ibGlmZWN5Y2xlIiwKICAgICAgICAgICAgKQogICAgICAgICkKICAgICAgICBncmFwaC5yZWdpc3RlcigKICAgICAgICAgICAgUHJvdmlkZXJTcGVjKAogICAgICAgICAgICAgICAgQmFja2dyb3VuZFRhc2tTdXBlcnZpc29yLAogICAgICAgICAgICAgICAgbGFtYmRhOiBzdXBlcnZpc29yLAogICAgICAgICAgICAgICAgbGlmZXRpbWU9TGlmZXRpbWUuQVBQTElDQVRJT04sCiAgICAgICAgICAgICAgICBuYW1lPSJiYWNrZ3JvdW5kLXN1cGVydmlzb3IiLAogICAgICAgICAgICApCiAgICAgICAgKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKAogICAgICAgICAgICBQcm92aWRlclNwZWMoCiAgICAgICAgICAgICAgICBBcHBsaWNhdGlvbkRlcGVuZGVuY2llcywKICAgICAgICAgICAgICAgIEFwcGxpY2F0aW9uRGVwZW5kZW5jaWVzLAogICAgICAgICAgICAgICAgZGVwZW5kZW5jaWVzPSgKICAgICAgICAgICAgICAgICAgICBTZXR0aW5ncywKICAgICAgICAgICAgICAgICAgICBDaGFubmVsUmVnaXN0cnksCiAgICAgICAgICAgICAgICAgICAgTW9kZWxSZWdpc3RyeSwKICAgICAgICAgICAgICAgICAgICBUb29sUmVnaXN0cnksCiAgICAgICAgICAgICAgICAgICAgQWRhcHRlclNlbGVjdGlvbiwKICAgICAgICAgICAgICAgICAgICBEYXRhYmFzZVJ1bnRpbWUsCiAgICAgICAgICAgICAgICAgICAgQXBwbGljYXRpb25MaWZlY3ljbGUsCiAgICAgICAgICAgICAgICAgICAgQmFja2dyb3VuZFRhc2tTdXBlcnZpc29yLAogICAgICAgICAgICAgICAgICAgIEJhY2tncm91bmRSdW50aW1lLAogICAgICAgICAgICAgICAgKSwKICAgICAgICAgICAgICAgIGxpZmV0aW1lPUxpZmV0aW1lLkFQUExJQ0FUSU9OLAogICAgICAgICAgICAgICAgbmFtZT0iYXBwbGljYXRpb24tZGVwZW5kZW5jaWVzIiwKICAgICAgICAgICAgKQogICAgICAgICkKICAgICAgICByZXNvbHZlZCA9IGdyYXBoLmJ1aWxkKG92ZXJyaWRlcz1zZWxmLl9vdmVycmlkZXMpCiAgICAgICAgcmV0dXJuIGNhc3QoQXBwbGljYXRpb25EZXBlbmRlbmNpZXMsIHJlc29sdmVkW0FwcGxpY2F0aW9uRGVwZW5kZW5jaWVzXSkKCiAgICBkZWYgYnVpbGRfd29ya2VyKAogICAgICAgIHNlbGYsCiAgICAgICAgKiwKICAgICAgICBsaWZlY3ljbGU6IEFwcGxpY2F0aW9uTGlmZWN5Y2xlLAogICAgICAgIHN1cGVydmlzb3I6IEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvciwKICAgICAgICByZWdpc3RyeTogSm9iUmVnaXN0cnkgfCBOb25lID0gTm9uZSwKICAgICAgICBiYWNrZ3JvdW5kOiBXb3JrZXJCYWNrZ3JvdW5kUnVudGltZSB8IE5vbmUgPSBOb25lLAogICAgKSAtPiBXb3JrZXJEZXBlbmRlbmNpZXM6CiAgICAgICAgIiIiQXNzZW1ibGUgYSB3b3JrZXIgYnVuZGxlIHdpdGhvdXQgRmFzdEFQSSBvciBIVFRQIGRlcGVuZGVuY2llcy4iIiIKICAgICAgICBqb2JfcmVnaXN0cnkgPSByZWdpc3RyeSBvciBzZWxmLl9uZXdfam9iX3JlZ2lzdHJ5KCkKICAgICAgICBncmFwaCA9IERlcGVuZGVuY3lHcmFwaCgpCiAgICAgICAgZ3JhcGgucmVnaXN0ZXIoUHJvdmlkZXJTcGVjKFNldHRpbmdzLCBsYW1iZGE6IHNlbGYuX3NldHRpbmdzLCBsaWZldGltZT1MaWZldGltZS5QUk9DRVNTKSkKICAgICAgICBncmFwaC5yZWdpc3RlcihQcm92aWRlclNwZWMoSm9iUmVnaXN0cnksIGxhbWJkYTogam9iX3JlZ2lzdHJ5KSkKICAgICAgICBncmFwaC5yZWdpc3RlcigKICAgICAgICAgICAgUHJvdmlkZXJTcGVjKAogICAgICAgICAgICAgICAgV29ya2VyQmFja2dyb3VuZFJ1bnRpbWUsCiAgICAgICAgICAgICAgICBsYW1iZGEgX2pvYl9yZWdpc3RyeTogKAogICAgICAgICAgICAgICAgICAgIGJhY2tncm91bmQgb3Igc2VsZi5fZGVmYXVsdF9iYWNrZ3JvdW5kKGpvYl9yZWdpc3RyeSwgd29ya2VyX3Byb2Nlc3M9VHJ1ZSkKICAgICAgICAgICAgICAgICksCiAgICAgICAgICAgICAgICBkZXBlbmRlbmNpZXM9KEpvYlJlZ2lzdHJ5LCksCiAgICAgICAgICAgICAgICBuYW1lPSJiYWNrZ3JvdW5kLXJ1bnRpbWUiLAogICAgICAgICAgICApCiAgICAgICAgKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKFByb3ZpZGVyU3BlYyhBcHBsaWNhdGlvbkxpZmVjeWNsZSwgbGFtYmRhOiBsaWZlY3ljbGUsIG5hbWU9ImxpZmVjeWNsZSIpKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKAogICAgICAgICAgICBQcm92aWRlclNwZWMoCiAgICAgICAgICAgICAgICBCYWNrZ3JvdW5kVGFza1N1cGVydmlzb3IsCiAgICAgICAgICAgICAgICBsYW1iZGE6IHN1cGVydmlzb3IsCiAgICAgICAgICAgICAgICBuYW1lPSJiYWNrZ3JvdW5kLXN1cGVydmlzb3IiLAogICAgICAgICAgICApCiAgICAgICAgKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKAogICAgICAgICAgICBQcm92aWRlclNwZWMoCiAgICAgICAgICAgICAgICBXb3JrZXJEZXBlbmRlbmNpZXMsCiAgICAgICAgICAgICAgICBXb3JrZXJEZXBlbmRlbmNpZXMsCiAgICAgICAgICAgICAgICBkZXBlbmRlbmNpZXM9KAogICAgICAgICAgICAgICAgICAgIFNldHRpbmdzLAogICAgICAgICAgICAgICAgICAgIEpvYlJlZ2lzdHJ5LAogICAgICAgICAgICAgICAgICAgIFdvcmtlckJhY2tncm91bmRSdW50aW1lLAogICAgICAgICAgICAgICAgICAgIEFwcGxpY2F0aW9uTGlmZWN5Y2xlLAogICAgICAgICAgICAgICAgICAgIEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvciwKICAgICAgICAgICAgICAgICksCiAgICAgICAgICAgICAgICBuYW1lPSJ3b3JrZXItZGVwZW5kZW5jaWVzIiwKICAgICAgICAgICAgKQogICAgICAgICkKICAgICAgICByZXNvbHZlZCA9IGdyYXBoLmJ1aWxkKG92ZXJyaWRlcz1zZWxmLl9vdmVycmlkZXMpCiAgICAgICAgcmV0dXJuIGNhc3QoV29ya2VyRGVwZW5kZW5jaWVzLCByZXNvbHZlZFtXb3JrZXJEZXBlbmRlbmNpZXNdKQoKICAgIGRlZiBidWlsZF9zY2hlZHVsZXIoCiAgICAgICAgc2VsZiwKICAgICAgICAqLAogICAgICAgIGxpZmVjeWNsZTogQXBwbGljYXRpb25MaWZlY3ljbGUsCiAgICAgICAgc3VwZXJ2aXNvcjogQmFja2dyb3VuZFRhc2tTdXBlcnZpc29yLAogICAgICAgIHN0b3JlOiBTY2hlZHVsZVN0b3JlIHwgTm9uZSA9IE5vbmUsCiAgICAgICAgYmFja2dyb3VuZDogQmFja2dyb3VuZFJ1bnRpbWUgfCBOb25lID0gTm9uZSwKICAgICkgLT4gU2NoZWR1bGVyRGVwZW5kZW5jaWVzOgogICAgICAgICIiIkFzc2VtYmxlIGEgc2NoZWR1bGVyIGJ1bmRsZSB3aXRob3V0IEZhc3RBUEksIEhUVFAgb3Igd29ya2VyIGRlcGVuZGVuY2llcy4KCiAgICAgICAgVGhlIHNjaGVkdWxlciBwcm9jZXNzIGlzIGEgdGhpcmQgY29tcG9zaXRpb24gdGFyZ2V0IGFsb25nc2lkZSB0aGUKICAgICAgICBhcHBsaWNhdGlvbiBhbmQgdGhlIHdvcmtlci4gSXQgcmV1c2VzIHRoZSBzYW1lIGNvbXBvc2l0aW9uIHJvb3QgYW5kIHRoZQogICAgICAgIHNhbWUgbGlmZWN5Y2xlIG1hbmFnZXI7IGl0IGRvZXMgbm90IGludHJvZHVjZSBhIHNlY29uZCBESSBjb250YWluZXIgb3IKICAgICAgICBsaWZlY3ljbGUgbWFuYWdlci4KICAgICAgICAiIiIKICAgICAgICBzY2hlZHVsZV9zdG9yZSA9IHN0b3JlIG9yIHNlbGYuX3NlbGVjdF9zY2hlZHVsZV9zdG9yZSgpCiAgICAgICAgcnVudGltZV9iYWNrZ3JvdW5kID0gYmFja2dyb3VuZCBvciBzZWxmLl9zZWxlY3RfYmFja2dyb3VuZChzZWxmLl9uZXdfam9iX3JlZ2lzdHJ5KCkpCiAgICAgICAgZ3JhcGggPSBEZXBlbmRlbmN5R3JhcGgoKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKFByb3ZpZGVyU3BlYyhTZXR0aW5ncywgbGFtYmRhOiBzZWxmLl9zZXR0aW5ncywgbGlmZXRpbWU9TGlmZXRpbWUuUFJPQ0VTUykpCiAgICAgICAgZ3JhcGgucmVnaXN0ZXIoUHJvdmlkZXJTcGVjKFNjaGVkdWxlU3RvcmUsIGxhbWJkYTogc2NoZWR1bGVfc3RvcmUsIG5hbWU9InNjaGVkdWxlLXN0b3JlIikpCiAgICAgICAgZ3JhcGgucmVnaXN0ZXIoCiAgICAgICAgICAgIFByb3ZpZGVyU3BlYygKICAgICAgICAgICAgICAgIFNjaGVkdWxlTWFuYWdlciwKICAgICAgICAgICAgICAgIGxhbWJkYSBfc3RvcmU6IFNjaGVkdWxlTWFuYWdlcihzdG9yZT1zY2hlZHVsZV9zdG9yZSksCiAgICAgICAgICAgICAgICBkZXBlbmRlbmNpZXM9KFNjaGVkdWxlU3RvcmUsKSwKICAgICAgICAgICAgICAgIG5hbWU9InNjaGVkdWxlLW1hbmFnZXIiLAogICAgICAgICAgICApCiAgICAgICAgKQogICAgICAgIGdyYXBoLnJlZ2lzdGVyKAogICAgICAgICAgICBQcm92aWRlclNwZWMoCiAgICAgICAgICAgICAgICBCYWNrZ3JvdW5kUnVudGltZSwKICAgICAgICAgICAgICAgIGxhbWJkYTogcnVudGltZV9iYWNrZ3JvdW5kLAogICAgICAgICAgICAgICAgbmFtZT0iYmFja2dyb3VuZC1ydW50aW1lIiwKICAgICAgICAgICAgKQogICAgICAgICkKICAgICAgICBncmFwaC5yZWdpc3RlcigKICAgICAgICAgICAgUHJvdmlkZXJTcGVjKAogICAgICAgICAgICAgICAgU2NoZWR1bGluZ1J1bnRpbWUsCiAgICAgICAgICAgICAgICBsYW1iZGEgX3N0b3JlLCBfYmFja2dyb3VuZDogU2NoZWR1bGluZ1J1bnRpbWUoCiAgICAgICAgICAgICAgICAgICAgc3RvcmU9c2NoZWR1bGVfc3RvcmUsCiAgICAgICAgICAgICAgICAgICAgZGlzcGF0Y2hlcj1EdWVPY2N1cnJlbmNlRGlzcGF0Y2hlcihydW50aW1lX2JhY2tncm91bmQpLAogICAgICAgICAgICAgICAgKSwKICAgICAgICAgICAgICAgIGRlcGVuZGVuY2llcz0oU2NoZWR1bGVTdG9yZSwgQmFja2dyb3VuZFJ1bnRpbWUpLAogICAgICAgICAgICAgICAgbmFtZT0ic2NoZWR1bGluZy1ydW50aW1lIiwKICAgICAgICAgICAgKQogICAgICAgICkKICAgICAgICBncmFwaC5yZWdpc3RlcihQcm92aWRlclNwZWMoQXBwbGljYXRpb25MaWZlY3ljbGUsIGxhbWJkYTogbGlmZWN5Y2xlLCBuYW1lPSJsaWZlY3ljbGUiKSkKICAgICAgICBncmFwaC5yZWdpc3RlcigKICAgICAgICAgICAgUHJvdmlkZXJTcGVjKAogICAgICAgICAgICAgICAgQmFja2dyb3VuZFRhc2tTdXBlcnZpc29yLAogICAgICAgICAgICAgICAgbGFtYmRhOiBzdXBlcnZpc29yLAogICAgICAgICAgICAgICAgbmFtZT0iYmFja2dyb3VuZC1zdXBlcnZpc29yIiwKICAgICAgICAgICAgKQogICAgICAgICkKICAgICAgICBncmFwaC5yZWdpc3RlcigKICAgICAgICAgICAgUHJvdmlkZXJTcGVjKAogICAgICAgICAgICAgICAgU2NoZWR1bGVyRGVwZW5kZW5jaWVzLAogICAgICAgICAgICAgICAgU2NoZWR1bGVyRGVwZW5kZW5jaWVzLAogICAgICAgICAgICAgICAgZGVwZW5kZW5jaWVzPSgKICAgICAgICAgICAgICAgICAgICBTZXR0aW5ncywKICAgICAgICAgICAgICAgICAgICBTY2hlZHVsZVN0b3JlLAogICAgICAgICAgICAgICAgICAgIFNjaGVkdWxlTWFuYWdlciwKICAgICAgICAgICAgICAgICAgICBTY2hlZHVsaW5nUnVudGltZSwKICAgICAgICAgICAgICAgICAgICBCYWNrZ3JvdW5kUnVudGltZSwKICAgICAgICAgICAgICAgICAgICBBcHBsaWNhdGlvbkxpZmVjeWNsZSwKICAgICAgICAgICAgICAgICAgICBCYWNrZ3JvdW5kVGFza1N1cGVydmlzb3IsCiAgICAgICAgICAgICAgICApLAogICAgICAgICAgICAgICAgbmFtZT0ic2NoZWR1bGVyLWRlcGVuZGVuY2llcyIsCiAgICAgICAgICAgICkKICAgICAgICApCiAgICAgICAgcmVzb2x2ZWQgPSBncmFwaC5idWlsZChvdmVycmlkZXM9c2VsZi5fb3ZlcnJpZGVzKQogICAgICAgIHJldHVybiBjYXN0KFNjaGVkdWxlckRlcGVuZGVuY2llcywgcmVzb2x2ZWRbU2NoZWR1bGVyRGVwZW5kZW5jaWVzXSkKCiAgICBkZWYgc2NoZWR1bGVfc3BlY3Moc2VsZikgLT4gdHVwbGVbU2NoZWR1bGVTcGVjLCAuLi5dOgogICAgICAgICIiIkNvbGxlY3QgY29udHJpYnV0ZWQgc2NoZWR1bGVzIGZyb20gZXZlcnkgY29uZmlndXJlZCBjb250cmlidXRvci4iIiIKICAgICAgICBidWlsZGVyID0gU2NoZWR1bGVCdWlsZGVyKCkKICAgICAgICBmb3IgY29udHJpYnV0b3IgaW4gc2VsZi5fc2NoZWR1bGVfY29udHJpYnV0b3JzOgogICAgICAgICAgICBjb250cmlidXRvci5yZWdpc3Rlcl9zY2hlZHVsZXMoYnVpbGRlcikKICAgICAgICByZXR1cm4gYnVpbGRlci5zcGVjcwoKICAgIGRlZiBfc2VsZWN0X3NjaGVkdWxlX3N0b3JlKHNlbGYpIC0+IFNjaGVkdWxlU3RvcmU6CiAgICAgICAgIiIiU2VsZWN0IHRoZSBzY2hlZHVsaW5nIHN0b3JlLCByZWZ1c2luZyB2b2xhdGlsZSBzdG9yYWdlIHdoZW4gZHVyYWJpbGl0eSBpcyByZXF1aXJlZC4KCiAgICAgICAgVGhlIGR1cmFiaWxpdHkgcmVxdWlyZW1lbnQgaXMgZW5mb3JjZWQgb24gKnRoZSBzdG9yZSB0aGF0IHdhcyBhY3R1YWxseQogICAgICAgIHNlbGVjdGVkKiwgbm90IG9uIGhvdyBpdCB3YXMgc2VsZWN0ZWQuIEEgc3VwcGxpZWQKICAgICAgICBgYHNjaGVkdWxlX3N0b3JlX2ZhY3RvcnlgYCB0aGVyZWZvcmUgY2Fubm90IHNtdWdnbGUgYSB2b2xhdGlsZSBzdG9yZSBpbnRvIGEKICAgICAgICBkdXJhYmxlIGVudmlyb25tZW50OiBhbnkgc3RvcmUgZGVjbGFyaW5nIGBgZHVyYWJsZSA9IEZhbHNlYGAgaXMgcmVqZWN0ZWQKICAgICAgICBvdXRzaWRlIGRldmVsb3BtZW50L3Rlc3RpbmcgcmVnYXJkbGVzcyBvZiBpdHMgb3JpZ2luLgogICAgICAgICIiIgogICAgICAgIGR1cmFibGVfZW52aXJvbm1lbnQgPSBzZWxmLl9zZXR0aW5ncy5lbnZpcm9ubWVudC52YWx1ZSBub3QgaW4geyJkZXZlbG9wbWVudCIsICJ0ZXN0In0KICAgICAgICBpZiBzZWxmLl9zY2hlZHVsZV9zdG9yZV9mYWN0b3J5IGlzIG5vdCBOb25lOgogICAgICAgICAgICBzdG9yZSA9IHNlbGYuX3NjaGVkdWxlX3N0b3JlX2ZhY3RvcnkoKQogICAgICAgICAgICBpZiBkdXJhYmxlX2Vudmlyb25tZW50IGFuZCBub3Qgc3RvcmUuZHVyYWJsZToKICAgICAgICAgICAgICAgIHJhaXNlIFVuc2FmZVNjaGVkdWxpbmdDb25maWd1cmF0aW9uRXJyb3IoCiAgICAgICAgICAgICAgICAgICAgIlRoZSBzdXBwbGllZCBzY2hlZHVsZSBzdG9yZSBmYWN0b3J5IHJldHVybmVkIGEgdm9sYXRpbGUgc3RvcmU7ICIKICAgICAgICAgICAgICAgICAgICAiYSBkdXJhYmxlIGVudmlyb25tZW50IHJlcXVpcmVzIGR1cmFibGUgc3RvcmFnZSIsCiAgICAgICAgICAgICAgICAgICAgY29udGV4dD17CiAgICAgICAgICAgICAgICAgICAgICAgICJlbnZpcm9ubWVudCI6IHNlbGYuX3NldHRpbmdzLmVudmlyb25tZW50LnZhbHVlLAogICAgICAgICAgICAgICAgICAgICAgICAic3RvcmUiOiB0eXBlKHN0b3JlKS5fX25hbWVfXywKICAgICAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICAgICAgKQogICAgICAgICAgICByZXR1cm4gc3RvcmUKICAgICAgICBpZiBub3QgZHVyYWJsZV9lbnZpcm9ubWVudDoKICAgICAgICAgICAgcmV0dXJuIEluTWVtb3J5U2NoZWR1bGVTdG9yZSgpCiAgICAgICAgcmFpc2UgVW5zYWZlU2NoZWR1bGluZ0NvbmZpZ3VyYXRpb25FcnJvcigKICAgICAgICAgICAgIkR1cmFibGUgc2NoZWR1bGluZyByZXF1aXJlcyBhbiBleHBsaWNpdCBzY2hlZHVsZV9zdG9yZV9mYWN0b3J5OyAiCiAgICAgICAgICAgICJ0aGUgaW4tbWVtb3J5IHN0b3JlIGlzIGRldmVsb3BtZW50L3Rlc3Qgb25seSIsCiAgICAgICAgICAgIGNvbnRleHQ9eyJlbnZpcm9ubWVudCI6IHNlbGYuX3NldHRpbmdzLmVudmlyb25tZW50LnZhbHVlfSwKICAgICAgICApCgogICAgZGVmIF9zZWxlY3RfZGF0YWJhc2Uoc2VsZikgLT4gRGF0YWJhc2VSdW50aW1lIHwgTm9uZToKICAgICAgICAiIiJTZWxlY3QgdGhlIG9wdGlvbmFsIFNRTCBydW50aW1lIGF0IHRoZSBjb21wb3NpdGlvbiBib3VuZGFyeS4iIiIKICAgICAgICBpZiBub3Qgc2VsZi5fc2V0dGluZ3MuZGF0YWJhc2VfZW5hYmxlZDoKICAgICAgICAgICAgcmV0dXJuIE5vbmUKICAgICAgICBpZiBzZWxmLl9kYXRhYmFzZV9mYWN0b3J5IGlzIG5vdCBOb25lOgogICAgICAgICAgICBkYXRhYmFzZSA9IHNlbGYuX2RhdGFiYXNlX2ZhY3Rvcnkoc2VsZi5fc2V0dGluZ3MpCiAgICAgICAgZWxzZToKICAgICAgICAgICAgdHJ5OgogICAgICAgICAgICAgICAgZnJvbSB3YXhwcmVwLmRhdGFiYXNlLnBvc3RncmVzIGltcG9ydCBQb3N0Z3Jlc0RhdGFiYXNlCiAgICAgICAgICAgIGV4Y2VwdCBJbXBvcnRFcnJvciBhcyBleGM6CiAgICAgICAgICAgICAgICByYWlzZSBEYXRhYmFzZUNvbmZpZ3VyYXRpb25FcnJvcigKICAgICAgICAgICAgICAgICAgICAiRGF0YWJhc2Ugc3VwcG9ydCByZXF1aXJlcyB0aGUgb3B0aW9uYWwgJ2RhdGFiYXNlJyBleHRyYSIKICAgICAgICAgICAgICAgICkgZnJvbSBleGMKICAgICAgICAgICAgZGF0YWJhc2UgPSBQb3N0Z3Jlc0RhdGFiYXNlKHNlbGYuX3NldHRpbmdzKQogICAgICAgIGlmIGRhdGFiYXNlIGlzIE5vbmU6CiAgICAgICAgICAgIHJhaXNlIERhdGFiYXNlQ29uZmlndXJhdGlvbkVycm9yKAogICAgICAgICAgICAgICAgImRhdGFiYXNlX2ZhY3RvcnkgcmV0dXJuZWQgbm8gcnVudGltZSB3aGlsZSBkYXRhYmFzZSBzdXBwb3J0IGlzIGVuYWJsZWQiCiAgICAgICAgICAgICkKICAgICAgICByZXR1cm4gZGF0YWJhc2UKCiAgICBkZWYgX3NlbGVjdF9iYWNrZ3JvdW5kKHNlbGYsIHJlZ2lzdHJ5OiBKb2JSZWdpc3RyeSkgLT4gQmFja2dyb3VuZFJ1bnRpbWU6CiAgICAgICAgcmV0dXJuIHNlbGYuX2RlZmF1bHRfYmFja2dyb3VuZChyZWdpc3RyeSwgd29ya2VyX3Byb2Nlc3M9RmFsc2UpCgogICAgZGVmIF9kZWZhdWx0X2JhY2tncm91bmQoCiAgICAgICAgc2VsZiwKICAgICAgICByZWdpc3RyeTogSm9iUmVnaXN0cnksCiAgICAgICAgKiwKICAgICAgICB3b3JrZXJfcHJvY2VzczogYm9vbCwKICAgICkgLT4gV29ya2VyQmFja2dyb3VuZFJ1bnRpbWU6CiAgICAgICAgaWYgc2VsZi5fYmFja2dyb3VuZF9mYWN0b3J5IGlzIG5vdCBOb25lOgogICAgICAgICAgICByZXR1cm4gc2VsZi5fYmFja2dyb3VuZF9mYWN0b3J5KHJlZ2lzdHJ5LCB3b3JrZXJfcHJvY2VzcykKICAgICAgICBpZiBzZWxmLl9zZXR0aW5ncy5lbnZpcm9ubWVudC52YWx1ZSBub3QgaW4geyJkZXZlbG9wbWVudCIsICJ0ZXN0In06CiAgICAgICAgICAgIHJldHVybiBVbmF2YWlsYWJsZUJhY2tncm91bmRSdW50aW1lKCkKICAgICAgICB0cnk6CiAgICAgICAgICAgIGZyb20gd2F4cHJlcC5iYWNrZ3JvdW5kLnRhc2tpcSBpbXBvcnQgVGFza2lxQmFja2dyb3VuZFJ1bnRpbWUKICAgICAgICBleGNlcHQgSW1wb3J0RXJyb3I6CiAgICAgICAgICAgIHJldHVybiBVbmF2YWlsYWJsZUJhY2tncm91bmRSdW50aW1lKCkKICAgICAgICByZXR1cm4gVGFza2lxQmFja2dyb3VuZFJ1bnRpbWUoCiAgICAgICAgICAgIHJlZ2lzdHJ5LAogICAgICAgICAgICBtaWRkbGV3YXJlcz1zZWxmLl9iYWNrZ3JvdW5kX21pZGRsZXdhcmVzLAogICAgICAgICAgICB3b3JrZXJfcHJvY2Vzcz13b3JrZXJfcHJvY2VzcywKICAgICAgICApCgogICAgZGVmIF9uZXdfam9iX3JlZ2lzdHJ5KHNlbGYpIC0+IEpvYlJlZ2lzdHJ5OgogICAgICAgIHJlZ2lzdHJ5ID0gSm9iUmVnaXN0cnkoKQogICAgICAgIGZvciBjb250cmlidXRvciBpbiBzZWxmLl9qb2JfY29udHJpYnV0b3JzOgogICAgICAgICAgICBjb250cmlidXRvci5yZWdpc3Rlcl9qb2JzKHJlZ2lzdHJ5KQogICAgICAgIHJldHVybiByZWdpc3RyeQoKICAgIGRlZiBfc2VsZWN0X2FkYXB0ZXJzKHNlbGYpIC0+IEFkYXB0ZXJTZWxlY3Rpb246CiAgICAgICAgcmV0dXJuIHNlbGYuX2FkYXB0ZXJzIG9yIEFkYXB0ZXJTZWxlY3Rpb24oCiAgICAgICAgICAgIGNoYW5uZWw9RmFrZUNoYW5uZWxBZGFwdGVyKCksCiAgICAgICAgICAgIG1vZGVsPUZha2VNb2RlbEFkYXB0ZXIoKSwKICAgICAgICAgICAgdG9vbD1GYWtlVG9vbCgpLAogICAgICAgICkK
+"""The authoritative application composition root.
+
+``CompositionRoot`` is the only production location that selects concrete
+infrastructure implementations and builds the application dependency graph. It
+returns a typed, immutable ``ApplicationDependencies`` bundle; it does not expose
+a service locator, process messages or contain business logic.
+
+Construction is synchronous and in-memory. Asynchronous resource initialization
+and release are delegated to the lifecycle manager, which owns the component
+order, rollback and reverse cleanup.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, cast
+
+from waxprep.adapters.fake_channel import FakeChannelAdapter
+from waxprep.adapters.fake_model import FakeModelAdapter
+from waxprep.adapters.fake_tool import FakeTool
+from waxprep.background.registration import JobContributor
+from waxprep.background.registry import JobRegistry
+from waxprep.background.runtime import (
+    BackgroundRuntime,
+    UnavailableBackgroundRuntime,
+    WorkerBackgroundRuntime,
+)
+from waxprep.composition.bundles import (
+    AdapterSelection,
+    ApplicationDependencies,
+    SchedulerDependencies,
+    WorkerDependencies,
+)
+from waxprep.composition.graph import DependencyGraph, ProviderSpec
+from waxprep.composition.lifetimes import Lifetime
+from waxprep.config import Settings
+from waxprep.database.errors import DatabaseConfigurationError
+from waxprep.database.runtime import DatabaseRuntime
+from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
+from waxprep.registries.channel import ChannelRegistry
+from waxprep.registries.model import ModelRegistry
+from waxprep.registries.tool import ToolRegistry
+from waxprep.scheduling.dispatch import DueOccurrenceDispatcher
+from waxprep.scheduling.errors import UnsafeSchedulingConfigurationError
+from waxprep.scheduling.memory import InMemoryScheduleStore
+from waxprep.scheduling.registry import (
+    ScheduleBuilder,
+    ScheduleContributor,
+    ScheduleManager,
+    ScheduleSpec,
+)
+from waxprep.scheduling.runtime import SchedulingRuntime
+from waxprep.scheduling.store import ScheduleStore
+
+
+class CompositionRoot:
+    """Assemble one application dependency bundle."""
+
+    def __init__(
+        self,
+        app_settings: Settings,
+        *,
+        adapters: AdapterSelection | None = None,
+        overrides: Mapping[type[Any], Any] | None = None,
+        job_contributors: Sequence[JobContributor] = (),
+        background_middlewares: Sequence[Any] = (),
+        background_factory: Callable[[JobRegistry, bool], WorkerBackgroundRuntime] | None = None,
+        database_factory: Callable[[Settings], DatabaseRuntime] | None = None,
+        schedule_contributors: Sequence[ScheduleContributor] = (),
+        schedule_store_factory: Callable[[], ScheduleStore] | None = None,
+    ) -> None:
+        self._settings = app_settings
+        self._adapters = adapters
+        self._overrides = dict(overrides or {})
+        self._job_contributors = tuple(job_contributors)
+        self._background_middlewares = tuple(background_middlewares)
+        self._background_factory = background_factory
+        self._database_factory = database_factory
+        self._schedule_contributors = tuple(schedule_contributors)
+        self._schedule_store_factory = schedule_store_factory
+
+    @property
+    def settings(self) -> Settings:
+        return self._settings
+
+    def build(
+        self,
+        *,
+        lifecycle: ApplicationLifecycle,
+        supervisor: BackgroundTaskSupervisor,
+    ) -> ApplicationDependencies:
+        graph = DependencyGraph()
+        graph.register(
+            ProviderSpec(
+                Settings,
+                lambda: self._settings,
+                lifetime=Lifetime.PROCESS,
+                name="settings",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                DatabaseRuntime,
+                self._select_database,
+                lifetime=Lifetime.APPLICATION,
+                name="database-runtime",
+            )
+        )
+        for registry_type, name in (
+            (ChannelRegistry, "channel-registry"),
+            (ModelRegistry, "model-registry"),
+            (ToolRegistry, "tool-registry"),
+        ):
+            graph.register(ProviderSpec(registry_type, registry_type, name=name))
+        graph.register(
+            ProviderSpec(
+                AdapterSelection,
+                self._select_adapters,
+                lifetime=Lifetime.APPLICATION,
+                name="adapter-selection",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                JobRegistry,
+                self._new_job_registry,
+                lifetime=Lifetime.APPLICATION,
+                name="job-registry",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                BackgroundRuntime,
+                self._select_background,
+                dependencies=(JobRegistry,),
+                lifetime=Lifetime.APPLICATION,
+                name="background-runtime",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                ApplicationLifecycle,
+                lambda: lifecycle,
+                lifetime=Lifetime.APPLICATION,
+                name="lifecycle",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                BackgroundTaskSupervisor,
+                lambda: supervisor,
+                lifetime=Lifetime.APPLICATION,
+                name="background-supervisor",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                ApplicationDependencies,
+                ApplicationDependencies,
+                dependencies=(
+                    Settings,
+                    ChannelRegistry,
+                    ModelRegistry,
+                    ToolRegistry,
+                    AdapterSelection,
+                    DatabaseRuntime,
+                    ApplicationLifecycle,
+                    BackgroundTaskSupervisor,
+                    BackgroundRuntime,
+                ),
+                lifetime=Lifetime.APPLICATION,
+                name="application-dependencies",
+            )
+        )
+        resolved = graph.build(overrides=self._overrides)
+        return cast(ApplicationDependencies, resolved[ApplicationDependencies])
+
+    def build_worker(
+        self,
+        *,
+        lifecycle: ApplicationLifecycle,
+        supervisor: BackgroundTaskSupervisor,
+        registry: JobRegistry | None = None,
+        background: WorkerBackgroundRuntime | None = None,
+    ) -> WorkerDependencies:
+        """Assemble a worker bundle without FastAPI or HTTP dependencies."""
+        job_registry = registry or self._new_job_registry()
+        graph = DependencyGraph()
+        graph.register(ProviderSpec(Settings, lambda: self._settings, lifetime=Lifetime.PROCESS))
+        graph.register(ProviderSpec(JobRegistry, lambda: job_registry))
+        graph.register(
+            ProviderSpec(
+                WorkerBackgroundRuntime,
+                lambda _job_registry: (
+                    background or self._default_background(job_registry, worker_process=True)
+                ),
+                dependencies=(JobRegistry,),
+                name="background-runtime",
+            )
+        )
+        graph.register(ProviderSpec(ApplicationLifecycle, lambda: lifecycle, name="lifecycle"))
+        graph.register(
+            ProviderSpec(
+                BackgroundTaskSupervisor,
+                lambda: supervisor,
+                name="background-supervisor",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                WorkerDependencies,
+                WorkerDependencies,
+                dependencies=(
+                    Settings,
+                    JobRegistry,
+                    WorkerBackgroundRuntime,
+                    ApplicationLifecycle,
+                    BackgroundTaskSupervisor,
+                ),
+                name="worker-dependencies",
+            )
+        )
+        resolved = graph.build(overrides=self._overrides)
+        return cast(WorkerDependencies, resolved[WorkerDependencies])
+
+    def build_scheduler(
+        self,
+        *,
+        lifecycle: ApplicationLifecycle,
+        supervisor: BackgroundTaskSupervisor,
+        store: ScheduleStore | None = None,
+        background: BackgroundRuntime | None = None,
+    ) -> SchedulerDependencies:
+        """Assemble a scheduler bundle without FastAPI, HTTP or worker dependencies.
+
+        The scheduler process is a third composition target alongside the
+        application and the worker. It reuses the same composition root and the
+        same lifecycle manager; it does not introduce a second DI container or
+        lifecycle manager.
+        """
+        schedule_store = store or self._select_schedule_store()
+        runtime_background = background or self._select_background(self._new_job_registry())
+        graph = DependencyGraph()
+        graph.register(ProviderSpec(Settings, lambda: self._settings, lifetime=Lifetime.PROCESS))
+        graph.register(ProviderSpec(ScheduleStore, lambda: schedule_store, name="schedule-store"))
+        graph.register(
+            ProviderSpec(
+                ScheduleManager,
+                lambda _store: ScheduleManager(store=schedule_store),
+                dependencies=(ScheduleStore,),
+                name="schedule-manager",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                BackgroundRuntime,
+                lambda: runtime_background,
+                name="background-runtime",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                SchedulingRuntime,
+                lambda _store, _background: SchedulingRuntime(
+                    store=schedule_store,
+                    dispatcher=DueOccurrenceDispatcher(runtime_background),
+                ),
+                dependencies=(ScheduleStore, BackgroundRuntime),
+                name="scheduling-runtime",
+            )
+        )
+        graph.register(ProviderSpec(ApplicationLifecycle, lambda: lifecycle, name="lifecycle"))
+        graph.register(
+            ProviderSpec(
+                BackgroundTaskSupervisor,
+                lambda: supervisor,
+                name="background-supervisor",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                SchedulerDependencies,
+                SchedulerDependencies,
+                dependencies=(
+                    Settings,
+                    ScheduleStore,
+                    ScheduleManager,
+                    SchedulingRuntime,
+                    BackgroundRuntime,
+                    ApplicationLifecycle,
+                    BackgroundTaskSupervisor,
+                ),
+                name="scheduler-dependencies",
+            )
+        )
+        resolved = graph.build(overrides=self._overrides)
+        return cast(SchedulerDependencies, resolved[SchedulerDependencies])
+
+    def schedule_specs(self) -> tuple[ScheduleSpec, ...]:
+        """Collect contributed schedules from every configured contributor."""
+        builder = ScheduleBuilder()
+        for contributor in self._schedule_contributors:
+            contributor.register_schedules(builder)
+        return builder.specs
+
+    def _select_schedule_store(self) -> ScheduleStore:
+        """Select the scheduling store, refusing volatile storage when durability is required.
+
+        The durability requirement is enforced on *the store that was actually
+        selected*, not on how it was selected. A supplied
+        ``schedule_store_factory`` therefore cannot smuggle a volatile store into a
+        durable environment: any store declaring ``durable = False`` is rejected
+        outside development/testing regardless of its origin.
+        """
+        durable_environment = self._settings.environment.value not in {"development", "test"}
+        if self._schedule_store_factory is not None:
+            store = self._schedule_store_factory()
+            if durable_environment and not store.durable:
+                raise UnsafeSchedulingConfigurationError(
+                    "The supplied schedule store factory returned a volatile store; "
+                    "a durable environment requires durable storage",
+                    context={
+                        "environment": self._settings.environment.value,
+                        "store": type(store).__name__,
+                    },
+                )
+            return store
+        if not durable_environment:
+            return InMemoryScheduleStore()
+        raise UnsafeSchedulingConfigurationError(
+            "Durable scheduling requires an explicit schedule_store_factory; "
+            "the in-memory store is development/test only",
+            context={"environment": self._settings.environment.value},
+        )
+
+    def _select_database(self) -> DatabaseRuntime | None:
+        """Select the optional SQL runtime at the composition boundary."""
+        if not self._settings.database_enabled:
+            return None
+        if self._database_factory is not None:
+            database = self._database_factory(self._settings)
+        else:
+            try:
+                from waxprep.database.postgres import PostgresDatabase
+            except ImportError as exc:
+                raise DatabaseConfigurationError(
+                    "Database support requires the optional 'database' extra"
+                ) from exc
+            database = PostgresDatabase(self._settings)
+        if database is None:
+            raise DatabaseConfigurationError(
+                "database_factory returned no runtime while database support is enabled"
+            )
+        return database
+
+    def _select_background(self, registry: JobRegistry) -> BackgroundRuntime:
+        return self._default_background(registry, worker_process=False)
+
+    def _default_background(
+        self,
+        registry: JobRegistry,
+        *,
+        worker_process: bool,
+    ) -> WorkerBackgroundRuntime:
+        if self._background_factory is not None:
+            return self._background_factory(registry, worker_process)
+        if self._settings.environment.value not in {"development", "test"}:
+            return UnavailableBackgroundRuntime()
+        try:
+            from waxprep.background.taskiq import TaskiqBackgroundRuntime
+        except ImportError:
+            return UnavailableBackgroundRuntime()
+        return TaskiqBackgroundRuntime(
+            registry,
+            middlewares=self._background_middlewares,
+            worker_process=worker_process,
+        )
+
+    def _new_job_registry(self) -> JobRegistry:
+        registry = JobRegistry()
+        for contributor in self._job_contributors:
+            contributor.register_jobs(registry)
+        return registry
+
+    def _select_adapters(self) -> AdapterSelection:
+        return self._adapters or AdapterSelection(
+            channel=FakeChannelAdapter(),
+            model=FakeModelAdapter(),
+            tool=FakeTool(),
+        )

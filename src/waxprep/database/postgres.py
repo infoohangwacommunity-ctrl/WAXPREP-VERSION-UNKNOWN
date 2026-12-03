@@ -1,1 +1,147 @@
-IiIiUG9zdGdyZVNRTCBjb25uZWN0aW9uIHJ1bnRpbWUgYnVpbHQgb24gU1FMQWxjaGVteSAyIGFuZCBQc3ljb3BnIDMuCgpUaGlzIG1vZHVsZSBpcyBpbXBvcnRlZCBvbmx5IHdoZW4gZGF0YWJhc2Ugc3VwcG9ydCBpcyBleHBsaWNpdGx5IGVuYWJsZWQuIEl0CmNyZWF0ZXMgbm8gY29ubmVjdGlvbiBhdCBpbXBvcnQgdGltZS4gVGhlIGVuZ2luZSBpcyB2ZXJpZmllZCBhdCBsaWZlY3ljbGUgc3RhcnQsCnVzZXMgYSBib3VuZGVkIHBvb2wgd2l0aCBwcmUtcGluZywgZXhwb3NlcyBhbiBhc3luYyBzZXNzaW9uIGZhY3RvcnksIGFuZCBpcwpleHBsaWNpdGx5IGRpc3Bvc2VkIGF0IHNodXRkb3duLiBTUUwvc2NoZW1hIG93bmVyc2hpcCBpcyBpbnRlbnRpb25hbGx5IG91dCBvZgpzY29wZSBmb3IgdGhpcyBjb25uZWN0aW9uIGFkYXB0ZXIuCiIiIgoKZnJvbSBfX2Z1dHVyZV9fIGltcG9ydCBhbm5vdGF0aW9ucwoKZnJvbSBjb2xsZWN0aW9ucy5hYmMgaW1wb3J0IENhbGxhYmxlCmZyb20gdHlwaW5nIGltcG9ydCBBbnkKCmZyb20gd2F4cHJlcC5jb25maWcgaW1wb3J0IFNldHRpbmdzCmZyb20gd2F4cHJlcC5kYXRhYmFzZS5lcnJvcnMgaW1wb3J0IERhdGFiYXNlQ29uZmlndXJhdGlvbkVycm9yLCBEYXRhYmFzZUNvbm5lY3Rpb25FcnJvcgoKCmNsYXNzIFBvc3RncmVzRGF0YWJhc2U6CiAgICAiIiJNYW5hZ2Ugb25lIFNRTEFsY2hlbXkgYXN5bmMgZW5naW5lIGFuZCBQc3ljb3BnIHNlc3Npb24gZmFjdG9yeS4KCiAgICBUaGUgZW5naW5lIGFuZCBzZXNzaW9uIGZhY3RvcnkgYXJlIGNvbnN0cnVjdGVkIGxhemlseSBhdCBgYHN0YXJ0KClgYC4gVGhpcwogICAga2VlcHMgaW1wb3J0L2NvbmZpZ3VyYXRpb24gc2FmZSB3aGVuIHRoZSBvcHRpb25hbCBkYXRhYmFzZSBleHRyYSBpcyBhYnNlbnQsCiAgICBhbmQgZW5zdXJlcyByZXNvdXJjZXMgYXJlIGNyZWF0ZWQgaW5zaWRlIHRoZSBvd25pbmcgYXBwbGljYXRpb24gbGlmZWN5Y2xlLgogICAgIiIiCgogICAgZGVmIF9faW5pdF9fKAogICAgICAgIHNlbGYsCiAgICAgICAgc2V0dGluZ3M6IFNldHRpbmdzLAogICAgICAgICosCiAgICAgICAgZW5naW5lX2ZhY3Rvcnk6IENhbGxhYmxlWy4uLiwgQW55XSB8IE5vbmUgPSBOb25lLAogICAgICAgIHNlc3Npb25fZmFjdG9yeV9idWlsZGVyOiBDYWxsYWJsZVsuLi4sIEFueV0gfCBOb25lID0gTm9uZSwKICAgICkgLT4gTm9uZToKICAgICAgICBzZWxmLl9zZXR0aW5ncyA9IHNldHRpbmdzCiAgICAgICAgc2VsZi5fZW5naW5lX2ZhY3RvcnkgPSBlbmdpbmVfZmFjdG9yeQogICAgICAgIHNlbGYuX3Nlc3Npb25fZmFjdG9yeV9idWlsZGVyID0gc2Vzc2lvbl9mYWN0b3J5X2J1aWxkZXIKICAgICAgICBzZWxmLl9lbmdpbmU6IEFueSA9IE5vbmUKICAgICAgICBzZWxmLl9zZXNzaW9uczogQW55ID0gTm9uZQogICAgICAgIHNlbGYuX2FjdGl2ZSA9IEZhbHNlCgogICAgQHByb3BlcnR5CiAgICBkZWYgYWN0aXZlKHNlbGYpIC0+IGJvb2w6CiAgICAgICAgIiIiV2hldGhlciBzdGFydHVwIGNvbm5lY3Rpdml0eSB2ZXJpZmljYXRpb24gaGFzIHN1Y2NlZWRlZC4iIiIKICAgICAgICByZXR1cm4gc2VsZi5fYWN0aXZlCgogICAgQHByb3BlcnR5CiAgICBkZWYgZW5naW5lKHNlbGYpIC0+IEFueToKICAgICAgICAiIiJSZXR1cm4gdGhlIHN0YXJ0ZWQgU1FMQWxjaGVteSBlbmdpbmUsIG9yIHJhaXNlIGJlZm9yZSBzdGFydHVwLiIiIgogICAgICAgIGlmIHNlbGYuX2VuZ2luZSBpcyBOb25lIG9yIG5vdCBzZWxmLl9hY3RpdmU6CiAgICAgICAgICAgIHJhaXNlIERhdGFiYXNlQ29ubmVjdGlvbkVycm9yKCJUaGUgZGF0YWJhc2UgcnVudGltZSBoYXMgbm90IHN0YXJ0ZWQiKQogICAgICAgIHJldHVybiBzZWxmLl9lbmdpbmUKCiAgICBAcHJvcGVydHkKICAgIGRlZiBzZXNzaW9ucyhzZWxmKSAtPiBBbnk6CiAgICAgICAgIiIiUmV0dXJuIHRoZSBhc3luYyBzZXNzaW9uIGZhY3RvcnksIGF2YWlsYWJsZSBvbmx5IGFmdGVyIHN0YXJ0dXAuIiIiCiAgICAgICAgaWYgc2VsZi5fc2Vzc2lvbnMgaXMgTm9uZSBvciBub3Qgc2VsZi5fYWN0aXZlOgogICAgICAgICAgICByYWlzZSBEYXRhYmFzZUNvbm5lY3Rpb25FcnJvcigiVGhlIGRhdGFiYXNlIHJ1bnRpbWUgaGFzIG5vdCBzdGFydGVkIikKICAgICAgICByZXR1cm4gc2VsZi5fc2Vzc2lvbnMKCiAgICBhc3luYyBkZWYgc3RhcnQoc2VsZikgLT4gTm9uZToKICAgICAgICAiIiJDcmVhdGUgdGhlIGFzeW5jIGVuZ2luZSwgdmVyaWZ5IGBgU0VMRUNUIDFgYCBhbmQgcHJlcGFyZSBzZXNzaW9ucy4KCiAgICAgICAgRHJpdmVyL2Nvbm5lY3Rpdml0eSBlcnJvcnMgYXJlIHdyYXBwZWQgaW4gYSBzdGFibGUsIHNlY3JldC1mcmVlIGVycm9yOwogICAgICAgIHRoZSB1bmRlcmx5aW5nIGV4Y2VwdGlvbiByZW1haW5zIGNoYWluZWQgZm9yIGRpYWdub3N0aWNzLiBTdGFydHVwIGZhaWx1cmUKICAgICAgICBkaXNwb3NlcyBhbnkgcGFydGlhbGx5IGNyZWF0ZWQgZW5naW5lIGJlZm9yZSBwcm9wYWdhdGluZy4KICAgICAgICAiIiIKICAgICAgICBpZiBzZWxmLl9hY3RpdmU6CiAgICAgICAgICAgIHJldHVybgogICAgICAgIGlmIHNlbGYuX3NldHRpbmdzLmRhdGFiYXNlX3VybCBpcyBOb25lOgogICAgICAgICAgICByYWlzZSBEYXRhYmFzZUNvbmZpZ3VyYXRpb25FcnJvcigKICAgICAgICAgICAgICAgICJEYXRhYmFzZSBzdXBwb3J0IGlzIGVuYWJsZWQgYnV0IFdBWFBSRVBfREFUQUJBU0VfVVJMIGlzIG1pc3NpbmciCiAgICAgICAgICAgICkKCiAgICAgICAgdHJ5OgogICAgICAgICAgICBlbmdpbmVfZmFjdG9yeSwgc2Vzc2lvbl9idWlsZGVyID0gc2VsZi5fZmFjdG9yaWVzKCkKICAgICAgICAgICAgdXJsID0gc2VsZi5fc2V0dGluZ3MuZGF0YWJhc2VfdXJsLmdldF9zZWNyZXRfdmFsdWUoKQogICAgICAgICAgICBzZWxmLl9lbmdpbmUgPSBlbmdpbmVfZmFjdG9yeSgKICAgICAgICAgICAgICAgIHVybCwKICAgICAgICAgICAgICAgIHBvb2xfcHJlX3Bpbmc9VHJ1ZSwKICAgICAgICAgICAgICAgIHBvb2xfc2l6ZT1zZWxmLl9zZXR0aW5ncy5kYXRhYmFzZV9wb29sX3NpemUsCiAgICAgICAgICAgICAgICBtYXhfb3ZlcmZsb3c9c2VsZi5fc2V0dGluZ3MuZGF0YWJhc2VfbWF4X292ZXJmbG93LAogICAgICAgICAgICAgICAgcG9vbF90aW1lb3V0PXNlbGYuX3NldHRpbmdzLmRhdGFiYXNlX3Bvb2xfdGltZW91dF9zZWNvbmRzLAogICAgICAgICAgICAgICAgcG9vbF9yZWN5Y2xlPSgKICAgICAgICAgICAgICAgICAgICBzZWxmLl9zZXR0aW5ncy5kYXRhYmFzZV9wb29sX3JlY3ljbGVfc2Vjb25kcwogICAgICAgICAgICAgICAgICAgIGlmIHNlbGYuX3NldHRpbmdzLmRhdGFiYXNlX3Bvb2xfcmVjeWNsZV9zZWNvbmRzID4gMAogICAgICAgICAgICAgICAgICAgIGVsc2UgLTEKICAgICAgICAgICAgICAgICksCiAgICAgICAgICAgICAgICBjb25uZWN0X2FyZ3M9ewogICAgICAgICAgICAgICAgICAgICJjb25uZWN0X3RpbWVvdXQiOiBzZWxmLl9zZXR0aW5ncy5kYXRhYmFzZV9jb25uZWN0X3RpbWVvdXRfc2Vjb25kcywKICAgICAgICAgICAgICAgICAgICAic3NsbW9kZSI6IHNlbGYuX3NldHRpbmdzLmRhdGFiYXNlX3NzbG1vZGUsCiAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICApCiAgICAgICAgICAgIHNlbGYuX3Nlc3Npb25zID0gc2Vzc2lvbl9idWlsZGVyKHNlbGYuX2VuZ2luZSwgZXhwaXJlX29uX2NvbW1pdD1GYWxzZSkKICAgICAgICAgICAgZnJvbSBzcWxhbGNoZW15IGltcG9ydCB0ZXh0CgogICAgICAgICAgICBhc3luYyB3aXRoIHNlbGYuX2VuZ2luZS5jb25uZWN0KCkgYXMgY29ubmVjdGlvbjoKICAgICAgICAgICAgICAgIHJlc3VsdCA9IGF3YWl0IGNvbm5lY3Rpb24uZXhlY3V0ZSh0ZXh0KCJTRUxFQ1QgMSIpKQogICAgICAgICAgICAgICAgaWYgcmVzdWx0LnNjYWxhcl9vbmUoKSAhPSAxOgogICAgICAgICAgICAgICAgICAgIHJhaXNlIFJ1bnRpbWVFcnJvcigiZGF0YWJhc2Ugc3RhcnR1cCBwcm9iZSByZXR1cm5lZCBhbiB1bmV4cGVjdGVkIHJlc3VsdCIpCiAgICAgICAgZXhjZXB0IEJhc2VFeGNlcHRpb24gYXMgZXhjOgogICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICBhd2FpdCBzZWxmLl9kaXNwb3NlX2FmdGVyX2ZhaWxlZF9zdGFydCgpCiAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgY2xlYW51cF9lcnJvcjoKICAgICAgICAgICAgICAgIGV4Yy5hZGRfbm90ZSgKICAgICAgICAgICAgICAgICAgICBmIkRhdGFiYXNlIGVuZ2luZSBkaXNwb3NhbCBhZnRlciBzdGFydHVwIGZhaWx1cmUgYWxzbyBmYWlsZWQ6IHtjbGVhbnVwX2Vycm9yIXJ9IgogICAgICAgICAgICAgICAgKQogICAgICAgICAgICBpZiBpc2luc3RhbmNlKGV4YywgRGF0YWJhc2VDb25maWd1cmF0aW9uRXJyb3IpOgogICAgICAgICAgICAgICAgcmFpc2UKICAgICAgICAgICAgaWYgaXNpbnN0YW5jZShleGMsIEV4Y2VwdGlvbik6CiAgICAgICAgICAgICAgICByYWlzZSBEYXRhYmFzZUNvbm5lY3Rpb25FcnJvcigKICAgICAgICAgICAgICAgICAgICAiVGhlIGNvbmZpZ3VyZWQgUG9zdGdyZVNRTCBzZXJ2aWNlIGNvdWxkIG5vdCBiZSByZWFjaGVkIGR1cmluZyBzdGFydHVwIgogICAgICAgICAgICAgICAgKSBmcm9tIGV4YwogICAgICAgICAgICByYWlzZQogICAgICAgIHNlbGYuX2FjdGl2ZSA9IFRydWUKCiAgICBhc3luYyBkZWYgc3RvcChzZWxmKSAtPiBOb25lOgogICAgICAgICIiIkRpc3Bvc2UgdGhlIGVuZ2luZTsgc2FmZSB0byBjYWxsIHJlcGVhdGVkbHkgYW5kIGFmdGVyIHBhcnRpYWwgc3RhcnQuIiIiCiAgICAgICAgZW5naW5lLCBzZWxmLl9lbmdpbmUgPSBzZWxmLl9lbmdpbmUsIE5vbmUKICAgICAgICBzZWxmLl9zZXNzaW9ucyA9IE5vbmUKICAgICAgICBzZWxmLl9hY3RpdmUgPSBGYWxzZQogICAgICAgIGlmIGVuZ2luZSBpcyBub3QgTm9uZToKICAgICAgICAgICAgYXdhaXQgZW5naW5lLmRpc3Bvc2UoKQoKICAgIGFzeW5jIGRlZiBfZGlzcG9zZV9hZnRlcl9mYWlsZWRfc3RhcnQoc2VsZikgLT4gTm9uZToKICAgICAgICBlbmdpbmUsIHNlbGYuX2VuZ2luZSA9IHNlbGYuX2VuZ2luZSwgTm9uZQogICAgICAgIHNlbGYuX3Nlc3Npb25zID0gTm9uZQogICAgICAgIHNlbGYuX2FjdGl2ZSA9IEZhbHNlCiAgICAgICAgaWYgZW5naW5lIGlzIG5vdCBOb25lOgogICAgICAgICAgICBhd2FpdCBlbmdpbmUuZGlzcG9zZSgpCgogICAgZGVmIF9mYWN0b3JpZXMoc2VsZikgLT4gdHVwbGVbQ2FsbGFibGVbLi4uLCBBbnldLCBDYWxsYWJsZVsuLi4sIEFueV1dOgogICAgICAgIGVuZ2luZV9mYWN0b3J5ID0gc2VsZi5fZW5naW5lX2ZhY3RvcnkKICAgICAgICBzZXNzaW9uX2J1aWxkZXIgPSBzZWxmLl9zZXNzaW9uX2ZhY3RvcnlfYnVpbGRlcgogICAgICAgIGlmIGVuZ2luZV9mYWN0b3J5IGlzIG5vdCBOb25lIGFuZCBzZXNzaW9uX2J1aWxkZXIgaXMgbm90IE5vbmU6CiAgICAgICAgICAgIHJldHVybiBlbmdpbmVfZmFjdG9yeSwgc2Vzc2lvbl9idWlsZGVyCiAgICAgICAgaWYgZW5naW5lX2ZhY3RvcnkgaXMgbm90IE5vbmUgb3Igc2Vzc2lvbl9idWlsZGVyIGlzIG5vdCBOb25lOgogICAgICAgICAgICByYWlzZSBEYXRhYmFzZUNvbmZpZ3VyYXRpb25FcnJvcigKICAgICAgICAgICAgICAgICJEYXRhYmFzZSB0ZXN0IGZhY3RvcmllcyBtdXN0IGJlIHN1cHBsaWVkIGFzIGEgY29tcGxldGUgcGFpciIKICAgICAgICAgICAgKQogICAgICAgIHRyeToKICAgICAgICAgICAgaW1wb3J0IHBzeWNvcGcgICMgbm9xYTogRjQwMSAtIGZhaWwgY2xlYXJseSBiZWZvcmUgY29uc3RydWN0aW5nIGFuIGVuZ2luZQogICAgICAgICAgICBmcm9tIHNxbGFsY2hlbXkuZXh0LmFzeW5jaW8gaW1wb3J0IGFzeW5jX3Nlc3Npb25tYWtlciwgY3JlYXRlX2FzeW5jX2VuZ2luZQogICAgICAgIGV4Y2VwdCBJbXBvcnRFcnJvciBhcyBleGM6CiAgICAgICAgICAgIHJhaXNlIERhdGFiYXNlQ29uZmlndXJhdGlvbkVycm9yKAogICAgICAgICAgICAgICAgIkRhdGFiYXNlIHN1cHBvcnQgcmVxdWlyZXMgdGhlIG9wdGlvbmFsICdkYXRhYmFzZScgZXh0cmEsIGluY2x1ZGluZyBQc3ljb3BnIDMiCiAgICAgICAgICAgICkgZnJvbSBleGMKICAgICAgICByZXR1cm4gY3JlYXRlX2FzeW5jX2VuZ2luZSwgYXN5bmNfc2Vzc2lvbm1ha2VyCg==
+"""PostgreSQL connection runtime built on SQLAlchemy 2 and Psycopg 3.
+
+This module is imported only when database support is explicitly enabled. It
+creates no connection at import time. The engine is verified at lifecycle start,
+uses a bounded pool with pre-ping, exposes an async session factory, and is
+explicitly disposed at shutdown. SQL/schema ownership is intentionally out of
+scope for this connection adapter.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from waxprep.config import Settings
+from waxprep.database.errors import DatabaseConfigurationError, DatabaseConnectionError
+
+
+class PostgresDatabase:
+    """Manage one SQLAlchemy async engine and Psycopg session factory.
+
+    The engine and session factory are constructed lazily at ``start()``. This
+    keeps import/configuration safe when the optional database extra is absent,
+    and ensures resources are created inside the owning application lifecycle.
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        engine_factory: Callable[..., Any] | None = None,
+        session_factory_builder: Callable[..., Any] | None = None,
+    ) -> None:
+        self._settings = settings
+        self._engine_factory = engine_factory
+        self._session_factory_builder = session_factory_builder
+        self._engine: Any = None
+        self._sessions: Any = None
+        self._active = False
+
+    @property
+    def active(self) -> bool:
+        """Whether startup connectivity verification has succeeded."""
+        return self._active
+
+    @property
+    def engine(self) -> Any:
+        """Return the started SQLAlchemy engine, or raise before startup."""
+        if self._engine is None or not self._active:
+            raise DatabaseConnectionError("The database runtime has not started")
+        return self._engine
+
+    @property
+    def sessions(self) -> Any:
+        """Return the async session factory, available only after startup."""
+        if self._sessions is None or not self._active:
+            raise DatabaseConnectionError("The database runtime has not started")
+        return self._sessions
+
+    async def start(self) -> None:
+        """Create the async engine, verify ``SELECT 1`` and prepare sessions.
+
+        Driver/connectivity errors are wrapped in a stable, secret-free error;
+        the underlying exception remains chained for diagnostics. Startup failure
+        disposes any partially created engine before propagating.
+        """
+        if self._active:
+            return
+        if self._settings.database_url is None:
+            raise DatabaseConfigurationError(
+                "Database support is enabled but WAXPREP_DATABASE_URL is missing"
+            )
+
+        try:
+            engine_factory, session_builder = self._factories()
+            url = self._settings.database_url.get_secret_value()
+            self._engine = engine_factory(
+                url,
+                pool_pre_ping=True,
+                pool_size=self._settings.database_pool_size,
+                max_overflow=self._settings.database_max_overflow,
+                pool_timeout=self._settings.database_pool_timeout_seconds,
+                pool_recycle=(
+                    self._settings.database_pool_recycle_seconds
+                    if self._settings.database_pool_recycle_seconds > 0
+                    else -1
+                ),
+                connect_args={
+                    "connect_timeout": self._settings.database_connect_timeout_seconds,
+                    "sslmode": self._settings.database_sslmode,
+                },
+            )
+            self._sessions = session_builder(self._engine, expire_on_commit=False)
+            from sqlalchemy import text
+
+            async with self._engine.connect() as connection:
+                result = await connection.execute(text("SELECT 1"))
+                if result.scalar_one() != 1:
+                    raise RuntimeError("database startup probe returned an unexpected result")
+        except BaseException as exc:
+            try:
+                await self._dispose_after_failed_start()
+            except Exception as cleanup_error:
+                exc.add_note(
+                    f"Database engine disposal after startup failure also failed: {cleanup_error!r}"
+                )
+            if isinstance(exc, DatabaseConfigurationError):
+                raise
+            if isinstance(exc, Exception):
+                raise DatabaseConnectionError(
+                    "The configured PostgreSQL service could not be reached during startup"
+                ) from exc
+            raise
+        self._active = True
+
+    async def stop(self) -> None:
+        """Dispose the engine; safe to call repeatedly and after partial start."""
+        engine, self._engine = self._engine, None
+        self._sessions = None
+        self._active = False
+        if engine is not None:
+            await engine.dispose()
+
+    async def _dispose_after_failed_start(self) -> None:
+        engine, self._engine = self._engine, None
+        self._sessions = None
+        self._active = False
+        if engine is not None:
+            await engine.dispose()
+
+    def _factories(self) -> tuple[Callable[..., Any], Callable[..., Any]]:
+        engine_factory = self._engine_factory
+        session_builder = self._session_factory_builder
+        if engine_factory is not None and session_builder is not None:
+            return engine_factory, session_builder
+        if engine_factory is not None or session_builder is not None:
+            raise DatabaseConfigurationError(
+                "Database test factories must be supplied as a complete pair"
+            )
+        try:
+            import psycopg  # noqa: F401 - fail clearly before constructing an engine
+            from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+        except ImportError as exc:
+            raise DatabaseConfigurationError(
+                "Database support requires the optional 'database' extra, including Psycopg 3"
+            ) from exc
+        return create_async_engine, async_sessionmaker

@@ -1,1 +1,267 @@
-W2J1aWxkLXN5c3RlbV0KcmVxdWlyZXMgPSBbImhhdGNobGluZyJdCmJ1aWxkLWJhY2tlbmQgPSAiaGF0Y2hsaW5nLmJ1aWxkIgoKW3Byb2plY3RdCm5hbWUgPSAid2F4cHJlcCIKdmVyc2lvbiA9ICIwLjEuMCIKZGVzY3JpcHRpb24gPSAiV2F4UHJlcCBGb3VuZGF0aW9uIC0gU3RhZ2VzIDAxLTIxIChlbmdpbmVlcmluZyBmb3VuZGF0aW9uLCBxdWFsaXR5IGdhdGUsIHN1cHBseS1jaGFpbiBzZWN1cml0eSwgQ0kgYWNjZXB0YW5jZSwgc2VjcmV0cywgbG9nZ2luZywgdHlwZWQgZXJyb3JzLCBPcGVuVGVsZW1ldHJ5IG9ic2VydmFiaWxpdHksIGxpZmVjeWNsZSwgY29udHJhY3RzLCBjb21wb3NpdGlvbiwgYmFja2dyb3VuZCBleGVjdXRpb24sIHNjaGVkdWxpbmcsIGFuZCBvcHRpb25hbCBQb3N0Z3JlU1FMIGNvbm5lY3Rpb24gaW5mcmFzdHJ1Y3R1cmUpIgpyZWFkbWUgPSAiUkVBRE1FLm1kIgpyZXF1aXJlcy1weXRob24gPSAiPj0zLjE0LDwzLjE1IgpsaWNlbnNlID0gIk1JVCIKYXV0aG9ycyA9IFt7IG5hbWUgPSAiV2F4UHJlcCBUZWFtIiB9XQoKZGVwZW5kZW5jaWVzID0gWwogICAgImZhc3RhcGk+PTAuMTA5LjAiLAogICAgInV2aWNvcm5bc3RhbmRhcmRdPj0wLjI3LjAiLAogICAgInB5ZGFudGljPj0yLjUuMCIsCiAgICAicHlkYW50aWMtc2V0dGluZ3M+PTIuMS4wIiwKICAgICJodHRweD49MC4yNi4wIiwKICAgICJzdHJ1Y3Rsb2c+PTIzLjIuMCIsCiAgICAicHl0aG9uLWRvdGVudj49MS4wLjAiLApdCgpbcHJvamVjdC5zY3JpcHRzXQp3YXhwcmVwID0gIndheHByZXAubWFpbjpydW4iCndheHByZXAtd29ya2VyID0gIndheHByZXAud29ya2VyOnJ1biIKd2F4cHJlcC1zY2hlZHVsZXIgPSAid2F4cHJlcC5zY2hlZHVsZXI6cnVuIgoKW3Byb2plY3Qub3B0aW9uYWwtZGVwZW5kZW5jaWVzXQojIOKUgOKUgCBTdGFnZSAxNDogdGVsZW1ldHJ5IGlzIGFuIE9QVElPTkFMIGV4dHJhIOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgAojIERlbGliZXJhdGVseSBub3QgYSBiYXNlIGRlcGVuZGVuY3kuIFRoZSBhcHBsaWNhdGlvbiBkZWdyYWRlcyB0byBhIGRvY3VtZW50ZWQKIyBuby1vcCB3aGVuIHRoZXNlIGFyZSBhYnNlbnQsIHNvIGEgbGVhbiBkZXBsb3ltZW50IChvciBhIHVuaXQtdGVzdCBydW4pIG5ldmVyCiMgcHVsbHMgcHJvdG9idWYvcmVxdWVzdHMvd3JhcHQgaXQgZG9lcyBub3QgdXNlLiBEZXBsb3ltZW50cyB0aGF0IGV4cG9ydAojIHRlbGVtZXRyeSBpbnN0YWxsIGB3YXhwcmVwW3RlbGVtZXRyeV1gLiBDSSBpbnN0YWxscyBpdCB2aWEgdGhlIGRldiBleHRyYSBzbwojIHRoZSByZWFsIGV4cG9ydGVyIGludGVncmF0aW9uIGlzIGV4ZXJjaXNlZCwgbm90IGp1c3QgdGhlIGRlZ3JhZGVkIHBhdGguCnRlbGVtZXRyeSA9IFsKICAgICJvcGVudGVsZW1ldHJ5LXNkaz49MS40NS4wIiwKICAgICJvcGVudGVsZW1ldHJ5LWV4cG9ydGVyLW90bHAtcHJvdG8taHR0cD49MS40NS4wIiwKXQojIOKUgOKUgCBTdGFnZSAxOTogYmFja2dyb3VuZCBleGVjdXRpb24gaXMgYW4gT1BUSU9OQUwgZXh0cmEg4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSACiMgVGFza2lxIGNvcmUgKyB0aGUgaW4tbWVtb3J5IGJyb2tlciBhcmUgdXNlZCBieSB0aGUgZm91bmRhdGlvbiBhZGFwdGVyLiBSZWFsCiMgYnJva2VyIHBhY2thZ2VzIChSZWRpcy9SYWJiaXRNUS9OQVRTKSBhcmUgZGVwbG95bWVudCBjaG9pY2VzIGFuZCBhcmUgbm90CiMgY29tbWl0dGVkIGhlcmUuIFRoZSBhcHBsaWNhdGlvbiBkZWdyYWRlcyB0byBhbiB1bmF2YWlsYWJsZSBzdWJtaXR0ZXIgd2hlbiB0aGUKIyBleHRyYSBpcyBhYnNlbnQuCmJhY2tncm91bmQgPSBbCiAgICAidGFza2lxPj0wLjEzLjAiLApdCiMgU3RhZ2UgMjEg4oCUIFBvc3RncmVTUUwgaXMgYW4gb3B0aW9uYWwgaW5mcmFzdHJ1Y3R1cmUgZXh0cmEuIFRoZSBhcHAgcmVtYWlucwojIGRhdGFiYXNlLWZyZWUgdW5sZXNzIGV4cGxpY2l0bHkgZW5hYmxlZC4gUHN5Y29wZydzIGJpbmFyeSBkaXN0cmlidXRpb24gYXZvaWRzCiMgYSBjb21waWxlci9saWJwcSBkZXZlbG9wbWVudC1oZWFkZXIgcmVxdWlyZW1lbnQgb24gc3VwcG9ydGVkIGluc3RhbGwgdGFyZ2V0czsKIyBwbGF0Zm9ybXMgd2l0aG91dCBhIGJpbmFyeSB3aGVlbCBjYW4gdXNlIHBzeWNvcGcgd2l0aCBzeXN0ZW0gbGlicHEgaW5zdGVhZC4KZGF0YWJhc2UgPSBbCiAgICAic3FsYWxjaGVteT49Mi4wLDwzLjAiLAogICAgInBzeWNvcGdbYmluYXJ5XT49My4zLDw0LjAiLApdCiMgU3RhZ2UgNiBtdXRhdGlvbiBwaWxvdCBvbmx5LiBUaGlzIGV4cGxpY2l0IG9wdC1pbiBkb2VzIG5vdCBhZGQgdGhlIHRvb2wgdG8gdGhlCiMgbm9ybWFsIGRldiBlbnZpcm9ubWVudCwgcnVudGltZSBkZXBlbmRlbmNpZXMsIG9yIENJIHF1YWxpdHktZ2F0ZSB3b3JrZmxvdy4KbXV0YXRpb24gPSBbCiAgICAibXV0bXV0PT0zLjEwLjAiLApdCiMgU3RhZ2UgOCBib3VuZGVkIGZ1enppbmcgcGlsb3Qgb25seS4gQXRoZXJpcyBzaGlwcyBhIExpbnV4IENQeXRob24gMy4xNCB3aGVlbDsKIyBpbnN0YWxsIGV4cGxpY2l0bHkgZm9yIHRoZSBvcHQtaW4gbG9jYWwgY2FtcGFpZ24sIG5ldmVyIGluIHJ1bnRpbWUgb3IgQ0kuCmZ1enppbmcgPSBbCiAgICAiYXRoZXJpcz09My4xLjAiLApdCmRldiA9IFsKICAgICJteXB5Pj0xLjguMCIsCiAgICAicHlyaWdodD49MS4xLjAiLAogICAgInB5dGVzdD49OS4yLjAiLAogICAgInB5dGVzdC1hc3luY2lvPj0xLjQuMS5wb3N0MSIsCiAgICAicHl0ZXN0LWNvdj49Ny4xLjAiLAogICAgInB5dGVzdC14ZGlzdD49My44LjAiLAogICAgInB5dGVzdC1yYW5kb20tb3JkZXI+PTEuMi4wIiwKICAgICJmcmVlemVndW4+PTEuNS41IiwKICAgICJydWZmPj0wLjEuMCIsCiAgICAidnVsdHVyZT49Mi4xNi4wIiwKICAgICJpbXBvcnQtbGludGVyPj0yLjE3IiwKICAgICJzZW1ncmVwPj0xLjAuMCIsCiAgICAicGlwLWF1ZGl0Pj0yLjcuMCIsCiAgICAiaHlwb3RoZXNpcz49Ni4wLjAiLAogICAgIyBTdGFnZSAxMCB3b3JrZmxvdyBhdWRpdCBwYXJzZXMgLmdpdGh1Yi93b3JrZmxvd3MvKi55bWwuIFB5WUFNTCBpcyBhbHJlYWR5CiAgICAjIHByZXNlbnQgdGhyb3VnaCB1dmljb3JuW3N0YW5kYXJkXTsgZGVjbGFyaW5nIGl0IG1ha2VzIHRoYXQgZXhwbGljaXQuCiAgICAicHl5YW1sPj02LjAiLAogICAgIyBTdGFnZSAxNCDigJQgaW5zdGFsbCB0aGUgb3B0aW9uYWwgdGVsZW1ldHJ5IGV4dHJhIGluIENJIHNvIHRoZSByZWFsCiAgICAjIGV4cG9ydGVyIGludGVncmF0aW9uIGlzIHRlc3RlZCwgbm90IG9ubHkgdGhlIGRlZ3JhZGVkIG5vLW9wIHBhdGguCiAgICAib3BlbnRlbGVtZXRyeS1zZGs+PTEuNDUuMCIsCiAgICAib3BlbnRlbGVtZXRyeS1leHBvcnRlci1vdGxwLXByb3RvLWh0dHA+PTEuNDUuMCIsCiAgICAjIFN0YWdlIDE5IOKAlCBpbnN0YWxsIHRoZSBiYWNrZ3JvdW5kIGV4dHJhIGluIENJIHNvIHRoZSByZWFsIFRhc2tpcSBhZGFwdGVyCiAgICAjIGlzIGV4ZXJjaXNlZCwgbm90IG9ubHkgdGhlIHVuYXZhaWxhYmxlL2RlZ3JhZGVkIHBhdGguCiAgICAidGFza2lxPj0wLjEzLjAiLAogICAgIyBTdGFnZSAyMSDigJQgU1FMQWxjaGVteSBpbnRlcm5hbHMgYXJlIHVuaXQtdGVzdGVkIHdpdGhvdXQgcmVxdWlyaW5nIGEgbGl2ZSBEQi4KICAgICJzcWxhbGNoZW15Pj0yLjAsPDMuMCIsCiAgICAjIFRlc3Qtb25seSBicm9rZXIgdHJhbnNwb3J0IGZvciB0aGUgcHJvZHVjZXIvaW5kZXBlbmRlbnQtd29ya2VyIHRlc3QuCiAgICAicHl6bXE+PTI2IiwKXQoKIyDilIDilIAgVnVsdHVyZTogZGVhZCBjb2RlIGRldGVjdGlvbiDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIAKIyBDb25maWc6IFt0b29sLnZ1bHR1cmVdIGJlbG93IOKAlCBleGNsdWRlcyB0ZXN0cywgbWluIGNvbmZpZGVuY2UgODAsIGlnbm9yZXMgZHluYW1pYwojICAgICAgICAgIHJlZ2lzdHJ5IHBhdHRlcm5zIChyZWdpc3Rlcl9kZWZhdWx0cywgRmFrZUFkYXB0ZXJzLCBQcm90b2NvbHMsIEZhc3RBUEkKIyAgICAgICAgICBoYW5kbGVycywgUHlkYW50aWMgbW9kZWxfY29uZmlnLCBtaWRkbGV3YXJlIHNrZWxldG9ucykuCiMgV2hpdGVsaXN0OiBhZnRlciByZXZpZXdpbmcgZmluZGluZ3MsIHJ1bjogdXYgcnVuIHZ1bHR1cmUgc3JjL3dheHByZXAvIC0tbWFrZS13aGl0ZWxpc3QKIyAgICAgICAgICB0byBnZW5lcmF0ZSB2dWx0dXJlX3doaXRlbGlzdC5weSwgdGhlbiBjb21taXQgaXQuCiMgU2luZ2xlIHNvdXJjZSBvZiB0cnV0aCBmb3IgbWluX2NvbmZpZGVuY2U6IFt0b29sLnZ1bHR1cmVdIGJlbG93LgoKW3Rvb2wudnVsdHVyZV0KbWluX2NvbmZpZGVuY2UgPSA4MApleGNsdWRlID0gWyIqL3Rlc3RzLyoiLCAiKi9fX3B5Y2FjaGVfXy8qIiwgIiovKiovX19weWNhY2hlX18vKiJdCmlnbm9yZV9uYW1lcyA9IFsKICAgICJyZWdpc3Rlcl9kZWZhdWx0cyIsCiAgICAiRmFrZUNoYW5uZWxBZGFwdGVyIiwKICAgICJGYWtlTW9kZWxBZGFwdGVyIiwKICAgICJGYWtlVG9vbCIsCiAgICAiZ2V0X2NoYW5uZWxfcmVnaXN0cnkiLAogICAgImdldF9tb2RlbF9yZWdpc3RyeSIsCiAgICAiZ2V0X3Rvb2xfcmVnaXN0cnkiLAogICAgIm1vZGVsX2NvbmZpZyIsCiAgICAiaHR0cF9leGNlcHRpb25faGFuZGxlciIsCiAgICAidmFsaWRhdGlvbl9leGNlcHRpb25faGFuZGxlciIsCiAgICAiZ2VuZXJhbF9leGNlcHRpb25faGFuZGxlciIsCiAgICAibGl2ZW5lc3MiLAogICAgInJlYWRpbmVzcyIsCiAgICAicm9vdCIsCiAgICAiZ2V0X2FwcCIsCiAgICAiVGltaW5nTWlkZGxld2FyZSIsCiAgICAiSGVhZGVyU2FuaXRpemF0aW9uTWlkZGxld2FyZSIsCiAgICAiTWVzc2FnZUhhbmRsZXIiLAogICAgIkNvbnRleHRQcm92aWRlciIsCiAgICAiZXZlbnQiLAogICAgImRlZmF1bHQiLAogICAgIm90aGVyIiwKXQppZ25vcmVfZGVjb3JhdG9ycyA9IFtdCgojID09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CiMgUnVmZiBjb25maWd1cmF0aW9uIC0gUGhhc2UgMSB0aWdodGVuCiMgPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KIyBzZWxlY3QgYWRkaXRpb25zIChjdXJhdGVkIGZvciBsb3ctbm9pc2UsIGhpZ2gtc2lnbmFsKToKIyAgIFMgIC0gU2VjdXJpdHkgKGJhbmRpdC1zdHlsZSk6IFMxMDIgKGV4ZWMpLCBTMTA1L1MxMDYgKGhhcmRjb2RlZCBzZWNyZXRzKSwKIyAgICAgICAgUzMwMS9TMzAyIChwaWNrbGUvbWFyc2hhbCBkZXNlcmlhbGl6YXRpb24pLCBTMzAzL1MzMDQgKGluc2VjdXJlIGhhc2gvCiMgICAgICAgIGNpcGhlciB1c2FnZSksIFMzMjMgKHVudmVyaWZpZWQgU1NMIGNvbnRleHQpLCBTMzI0IChpbnNlY3VyZSBoYXNoCiMgICAgICAgIGZ1bmN0aW9ucyBsaWtlIE1ENS9TSEExKS4gRXhjbHVkZWQgUzEwMSAoYXNzZXJ0IC0gbm9pc3kgaW4gdGVzdHMpLAojICAgICAgICBTMTA3L1MxMDggKHRlbXAgZmlsZS9kaXIgLSBub2lzeSksIFMzMDQtUzMwOCAoc3VicHJvY2VzcyAtIHRvbyBicm9hZCkuCiMgICBSVUYgLSBSdWZmIGludGVybmFsIGRpYWdub3N0aWNzOiBSVUYwMDUvMDA2LzAwNy8wMDgvMDA5LCBSVUYwMTIvMDEzLzAxNS8KIyAgICAgICAgMDE2LzAxNy8wMTgvMDE5LzAyNC8wMjkuIFRoZXNlIGNhdGNoIHJlYWwgaXNzdWVzIChjb2xsZWN0aW9uIGNvbmNhdGVuYXRpb24KIyAgICAgICAgYW50aS1wYXR0ZXJucywgZGFuZ2xpbmcgYXN5bmNpbyB0YXNrcywgbXV0YWJsZSBkZWZhdWx0cyBpbiBkYXRhY2xhc3Nlcy8KIyAgICAgICAgY2xhc3NlcywgaW1wbGljaXQgT3B0aW9uYWwsIGludmFsaWQgaW5kZXggdHlwZXMsIHF1YWRyYXRpYyBzdW1tYXRpb25zLAojICAgICAgICB1bm5lY2Vzc2FyeSBrZXkgY2hlY2tzLCB1bnVzZWQgYXN5bmMsIGV0Yy4pLgojICAgUExDIC0gUGxhdGZvcm0gY29tcGF0aWJpbGl0eTogaW50ZW50aW9uYWxseSBleGNsdWRlZC4gRm9yIGEgd2ViIHNlcnZpY2UgdGhpcwojICAgICAgICBtb3N0bHkgZmxhZ3Mgc3lzIG1vZHVsZSBhY2Nlc3MgcGF0dGVybnMgdGhhdCBhcmVuJ3QgY29tbW9uIGhlcmU7IHRoZQojICAgICAgICBub2lzZS10by1zaWduYWwgcmF0aW8gaXNuJ3QgZmF2b3JhYmxlLgojCiMgZXhjbHVkZTogdGVzdHMvIC0gdGVzdCBmaWxlcyBsZWdpdGltYXRlbHkgdXNlIGFzc2VydHMsIGZpeHR1cmVzLCBhbmQgcGF0dGVybnMKIyAgICAgICAgICB0aGF0IHdvdWxkIHRyaWdnZXIgZmFsc2UgcG9zaXRpdmVzIGZyb20gdGhlIG5ldyBydWxlcy4KIwojIG15cHkgdnMgcHlyaWdodDogQm90aCBjb25maWd1cmVkIHN0cmljdC4gVGhpcyBpcyByZWR1bmRhbnQuIFJlY29tbWVuZGF0aW9uOgojICAgLSBLZWVwIG15cHkgYXMgdGhlIHByaW1hcnkgdHlwZSBjaGVja2VyIChtYXR1cmUsIGJyb2FkZXIgZWNvc3lzdGVtLCBDSS1mcmllbmRseSkKIyAgIC0gQ29uc2lkZXIgZHJvcHBpbmcgcHlyaWdodCBvciByZWxheGluZyB0byB0eXBlQ2hlY2tpbmdNb2RlID0gImJhc2ljIiBpZgojICAgICBmbGFraW5lc3MvcGVyZm9ybWFuY2UgYmVjb21lcyBhbiBpc3N1ZS4gSGF2aW5nIGJvdGggc3RyaWN0IGlzIGJlbHQtYW5kLXN1c3BlbmRlcnMKIyAgICAgdGhhdCBhZGRzIENJIHRpbWUgd2l0aG91dCBwcm9wb3J0aW9uYWwgYmVuZWZpdCBmb3IgYSBjb2RlYmFzZSB0aGlzIHNpemUuCiMgPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KClt0b29sLnJ1ZmZdCmxpbmUtbGVuZ3RoID0gMTAwCnRhcmdldC12ZXJzaW9uID0gInB5MzE0IgpwcmV2aWV3ID0gdHJ1ZSAgIyBFbmFibGUgcHJldmlldyBydWxlcyAoUlVGMDI5IHVudXNlZC1hc3luYyBjYXRjaGVzIHJlYWwgaXNzdWVzKQoKW3Rvb2wucnVmZi5saW50XQppZ25vcmUgPSBbIkU1MDEiXSAgIyBBbGxvdyBsb25nIGxpbmVzIGluIHRhYmxlcyBmb3IgZG9jdW1lbnRhdGlvbgpzZWxlY3QgPSBbCiAgICAiRSIsICAgICMgcHljb2Rlc3R5bGUgZXJyb3JzCiAgICAiRiIsICAgICMgcHlmbGFrZXMKICAgICJJIiwgICAgIyBpc29ydAogICAgIk4iLCAgICAjIHBlcDgtbmFtaW5nCiAgICAiVyIsICAgICMgcHljb2Rlc3R5bGUgd2FybmluZ3MKICAgICJVUCIsICAgIyBweXVwZ3JhZGUKICAgICMgLS0tIFBoYXNlIDEgYWRkaXRpb25zIChjdXJhdGVkLCBsb3ctbm9pc2UsIGhpZ2gtc2lnbmFsKSAtLS0KICAgICJTMTAyIiwgICAjIGV4ZWMgdXNlZAogICAgIlMxMDUiLCAgICMgaGFyZGNvZGVkIHBhc3N3b3JkL3NlY3JldCBzdHJpbmcKICAgICJTMTA2IiwgICAjIGhhcmRjb2RlZCBzZWNyZXQgZnJvbSBmdW5jdGlvbiBhcmd1bWVudAogICAgIlMzMDEiLCAgICMgc3VzcGljaW91cyBwaWNrbGUgdXNhZ2UKICAgICJTMzAyIiwgICAjIHN1c3BpY2lvdXMgbWFyc2hhbCB1c2FnZQogICAgIlMzMDMiLCAgICMgc3VzcGljaW91cyBpbnNlY3VyZSBoYXNoIHVzYWdlCiAgICAiUzMwNCIsICAgIyBzdXNwaWNpb3VzIGluc2VjdXJlIGNpcGhlciB1c2FnZQogICAgIlMzMjMiLCAgICMgc3VzcGljaW91cyB1bnZlcmlmaWVkIFNTTCBjb250ZXh0IHVzYWdlCiAgICAiUzMyNCIsICAgIyBoYXNobGliIGluc2VjdXJlIGhhc2ggZnVuY3Rpb24gKE1ENSwgU0hBMSkKICAgICMgUnVmZi1zcGVjaWZpYyBkaWFnbm9zdGljcyAoaGlnaC12YWx1ZSwgbG93LW5vaXNlKQogICAgIlJVRjAwNSIsICMgY29sbGVjdGlvbi1saXRlcmFsLWNvbmNhdGVuYXRpb24gKHVzZSBbJ2EnLCAnYiddIG5vdCBbJ2EnXSArIFsnYiddKQogICAgIlJVRjAwNiIsICMgYXN5bmNpby1kYW5nbGluZy10YXNrICh1bi1hd2FpdGVkIGFzeW5jaW8gdGFza3MpCiAgICAiUlVGMDA3IiwgIyB6aXAtaW5zdGVhZC1vZi1wYWlyd2lzZSAobW9kZXJuaXphdGlvbikKICAgICJSVUYwMDgiLCAjIG11dGFibGUtZGF0YWNsYXNzLWRlZmF1bHQgKG11dGFibGUgZGVmYXVsdHMgaW4gZGF0YWNsYXNzZXMpCiAgICAiUlVGMDA5IiwgIyBmdW5jdGlvbi1jYWxsLWluLWRhdGFjbGFzcy1kZWZhdWx0LWFyZ3VtZW50CiAgICAiUlVGMDEyIiwgIyBtdXRhYmxlLWNsYXNzLWRlZmF1bHQgKG11dGFibGUgZGVmYXVsdHMgaW4gY2xhc3MgYXR0cmlidXRlcykKICAgICJSVUYwMTMiLCAjIGltcGxpY2l0LW9wdGlvbmFsIChjYXRjaGVzIGltcGxpY2l0IE9wdGlvbmFsIHR5cGluZykKICAgICJSVUYwMTUiLCAjIHVubmVjZXNzYXJ5LWl0ZXJhYmxlLWFsbG9jYXRpb24tZm9yLWZpcnN0LWVsZW1lbnQgKHBlcmZvcm1hbmNlKQogICAgIlJVRjAxNiIsICMgaW52YWxpZC1pbmRleC10eXBlCiAgICAiUlVGMDE3IiwgIyBxdWFkcmF0aWMtbGlzdC1zdW1tYXRpb24gKHBlcmZvcm1hbmNlKQogICAgIlJVRjAxOCIsICMgYXNzaWdubWVudC1pbi1hc3NlcnQKICAgICJSVUYwMTkiLCAjIHVubmVjZXNzYXJ5LWtleS1jaGVjayAocmVkdW5kYW50IC5nZXQoKSBiZWZvcmUgJ2luJyBjaGVjaykKICAgICJSVUYwMjQiLCAjIG11dGFibGUtZnJvbWtleXMtdmFsdWUgKG11dGFibGUgZGVmYXVsdHMgd2l0aCBkaWN0LmZyb21rZXlzKQogICAgIlJVRjAyOSIsICMgdW51c2VkLWFzeW5jIChhc3luYyBmdW5jdGlvbnMgdGhhdCBkb24ndCBuZWVkIHRvIGJlIGFzeW5jKQpdCmV4Y2x1ZGUgPSBbInRlc3RzLyJdCgpbdG9vbC5ydWZmLmZvcm1hdF0KIyBEZWZhdWx0IFJ1ZmYgZm9ybWF0IHNldHRpbmdzIC0gbm8gY3VzdG9tIGNvbmZpZ3VyYXRpb24gbmVlZGVkLgojIFVzaW5nIFJ1ZmYncyBkZWZhdWx0cyBlbnN1cmVzIGNvbnNpc3RlbnQgZm9ybWF0dGluZyBhY3Jvc3MgdGhlIHByb2plY3QuCgpbdG9vbC5teXB5XQpweXRob25fdmVyc2lvbiA9ICIzLjE0IgpzdHJpY3QgPSB0cnVlCmlnbm9yZV9taXNzaW5nX2ltcG9ydHMgPSB0cnVlCgpbdG9vbC5weXJpZ2h0XQpweXRob25WZXJzaW9uID0gIjMuMTQiCnR5cGVDaGVja2luZ01vZGUgPSAic3RyaWN0IgoKIyDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZAKIyBQeXRlc3QgY29uZmlndXJhdGlvbiDigJQgU3RhZ2UgMDcgUXVhbGl0eSBHYXRlCiMgU2luZ2xlIHNvdXJjZSBvZiB0cnV0aCBmb3IgdGVzdCBiZWhhdmlvciAocmVwbGFjZXMgaW1wbGljaXQgY29uZnRlc3Qtb25seSBjb25maWcpCiMg4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQ4pWQCgpbdG9vbC5weXRlc3QuaW5pX29wdGlvbnNdCnRlc3RwYXRocyA9IFsidGVzdHMiXQptYXJrZXJzID0gWwogICAgInVuaXQ6IHVuaXQgdGVzdHMgKGZhc3QsIGlzb2xhdGVkKSIsCiAgICAiaW50ZWdyYXRpb246IGludGVncmF0aW9uIHRlc3RzIChhcHAgKyByZWFsIGRlcGVuZGVuY2llcykiLAogICAgImNvbnRyYWN0OiBjb250cmFjdCB0ZXN0cyAoaW50ZXJmYWNlIGNvbXBsaWFuY2UpIiwKICAgICJsaWZlY3ljbGU6IGxpZmVjeWNsZSB0ZXN0cyAoc3RhcnR1cC9zaHV0ZG93bikiLAogICAgInJlZ3Jlc3Npb246IHJlZ3Jlc3Npb24gdGVzdHMgKHNwZWNpZmljIGJ1ZyBmaXhlcykiLAogICAgImFyY2hpdGVjdHVyZTogYXJjaGl0ZWN0dXJlIHRlc3RzIChib3VuZGFyaWVzLCBkZXBlbmRlbmNpZXMpIiwKICAgICJjb25maWd1cmF0aW9uOiBjb25maWd1cmF0aW9uIHRlc3RzIChzZXR0aW5ncywgZW52KSIsCiAgICAiYXN5bmNpbzogYXN5bmNpbyB0ZXN0cyIsCl0KYXN5bmNpb19kZWZhdWx0X2ZpeHR1cmVfbG9vcF9zY29wZSA9ICJmdW5jdGlvbiIKc3RyaWN0X21hcmtlcnMgPSB0cnVlCmFkZG9wdHMgPSBbCiAgICAiLXAgbm86Y2FjaGVwcm92aWRlciIsCiAgICAiLS1zdHJpY3QtbWFya2VycyIsCiAgICAiLS1jb3Y9d2F4cHJlcCIsCiAgICAiLS1jb3YtcmVwb3J0PXRlcm0tbWlzc2luZyIsCiAgICAiLS1jb3YtcmVwb3J0PXhtbCIsCiAgICAiLS10Yj1zaG9ydCIsCl0KZmlsdGVyd2FybmluZ3MgPSBbCiAgICAiZXJyb3IiLAogICAgImlnbm9yZTo6c3RhcmxldHRlLmV4Y2VwdGlvbnMuU3RhcmxldHRlRGVwcmVjYXRpb25XYXJuaW5nIiwKXQoKIyDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZAKIyBDb3ZlcmFnZSBjb25maWd1cmF0aW9uIOKAlCBTdGFnZSAwNyBRdWFsaXR5IEdhdGUKIyBFbmZvcmNlZCB2aWEgLS1jb3YtZmFpbC11bmRlciBpbiBDSTsgZmFpbF91bmRlciBoZXJlIGlzIHRoZSBsb2NhbCBmYWxsYmFjay4KIyDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZAKClt0b29sLmNvdmVyYWdlLnJ1bl0Kc291cmNlID0gWyJ3YXhwcmVwIl0KYnJhbmNoID0gdHJ1ZQpvbWl0ID0gWwogICAgIiovdGVzdHMvKiIsCiAgICAiKi9fX3B5Y2FjaGVfXy8qIiwKICAgICIqLyoqL19fcHljYWNoZV9fLyoiLAogICAgIndheHByZXAvZGV0ZWN0b3IvcXVhbGl0eV9nYXRlLnB5IiwKXQoKW3Rvb2wuY292ZXJhZ2UucmVwb3J0XQpmYWlsX3VuZGVyID0gMTAwCnByZWNpc2lvbiA9IDIKc2hvd19taXNzaW5nID0gdHJ1ZQo=
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "waxprep"
+version = "0.1.0"
+description = "WaxPrep Foundation - Stages 01-21 (engineering foundation, quality gate, supply-chain security, CI acceptance, secrets, logging, typed errors, OpenTelemetry observability, lifecycle, contracts, composition, background execution, scheduling, and optional PostgreSQL connection infrastructure)"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+license = "MIT"
+authors = [{ name = "WaxPrep Team" }]
+
+dependencies = [
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    "httpx>=0.26.0",
+    "structlog>=23.2.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+waxprep = "waxprep.main:run"
+waxprep-worker = "waxprep.worker:run"
+waxprep-scheduler = "waxprep.scheduler:run"
+
+[project.optional-dependencies]
+# ── Stage 14: telemetry is an OPTIONAL extra ─────────────────────────────────
+# Deliberately not a base dependency. The application degrades to a documented
+# no-op when these are absent, so a lean deployment (or a unit-test run) never
+# pulls protobuf/requests/wrapt it does not use. Deployments that export
+# telemetry install `waxprep[telemetry]`. CI installs it via the dev extra so
+# the real exporter integration is exercised, not just the degraded path.
+telemetry = [
+    "opentelemetry-sdk>=1.45.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.0",
+]
+# ── Stage 19: background execution is an OPTIONAL extra ─────────────────────
+# Taskiq core + the in-memory broker are used by the foundation adapter. Real
+# broker packages (Redis/RabbitMQ/NATS) are deployment choices and are not
+# committed here. The application degrades to an unavailable submitter when the
+# extra is absent.
+background = [
+    "taskiq>=0.13.0",
+]
+# Stage 21 — PostgreSQL is an optional infrastructure extra. The app remains
+# database-free unless explicitly enabled. Psycopg's binary distribution avoids
+# a compiler/libpq development-header requirement on supported install targets;
+# platforms without a binary wheel can use psycopg with system libpq instead.
+database = [
+    "sqlalchemy>=2.0,<3.0",
+    "psycopg[binary]>=3.3,<4.0",
+]
+# Stage 6 mutation pilot only. This explicit opt-in does not add the tool to the
+# normal dev environment, runtime dependencies, or CI quality-gate workflow.
+mutation = [
+    "mutmut==3.10.0",
+]
+# Stage 8 bounded fuzzing pilot only. Atheris ships a Linux CPython 3.14 wheel;
+# install explicitly for the opt-in local campaign, never in runtime or CI.
+fuzzing = [
+    "atheris==3.1.0",
+]
+dev = [
+    "mypy>=1.8.0",
+    "pyright>=1.1.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.4.1.post1",
+    "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8.0",
+    "pytest-random-order>=1.2.0",
+    "freezegun>=1.5.5",
+    "ruff>=0.1.0",
+    "vulture>=2.16.0",
+    "import-linter>=2.17",
+    "semgrep>=1.0.0",
+    "pip-audit>=2.7.0",
+    "hypothesis>=6.0.0",
+    # Stage 10 workflow audit parses .github/workflows/*.yml. PyYAML is already
+    # present through uvicorn[standard]; declaring it makes that explicit.
+    "pyyaml>=6.0",
+    # Stage 14 — install the optional telemetry extra in CI so the real
+    # exporter integration is tested, not only the degraded no-op path.
+    "opentelemetry-sdk>=1.45.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.0",
+    # Stage 19 — install the background extra in CI so the real Taskiq adapter
+    # is exercised, not only the unavailable/degraded path.
+    "taskiq>=0.13.0",
+    # Stage 21 — SQLAlchemy internals are unit-tested without requiring a live DB.
+    "sqlalchemy>=2.0,<3.0",
+    # Test-only broker transport for the producer/independent-worker test.
+    "pyzmq>=26",
+]
+
+# ── Vulture: dead code detection ─────────────────────────────────────────────
+# Config: [tool.vulture] below — excludes tests, min confidence 80, ignores dynamic
+#          registry patterns (register_defaults, FakeAdapters, Protocols, FastAPI
+#          handlers, Pydantic model_config, middleware skeletons).
+# Whitelist: after reviewing findings, run: uv run vulture src/waxprep/ --make-whitelist
+#          to generate vulture_whitelist.py, then commit it.
+# Single source of truth for min_confidence: [tool.vulture] below.
+
+[tool.vulture]
+min_confidence = 80
+exclude = ["*/tests/*", "*/__pycache__/*", "*/**/__pycache__/*"]
+ignore_names = [
+    "register_defaults",
+    "FakeChannelAdapter",
+    "FakeModelAdapter",
+    "FakeTool",
+    "get_channel_registry",
+    "get_model_registry",
+    "get_tool_registry",
+    "model_config",
+    "http_exception_handler",
+    "validation_exception_handler",
+    "general_exception_handler",
+    "liveness",
+    "readiness",
+    "root",
+    "get_app",
+    "TimingMiddleware",
+    "HeaderSanitizationMiddleware",
+    "MessageHandler",
+    "ContextProvider",
+    "event",
+    "default",
+    "other",
+]
+ignore_decorators = []
+
+# =============================================================================
+# Ruff configuration - Phase 1 tighten
+# =============================================================================
+# select additions (curated for low-noise, high-signal):
+#   S  - Security (bandit-style): S102 (exec), S105/S106 (hardcoded secrets),
+#        S301/S302 (pickle/marshal deserialization), S303/S304 (insecure hash/
+#        cipher usage), S323 (unverified SSL context), S324 (insecure hash
+#        functions like MD5/SHA1). Excluded S101 (assert - noisy in tests),
+#        S107/S108 (temp file/dir - noisy), S304-S308 (subprocess - too broad).
+#   RUF - Ruff internal diagnostics: RUF005/006/007/008/009, RUF012/013/015/
+#        016/017/018/019/024/029. These catch real issues (collection concatenation
+#        anti-patterns, dangling asyncio tasks, mutable defaults in dataclasses/
+#        classes, implicit Optional, invalid index types, quadratic summations,
+#        unnecessary key checks, unused async, etc.).
+#   PLC - Platform compatibility: intentionally excluded. For a web service this
+#        mostly flags sys module access patterns that aren't common here; the
+#        noise-to-signal ratio isn't favorable.
+#
+# exclude: tests/ - test files legitimately use asserts, fixtures, and patterns
+#          that would trigger false positives from the new rules.
+#
+# mypy vs pyright: Both configured strict. This is redundant. Recommendation:
+#   - Keep mypy as the primary type checker (mature, broader ecosystem, CI-friendly)
+#   - Consider dropping pyright or relaxing to typeCheckingMode = "basic" if
+#     flakiness/performance becomes an issue. Having both strict is belt-and-suspenders
+#     that adds CI time without proportional benefit for a codebase this size.
+# =============================================================================
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+preview = true  # Enable preview rules (RUF029 unused-async catches real issues)
+
+[tool.ruff.lint]
+ignore = ["E501"]  # Allow long lines in tables for documentation
+select = [
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "W",    # pycodestyle warnings
+    "UP",   # pyupgrade
+    # --- Phase 1 additions (curated, low-noise, high-signal) ---
+    "S102",   # exec used
+    "S105",   # hardcoded password/secret string
+    "S106",   # hardcoded secret from function argument
+    "S301",   # suspicious pickle usage
+    "S302",   # suspicious marshal usage
+    "S303",   # suspicious insecure hash usage
+    "S304",   # suspicious insecure cipher usage
+    "S323",   # suspicious unverified SSL context usage
+    "S324",   # hashlib insecure hash function (MD5, SHA1)
+    # Ruff-specific diagnostics (high-value, low-noise)
+    "RUF005", # collection-literal-concatenation (use ['a', 'b'] not ['a'] + ['b'])
+    "RUF006", # asyncio-dangling-task (un-awaited asyncio tasks)
+    "RUF007", # zip-instead-of-pairwise (modernization)
+    "RUF008", # mutable-dataclass-default (mutable defaults in dataclasses)
+    "RUF009", # function-call-in-dataclass-default-argument
+    "RUF012", # mutable-class-default (mutable defaults in class attributes)
+    "RUF013", # implicit-optional (catches implicit Optional typing)
+    "RUF015", # unnecessary-iterable-allocation-for-first-element (performance)
+    "RUF016", # invalid-index-type
+    "RUF017", # quadratic-list-summation (performance)
+    "RUF018", # assignment-in-assert
+    "RUF019", # unnecessary-key-check (redundant .get() before 'in' check)
+    "RUF024", # mutable-fromkeys-value (mutable defaults with dict.fromkeys)
+    "RUF029", # unused-async (async functions that don't need to be async)
+]
+exclude = ["tests/"]
+
+[tool.ruff.format]
+# Default Ruff format settings - no custom configuration needed.
+# Using Ruff's defaults ensures consistent formatting across the project.
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+ignore_missing_imports = true
+
+[tool.pyright]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Pytest configuration — Stage 07 Quality Gate
+# Single source of truth for test behavior (replaces implicit conftest-only config)
+# ═════════════════════════════════════════════════════════════════════════════
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "unit: unit tests (fast, isolated)",
+    "integration: integration tests (app + real dependencies)",
+    "contract: contract tests (interface compliance)",
+    "lifecycle: lifecycle tests (startup/shutdown)",
+    "regression: regression tests (specific bug fixes)",
+    "architecture: architecture tests (boundaries, dependencies)",
+    "configuration: configuration tests (settings, env)",
+    "asyncio: asyncio tests",
+]
+asyncio_default_fixture_loop_scope = "function"
+strict_markers = true
+addopts = [
+    "-p no:cacheprovider",
+    "--strict-markers",
+    "--cov=waxprep",
+    "--cov-report=term-missing",
+    "--cov-report=xml",
+    "--tb=short",
+]
+filterwarnings = [
+    "error",
+    "ignore::starlette.exceptions.StarletteDeprecationWarning",
+]
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Coverage configuration — Stage 07 Quality Gate
+# Enforced via --cov-fail-under in CI; fail_under here is the local fallback.
+# ═════════════════════════════════════════════════════════════════════════════
+
+[tool.coverage.run]
+source = ["waxprep"]
+branch = true
+omit = [
+    "*/tests/*",
+    "*/__pycache__/*",
+    "*/**/__pycache__/*",
+    "waxprep/detector/quality_gate.py",
+]
+
+[tool.coverage.report]
+fail_under = 100
+precision = 2
+show_missing = true

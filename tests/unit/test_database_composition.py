@@ -1,1 +1,140 @@
-IiIiU3RhZ2UgMjEgZGF0YWJhc2Ugc2VsZWN0aW9uIGFuZCBhcHBsaWNhdGlvbiBsaWZlY3ljbGUgd2lyaW5nLiIiIgoKZnJvbSBfX2Z1dHVyZV9fIGltcG9ydCBhbm5vdGF0aW9ucwoKaW1wb3J0IGFzeW5jaW8KCmltcG9ydCBweXRlc3QKCmZyb20gd2F4cHJlcC5jb21wb3NpdGlvbiBpbXBvcnQgQ29tcG9zaXRpb25Sb290CmZyb20gd2F4cHJlcC5jb21wb3NpdGlvbi5hcHBsaWNhdGlvbiBpbXBvcnQgX3N0YXJ0X2RhdGFiYXNlLCByZWdpc3Rlcl9hcHBsaWNhdGlvbl9jb21wb25lbnRzCmZyb20gd2F4cHJlcC5jb21wb3NpdGlvbi5lcnJvcnMgaW1wb3J0IENvbXBvc2l0aW9uRXJyb3IKZnJvbSB3YXhwcmVwLmNvbXBvc2l0aW9uLnN0YXRlIGltcG9ydCBBcHBTdGF0ZQpmcm9tIHdheHByZXAuY29uZmlnIGltcG9ydCBTZXR0aW5ncwpmcm9tIHdheHByZXAuZGF0YWJhc2UuZXJyb3JzIGltcG9ydCBEYXRhYmFzZUNvbmZpZ3VyYXRpb25FcnJvciwgRGF0YWJhc2VDb25uZWN0aW9uRXJyb3IKZnJvbSB3YXhwcmVwLmRhdGFiYXNlLnBvc3RncmVzIGltcG9ydCBQb3N0Z3Jlc0RhdGFiYXNlCmZyb20gd2F4cHJlcC5kYXRhYmFzZS5ydW50aW1lIGltcG9ydCBEYXRhYmFzZVJ1bnRpbWUKZnJvbSB3YXhwcmVwLmxpZmVjeWNsZSBpbXBvcnQgQXBwbGljYXRpb25MaWZlY3ljbGUsIEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvcgoKCmNsYXNzIEZha2VEYXRhYmFzZToKICAgIGRlZiBfX2luaXRfXyhzZWxmLCAqLCBmYWlsX3N0YXJ0OiBib29sID0gRmFsc2UpIC0+IE5vbmU6CiAgICAgICAgc2VsZi5zdGFydGVkID0gMAogICAgICAgIHNlbGYuc3RvcHBlZCA9IDAKICAgICAgICBzZWxmLmZhaWxfc3RhcnQgPSBmYWlsX3N0YXJ0CgogICAgQHByb3BlcnR5CiAgICBkZWYgYWN0aXZlKHNlbGYpIC0+IGJvb2w6CiAgICAgICAgcmV0dXJuIHNlbGYuc3RhcnRlZCA+IHNlbGYuc3RvcHBlZAoKICAgIEBwcm9wZXJ0eQogICAgZGVmIGVuZ2luZShzZWxmKSAtPiBvYmplY3Q6CiAgICAgICAgcmV0dXJuIG9iamVjdCgpCgogICAgQHByb3BlcnR5CiAgICBkZWYgc2Vzc2lvbnMoc2VsZikgLT4gb2JqZWN0OgogICAgICAgIHJldHVybiBvYmplY3QoKQoKICAgIGFzeW5jIGRlZiBzdGFydChzZWxmKSAtPiBOb25lOgogICAgICAgIHNlbGYuc3RhcnRlZCArPSAxCiAgICAgICAgaWYgc2VsZi5mYWlsX3N0YXJ0OgogICAgICAgICAgICByYWlzZSBEYXRhYmFzZUNvbm5lY3Rpb25FcnJvcigidGVzdCBkYXRhYmFzZSB1bmF2YWlsYWJsZSIpCgogICAgYXN5bmMgZGVmIHN0b3Aoc2VsZikgLT4gTm9uZToKICAgICAgICBzZWxmLnN0b3BwZWQgKz0gMQoKCmRlZiBlbmFibGVkX3NldHRpbmdzKCkgLT4gU2V0dGluZ3M6CiAgICByZXR1cm4gU2V0dGluZ3MoCiAgICAgICAgX2Vudl9maWxlPU5vbmUsCiAgICAgICAgZGF0YWJhc2VfZW5hYmxlZD1UcnVlLAogICAgICAgIGRhdGFiYXNlX3VybD0icG9zdGdyZXNxbDovL3dheHByZXA6bG9jYWwtb25seUBsb2NhbGhvc3Qvd2F4cHJlcCIsCiAgICApCgoKZGVmIHRlc3RfY29tcG9zaXRpb25fZGlzYWJsZXNfZGF0YWJhc2VfYnlfZGVmYXVsdCgpIC0+IE5vbmU6CiAgICByb290ID0gQ29tcG9zaXRpb25Sb290KFNldHRpbmdzKF9lbnZfZmlsZT1Ob25lKSkKICAgIGxpZmVjeWNsZSA9IEFwcGxpY2F0aW9uTGlmZWN5Y2xlKGJhY2tncm91bmQ9QmFja2dyb3VuZFRhc2tTdXBlcnZpc29yKCkpCiAgICBkZXBlbmRlbmNpZXMgPSByb290LmJ1aWxkKAogICAgICAgIGxpZmVjeWNsZT1saWZlY3ljbGUsCiAgICAgICAgc3VwZXJ2aXNvcj1CYWNrZ3JvdW5kVGFza1N1cGVydmlzb3IoKSwKICAgICkKICAgIGFzc2VydCBkZXBlbmRlbmNpZXMuZGF0YWJhc2UgaXMgTm9uZQoKCmRlZiB0ZXN0X2NvbXBvc2l0aW9uX3NlbGVjdHNfZGVmYXVsdF9sYXp5X3Bvc3RncmVzX3J1bnRpbWVfd2hlbl9lbmFibGVkKCkgLT4gTm9uZToKICAgIHJvb3QgPSBDb21wb3NpdGlvblJvb3QoZW5hYmxlZF9zZXR0aW5ncygpKQogICAgc3VwZXJ2aXNvciA9IEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvcigpCiAgICBkZXBlbmRlbmNpZXMgPSByb290LmJ1aWxkKAogICAgICAgIGxpZmVjeWNsZT1BcHBsaWNhdGlvbkxpZmVjeWNsZShiYWNrZ3JvdW5kPXN1cGVydmlzb3IpLAogICAgICAgIHN1cGVydmlzb3I9c3VwZXJ2aXNvciwKICAgICkKICAgIGFzc2VydCBpc2luc3RhbmNlKGRlcGVuZGVuY2llcy5kYXRhYmFzZSwgUG9zdGdyZXNEYXRhYmFzZSkKICAgIGFzc2VydCBkZXBlbmRlbmNpZXMuZGF0YWJhc2UuYWN0aXZlIGlzIEZhbHNlCgoKZGVmIHRlc3RfY29tcG9zaXRpb25fcmVqZWN0c19mYWN0b3J5X3RoYXRfcmV0dXJuc19ub19ydW50aW1lKCkgLT4gTm9uZToKICAgIHJvb3QgPSBDb21wb3NpdGlvblJvb3QoZW5hYmxlZF9zZXR0aW5ncygpLCBkYXRhYmFzZV9mYWN0b3J5PWxhbWJkYSBfc2V0dGluZ3M6IE5vbmUpICAjIHR5cGU6IGlnbm9yZVthcmctdHlwZV0KICAgIHN1cGVydmlzb3IgPSBCYWNrZ3JvdW5kVGFza1N1cGVydmlzb3IoKQoKICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhEYXRhYmFzZUNvbmZpZ3VyYXRpb25FcnJvciwgbWF0Y2g9InJldHVybmVkIG5vIHJ1bnRpbWUiKToKICAgICAgICByb290LmJ1aWxkKAogICAgICAgICAgICBsaWZlY3ljbGU9QXBwbGljYXRpb25MaWZlY3ljbGUoYmFja2dyb3VuZD1zdXBlcnZpc29yKSwKICAgICAgICAgICAgc3VwZXJ2aXNvcj1zdXBlcnZpc29yLAogICAgICAgICkKCgpkZWYgdGVzdF9hcHBsaWNhdGlvbl9saWZlY3ljbGVfc3RhcnRzX2FuZF9zdG9wc19pbmplY3RlZF9kYXRhYmFzZSgpIC0+IE5vbmU6CiAgICBydW50aW1lID0gRmFrZURhdGFiYXNlKCkKICAgIHNldHRpbmdzID0gZW5hYmxlZF9zZXR0aW5ncygpCiAgICByb290ID0gQ29tcG9zaXRpb25Sb290KHNldHRpbmdzLCBkYXRhYmFzZV9mYWN0b3J5PWxhbWJkYSBfc2V0dGluZ3M6IHJ1bnRpbWUpCiAgICBzdXBlcnZpc29yID0gQmFja2dyb3VuZFRhc2tTdXBlcnZpc29yKCkKICAgIGxpZmVjeWNsZSA9IEFwcGxpY2F0aW9uTGlmZWN5Y2xlKGJhY2tncm91bmQ9c3VwZXJ2aXNvcikKICAgIHJlZ2lzdGVyX2FwcGxpY2F0aW9uX2NvbXBvbmVudHMobGlmZWN5Y2xlLCBBcHBTdGF0ZSgpLCBzdXBlcnZpc29yLCByb290KQoKICAgIGFzeW5jIGRlZiBzY2VuYXJpbygpIC0+IE5vbmU6CiAgICAgICAgcmVwb3J0ID0gYXdhaXQgbGlmZWN5Y2xlLnN0YXJ0KCkKICAgICAgICBhc3NlcnQgcmVwb3J0LmZpbmFsX3N0YXRlLnZhbHVlID09ICJyZWFkeSIKICAgICAgICBhc3NlcnQgcnVudGltZS5zdGFydGVkID09IDEKICAgICAgICBhd2FpdCBsaWZlY3ljbGUuc2h1dGRvd24oKQogICAgICAgIGFzc2VydCBydW50aW1lLnN0b3BwZWQgPT0gMQoKICAgIGFzeW5jaW8ucnVuKHNjZW5hcmlvKCkpCgoKZGVmIHRlc3RfZGF0YWJhc2Vfc3RhcnR1cF9mYWlsdXJlX2Fib3J0c19saWZlY3ljbGVfd2l0aG91dF9sZWFraW5nX3J1bnRpbWUoKSAtPiBOb25lOgogICAgcnVudGltZSA9IEZha2VEYXRhYmFzZShmYWlsX3N0YXJ0PVRydWUpCiAgICBzZXR0aW5ncyA9IGVuYWJsZWRfc2V0dGluZ3MoKQogICAgcm9vdCA9IENvbXBvc2l0aW9uUm9vdChzZXR0aW5ncywgZGF0YWJhc2VfZmFjdG9yeT1sYW1iZGEgX3NldHRpbmdzOiBydW50aW1lKQogICAgc3VwZXJ2aXNvciA9IEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvcigpCiAgICBsaWZlY3ljbGUgPSBBcHBsaWNhdGlvbkxpZmVjeWNsZShiYWNrZ3JvdW5kPXN1cGVydmlzb3IpCiAgICByZWdpc3Rlcl9hcHBsaWNhdGlvbl9jb21wb25lbnRzKGxpZmVjeWNsZSwgQXBwU3RhdGUoKSwgc3VwZXJ2aXNvciwgcm9vdCkKCiAgICBhc3luYyBkZWYgc2NlbmFyaW8oKSAtPiBOb25lOgogICAgICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhEYXRhYmFzZUNvbm5lY3Rpb25FcnJvcik6CiAgICAgICAgICAgIGF3YWl0IGxpZmVjeWNsZS5zdGFydCgpCiAgICAgICAgYXNzZXJ0IHJ1bnRpbWUuc3RhcnRlZCA9PSAxCiAgICAgICAgYXNzZXJ0IHJ1bnRpbWUuc3RvcHBlZCA9PSAxCgogICAgYXN5bmNpby5ydW4oc2NlbmFyaW8oKSkKCgpkZWYgdGVzdF9taXNzaW5nX2NvbXBvc2VkX2RlcGVuZGVuY2llc19mYWlsX2RhdGFiYXNlX3N0YXJ0dXAoKSAtPiBOb25lOgogICAgYXN5bmMgZGVmIHNjZW5hcmlvKCkgLT4gTm9uZToKICAgICAgICB3aXRoIHB5dGVzdC5yYWlzZXMoQ29tcG9zaXRpb25FcnJvciwgbWF0Y2g9IndpdGhvdXQgY29tcG9zZWQgZGVwZW5kZW5jaWVzIik6CiAgICAgICAgICAgIGF3YWl0IF9zdGFydF9kYXRhYmFzZShBcHBTdGF0ZSgpKQoKICAgIGFzeW5jaW8ucnVuKHNjZW5hcmlvKCkpCgoKZGVmIHRlc3RfZW5hYmxlZF9kYXRhYmFzZV9jYW5ub3RfYmVfc2lsZW50bHlfb21pdHRlZF9ieV9vdmVycmlkZSgpIC0+IE5vbmU6CiAgICByb290ID0gQ29tcG9zaXRpb25Sb290KGVuYWJsZWRfc2V0dGluZ3MoKSwgb3ZlcnJpZGVzPXtEYXRhYmFzZVJ1bnRpbWU6IE5vbmV9KQogICAgc3VwZXJ2aXNvciA9IEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvcigpCiAgICBsaWZlY3ljbGUgPSBBcHBsaWNhdGlvbkxpZmVjeWNsZShiYWNrZ3JvdW5kPXN1cGVydmlzb3IpCiAgICByZWdpc3Rlcl9hcHBsaWNhdGlvbl9jb21wb25lbnRzKGxpZmVjeWNsZSwgQXBwU3RhdGUoKSwgc3VwZXJ2aXNvciwgcm9vdCkKCiAgICBhc3luYyBkZWYgc2NlbmFyaW8oKSAtPiBOb25lOgogICAgICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhEYXRhYmFzZUNvbmZpZ3VyYXRpb25FcnJvciwgbWF0Y2g9Im5vIGRhdGFiYXNlIHJ1bnRpbWUiKToKICAgICAgICAgICAgYXdhaXQgbGlmZWN5Y2xlLnN0YXJ0KCkKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQo=
+"""Stage 21 database selection and application lifecycle wiring."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from waxprep.composition import CompositionRoot
+from waxprep.composition.application import _start_database, register_application_components
+from waxprep.composition.errors import CompositionError
+from waxprep.composition.state import AppState
+from waxprep.config import Settings
+from waxprep.database.errors import DatabaseConfigurationError, DatabaseConnectionError
+from waxprep.database.postgres import PostgresDatabase
+from waxprep.database.runtime import DatabaseRuntime
+from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
+
+
+class FakeDatabase:
+    def __init__(self, *, fail_start: bool = False) -> None:
+        self.started = 0
+        self.stopped = 0
+        self.fail_start = fail_start
+
+    @property
+    def active(self) -> bool:
+        return self.started > self.stopped
+
+    @property
+    def engine(self) -> object:
+        return object()
+
+    @property
+    def sessions(self) -> object:
+        return object()
+
+    async def start(self) -> None:
+        self.started += 1
+        if self.fail_start:
+            raise DatabaseConnectionError("test database unavailable")
+
+    async def stop(self) -> None:
+        self.stopped += 1
+
+
+def enabled_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        database_enabled=True,
+        database_url="postgresql://waxprep:local-only@localhost/waxprep",
+    )
+
+
+def test_composition_disables_database_by_default() -> None:
+    root = CompositionRoot(Settings(_env_file=None))
+    lifecycle = ApplicationLifecycle(background=BackgroundTaskSupervisor())
+    dependencies = root.build(
+        lifecycle=lifecycle,
+        supervisor=BackgroundTaskSupervisor(),
+    )
+    assert dependencies.database is None
+
+
+def test_composition_selects_default_lazy_postgres_runtime_when_enabled() -> None:
+    root = CompositionRoot(enabled_settings())
+    supervisor = BackgroundTaskSupervisor()
+    dependencies = root.build(
+        lifecycle=ApplicationLifecycle(background=supervisor),
+        supervisor=supervisor,
+    )
+    assert isinstance(dependencies.database, PostgresDatabase)
+    assert dependencies.database.active is False
+
+
+def test_composition_rejects_factory_that_returns_no_runtime() -> None:
+    root = CompositionRoot(enabled_settings(), database_factory=lambda _settings: None)  # type: ignore[arg-type]
+    supervisor = BackgroundTaskSupervisor()
+
+    with pytest.raises(DatabaseConfigurationError, match="returned no runtime"):
+        root.build(
+            lifecycle=ApplicationLifecycle(background=supervisor),
+            supervisor=supervisor,
+        )
+
+
+def test_application_lifecycle_starts_and_stops_injected_database() -> None:
+    runtime = FakeDatabase()
+    settings = enabled_settings()
+    root = CompositionRoot(settings, database_factory=lambda _settings: runtime)
+    supervisor = BackgroundTaskSupervisor()
+    lifecycle = ApplicationLifecycle(background=supervisor)
+    register_application_components(lifecycle, AppState(), supervisor, root)
+
+    async def scenario() -> None:
+        report = await lifecycle.start()
+        assert report.final_state.value == "ready"
+        assert runtime.started == 1
+        await lifecycle.shutdown()
+        assert runtime.stopped == 1
+
+    asyncio.run(scenario())
+
+
+def test_database_startup_failure_aborts_lifecycle_without_leaking_runtime() -> None:
+    runtime = FakeDatabase(fail_start=True)
+    settings = enabled_settings()
+    root = CompositionRoot(settings, database_factory=lambda _settings: runtime)
+    supervisor = BackgroundTaskSupervisor()
+    lifecycle = ApplicationLifecycle(background=supervisor)
+    register_application_components(lifecycle, AppState(), supervisor, root)
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConnectionError):
+            await lifecycle.start()
+        assert runtime.started == 1
+        assert runtime.stopped == 1
+
+    asyncio.run(scenario())
+
+
+def test_missing_composed_dependencies_fail_database_startup() -> None:
+    async def scenario() -> None:
+        with pytest.raises(CompositionError, match="without composed dependencies"):
+            await _start_database(AppState())
+
+    asyncio.run(scenario())
+
+
+def test_enabled_database_cannot_be_silently_omitted_by_override() -> None:
+    root = CompositionRoot(enabled_settings(), overrides={DatabaseRuntime: None})
+    supervisor = BackgroundTaskSupervisor()
+    lifecycle = ApplicationLifecycle(background=supervisor)
+    register_application_components(lifecycle, AppState(), supervisor, root)
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConfigurationError, match="no database runtime"):
+            await lifecycle.start()
+
+    asyncio.run(scenario())

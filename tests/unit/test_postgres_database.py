@@ -1,1 +1,292 @@
-IiIiU3RhZ2UgMjEgUG9zdGdyZVNRTCBydW50aW1lIGxpZmVjeWNsZSBjb250cmFjdCAob2ZmbGluZSBmYWtlIGVuZ2luZSkuIiIiCgpmcm9tIF9fZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgppbXBvcnQgYXN5bmNpbwppbXBvcnQgYnVpbHRpbnMKZnJvbSB0eXBlcyBpbXBvcnQgU2ltcGxlTmFtZXNwYWNlCmZyb20gdHlwaW5nIGltcG9ydCBBbnkKCmltcG9ydCBweXRlc3QKCmZyb20gd2F4cHJlcC5jb25maWcgaW1wb3J0IFNldHRpbmdzCmZyb20gd2F4cHJlcC5kYXRhYmFzZS5lcnJvcnMgaW1wb3J0IERhdGFiYXNlQ29uZmlndXJhdGlvbkVycm9yLCBEYXRhYmFzZUNvbm5lY3Rpb25FcnJvcgpmcm9tIHdheHByZXAuZGF0YWJhc2UucG9zdGdyZXMgaW1wb3J0IFBvc3RncmVzRGF0YWJhc2UKCgpjbGFzcyBGYWtlUmVzdWx0OgogICAgZGVmIF9faW5pdF9fKHNlbGYsIHZhbHVlOiBpbnQgPSAxKSAtPiBOb25lOgogICAgICAgIHNlbGYudmFsdWUgPSB2YWx1ZQoKICAgIGRlZiBzY2FsYXJfb25lKHNlbGYpIC0+IGludDoKICAgICAgICByZXR1cm4gc2VsZi52YWx1ZQoKCmNsYXNzIEZha2VDb25uZWN0aW9uOgogICAgZGVmIF9faW5pdF9fKAogICAgICAgIHNlbGYsCiAgICAgICAgKiwKICAgICAgICBmYWlsdXJlOiBCYXNlRXhjZXB0aW9uIHwgTm9uZSA9IE5vbmUsCiAgICAgICAgcmVzdWx0X3ZhbHVlOiBpbnQgPSAxLAogICAgKSAtPiBOb25lOgogICAgICAgIHNlbGYuZmFpbHVyZSA9IGZhaWx1cmUKICAgICAgICBzZWxmLnJlc3VsdF92YWx1ZSA9IHJlc3VsdF92YWx1ZQogICAgICAgIHNlbGYuc3RhdGVtZW50czogbGlzdFtzdHJdID0gW10KCiAgICBhc3luYyBkZWYgX19hZW50ZXJfXyhzZWxmKSAtPiBGYWtlQ29ubmVjdGlvbjoKICAgICAgICByZXR1cm4gc2VsZgoKICAgIGFzeW5jIGRlZiBfX2FleGl0X18oc2VsZiwgKl9hcmdzOiBvYmplY3QpIC0+IE5vbmU6CiAgICAgICAgcmV0dXJuIE5vbmUKCiAgICBhc3luYyBkZWYgZXhlY3V0ZShzZWxmLCBzdGF0ZW1lbnQ6IEFueSkgLT4gRmFrZVJlc3VsdDoKICAgICAgICBzZWxmLnN0YXRlbWVudHMuYXBwZW5kKHN0cihzdGF0ZW1lbnQpKQogICAgICAgIGlmIHNlbGYuZmFpbHVyZSBpcyBub3QgTm9uZToKICAgICAgICAgICAgcmFpc2Ugc2VsZi5mYWlsdXJlCiAgICAgICAgcmV0dXJuIEZha2VSZXN1bHQoc2VsZi5yZXN1bHRfdmFsdWUpCgoKY2xhc3MgRmFrZUVuZ2luZToKICAgIGRlZiBfX2luaXRfXyhzZWxmLCBjb25uZWN0aW9uOiBGYWtlQ29ubmVjdGlvbikgLT4gTm9uZToKICAgICAgICBzZWxmLmNvbm5lY3Rpb25fdmFsdWUgPSBjb25uZWN0aW9uCiAgICAgICAgc2VsZi5kaXNwb3NlZCA9IEZhbHNlCgogICAgZGVmIGNvbm5lY3Qoc2VsZikgLT4gRmFrZUNvbm5lY3Rpb246CiAgICAgICAgcmV0dXJuIHNlbGYuY29ubmVjdGlvbl92YWx1ZQoKICAgIGFzeW5jIGRlZiBkaXNwb3NlKHNlbGYpIC0+IE5vbmU6CiAgICAgICAgc2VsZi5kaXNwb3NlZCA9IFRydWUKCgpjbGFzcyBGYWlsaW5nRGlzcG9zZUVuZ2luZShGYWtlRW5naW5lKToKICAgIGFzeW5jIGRlZiBkaXNwb3NlKHNlbGYpIC0+IE5vbmU6CiAgICAgICAgcmFpc2UgUnVudGltZUVycm9yKCJjbGVhbnVwIHJlZnVzZWQiKQoKCmRlZiBtYWtlX3NldHRpbmdzKCosIHJlY3ljbGVfc2Vjb25kczogaW50ID0gMCkgLT4gU2V0dGluZ3M6CiAgICByZXR1cm4gU2V0dGluZ3MoCiAgICAgICAgX2Vudl9maWxlPU5vbmUsCiAgICAgICAgZGF0YWJhc2VfZW5hYmxlZD1UcnVlLAogICAgICAgIGRhdGFiYXNlX3VybD0icG9zdGdyZXNxbDovL3dheHByZXA6c2VjcmV0QGxvY2FsaG9zdC93YXhwcmVwIiwKICAgICAgICBkYXRhYmFzZV9wb29sX3NpemU9MywKICAgICAgICBkYXRhYmFzZV9tYXhfb3ZlcmZsb3c9MiwKICAgICAgICBkYXRhYmFzZV9wb29sX3RpbWVvdXRfc2Vjb25kcz03LjUsCiAgICAgICAgZGF0YWJhc2VfcG9vbF9yZWN5Y2xlX3NlY29uZHM9cmVjeWNsZV9zZWNvbmRzLAogICAgICAgIGRhdGFiYXNlX2Nvbm5lY3RfdGltZW91dF9zZWNvbmRzPTQsCiAgICAgICAgZGF0YWJhc2Vfc3NsbW9kZT0idmVyaWZ5LWNhIiwKICAgICkKCgpkZWYgdGVzdF9ydW50aW1lX2J1aWxkc19ib3VuZGVkX2VuZ2luZV9hbmRfdmVyaWZpZXNfY29ubmVjdGl2aXR5KCkgLT4gTm9uZToKICAgIGNhcHR1cmVkOiBkaWN0W3N0ciwgQW55XSA9IHt9CiAgICBjb25uZWN0aW9uID0gRmFrZUNvbm5lY3Rpb24oKQogICAgZW5naW5lID0gRmFrZUVuZ2luZShjb25uZWN0aW9uKQoKICAgIGRlZiBlbmdpbmVfZmFjdG9yeSh1cmw6IHN0ciwgKiprd2FyZ3M6IEFueSkgLT4gRmFrZUVuZ2luZToKICAgICAgICBjYXB0dXJlZC51cGRhdGUodXJsPXVybCwgKiprd2FyZ3MpCiAgICAgICAgcmV0dXJuIGVuZ2luZQoKICAgIGRlZiBzZXNzaW9uX2J1aWxkZXIoYWN0dWFsX2VuZ2luZTogRmFrZUVuZ2luZSwgKiprd2FyZ3M6IEFueSkgLT4gb2JqZWN0OgogICAgICAgIGNhcHR1cmVkWyJzZXNzaW9uX2VuZ2luZSJdID0gYWN0dWFsX2VuZ2luZQogICAgICAgIGNhcHR1cmVkWyJzZXNzaW9uX2t3YXJncyJdID0ga3dhcmdzCiAgICAgICAgcmV0dXJuIG9iamVjdCgpCgogICAgcnVudGltZSA9IFBvc3RncmVzRGF0YWJhc2UoCiAgICAgICAgbWFrZV9zZXR0aW5ncygpLAogICAgICAgIGVuZ2luZV9mYWN0b3J5PWVuZ2luZV9mYWN0b3J5LAogICAgICAgIHNlc3Npb25fZmFjdG9yeV9idWlsZGVyPXNlc3Npb25fYnVpbGRlciwKICAgICkKCiAgICBhc3luYyBkZWYgc2NlbmFyaW8oKSAtPiBOb25lOgogICAgICAgIGFzc2VydCBydW50aW1lLmFjdGl2ZSBpcyBGYWxzZQogICAgICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhEYXRhYmFzZUNvbm5lY3Rpb25FcnJvciwgbWF0Y2g9Im5vdCBzdGFydGVkIik6CiAgICAgICAgICAgIF8gPSBydW50aW1lLmVuZ2luZQogICAgICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhEYXRhYmFzZUNvbm5lY3Rpb25FcnJvciwgbWF0Y2g9Im5vdCBzdGFydGVkIik6CiAgICAgICAgICAgIF8gPSBydW50aW1lLnNlc3Npb25zCiAgICAgICAgYXdhaXQgcnVudGltZS5zdGFydCgpCiAgICAgICAgYXdhaXQgcnVudGltZS5zdGFydCgpCiAgICAgICAgYXNzZXJ0IHJ1bnRpbWUuYWN0aXZlIGlzIFRydWUKICAgICAgICBhc3NlcnQgcnVudGltZS5lbmdpbmUgaXMgZW5naW5lCiAgICAgICAgYXNzZXJ0IHJ1bnRpbWUuc2Vzc2lvbnMgaXMgbm90IE5vbmUKICAgICAgICBhc3NlcnQgY2FwdHVyZWRbInVybCJdID09ICJwb3N0Z3Jlc3FsK3BzeWNvcGc6Ly93YXhwcmVwOnNlY3JldEBsb2NhbGhvc3Qvd2F4cHJlcCIKICAgICAgICBhc3NlcnQgY2FwdHVyZWRbInBvb2xfcHJlX3BpbmciXSBpcyBUcnVlCiAgICAgICAgYXNzZXJ0IGNhcHR1cmVkWyJwb29sX3NpemUiXSA9PSAzCiAgICAgICAgYXNzZXJ0IGNhcHR1cmVkWyJtYXhfb3ZlcmZsb3ciXSA9PSAyCiAgICAgICAgYXNzZXJ0IGNhcHR1cmVkWyJwb29sX3RpbWVvdXQiXSA9PSA3LjUKICAgICAgICBhc3NlcnQgY2FwdHVyZWRbInBvb2xfcmVjeWNsZSJdID09IC0xCiAgICAgICAgYXNzZXJ0IGNhcHR1cmVkWyJjb25uZWN0X2FyZ3MiXSA9PSB7ImNvbm5lY3RfdGltZW91dCI6IDQsICJzc2xtb2RlIjogInZlcmlmeS1jYSJ9CiAgICAgICAgYXNzZXJ0IGNhcHR1cmVkWyJzZXNzaW9uX2VuZ2luZSJdIGlzIGVuZ2luZQogICAgICAgIGFzc2VydCBjYXB0dXJlZFsic2Vzc2lvbl9rd2FyZ3MiXSA9PSB7ImV4cGlyZV9vbl9jb21taXQiOiBGYWxzZX0KICAgICAgICBhc3NlcnQgY29ubmVjdGlvbi5zdGF0ZW1lbnRzID09IFsiU0VMRUNUIDEiXQogICAgICAgIGF3YWl0IHJ1bnRpbWUuc3RvcCgpCiAgICAgICAgYXdhaXQgcnVudGltZS5zdG9wKCkKICAgICAgICBhc3NlcnQgZW5naW5lLmRpc3Bvc2VkIGlzIFRydWUKICAgICAgICBhc3NlcnQgcnVudGltZS5hY3RpdmUgaXMgRmFsc2UKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQoKCmRlZiB0ZXN0X3Bvc2l0aXZlX3Bvb2xfcmVjeWNsZV9pc19hcHBsaWVkKCkgLT4gTm9uZToKICAgIHNldHRpbmdzID0gbWFrZV9zZXR0aW5ncyhyZWN5Y2xlX3NlY29uZHM9MTIwMCkKICAgIGNhcHR1cmVkOiBkaWN0W3N0ciwgQW55XSA9IHt9CiAgICBlbmdpbmUgPSBGYWtlRW5naW5lKEZha2VDb25uZWN0aW9uKCkpCiAgICBydW50aW1lID0gUG9zdGdyZXNEYXRhYmFzZSgKICAgICAgICBzZXR0aW5ncywKICAgICAgICBlbmdpbmVfZmFjdG9yeT1sYW1iZGEgX3VybCwgKiprd2FyZ3M6IGNhcHR1cmVkLnVwZGF0ZShrd2FyZ3MpIG9yIGVuZ2luZSwKICAgICAgICBzZXNzaW9uX2ZhY3RvcnlfYnVpbGRlcj1sYW1iZGEgKl9hcmdzLCAqKl9rd2FyZ3M6IG9iamVjdCgpLAogICAgKQoKICAgIGFzeW5jIGRlZiBzY2VuYXJpbygpIC0+IE5vbmU6CiAgICAgICAgYXdhaXQgcnVudGltZS5zdGFydCgpCiAgICAgICAgYXNzZXJ0IGNhcHR1cmVkWyJwb29sX3JlY3ljbGUiXSA9PSAxMjAwCiAgICAgICAgYXdhaXQgcnVudGltZS5zdG9wKCkKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQoKCmRlZiB0ZXN0X3N0YXJ0X2ZhaWx1cmVfZGlzcG9zZXNfcGFydGlhbF9lbmdpbmVfYW5kX2V4cG9zZXNfc2FmZV9lcnJvcigpIC0+IE5vbmU6CiAgICBlbmdpbmUgPSBGYWtlRW5naW5lKEZha2VDb25uZWN0aW9uKGZhaWx1cmU9T1NFcnJvcigicGFzc3dvcmQ9c2VjcmV0IikpKQogICAgcnVudGltZSA9IFBvc3RncmVzRGF0YWJhc2UoCiAgICAgICAgbWFrZV9zZXR0aW5ncygpLAogICAgICAgIGVuZ2luZV9mYWN0b3J5PWxhbWJkYSAqX2FyZ3MsICoqX2t3YXJnczogZW5naW5lLAogICAgICAgIHNlc3Npb25fZmFjdG9yeV9idWlsZGVyPWxhbWJkYSAqX2FyZ3MsICoqX2t3YXJnczogb2JqZWN0KCksCiAgICApCgogICAgYXN5bmMgZGVmIHNjZW5hcmlvKCkgLT4gTm9uZToKICAgICAgICB3aXRoIHB5dGVzdC5yYWlzZXMoRGF0YWJhc2VDb25uZWN0aW9uRXJyb3IpIGFzIGNhcHR1cmVkOgogICAgICAgICAgICBhd2FpdCBydW50aW1lLnN0YXJ0KCkKICAgICAgICBhc3NlcnQgInNlY3JldCIgbm90IGluIHN0cihjYXB0dXJlZC52YWx1ZSkKICAgICAgICBhc3NlcnQgZW5naW5lLmRpc3Bvc2VkIGlzIFRydWUKICAgICAgICBhc3NlcnQgcnVudGltZS5hY3RpdmUgaXMgRmFsc2UKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQoKCmRlZiB0ZXN0X2NsZWFudXBfZmFpbHVyZV9pc19ub3RfYWxsb3dlZF90b19tYXNrX3N0YXJ0dXBfZmFpbHVyZSgpIC0+IE5vbmU6CiAgICBlbmdpbmUgPSBGYWlsaW5nRGlzcG9zZUVuZ2luZShGYWtlQ29ubmVjdGlvbihmYWlsdXJlPU9TRXJyb3IoImNvbm5lY3QgZmFpbGVkIikpKQogICAgcnVudGltZSA9IFBvc3RncmVzRGF0YWJhc2UoCiAgICAgICAgbWFrZV9zZXR0aW5ncygpLAogICAgICAgIGVuZ2luZV9mYWN0b3J5PWxhbWJkYSAqX2FyZ3MsICoqX2t3YXJnczogZW5naW5lLAogICAgICAgIHNlc3Npb25fZmFjdG9yeV9idWlsZGVyPWxhbWJkYSAqX2FyZ3MsICoqX2t3YXJnczogb2JqZWN0KCksCiAgICApCgogICAgYXN5bmMgZGVmIHNjZW5hcmlvKCkgLT4gTm9uZToKICAgICAgICB3aXRoIHB5dGVzdC5yYWlzZXMoRGF0YWJhc2VDb25uZWN0aW9uRXJyb3IpIGFzIGNhcHR1cmVkOgogICAgICAgICAgICBhd2FpdCBydW50aW1lLnN0YXJ0KCkKICAgICAgICBhc3NlcnQgY2FwdHVyZWQudmFsdWUuX19jYXVzZV9fIGlzIG5vdCBOb25lCiAgICAgICAgYXNzZXJ0ICJjbGVhbnVwIHJlZnVzZWQiIGluIGNhcHR1cmVkLnZhbHVlLl9fY2F1c2VfXy5fX25vdGVzX19bMF0KICAgICAgICBhc3NlcnQgcnVudGltZS5hY3RpdmUgaXMgRmFsc2UKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQoKCmRlZiB0ZXN0X2NhbmNlbGxlZF9zdGFydF9kaXNwb3Nlc19lbmdpbmVfYW5kX3Byb3BhZ2F0ZXNfY2FuY2VsbGF0aW9uKCkgLT4gTm9uZToKICAgIGVuZ2luZSA9IEZha2VFbmdpbmUoRmFrZUNvbm5lY3Rpb24oZmFpbHVyZT1hc3luY2lvLkNhbmNlbGxlZEVycm9yKCkpKQogICAgcnVudGltZSA9IFBvc3RncmVzRGF0YWJhc2UoCiAgICAgICAgbWFrZV9zZXR0aW5ncygpLAogICAgICAgIGVuZ2luZV9mYWN0b3J5PWxhbWJkYSAqX2FyZ3MsICoqX2t3YXJnczogZW5naW5lLAogICAgICAgIHNlc3Npb25fZmFjdG9yeV9idWlsZGVyPWxhbWJkYSAqX2FyZ3MsICoqX2t3YXJnczogb2JqZWN0KCksCiAgICApCgogICAgYXN5bmMgZGVmIHNjZW5hcmlvKCkgLT4gTm9uZToKICAgICAgICB3aXRoIHB5dGVzdC5yYWlzZXMoYXN5bmNpby5DYW5jZWxsZWRFcnJvcik6CiAgICAgICAgICAgIGF3YWl0IHJ1bnRpbWUuc3RhcnQoKQogICAgICAgIGFzc2VydCBlbmdpbmUuZGlzcG9zZWQgaXMgVHJ1ZQogICAgICAgIGFzc2VydCBydW50aW1lLmFjdGl2ZSBpcyBGYWxzZQoKICAgIGFzeW5jaW8ucnVuKHNjZW5hcmlvKCkpCgoKZGVmIHRlc3RfdW5leHBlY3RlZF9wcm9iZV9yZXN1bHRfZGlzcG9zZXNfZW5naW5lKCkgLT4gTm9uZToKICAgIGVuZ2luZSA9IEZha2VFbmdpbmUoRmFrZUNvbm5lY3Rpb24ocmVzdWx0X3ZhbHVlPTApKQogICAgcnVudGltZSA9IFBvc3RncmVzRGF0YWJhc2UoCiAgICAgICAgbWFrZV9zZXR0aW5ncygpLAogICAgICAgIGVuZ2luZV9mYWN0b3J5PWxhbWJkYSAqX2FyZ3MsICoqX2t3YXJnczogZW5naW5lLAogICAgICAgIHNlc3Npb25fZmFjdG9yeV9idWlsZGVyPWxhbWJkYSAqX2FyZ3MsICoqX2t3YXJnczogb2JqZWN0KCksCiAgICApCgogICAgYXN5bmMgZGVmIHNjZW5hcmlvKCkgLT4gTm9uZToKICAgICAgICB3aXRoIHB5dGVzdC5yYWlzZXMoRGF0YWJhc2VDb25uZWN0aW9uRXJyb3IsIG1hdGNoPSJjb3VsZCBub3QgYmUgcmVhY2hlZCIpOgogICAgICAgICAgICBhd2FpdCBydW50aW1lLnN0YXJ0KCkKICAgICAgICBhc3NlcnQgZW5naW5lLmRpc3Bvc2VkIGlzIFRydWUKICAgICAgICBhc3NlcnQgcnVudGltZS5hY3RpdmUgaXMgRmFsc2UKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQoKCmRlZiB0ZXN0X21pc3Npbmdfb3B0aW9uYWxfZHJpdmVyX2V4dHJhX2ZhaWxzX2NsZWFybHkobW9ua2V5cGF0Y2g6IHB5dGVzdC5Nb25rZXlQYXRjaCkgLT4gTm9uZToKICAgIG9yaWdpbmFsX2ltcG9ydCA9IGJ1aWx0aW5zLl9faW1wb3J0X18KCiAgICBkZWYgaW1wb3J0X3dpdGhvdXRfcHN5Y29wZyhuYW1lOiBzdHIsICphcmdzOiBBbnksICoqa3dhcmdzOiBBbnkpIC0+IEFueToKICAgICAgICBpZiBuYW1lID09ICJwc3ljb3BnIjoKICAgICAgICAgICAgcmFpc2UgSW1wb3J0RXJyb3IoImRyaXZlciBpbnRlbnRpb25hbGx5IGhpZGRlbiBmb3IgdGVzdCIpCiAgICAgICAgcmV0dXJuIG9yaWdpbmFsX2ltcG9ydChuYW1lLCAqYXJncywgKiprd2FyZ3MpCgogICAgbW9ua2V5cGF0Y2guc2V0YXR0cihidWlsdGlucywgIl9faW1wb3J0X18iLCBpbXBvcnRfd2l0aG91dF9wc3ljb3BnKQogICAgcnVudGltZSA9IFBvc3RncmVzRGF0YWJhc2UobWFrZV9zZXR0aW5ncygpKQoKICAgIGFzeW5jIGRlZiBzY2VuYXJpbygpIC0+IE5vbmU6CiAgICAgICAgd2l0aCBweXRlc3QucmFpc2VzKERhdGFiYXNlQ29uZmlndXJhdGlvbkVycm9yLCBtYXRjaD0ib3B0aW9uYWwgJ2RhdGFiYXNlJyBleHRyYSIpOgogICAgICAgICAgICBhd2FpdCBydW50aW1lLnN0YXJ0KCkKICAgICAgICBhc3NlcnQgcnVudGltZS5hY3RpdmUgaXMgRmFsc2UKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQoKCmRlZiB0ZXN0X2RlZmF1bHRfZmFjdG9yaWVzX3VzZV9hc3luY19zcWxhbGNoZW15X2RpYWxlY3QobW9ua2V5cGF0Y2g6IHB5dGVzdC5Nb25rZXlQYXRjaCkgLT4gTm9uZToKICAgIGNhcHR1cmVkOiBkaWN0W3N0ciwgQW55XSA9IHt9CiAgICBlbmdpbmUgPSBGYWtlRW5naW5lKEZha2VDb25uZWN0aW9uKCkpCiAgICBvcmlnaW5hbF9pbXBvcnQgPSBidWlsdGlucy5fX2ltcG9ydF9fCgogICAgZGVmIGVuZ2luZV9mYWN0b3J5KHVybDogc3RyLCAqKmt3YXJnczogQW55KSAtPiBGYWtlRW5naW5lOgogICAgICAgIGNhcHR1cmVkLnVwZGF0ZSh1cmw9dXJsLCAqKmt3YXJncykKICAgICAgICByZXR1cm4gZW5naW5lCgogICAgZGVmIGltcG9ydF9mb3JfZGVmYXVsdF9ydW50aW1lKG5hbWU6IHN0ciwgKmFyZ3M6IEFueSwgKiprd2FyZ3M6IEFueSkgLT4gQW55OgogICAgICAgIGlmIG5hbWUgPT0gInBzeWNvcGciOgogICAgICAgICAgICByZXR1cm4gU2ltcGxlTmFtZXNwYWNlKF9fbmFtZV9fPSJwc3ljb3BnIikKICAgICAgICBpZiBuYW1lID09ICJzcWxhbGNoZW15LmV4dC5hc3luY2lvIjoKICAgICAgICAgICAgcmV0dXJuIFNpbXBsZU5hbWVzcGFjZSgKICAgICAgICAgICAgICAgIGNyZWF0ZV9hc3luY19lbmdpbmU9ZW5naW5lX2ZhY3RvcnksCiAgICAgICAgICAgICAgICBhc3luY19zZXNzaW9ubWFrZXI9bGFtYmRhICpfYXJncywgKipfa3dhcmdzOiBvYmplY3QoKSwKICAgICAgICAgICAgKQogICAgICAgIHJldHVybiBvcmlnaW5hbF9pbXBvcnQobmFtZSwgKmFyZ3MsICoqa3dhcmdzKQoKICAgIG1vbmtleXBhdGNoLnNldGF0dHIoYnVpbHRpbnMsICJfX2ltcG9ydF9fIiwgaW1wb3J0X2Zvcl9kZWZhdWx0X3J1bnRpbWUpCiAgICBydW50aW1lID0gUG9zdGdyZXNEYXRhYmFzZShtYWtlX3NldHRpbmdzKCkpCgogICAgYXN5bmMgZGVmIHNjZW5hcmlvKCkgLT4gTm9uZToKICAgICAgICBhd2FpdCBydW50aW1lLnN0YXJ0KCkKICAgICAgICBhc3NlcnQgY2FwdHVyZWRbInVybCJdLnN0YXJ0c3dpdGgoInBvc3RncmVzcWwrcHN5Y29wZzovLyIpCiAgICAgICAgYXdhaXQgcnVudGltZS5zdG9wKCkKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQoKCmRlZiB0ZXN0X21pc3NpbmdfZGF0YWJhc2VfdXJsX2ZhaWxzX2JlZm9yZV9pbXBvcnRfb3JfY29ubmVjdCgpIC0+IE5vbmU6CiAgICBydW50aW1lID0gUG9zdGdyZXNEYXRhYmFzZSgKICAgICAgICBTZXR0aW5ncyhfZW52X2ZpbGU9Tm9uZSksCiAgICAgICAgZW5naW5lX2ZhY3Rvcnk9bGFtYmRhICpfYXJncywgKipfa3dhcmdzOiBweXRlc3QuZmFpbCgiZW5naW5lIG11c3Qgbm90IGJlIGNyZWF0ZWQiKSwKICAgICAgICBzZXNzaW9uX2ZhY3RvcnlfYnVpbGRlcj1sYW1iZGEgKl9hcmdzLCAqKl9rd2FyZ3M6IHB5dGVzdC5mYWlsKAogICAgICAgICAgICAic2Vzc2lvbiBmYWN0b3J5IG11c3Qgbm90IGJlIGJ1aWx0IgogICAgICAgICksCiAgICApCgogICAgYXN5bmMgZGVmIHNjZW5hcmlvKCkgLT4gTm9uZToKICAgICAgICB3aXRoIHB5dGVzdC5yYWlzZXMoRGF0YWJhc2VDb25maWd1cmF0aW9uRXJyb3IsIG1hdGNoPSJEQVRBQkFTRV9VUkwgaXMgbWlzc2luZyIpOgogICAgICAgICAgICBhd2FpdCBydW50aW1lLnN0YXJ0KCkKCiAgICBhc3luY2lvLnJ1bihzY2VuYXJpbygpKQoKCmRlZiB0ZXN0X2VuZ2luZV9hbmRfc2Vzc2lvbl9mYWN0b3JpZXNfbXVzdF9iZV9zdXBwbGllZF90b2dldGhlcigpIC0+IE5vbmU6CiAgICBydW50aW1lID0gUG9zdGdyZXNEYXRhYmFzZSgKICAgICAgICBtYWtlX3NldHRpbmdzKCksCiAgICAgICAgZW5naW5lX2ZhY3Rvcnk9bGFtYmRhICpfYXJncywgKipfa3dhcmdzOiBvYmplY3QoKSwKICAgICkKCiAgICBhc3luYyBkZWYgc2NlbmFyaW8oKSAtPiBOb25lOgogICAgICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhEYXRhYmFzZUNvbmZpZ3VyYXRpb25FcnJvciwgbWF0Y2g9ImNvbXBsZXRlIHBhaXIiKToKICAgICAgICAgICAgYXdhaXQgcnVudGltZS5zdGFydCgpCgogICAgYXN5bmNpby5ydW4oc2NlbmFyaW8oKSkK
+"""Stage 21 PostgreSQL runtime lifecycle contract (offline fake engine)."""
+
+from __future__ import annotations
+
+import asyncio
+import builtins
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from waxprep.config import Settings
+from waxprep.database.errors import DatabaseConfigurationError, DatabaseConnectionError
+from waxprep.database.postgres import PostgresDatabase
+
+
+class FakeResult:
+    def __init__(self, value: int = 1) -> None:
+        self.value = value
+
+    def scalar_one(self) -> int:
+        return self.value
+
+
+class FakeConnection:
+    def __init__(
+        self,
+        *,
+        failure: BaseException | None = None,
+        result_value: int = 1,
+    ) -> None:
+        self.failure = failure
+        self.result_value = result_value
+        self.statements: list[str] = []
+
+    async def __aenter__(self) -> FakeConnection:
+        return self
+
+    async def __aexit__(self, *_args: object) -> None:
+        return None
+
+    async def execute(self, statement: Any) -> FakeResult:
+        self.statements.append(str(statement))
+        if self.failure is not None:
+            raise self.failure
+        return FakeResult(self.result_value)
+
+
+class FakeEngine:
+    def __init__(self, connection: FakeConnection) -> None:
+        self.connection_value = connection
+        self.disposed = False
+
+    def connect(self) -> FakeConnection:
+        return self.connection_value
+
+    async def dispose(self) -> None:
+        self.disposed = True
+
+
+class FailingDisposeEngine(FakeEngine):
+    async def dispose(self) -> None:
+        raise RuntimeError("cleanup refused")
+
+
+def make_settings(*, recycle_seconds: int = 0) -> Settings:
+    return Settings(
+        _env_file=None,
+        database_enabled=True,
+        database_url="postgresql://waxprep:secret@localhost/waxprep",
+        database_pool_size=3,
+        database_max_overflow=2,
+        database_pool_timeout_seconds=7.5,
+        database_pool_recycle_seconds=recycle_seconds,
+        database_connect_timeout_seconds=4,
+        database_sslmode="verify-ca",
+    )
+
+
+def test_runtime_builds_bounded_engine_and_verifies_connectivity() -> None:
+    captured: dict[str, Any] = {}
+    connection = FakeConnection()
+    engine = FakeEngine(connection)
+
+    def engine_factory(url: str, **kwargs: Any) -> FakeEngine:
+        captured.update(url=url, **kwargs)
+        return engine
+
+    def session_builder(actual_engine: FakeEngine, **kwargs: Any) -> object:
+        captured["session_engine"] = actual_engine
+        captured["session_kwargs"] = kwargs
+        return object()
+
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=engine_factory,
+        session_factory_builder=session_builder,
+    )
+
+    async def scenario() -> None:
+        assert runtime.active is False
+        with pytest.raises(DatabaseConnectionError, match="not started"):
+            _ = runtime.engine
+        with pytest.raises(DatabaseConnectionError, match="not started"):
+            _ = runtime.sessions
+        await runtime.start()
+        await runtime.start()
+        assert runtime.active is True
+        assert runtime.engine is engine
+        assert runtime.sessions is not None
+        assert captured["url"] == "postgresql+psycopg://waxprep:secret@localhost/waxprep"
+        assert captured["pool_pre_ping"] is True
+        assert captured["pool_size"] == 3
+        assert captured["max_overflow"] == 2
+        assert captured["pool_timeout"] == 7.5
+        assert captured["pool_recycle"] == -1
+        assert captured["connect_args"] == {"connect_timeout": 4, "sslmode": "verify-ca"}
+        assert captured["session_engine"] is engine
+        assert captured["session_kwargs"] == {"expire_on_commit": False}
+        assert connection.statements == ["SELECT 1"]
+        await runtime.stop()
+        await runtime.stop()
+        assert engine.disposed is True
+        assert runtime.active is False
+
+    asyncio.run(scenario())
+
+
+def test_positive_pool_recycle_is_applied() -> None:
+    settings = make_settings(recycle_seconds=1200)
+    captured: dict[str, Any] = {}
+    engine = FakeEngine(FakeConnection())
+    runtime = PostgresDatabase(
+        settings,
+        engine_factory=lambda _url, **kwargs: captured.update(kwargs) or engine,
+        session_factory_builder=lambda *_args, **_kwargs: object(),
+    )
+
+    async def scenario() -> None:
+        await runtime.start()
+        assert captured["pool_recycle"] == 1200
+        await runtime.stop()
+
+    asyncio.run(scenario())
+
+
+def test_start_failure_disposes_partial_engine_and_exposes_safe_error() -> None:
+    engine = FakeEngine(FakeConnection(failure=OSError("password=secret")))
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: engine,
+        session_factory_builder=lambda *_args, **_kwargs: object(),
+    )
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConnectionError) as captured:
+            await runtime.start()
+        assert "secret" not in str(captured.value)
+        assert engine.disposed is True
+        assert runtime.active is False
+
+    asyncio.run(scenario())
+
+
+def test_cleanup_failure_is_not_allowed_to_mask_startup_failure() -> None:
+    engine = FailingDisposeEngine(FakeConnection(failure=OSError("connect failed")))
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: engine,
+        session_factory_builder=lambda *_args, **_kwargs: object(),
+    )
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConnectionError) as captured:
+            await runtime.start()
+        assert captured.value.__cause__ is not None
+        assert "cleanup refused" in captured.value.__cause__.__notes__[0]
+        assert runtime.active is False
+
+    asyncio.run(scenario())
+
+
+def test_cancelled_start_disposes_engine_and_propagates_cancellation() -> None:
+    engine = FakeEngine(FakeConnection(failure=asyncio.CancelledError()))
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: engine,
+        session_factory_builder=lambda *_args, **_kwargs: object(),
+    )
+
+    async def scenario() -> None:
+        with pytest.raises(asyncio.CancelledError):
+            await runtime.start()
+        assert engine.disposed is True
+        assert runtime.active is False
+
+    asyncio.run(scenario())
+
+
+def test_unexpected_probe_result_disposes_engine() -> None:
+    engine = FakeEngine(FakeConnection(result_value=0))
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: engine,
+        session_factory_builder=lambda *_args, **_kwargs: object(),
+    )
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConnectionError, match="could not be reached"):
+            await runtime.start()
+        assert engine.disposed is True
+        assert runtime.active is False
+
+    asyncio.run(scenario())
+
+
+def test_missing_optional_driver_extra_fails_clearly(monkeypatch: pytest.MonkeyPatch) -> None:
+    original_import = builtins.__import__
+
+    def import_without_psycopg(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "psycopg":
+            raise ImportError("driver intentionally hidden for test")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", import_without_psycopg)
+    runtime = PostgresDatabase(make_settings())
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConfigurationError, match="optional 'database' extra"):
+            await runtime.start()
+        assert runtime.active is False
+
+    asyncio.run(scenario())
+
+
+def test_default_factories_use_async_sqlalchemy_dialect(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+    engine = FakeEngine(FakeConnection())
+    original_import = builtins.__import__
+
+    def engine_factory(url: str, **kwargs: Any) -> FakeEngine:
+        captured.update(url=url, **kwargs)
+        return engine
+
+    def import_for_default_runtime(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "psycopg":
+            return SimpleNamespace(__name__="psycopg")
+        if name == "sqlalchemy.ext.asyncio":
+            return SimpleNamespace(
+                create_async_engine=engine_factory,
+                async_sessionmaker=lambda *_args, **_kwargs: object(),
+            )
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", import_for_default_runtime)
+    runtime = PostgresDatabase(make_settings())
+
+    async def scenario() -> None:
+        await runtime.start()
+        assert captured["url"].startswith("postgresql+psycopg://")
+        await runtime.stop()
+
+    asyncio.run(scenario())
+
+
+def test_missing_database_url_fails_before_import_or_connect() -> None:
+    runtime = PostgresDatabase(
+        Settings(_env_file=None),
+        engine_factory=lambda *_args, **_kwargs: pytest.fail("engine must not be created"),
+        session_factory_builder=lambda *_args, **_kwargs: pytest.fail(
+            "session factory must not be built"
+        ),
+    )
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConfigurationError, match="DATABASE_URL is missing"):
+            await runtime.start()
+
+    asyncio.run(scenario())
+
+
+def test_engine_and_session_factories_must_be_supplied_together() -> None:
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: object(),
+    )
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConfigurationError, match="complete pair"):
+            await runtime.start()
+
+    asyncio.run(scenario())

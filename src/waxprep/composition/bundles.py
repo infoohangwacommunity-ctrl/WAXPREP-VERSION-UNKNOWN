@@ -1,1 +1,101 @@
-IiIiVHlwZWQgZGVwZW5kZW5jeSBidW5kbGVzIGZvciB0aGUgYXBwbGljYXRpb24sIHdvcmtlciBhbmQgc2NoZWR1bGVyIGVudHJ5cG9pbnRzLgoKQnVuZGxlcyBhcmUgc21hbGwsIHB1cnBvc2Utc3BlY2lmaWMgYW5kIHVzZSBjb25jcmV0ZSBQeXRob24gdHlwZXMg4oCUIG5ldmVyIGEKc3RyaW5nLWtleWVkIGRpY3Rpb25hcnkgb3Igb25lIGVub3Jtb3VzIGdsb2JhbCBjb250YWluZXIuIFRoZSBhcHBsaWNhdGlvbiBidW5kbGUKaXMgdGhlIHNldCBvZiBkZXBlbmRlbmNpZXMgdGhlIGFwcGxpY2F0aW9uIGJvdW5kYXJ5IChIVFRQIHRvZGF5LCBhIHdvcmtlciBsYXRlcikKcmVjZWl2ZXMgZnJvbSB0aGUgY29tcG9zaXRpb24gcm9vdC4KIiIiCgpmcm9tIF9fZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgpmcm9tIGRhdGFjbGFzc2VzIGltcG9ydCBkYXRhY2xhc3MKCmZyb20gd2F4cHJlcC5iYWNrZ3JvdW5kLnJlZ2lzdHJ5IGltcG9ydCBKb2JSZWdpc3RyeQpmcm9tIHdheHByZXAuYmFja2dyb3VuZC5ydW50aW1lIGltcG9ydCBCYWNrZ3JvdW5kUnVudGltZSwgV29ya2VyQmFja2dyb3VuZFJ1bnRpbWUKZnJvbSB3YXhwcmVwLmNvbmZpZyBpbXBvcnQgU2V0dGluZ3MKZnJvbSB3YXhwcmVwLmRhdGFiYXNlLnJ1bnRpbWUgaW1wb3J0IERhdGFiYXNlUnVudGltZQpmcm9tIHdheHByZXAubGlmZWN5Y2xlIGltcG9ydCBBcHBsaWNhdGlvbkxpZmVjeWNsZSwgQmFja2dyb3VuZFRhc2tTdXBlcnZpc29yCmZyb20gd2F4cHJlcC5yZWdpc3RyaWVzLmNoYW5uZWwgaW1wb3J0IENoYW5uZWxBZGFwdGVyLCBDaGFubmVsUmVnaXN0cnkKZnJvbSB3YXhwcmVwLnJlZ2lzdHJpZXMubW9kZWwgaW1wb3J0IE1vZGVsQWRhcHRlciwgTW9kZWxSZWdpc3RyeQpmcm9tIHdheHByZXAucmVnaXN0cmllcy50b29sIGltcG9ydCBUb29sLCBUb29sUmVnaXN0cnkKZnJvbSB3YXhwcmVwLnNjaGVkdWxpbmcucmVnaXN0cnkgaW1wb3J0IFNjaGVkdWxlTWFuYWdlcgpmcm9tIHdheHByZXAuc2NoZWR1bGluZy5ydW50aW1lIGltcG9ydCBTY2hlZHVsaW5nUnVudGltZQpmcm9tIHdheHByZXAuc2NoZWR1bGluZy5zdG9yZSBpbXBvcnQgU2NoZWR1bGVTdG9yZQoKCkBkYXRhY2xhc3MoZnJvemVuPVRydWUsIHNsb3RzPVRydWUpCmNsYXNzIEFkYXB0ZXJTZWxlY3Rpb246CiAgICAiIiJDb25jcmV0ZSBhZGFwdGVyIGltcGxlbWVudGF0aW9ucyBzZWxlY3RlZCBieSB0aGUgY29tcG9zaXRpb24gcm9vdC4KCiAgICBSZWdpc3RyaWVzIHJlZ2lzdGVyIGFuZCBsb29rIHVwIGFkYXB0ZXJzOyB0aGV5IGRvIG5vdCBkZWNpZGUgd2hpY2ggY29uY3JldGUKICAgIGltcGxlbWVudGF0aW9uIHRoZSBhcHBsaWNhdGlvbiB1c2VzLgogICAgIiIiCgogICAgY2hhbm5lbDogQ2hhbm5lbEFkYXB0ZXIKICAgIG1vZGVsOiBNb2RlbEFkYXB0ZXIKICAgIHRvb2w6IFRvb2wKCiAgICBkZWYgX19wb3N0X2luaXRfXyhzZWxmKSAtPiBOb25lOgogICAgICAgIGZvciBsYWJlbCwgYWRhcHRlciBpbiAoCiAgICAgICAgICAgICgiY2hhbm5lbCIsIHNlbGYuY2hhbm5lbCksCiAgICAgICAgICAgICgibW9kZWwiLCBzZWxmLm1vZGVsKSwKICAgICAgICAgICAgKCJ0b29sIiwgc2VsZi50b29sKSwKICAgICAgICApOgogICAgICAgICAgICBuYW1lID0gZ2V0YXR0cihhZGFwdGVyLCAibmFtZSIsIE5vbmUpCiAgICAgICAgICAgIGlmIG5vdCBpc2luc3RhbmNlKG5hbWUsIHN0cikgb3Igbm90IG5hbWUuc3RyaXAoKToKICAgICAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoZiJ7bGFiZWx9IGFkYXB0ZXIgbXVzdCBleHBvc2UgYSBub24tZW1wdHkgbmFtZSIpCgoKQGRhdGFjbGFzcyhmcm96ZW49VHJ1ZSwgc2xvdHM9VHJ1ZSkKY2xhc3MgQXBwbGljYXRpb25EZXBlbmRlbmNpZXM6CiAgICAiIiJBcHBsaWNhdGlvbi1zY29wZSBkZXBlbmRlbmNpZXMgYXNzZW1ibGVkIG9uY2UgcGVyIGxpZmVjeWNsZSBleGVjdXRpb24uCgogICAgSW1tdXRhYmlsaXR5IGlzIHNoYWxsb3c6IGZyb3plbiBwcmV2ZW50cyByZXBsYWNpbmcgYSBmaWVsZCwgYnV0IGNvbnRhaW5lZAogICAgb2JqZWN0cyAocmVnaXN0cmllcywgbGlmZWN5Y2xlLCBzdXBlcnZpc29yLCBhZGFwdGVycykgYXJlIGFwcGxpY2F0aW9uLW93bmVkCiAgICBhbmQgcmV0YWluIHRoZWlyIG93biBtdXRhYmlsaXR5L2xpZmV0aW1lIHJ1bGVzLiBUaGUgYnVuZGxlIGlzIGEgcmVmZXJlbmNlCiAgICBsaXN0LCBub3QgYSBkZWVwIGNvcHkgb3IgYSBzZWNvbmQgb3duZXJzaGlwIHN5c3RlbS4KICAgICIiIgoKICAgIHNldHRpbmdzOiBTZXR0aW5ncwogICAgY2hhbm5lbF9yZWdpc3RyeTogQ2hhbm5lbFJlZ2lzdHJ5CiAgICBtb2RlbF9yZWdpc3RyeTogTW9kZWxSZWdpc3RyeQogICAgdG9vbF9yZWdpc3RyeTogVG9vbFJlZ2lzdHJ5CiAgICBhZGFwdGVyczogQWRhcHRlclNlbGVjdGlvbgogICAgZGF0YWJhc2U6IERhdGFiYXNlUnVudGltZSB8IE5vbmUKICAgIGxpZmVjeWNsZTogQXBwbGljYXRpb25MaWZlY3ljbGUKICAgIHN1cGVydmlzb3I6IEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvcgogICAgYmFja2dyb3VuZDogQmFja2dyb3VuZFJ1bnRpbWUKCgpAZGF0YWNsYXNzKGZyb3plbj1UcnVlLCBzbG90cz1UcnVlKQpjbGFzcyBXb3JrZXJEZXBlbmRlbmNpZXM6CiAgICAiIiJXb3JrZXItc2NvcGUgZGVwZW5kZW5jaWVzIGFzc2VtYmxlZCBieSB0aGUgY29tcG9zaXRpb24gcm9vdC4KCiAgICBUaGUgd29ya2VyIHJlY2VpdmVzIG9ubHkgd2hhdCBpdCBuZWVkczsgaXQgZG9lcyBub3QgaW5oZXJpdCB0aGUgSFRUUAogICAgYXBwbGljYXRpb24sIEZhc3RBUEksIG1pZGRsZXdhcmUgb3IgcmVxdWVzdCBoYW5kbGVycy4KICAgICIiIgoKICAgIHNldHRpbmdzOiBTZXR0aW5ncwogICAgam9iX3JlZ2lzdHJ5OiBKb2JSZWdpc3RyeQogICAgYmFja2dyb3VuZDogV29ya2VyQmFja2dyb3VuZFJ1bnRpbWUKICAgIGxpZmVjeWNsZTogQXBwbGljYXRpb25MaWZlY3ljbGUKICAgIHN1cGVydmlzb3I6IEJhY2tncm91bmRUYXNrU3VwZXJ2aXNvcgoKCkBkYXRhY2xhc3MoZnJvemVuPVRydWUsIHNsb3RzPVRydWUpCmNsYXNzIFNjaGVkdWxlckRlcGVuZGVuY2llczoKICAgICIiIlNjaGVkdWxlci1zY29wZSBkZXBlbmRlbmNpZXMgYXNzZW1ibGVkIGJ5IHRoZSBjb21wb3NpdGlvbiByb290LgoKICAgIFRoZSBzY2hlZHVsZXIgcHJvY2VzcyByZWNlaXZlcyBvbmx5IHdoYXQgaXQgbmVlZHMgdG8gZGVjaWRlICp3aGVuKiB3b3JrIGlzCiAgICBkdWUgYW5kIGhhbmQgaXQgdG8gYmFja2dyb3VuZCBleGVjdXRpb24uIEl0IGRvZXMgbm90IGluaGVyaXQgdGhlIEhUVFAgYXBwbGljYXRpb24sIHRoZQogICAgd29ya2VyJ3Mgam9iIHJlZ2lzdHJ5LCBGYXN0QVBJLCBtaWRkbGV3YXJlIG9yIHJlcXVlc3QgaGFuZGxlcnMsIGFuZCBpdCBkb2VzCiAgICBub3Qgb3duIGEgc2Vjb25kIGxpZmVjeWNsZSBvciBjb21wb3NpdGlvbiBtZWNoYW5pc20uCiAgICAiIiIKCiAgICBzZXR0aW5nczogU2V0dGluZ3MKICAgIHN0b3JlOiBTY2hlZHVsZVN0b3JlCiAgICBtYW5hZ2VyOiBTY2hlZHVsZU1hbmFnZXIKICAgIHJ1bnRpbWU6IFNjaGVkdWxpbmdSdW50aW1lCiAgICBiYWNrZ3JvdW5kOiBCYWNrZ3JvdW5kUnVudGltZQogICAgbGlmZWN5Y2xlOiBBcHBsaWNhdGlvbkxpZmVjeWNsZQogICAgc3VwZXJ2aXNvcjogQmFja2dyb3VuZFRhc2tTdXBlcnZpc29yCg==
+"""Typed dependency bundles for the application, worker and scheduler entrypoints.
+
+Bundles are small, purpose-specific and use concrete Python types — never a
+string-keyed dictionary or one enormous global container. The application bundle
+is the set of dependencies the application boundary (HTTP today, a worker later)
+receives from the composition root.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from waxprep.background.registry import JobRegistry
+from waxprep.background.runtime import BackgroundRuntime, WorkerBackgroundRuntime
+from waxprep.config import Settings
+from waxprep.database.runtime import DatabaseRuntime
+from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
+from waxprep.registries.channel import ChannelAdapter, ChannelRegistry
+from waxprep.registries.model import ModelAdapter, ModelRegistry
+from waxprep.registries.tool import Tool, ToolRegistry
+from waxprep.scheduling.registry import ScheduleManager
+from waxprep.scheduling.runtime import SchedulingRuntime
+from waxprep.scheduling.store import ScheduleStore
+
+
+@dataclass(frozen=True, slots=True)
+class AdapterSelection:
+    """Concrete adapter implementations selected by the composition root.
+
+    Registries register and look up adapters; they do not decide which concrete
+    implementation the application uses.
+    """
+
+    channel: ChannelAdapter
+    model: ModelAdapter
+    tool: Tool
+
+    def __post_init__(self) -> None:
+        for label, adapter in (
+            ("channel", self.channel),
+            ("model", self.model),
+            ("tool", self.tool),
+        ):
+            name = getattr(adapter, "name", None)
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError(f"{label} adapter must expose a non-empty name")
+
+
+@dataclass(frozen=True, slots=True)
+class ApplicationDependencies:
+    """Application-scope dependencies assembled once per lifecycle execution.
+
+    Immutability is shallow: frozen prevents replacing a field, but contained
+    objects (registries, lifecycle, supervisor, adapters) are application-owned
+    and retain their own mutability/lifetime rules. The bundle is a reference
+    list, not a deep copy or a second ownership system.
+    """
+
+    settings: Settings
+    channel_registry: ChannelRegistry
+    model_registry: ModelRegistry
+    tool_registry: ToolRegistry
+    adapters: AdapterSelection
+    database: DatabaseRuntime | None
+    lifecycle: ApplicationLifecycle
+    supervisor: BackgroundTaskSupervisor
+    background: BackgroundRuntime
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerDependencies:
+    """Worker-scope dependencies assembled by the composition root.
+
+    The worker receives only what it needs; it does not inherit the HTTP
+    application, FastAPI, middleware or request handlers.
+    """
+
+    settings: Settings
+    job_registry: JobRegistry
+    background: WorkerBackgroundRuntime
+    lifecycle: ApplicationLifecycle
+    supervisor: BackgroundTaskSupervisor
+
+
+@dataclass(frozen=True, slots=True)
+class SchedulerDependencies:
+    """Scheduler-scope dependencies assembled by the composition root.
+
+    The scheduler process receives only what it needs to decide *when* work is
+    due and hand it to background execution. It does not inherit the HTTP application, the
+    worker's job registry, FastAPI, middleware or request handlers, and it does
+    not own a second lifecycle or composition mechanism.
+    """
+
+    settings: Settings
+    store: ScheduleStore
+    manager: ScheduleManager
+    runtime: SchedulingRuntime
+    background: BackgroundRuntime
+    lifecycle: ApplicationLifecycle
+    supervisor: BackgroundTaskSupervisor

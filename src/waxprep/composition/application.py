@@ -1,1 +1,242 @@
-IiIiQXBwbGljYXRpb24gbGlmZWN5Y2xlIHdpcmluZyBmb3IgdGhlIGNvbXBvc2l0aW9uIHJvb3QuCgpUaGUgY29tcG9zaXRpb24gcm9vdCBvd25zIGFzc2VtYmx5OyB0aGUgbGlmZWN5Y2xlIG1hbmFnZXIgb3ducyBpbml0aWFsaXphdGlvbiBhbmQgcmVsZWFzZS4KVGhpcyBtb2R1bGUgY29ubmVjdHMgdGhlbSB3aXRob3V0IGNyZWF0aW5nIGEgc2Vjb25kIGxpZmVjeWNsZSBtYW5hZ2VyOgoKKiBgYGNvbmZpZ3VyYXRpb25gYCBsb2dzIHRoZSB2YWxpZGF0ZWQgbm9uLXNlY3JldCBpZGVudGl0eTsKKiBgYGNvbXBvc2l0aW9uYGAgYnVpbGRzIHRoZSB0eXBlZCBkZXBlbmRlbmN5IGJ1bmRsZTsKKiBgYHJlZ2lzdHJpZXNgYCByZWdpc3RlcnMgdGhlIGFkYXB0ZXJzIHNlbGVjdGVkIGJ5IHRoZSBjb21wb3NpdGlvbiByb290OwoqIG9wdGlvbmFsIGBgdGVsZW1ldHJ5YGAgY29uZmlndXJlcyBvYnNlcnZhYmlsaXR5IGZyb20gdGhlIGFzc2VtYmxlZCBzZXR0aW5nczsKKiBmaW5hbCBvYnNlcnZhYmlsaXR5IGNsZWFudXAgcnVucyBhZnRlciBhcHBsaWNhdGlvbiByZXNvdXJjZXMuCiIiIgoKZnJvbSBfX2Z1dHVyZV9fIGltcG9ydCBhbm5vdGF0aW9ucwoKaW1wb3J0IHN0cnVjdGxvZwoKZnJvbSB3YXhwcmVwLmNvbXBvc2l0aW9uLmJ1bmRsZXMgaW1wb3J0IEFkYXB0ZXJTZWxlY3Rpb24KZnJvbSB3YXhwcmVwLmNvbXBvc2l0aW9uLmVycm9ycyBpbXBvcnQgQ29tcG9zaXRpb25FcnJvcgpmcm9tIHdheHByZXAuY29tcG9zaXRpb24ucm9vdCBpbXBvcnQgQ29tcG9zaXRpb25Sb290CmZyb20gd2F4cHJlcC5jb21wb3NpdGlvbi5zdGF0ZSBpbXBvcnQgQXBwU3RhdGUKZnJvbSB3YXhwcmVwLmNvbmZpZyBpbXBvcnQgU2V0dGluZ3MKZnJvbSB3YXhwcmVwLmRhdGFiYXNlLmVycm9ycyBpbXBvcnQgRGF0YWJhc2VDb25maWd1cmF0aW9uRXJyb3IKZnJvbSB3YXhwcmVwLmxpZmVjeWNsZSBpbXBvcnQgKAogICAgQXBwbGljYXRpb25MaWZlY3ljbGUsCiAgICBCYWNrZ3JvdW5kVGFza1N1cGVydmlzb3IsCiAgICBMaWZlY3ljbGVDb21wb25lbnQsCikKZnJvbSB3YXhwcmVwLm9ic2VydmFiaWxpdHkubWV0cmljcyBpbXBvcnQgbWV0cmljcwpmcm9tIHdheHByZXAub2JzZXJ2YWJpbGl0eS50ZWxlbWV0cnkgaW1wb3J0IFRlbGVtZXRyeUNvbmZpZywgdGVsZW1ldHJ5Cgpsb2dnZXIgPSBzdHJ1Y3Rsb2cuZ2V0X2xvZ2dlcigpCgoKZGVmIF9pbml0aWFsaXplX2NvbmZpZ3VyYXRpb24oc2V0dGluZ3M6IFNldHRpbmdzKSAtPiBOb25lOgogICAgbG9nZ2VyLmluZm8oCiAgICAgICAgIkNvbmZpZ3VyYXRpb24gbG9hZGVkIiwKICAgICAgICBlbnZpcm9ubWVudD1zZXR0aW5ncy5lbnZpcm9ubWVudC52YWx1ZSwKICAgICAgICBob3N0PXNldHRpbmdzLmhvc3QsCiAgICAgICAgcG9ydD1zZXR0aW5ncy5wb3J0LAogICAgICAgIGxvZ19sZXZlbD1zZXR0aW5ncy5sb2dfbGV2ZWwudmFsdWUsCiAgICApCgoKZGVmIF9jb21wb3NlKAogICAgYXBwX3N0YXRlOiBBcHBTdGF0ZSwKICAgIGxpZmVjeWNsZTogQXBwbGljYXRpb25MaWZlY3ljbGUsCiAgICBzdXBlcnZpc29yOiBCYWNrZ3JvdW5kVGFza1N1cGVydmlzb3IsCiAgICByb290OiBDb21wb3NpdGlvblJvb3QsCikgLT4gTm9uZToKICAgIGRlcGVuZGVuY2llcyA9IHJvb3QuYnVpbGQobGlmZWN5Y2xlPWxpZmVjeWNsZSwgc3VwZXJ2aXNvcj1zdXBlcnZpc29yKQogICAgYXBwX3N0YXRlLmRlcGVuZGVuY2llcyA9IGRlcGVuZGVuY2llcwogICAgbG9nZ2VyLmluZm8oCiAgICAgICAgImNvbXBvc2l0aW9uX2Fzc2VtYmxlZCIsCiAgICAgICAgY2hhbm5lbF9hZGFwdGVyPWRlcGVuZGVuY2llcy5hZGFwdGVycy5jaGFubmVsLm5hbWUsCiAgICAgICAgbW9kZWxfYWRhcHRlcj1kZXBlbmRlbmNpZXMuYWRhcHRlcnMubW9kZWwubmFtZSwKICAgICAgICB0b29sX2FkYXB0ZXI9ZGVwZW5kZW5jaWVzLmFkYXB0ZXJzLnRvb2wubmFtZSwKICAgICkKCgpkZWYgX3JlbGVhc2VfY29tcG9zaXRpb24oYXBwX3N0YXRlOiBBcHBTdGF0ZSkgLT4gTm9uZToKICAgIGFwcF9zdGF0ZS5kZXBlbmRlbmNpZXMgPSBOb25lCiAgICBsb2dnZXIuaW5mbygiY29tcG9zaXRpb25fcmVsZWFzZWQiKQoKCmRlZiBfaW5pdGlhbGl6ZV9yZWdpc3RyaWVzKGFwcF9zdGF0ZTogQXBwU3RhdGUpIC0+IE5vbmU6CiAgICBkZXBlbmRlbmNpZXMgPSBhcHBfc3RhdGUuZGVwZW5kZW5jaWVzCiAgICBpZiBkZXBlbmRlbmNpZXMgaXMgTm9uZToKICAgICAgICByYWlzZSBDb21wb3NpdGlvbkVycm9yKCJSZWdpc3RyaWVzIGNhbm5vdCBpbml0aWFsaXplIHdpdGhvdXQgY29tcG9zZWQgZGVwZW5kZW5jaWVzIikKICAgIHNlbGVjdGlvbjogQWRhcHRlclNlbGVjdGlvbiA9IGRlcGVuZGVuY2llcy5hZGFwdGVycwogICAgZGVwZW5kZW5jaWVzLmNoYW5uZWxfcmVnaXN0cnkucmVnaXN0ZXIoc2VsZWN0aW9uLmNoYW5uZWwubmFtZSwgc2VsZWN0aW9uLmNoYW5uZWwpCiAgICBkZXBlbmRlbmNpZXMubW9kZWxfcmVnaXN0cnkucmVnaXN0ZXIoc2VsZWN0aW9uLm1vZGVsLm5hbWUsIHNlbGVjdGlvbi5tb2RlbCkKICAgIGRlcGVuZGVuY2llcy50b29sX3JlZ2lzdHJ5LnJlZ2lzdGVyKHNlbGVjdGlvbi50b29sLm5hbWUsIHNlbGVjdGlvbi50b29sKQogICAgYXBwX3N0YXRlLmNoYW5uZWxfcmVnaXN0cnkgPSBkZXBlbmRlbmNpZXMuY2hhbm5lbF9yZWdpc3RyeQogICAgYXBwX3N0YXRlLm1vZGVsX3JlZ2lzdHJ5ID0gZGVwZW5kZW5jaWVzLm1vZGVsX3JlZ2lzdHJ5CiAgICBhcHBfc3RhdGUudG9vbF9yZWdpc3RyeSA9IGRlcGVuZGVuY2llcy50b29sX3JlZ2lzdHJ5CiAgICBhcHBfc3RhdGUucmVnaXN0cmllc19yZWFkeSA9IFRydWUKICAgIGxvZ2dlci5pbmZvKAogICAgICAgICJyZWdpc3RyaWVzX2luaXRpYWxpemVkIiwKICAgICAgICBjaGFubmVscz1hcHBfc3RhdGUuY2hhbm5lbF9yZWdpc3RyeS5saXN0X2FsbCgpLAogICAgICAgIG1vZGVscz1hcHBfc3RhdGUubW9kZWxfcmVnaXN0cnkubGlzdF9hbGwoKSwKICAgICAgICB0b29scz1hcHBfc3RhdGUudG9vbF9yZWdpc3RyeS5saXN0X2FsbCgpLAogICAgKQoKCmFzeW5jIGRlZiBfc3RhcnRfYmFja2dyb3VuZChhcHBfc3RhdGU6IEFwcFN0YXRlKSAtPiBOb25lOgogICAgZGVwZW5kZW5jaWVzID0gYXBwX3N0YXRlLmRlcGVuZGVuY2llcwogICAgaWYgZGVwZW5kZW5jaWVzIGlzIE5vbmU6CiAgICAgICAgcmFpc2UgQ29tcG9zaXRpb25FcnJvcigiQmFja2dyb3VuZCBjYW5ub3QgaW5pdGlhbGl6ZSB3aXRob3V0IGNvbXBvc2VkIGRlcGVuZGVuY2llcyIpCiAgICB0cnk6CiAgICAgICAgYXdhaXQgZGVwZW5kZW5jaWVzLmJhY2tncm91bmQuc3RhcnQoKQogICAgZXhjZXB0IEJhc2VFeGNlcHRpb246CiAgICAgICAgYXdhaXQgZGVwZW5kZW5jaWVzLmJhY2tncm91bmQuc3RvcCgpCiAgICAgICAgcmFpc2UKCgphc3luYyBkZWYgX3N0b3BfYmFja2dyb3VuZChhcHBfc3RhdGU6IEFwcFN0YXRlKSAtPiBOb25lOgogICAgZGVwZW5kZW5jaWVzID0gYXBwX3N0YXRlLmRlcGVuZGVuY2llcwogICAgaWYgZGVwZW5kZW5jaWVzIGlzIG5vdCBOb25lOgogICAgICAgIGF3YWl0IGRlcGVuZGVuY2llcy5iYWNrZ3JvdW5kLnN0b3AoKQoKCmFzeW5jIGRlZiBfc3RhcnRfZGF0YWJhc2UoYXBwX3N0YXRlOiBBcHBTdGF0ZSkgLT4gTm9uZToKICAgICIiIlN0YXJ0IGFuZCB2ZXJpZnkgYW4gZXhwbGljaXRseSBjb25maWd1cmVkIGRhdGFiYXNlIHJ1bnRpbWUuIiIiCiAgICBkZXBlbmRlbmNpZXMgPSBhcHBfc3RhdGUuZGVwZW5kZW5jaWVzCiAgICBpZiBkZXBlbmRlbmNpZXMgaXMgTm9uZToKICAgICAgICByYWlzZSBDb21wb3NpdGlvbkVycm9yKCJEYXRhYmFzZSBjYW5ub3QgaW5pdGlhbGl6ZSB3aXRob3V0IGNvbXBvc2VkIGRlcGVuZGVuY2llcyIpCiAgICBkYXRhYmFzZSA9IGRlcGVuZGVuY2llcy5kYXRhYmFzZQogICAgaWYgZGF0YWJhc2UgaXMgTm9uZToKICAgICAgICBpZiBkZXBlbmRlbmNpZXMuc2V0dGluZ3MuZGF0YWJhc2VfZW5hYmxlZDoKICAgICAgICAgICAgcmFpc2UgRGF0YWJhc2VDb25maWd1cmF0aW9uRXJyb3IoCiAgICAgICAgICAgICAgICAiRGF0YWJhc2Ugc3VwcG9ydCBpcyBlbmFibGVkIGJ1dCBjb21wb3NpdGlvbiBzdXBwbGllZCBubyBkYXRhYmFzZSBydW50aW1lIgogICAgICAgICAgICApCiAgICAgICAgcmV0dXJuCiAgICB0cnk6CiAgICAgICAgYXdhaXQgZGF0YWJhc2Uuc3RhcnQoKQogICAgZXhjZXB0IEJhc2VFeGNlcHRpb24gYXMgZXJyb3I6CiAgICAgICAgdHJ5OgogICAgICAgICAgICBhd2FpdCBkYXRhYmFzZS5zdG9wKCkKICAgICAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGNsZWFudXBfZXJyb3I6CiAgICAgICAgICAgIGVycm9yLmFkZF9ub3RlKGYiRGF0YWJhc2UgY2xlYW51cCBhZnRlciBzdGFydHVwIGZhaWx1cmUgYWxzbyBmYWlsZWQ6IHtjbGVhbnVwX2Vycm9yIXJ9IikKICAgICAgICByYWlzZQoKCmFzeW5jIGRlZiBfc3RvcF9kYXRhYmFzZShhcHBfc3RhdGU6IEFwcFN0YXRlKSAtPiBOb25lOgogICAgZGVwZW5kZW5jaWVzID0gYXBwX3N0YXRlLmRlcGVuZGVuY2llcwogICAgaWYgZGVwZW5kZW5jaWVzIGlzIG5vdCBOb25lIGFuZCBkZXBlbmRlbmNpZXMuZGF0YWJhc2UgaXMgbm90IE5vbmU6CiAgICAgICAgYXdhaXQgZGVwZW5kZW5jaWVzLmRhdGFiYXNlLnN0b3AoKQoKCmRlZiBfcmVsZWFzZV9yZWdpc3RyaWVzKGFwcF9zdGF0ZTogQXBwU3RhdGUpIC0+IE5vbmU6CiAgICBhcHBfc3RhdGUucmVnaXN0cmllc19yZWFkeSA9IEZhbHNlCiAgICBhcHBfc3RhdGUuY2hhbm5lbF9yZWdpc3RyeSA9IE5vbmUKICAgIGFwcF9zdGF0ZS5tb2RlbF9yZWdpc3RyeSA9IE5vbmUKICAgIGFwcF9zdGF0ZS50b29sX3JlZ2lzdHJ5ID0gTm9uZQogICAgbG9nZ2VyLmluZm8oInJlZ2lzdHJpZXNfcmVsZWFzZWQiKQoKCmRlZiBfaW5pdGlhbGl6ZV90ZWxlbWV0cnkoYXBwX3N0YXRlOiBBcHBTdGF0ZSkgLT4gTm9uZToKICAgIGRlcGVuZGVuY2llcyA9IGFwcF9zdGF0ZS5kZXBlbmRlbmNpZXMKICAgIGlmIGRlcGVuZGVuY2llcyBpcyBOb25lOgogICAgICAgIHJhaXNlIENvbXBvc2l0aW9uRXJyb3IoIlRlbGVtZXRyeSBjYW5ub3QgaW5pdGlhbGl6ZSB3aXRob3V0IGNvbXBvc2VkIGRlcGVuZGVuY2llcyIpCiAgICBzZXR0aW5ncyA9IGRlcGVuZGVuY2llcy5zZXR0aW5ncwogICAgbWV0cmljcy5yZXNldCgpCiAgICB0ZWxlbWV0cnlfc3RhdGUgPSB0ZWxlbWV0cnkuY29uZmlndXJlKAogICAgICAgIFRlbGVtZXRyeUNvbmZpZygKICAgICAgICAgICAgZW5hYmxlZD1zZXR0aW5ncy50ZWxlbWV0cnlfZW5hYmxlZCwKICAgICAgICAgICAgZW5kcG9pbnQ9c2V0dGluZ3MudGVsZW1ldHJ5X2VuZHBvaW50LAogICAgICAgICAgICBtZXRyaWNzX2VuZHBvaW50PXNldHRpbmdzLnRlbGVtZXRyeV9tZXRyaWNzX2VuZHBvaW50LAogICAgICAgICAgICBzZXJ2aWNlX3ZlcnNpb249IjAuMS4wIiwKICAgICAgICAgICAgZW52aXJvbm1lbnQ9c2V0dGluZ3MuZW52aXJvbm1lbnQudmFsdWUsCiAgICAgICAgICAgIHNhbXBsZV9yYXRpbz1zZXR0aW5ncy50ZWxlbWV0cnlfc2FtcGxlX3JhdGlvLAogICAgICAgICAgICBhdXRoX3Rva2VuPV90ZWxlbWV0cnlfYXV0aF90b2tlbihzZXR0aW5ncyksCiAgICAgICAgKQogICAgKQogICAgbWV0cmljc19hY3RpdmUgPSBGYWxzZQogICAgaWYgdGVsZW1ldHJ5X3N0YXRlLmFjdGl2ZSBhbmQgdGVsZW1ldHJ5X3N0YXRlLm1ldHJpY3NfYWN0aXZlOgogICAgICAgIG1ldHJpY3NfYWN0aXZlID0gbWV0cmljcy5jb25maWd1cmUobWV0ZXJfcHJvdmlkZXI9dGVsZW1ldHJ5X3N0YXRlLm1ldGVyX3Byb3ZpZGVyKQogICAgbG9nZ2VyLmluZm8oCiAgICAgICAgInRlbGVtZXRyeV9jb25maWd1cmVkIiwKICAgICAgICBhY3RpdmU9dGVsZW1ldHJ5X3N0YXRlLmFjdGl2ZSwKICAgICAgICByZWFzb249dGVsZW1ldHJ5X3N0YXRlLnJlYXNvbiwKICAgICAgICBtZXRyaWNzX2FjdGl2ZT1tZXRyaWNzX2FjdGl2ZSwKICAgICAgICBtZXRyaWNzX3JlYXNvbj10ZWxlbWV0cnlfc3RhdGUubWV0cmljc19yZWFzb24sCiAgICApCgoKZGVmIF90ZWxlbWV0cnlfYXV0aF90b2tlbihzZXR0aW5nczogU2V0dGluZ3MpIC0+IHN0ciB8IE5vbmU6CiAgICB0b2tlbiA9IHNldHRpbmdzLnRlbGVtZXRyeV9hdXRoX3Rva2VuCiAgICByZXR1cm4gdG9rZW4uZ2V0X3NlY3JldF92YWx1ZSgpIGlmIHRva2VuIGlzIG5vdCBOb25lIGVsc2UgTm9uZQoKCmFzeW5jIGRlZiBfc2h1dGRvd25fb2JzZXJ2YWJpbGl0eSgpIC0+IE5vbmU6ICAjIG5vcWE6IFJVRjAyOQogICAgdGVsZW1ldHJ5LnNodXRkb3duKCkKICAgIG1ldHJpY3MucmVzZXQoKQogICAgbG9nZ2VyLmluZm8oIm9ic2VydmFiaWxpdHlfc2h1dGRvd25fY29tcGxldGUiKQoKCmRlZiByZWdpc3Rlcl9hcHBsaWNhdGlvbl9jb21wb25lbnRzKAogICAgbGlmZWN5Y2xlOiBBcHBsaWNhdGlvbkxpZmVjeWNsZSwKICAgIGFwcF9zdGF0ZTogQXBwU3RhdGUsCiAgICBzdXBlcnZpc29yOiBCYWNrZ3JvdW5kVGFza1N1cGVydmlzb3IsCiAgICByb290OiBDb21wb3NpdGlvblJvb3QsCikgLT4gTm9uZToKICAgICIiIlJlZ2lzdGVyIHRoZSBhcHBsaWNhdGlvbiBjb21wb25lbnQgZ3JhcGggd2l0aCB0aGUgbGlmZWN5Y2xlIG1hbmFnZXIuIiIiCiAgICBsaWZlY3ljbGUucmVnaXN0ZXIoCiAgICAgICAgTGlmZWN5Y2xlQ29tcG9uZW50KAogICAgICAgICAgICBuYW1lPSJjb25maWd1cmF0aW9uIiwKICAgICAgICAgICAgaW5pdGlhbGl6ZT1sYW1iZGE6IF9pbml0aWFsaXplX2NvbmZpZ3VyYXRpb24ocm9vdC5zZXR0aW5ncyksCiAgICAgICAgICAgIGRlc2NyaXB0aW9uPSJWYWxpZGF0ZWQgc2V0dGluZ3MgYWxyZWFkeSBsb2FkZWQ7IGxvZ3Mgbm9uLXNlY3JldCBpZGVudGl0eSIsCiAgICAgICAgKQogICAgKQogICAgbGlmZWN5Y2xlLnJlZ2lzdGVyKAogICAgICAgIExpZmVjeWNsZUNvbXBvbmVudCgKICAgICAgICAgICAgbmFtZT0iY29tcG9zaXRpb24iLAogICAgICAgICAgICBpbml0aWFsaXplPWxhbWJkYTogX2NvbXBvc2UoYXBwX3N0YXRlLCBsaWZlY3ljbGUsIHN1cGVydmlzb3IsIHJvb3QpLAogICAgICAgICAgICByZWxlYXNlPWxhbWJkYTogX3JlbGVhc2VfY29tcG9zaXRpb24oYXBwX3N0YXRlKSwKICAgICAgICAgICAgZGVwZW5kc19vbj0oImNvbmZpZ3VyYXRpb24iLCksCiAgICAgICAgICAgIGRlc2NyaXB0aW9uPSJCdWlsZHMgdGhlIHR5cGVkIGFwcGxpY2F0aW9uIGRlcGVuZGVuY3kgYnVuZGxlIiwKICAgICAgICApCiAgICApCiAgICBsaWZlY3ljbGUucmVnaXN0ZXIoCiAgICAgICAgTGlmZWN5Y2xlQ29tcG9uZW50KAogICAgICAgICAgICBuYW1lPSJkYXRhYmFzZSIsCiAgICAgICAgICAgIGluaXRpYWxpemU9bGFtYmRhOiBfc3RhcnRfZGF0YWJhc2UoYXBwX3N0YXRlKSwKICAgICAgICAgICAgcmVsZWFzZT1sYW1iZGE6IF9zdG9wX2RhdGFiYXNlKGFwcF9zdGF0ZSksCiAgICAgICAgICAgIG1hbmRhdG9yeT1ib29sKGdldGF0dHIoZ2V0YXR0cihyb290LCAic2V0dGluZ3MiLCBOb25lKSwgImRhdGFiYXNlX2VuYWJsZWQiLCBGYWxzZSkpLAogICAgICAgICAgICBkZXBlbmRzX29uPSgiY29tcG9zaXRpb24iLCksCiAgICAgICAgICAgIGRlc2NyaXB0aW9uPSgKICAgICAgICAgICAgICAgICJPcHRpb25hbCBQb3N0Z3JlU1FMIGNvbm5lY3Rpb24gcnVudGltZTsgYSBjb25maWd1cmVkIHJ1bnRpbWUgbXVzdCAiCiAgICAgICAgICAgICAgICAicGFzcyBpdHMgc3RhcnR1cCBwcm9iZSIKICAgICAgICAgICAgKSwKICAgICAgICApCiAgICApCiAgICBsaWZlY3ljbGUucmVnaXN0ZXIoCiAgICAgICAgTGlmZWN5Y2xlQ29tcG9uZW50KAogICAgICAgICAgICBuYW1lPSJyZWdpc3RyaWVzIiwKICAgICAgICAgICAgaW5pdGlhbGl6ZT1sYW1iZGE6IF9pbml0aWFsaXplX3JlZ2lzdHJpZXMoYXBwX3N0YXRlKSwKICAgICAgICAgICAgcmVsZWFzZT1sYW1iZGE6IF9yZWxlYXNlX3JlZ2lzdHJpZXMoYXBwX3N0YXRlKSwKICAgICAgICAgICAgZGVwZW5kc19vbj0oImNvbXBvc2l0aW9uIiwpLAogICAgICAgICAgICBkZXNjcmlwdGlvbj0iUmVnaXN0ZXJzIHRoZSBjb21wb3NpdGlvbiByb290J3Mgc2VsZWN0ZWQgYWRhcHRlcnMiLAogICAgICAgICkKICAgICkKICAgIGxpZmVjeWNsZS5yZWdpc3RlcigKICAgICAgICBMaWZlY3ljbGVDb21wb25lbnQoCiAgICAgICAgICAgIG5hbWU9ImJhY2tncm91bmQiLAogICAgICAgICAgICBpbml0aWFsaXplPWxhbWJkYTogX3N0YXJ0X2JhY2tncm91bmQoYXBwX3N0YXRlKSwKICAgICAgICAgICAgcmVsZWFzZT1sYW1iZGE6IF9zdG9wX2JhY2tncm91bmQoYXBwX3N0YXRlKSwKICAgICAgICAgICAgbWFuZGF0b3J5PUZhbHNlLAogICAgICAgICAgICBkZXBlbmRzX29uPSgiY29tcG9zaXRpb24iLCksCiAgICAgICAgICAgIGRlc2NyaXB0aW9uPSJPcHRpb25hbCBiYWNrZ3JvdW5kIGV4ZWN1dGlvbiBydW50aW1lOyBpbi1tZW1vcnkgYnkgZGVmYXVsdCIsCiAgICAgICAgKQogICAgKQogICAgbGlmZWN5Y2xlLnJlZ2lzdGVyKAogICAgICAgIExpZmVjeWNsZUNvbXBvbmVudCgKICAgICAgICAgICAgbmFtZT0idGVsZW1ldHJ5IiwKICAgICAgICAgICAgaW5pdGlhbGl6ZT1sYW1iZGE6IF9pbml0aWFsaXplX3RlbGVtZXRyeShhcHBfc3RhdGUpLAogICAgICAgICAgICBtYW5kYXRvcnk9RmFsc2UsCiAgICAgICAgICAgIGRlcGVuZHNfb249KCJjb21wb3NpdGlvbiIsKSwKICAgICAgICAgICAgZGVzY3JpcHRpb249Ik9wdGlvbmFsIE9wZW5UZWxlbWV0cnkgZXhwb3J0OyBkZWdyYWRhdGlvbiBuZXZlciBibG9ja3Mgc3RhcnR1cCIsCiAgICAgICAgKQogICAgKQogICAgbGlmZWN5Y2xlLnNldF9vYnNlcnZhYmlsaXR5X2NsZWFudXAoX3NodXRkb3duX29ic2VydmFiaWxpdHkpCg==
+"""Application lifecycle wiring for the composition root.
+
+The composition root owns assembly; the lifecycle manager owns initialization and release.
+This module connects them without creating a second lifecycle manager:
+
+* ``configuration`` logs the validated non-secret identity;
+* ``composition`` builds the typed dependency bundle;
+* ``registries`` registers the adapters selected by the composition root;
+* optional ``telemetry`` configures observability from the assembled settings;
+* final observability cleanup runs after application resources.
+"""
+
+from __future__ import annotations
+
+import structlog
+
+from waxprep.composition.bundles import AdapterSelection
+from waxprep.composition.errors import CompositionError
+from waxprep.composition.root import CompositionRoot
+from waxprep.composition.state import AppState
+from waxprep.config import Settings
+from waxprep.database.errors import DatabaseConfigurationError
+from waxprep.lifecycle import (
+    ApplicationLifecycle,
+    BackgroundTaskSupervisor,
+    LifecycleComponent,
+)
+from waxprep.observability.metrics import metrics
+from waxprep.observability.telemetry import TelemetryConfig, telemetry
+
+logger = structlog.get_logger()
+
+
+def _initialize_configuration(settings: Settings) -> None:
+    logger.info(
+        "Configuration loaded",
+        environment=settings.environment.value,
+        host=settings.host,
+        port=settings.port,
+        log_level=settings.log_level.value,
+    )
+
+
+def _compose(
+    app_state: AppState,
+    lifecycle: ApplicationLifecycle,
+    supervisor: BackgroundTaskSupervisor,
+    root: CompositionRoot,
+) -> None:
+    dependencies = root.build(lifecycle=lifecycle, supervisor=supervisor)
+    app_state.dependencies = dependencies
+    logger.info(
+        "composition_assembled",
+        channel_adapter=dependencies.adapters.channel.name,
+        model_adapter=dependencies.adapters.model.name,
+        tool_adapter=dependencies.adapters.tool.name,
+    )
+
+
+def _release_composition(app_state: AppState) -> None:
+    app_state.dependencies = None
+    logger.info("composition_released")
+
+
+def _initialize_registries(app_state: AppState) -> None:
+    dependencies = app_state.dependencies
+    if dependencies is None:
+        raise CompositionError("Registries cannot initialize without composed dependencies")
+    selection: AdapterSelection = dependencies.adapters
+    dependencies.channel_registry.register(selection.channel.name, selection.channel)
+    dependencies.model_registry.register(selection.model.name, selection.model)
+    dependencies.tool_registry.register(selection.tool.name, selection.tool)
+    app_state.channel_registry = dependencies.channel_registry
+    app_state.model_registry = dependencies.model_registry
+    app_state.tool_registry = dependencies.tool_registry
+    app_state.registries_ready = True
+    logger.info(
+        "registries_initialized",
+        channels=app_state.channel_registry.list_all(),
+        models=app_state.model_registry.list_all(),
+        tools=app_state.tool_registry.list_all(),
+    )
+
+
+async def _start_background(app_state: AppState) -> None:
+    dependencies = app_state.dependencies
+    if dependencies is None:
+        raise CompositionError("Background cannot initialize without composed dependencies")
+    try:
+        await dependencies.background.start()
+    except BaseException:
+        await dependencies.background.stop()
+        raise
+
+
+async def _stop_background(app_state: AppState) -> None:
+    dependencies = app_state.dependencies
+    if dependencies is not None:
+        await dependencies.background.stop()
+
+
+async def _start_database(app_state: AppState) -> None:
+    """Start and verify an explicitly configured database runtime."""
+    dependencies = app_state.dependencies
+    if dependencies is None:
+        raise CompositionError("Database cannot initialize without composed dependencies")
+    database = dependencies.database
+    if database is None:
+        if dependencies.settings.database_enabled:
+            raise DatabaseConfigurationError(
+                "Database support is enabled but composition supplied no database runtime"
+            )
+        return
+    try:
+        await database.start()
+    except BaseException as error:
+        try:
+            await database.stop()
+        except Exception as cleanup_error:
+            error.add_note(f"Database cleanup after startup failure also failed: {cleanup_error!r}")
+        raise
+
+
+async def _stop_database(app_state: AppState) -> None:
+    dependencies = app_state.dependencies
+    if dependencies is not None and dependencies.database is not None:
+        await dependencies.database.stop()
+
+
+def _release_registries(app_state: AppState) -> None:
+    app_state.registries_ready = False
+    app_state.channel_registry = None
+    app_state.model_registry = None
+    app_state.tool_registry = None
+    logger.info("registries_released")
+
+
+def _initialize_telemetry(app_state: AppState) -> None:
+    dependencies = app_state.dependencies
+    if dependencies is None:
+        raise CompositionError("Telemetry cannot initialize without composed dependencies")
+    settings = dependencies.settings
+    metrics.reset()
+    telemetry_state = telemetry.configure(
+        TelemetryConfig(
+            enabled=settings.telemetry_enabled,
+            endpoint=settings.telemetry_endpoint,
+            metrics_endpoint=settings.telemetry_metrics_endpoint,
+            service_version="0.1.0",
+            environment=settings.environment.value,
+            sample_ratio=settings.telemetry_sample_ratio,
+            auth_token=_telemetry_auth_token(settings),
+        )
+    )
+    metrics_active = False
+    if telemetry_state.active and telemetry_state.metrics_active:
+        metrics_active = metrics.configure(meter_provider=telemetry_state.meter_provider)
+    logger.info(
+        "telemetry_configured",
+        active=telemetry_state.active,
+        reason=telemetry_state.reason,
+        metrics_active=metrics_active,
+        metrics_reason=telemetry_state.metrics_reason,
+    )
+
+
+def _telemetry_auth_token(settings: Settings) -> str | None:
+    token = settings.telemetry_auth_token
+    return token.get_secret_value() if token is not None else None
+
+
+async def _shutdown_observability() -> None:  # noqa: RUF029
+    telemetry.shutdown()
+    metrics.reset()
+    logger.info("observability_shutdown_complete")
+
+
+def register_application_components(
+    lifecycle: ApplicationLifecycle,
+    app_state: AppState,
+    supervisor: BackgroundTaskSupervisor,
+    root: CompositionRoot,
+) -> None:
+    """Register the application component graph with the lifecycle manager."""
+    lifecycle.register(
+        LifecycleComponent(
+            name="configuration",
+            initialize=lambda: _initialize_configuration(root.settings),
+            description="Validated settings already loaded; logs non-secret identity",
+        )
+    )
+    lifecycle.register(
+        LifecycleComponent(
+            name="composition",
+            initialize=lambda: _compose(app_state, lifecycle, supervisor, root),
+            release=lambda: _release_composition(app_state),
+            depends_on=("configuration",),
+            description="Builds the typed application dependency bundle",
+        )
+    )
+    lifecycle.register(
+        LifecycleComponent(
+            name="database",
+            initialize=lambda: _start_database(app_state),
+            release=lambda: _stop_database(app_state),
+            mandatory=bool(getattr(getattr(root, "settings", None), "database_enabled", False)),
+            depends_on=("composition",),
+            description=(
+                "Optional PostgreSQL connection runtime; a configured runtime must "
+                "pass its startup probe"
+            ),
+        )
+    )
+    lifecycle.register(
+        LifecycleComponent(
+            name="registries",
+            initialize=lambda: _initialize_registries(app_state),
+            release=lambda: _release_registries(app_state),
+            depends_on=("composition",),
+            description="Registers the composition root's selected adapters",
+        )
+    )
+    lifecycle.register(
+        LifecycleComponent(
+            name="background",
+            initialize=lambda: _start_background(app_state),
+            release=lambda: _stop_background(app_state),
+            mandatory=False,
+            depends_on=("composition",),
+            description="Optional background execution runtime; in-memory by default",
+        )
+    )
+    lifecycle.register(
+        LifecycleComponent(
+            name="telemetry",
+            initialize=lambda: _initialize_telemetry(app_state),
+            mandatory=False,
+            depends_on=("composition",),
+            description="Optional OpenTelemetry export; degradation never blocks startup",
+        )
+    )
+    lifecycle.set_observability_cleanup(_shutdown_observability)

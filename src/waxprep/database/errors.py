@@ -1,1 +1,21 @@
-IiIiVHlwZWQgZmFpbHVyZXMgZm9yIGRhdGFiYXNlIGNvbmZpZ3VyYXRpb24gYW5kIGxpZmVjeWNsZSBib3VuZGFyaWVzLiIiIgoKZnJvbSBfX2Z1dHVyZV9fIGltcG9ydCBhbm5vdGF0aW9ucwoKZnJvbSB3YXhwcmVwLmVycm9ycy50YXhvbm9teSBpbXBvcnQgRXJyb3JDYXRlZ29yeSwgV2F4UHJlcEVycm9yCgoKY2xhc3MgRGF0YWJhc2VDb25maWd1cmF0aW9uRXJyb3IoV2F4UHJlcEVycm9yKToKICAgICIiIkRhdGFiYXNlIGNvbmZpZ3VyYXRpb24gaXMgdW51c2FibGUgb3IgdGhlIG9wdGlvbmFsIGRyaXZlciBpcyBtaXNzaW5nLiIiIgoKICAgIGNvZGUgPSAiV0FYLTYxMDEiCiAgICBjYXRlZ29yeSA9IEVycm9yQ2F0ZWdvcnkuQ09ORklHVVJBVElPTgogICAgZGVmYXVsdF9tZXNzYWdlID0gIlRoZSBkYXRhYmFzZSBjb25maWd1cmF0aW9uIGlzIGludmFsaWQiCgoKY2xhc3MgRGF0YWJhc2VDb25uZWN0aW9uRXJyb3IoV2F4UHJlcEVycm9yKToKICAgICIiIkEgY29uZmlndXJlZCBkYXRhYmFzZSBjb3VsZCBub3QgYmUgcmVhY2hlZCBkdXJpbmcgc3RhcnR1cC4iIiIKCiAgICBjb2RlID0gIldBWC02MTAyIgogICAgY2F0ZWdvcnkgPSBFcnJvckNhdGVnb3J5LkRFUEVOREVOQ1lfVU5BVkFJTEFCTEUKICAgIGRlZmF1bHRfbWVzc2FnZSA9ICJUaGUgZGF0YWJhc2UgaXMgdW5hdmFpbGFibGUiCg==
+"""Typed failures for database configuration and lifecycle boundaries."""
+
+from __future__ import annotations
+
+from waxprep.errors.taxonomy import ErrorCategory, WaxPrepError
+
+
+class DatabaseConfigurationError(WaxPrepError):
+    """Database configuration is unusable or the optional driver is missing."""
+
+    code = "WAX-6101"
+    category = ErrorCategory.CONFIGURATION
+    default_message = "The database configuration is invalid"
+
+
+class DatabaseConnectionError(WaxPrepError):
+    """A configured database could not be reached during startup."""
+
+    code = "WAX-6102"
+    category = ErrorCategory.DEPENDENCY_UNAVAILABLE
+    default_message = "The database is unavailable"

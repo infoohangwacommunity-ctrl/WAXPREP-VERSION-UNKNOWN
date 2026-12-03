@@ -1,1 +1,80 @@
-IiIiU3RhZ2UgMjEgZGF0YWJhc2UgY29uZmlndXJhdGlvbiBzZWNyZWN5IGFuZCBmYWlsLWNsb3NlZCB2YWxpZGF0aW9uLiIiIgoKZnJvbSBfX2Z1dHVyZV9fIGltcG9ydCBhbm5vdGF0aW9ucwoKaW1wb3J0IG9zCmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAoKaW1wb3J0IHB5dGVzdApmcm9tIHB5ZGFudGljIGltcG9ydCBTZWNyZXRTdHIsIFZhbGlkYXRpb25FcnJvcgoKZnJvbSB3YXhwcmVwLmNvbmZpZyBpbXBvcnQgU2V0dGluZ3MKCnB5dGVzdG1hcmsgPSBweXRlc3QubWFyay5jb25maWd1cmF0aW9uCgoKQHB5dGVzdC5maXh0dXJlKGF1dG91c2U9VHJ1ZSkKZGVmIGlzb2xhdGVfZGF0YWJhc2Vfc2V0dGluZ3MobW9ua2V5cGF0Y2g6IHB5dGVzdC5Nb25rZXlQYXRjaCwgdG1wX3BhdGg6IFBhdGgpIC0+IE5vbmU6CiAgICBmb3Iga2V5IGluIGxpc3Qob3MuZW52aXJvbik6CiAgICAgICAgaWYga2V5LnN0YXJ0c3dpdGgoIldBWFBSRVBfIik6CiAgICAgICAgICAgIG1vbmtleXBhdGNoLmRlbGVudihrZXksIHJhaXNpbmc9RmFsc2UpCiAgICBtb25rZXlwYXRjaC5jaGRpcih0bXBfcGF0aCkKCgpkZWYgdGVzdF9kYXRhYmFzZV9pc19kaXNhYmxlZF93aXRob3V0X29wdGlvbmFsX2NvbmZpZ3VyYXRpb24oKSAtPiBOb25lOgogICAgc2V0dGluZ3MgPSBTZXR0aW5ncyhfZW52X2ZpbGU9Tm9uZSkKICAgIGFzc2VydCBzZXR0aW5ncy5kYXRhYmFzZV9lbmFibGVkIGlzIEZhbHNlCiAgICBhc3NlcnQgc2V0dGluZ3MuZGF0YWJhc2VfdXJsIGlzIE5vbmUKCgpkZWYgdGVzdF9wb3N0Z3Jlc191cmxzX25vcm1hbGl6ZV90b19wc3ljb3BnM19hbmRfcmVtYWluX3NlY3JldCgpIC0+IE5vbmU6CiAgICBzZXR0aW5ncyA9IFNldHRpbmdzKAogICAgICAgIF9lbnZfZmlsZT1Ob25lLAogICAgICAgIGRhdGFiYXNlX2VuYWJsZWQ9VHJ1ZSwKICAgICAgICBkYXRhYmFzZV91cmw9InBvc3RncmVzcWw6Ly93YXhwcmVwOnN1cGVyLXNlY3JldEBkYi5leGFtcGxlLnRlc3Qvd2F4cHJlcCIsCiAgICApCiAgICBhc3NlcnQgc2V0dGluZ3MuZGF0YWJhc2VfdXJsID09IFNlY3JldFN0cigKICAgICAgICAicG9zdGdyZXNxbCtwc3ljb3BnOi8vd2F4cHJlcDpzdXBlci1zZWNyZXRAZGIuZXhhbXBsZS50ZXN0L3dheHByZXAiCiAgICApCiAgICBhc3NlcnQgInN1cGVyLXNlY3JldCIgbm90IGluIHJlcHIoc2V0dGluZ3MpCiAgICBhc3NlcnQgInN1cGVyLXNlY3JldCIgbm90IGluIHJlcHIoc2V0dGluZ3MubW9kZWxfZHVtcCgpKQoKCmRlZiB0ZXN0X2xlZ2FjeV9wb3N0Z3Jlc191cmxfbm9ybWFsaXplcygpIC0+IE5vbmU6CiAgICBzZXR0aW5ncyA9IFNldHRpbmdzKF9lbnZfZmlsZT1Ob25lLCBkYXRhYmFzZV91cmw9InBvc3RncmVzOi8vdXNlcjpwYXNzQGxvY2FsaG9zdC9hcHAiKQogICAgYXNzZXJ0IHNldHRpbmdzLmRhdGFiYXNlX3VybCA9PSBTZWNyZXRTdHIoInBvc3RncmVzcWwrcHN5Y29wZzovL3VzZXI6cGFzc0Bsb2NhbGhvc3QvYXBwIikKCgpAcHl0ZXN0Lm1hcmsucGFyYW1ldHJpemUoInVybCIsIFsic3FsaXRlOi8vL3dheHByZXAuZGIiLCAicG9zdGdyZXNxbCthc3luY3BnOi8vZGIvYXBwIiwgIiAiXSkKZGVmIHRlc3Rfbm9uX3BzeWNvcGdfb3JfZW1wdHlfdXJsX2lzX3JlamVjdGVkX29yX3RyZWF0ZWRfYXNfdW5zZXQodXJsOiBzdHIpIC0+IE5vbmU6CiAgICBpZiBub3QgdXJsLnN0cmlwKCk6CiAgICAgICAgc2V0dGluZ3MgPSBTZXR0aW5ncyhfZW52X2ZpbGU9Tm9uZSwgZGF0YWJhc2VfdXJsPXVybCkKICAgICAgICBhc3NlcnQgc2V0dGluZ3MuZGF0YWJhc2VfdXJsIGlzIE5vbmUKICAgICAgICByZXR1cm4KICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhWYWxpZGF0aW9uRXJyb3IsIG1hdGNoPSJQc3ljb3BnIDMiKToKICAgICAgICBTZXR0aW5ncyhfZW52X2ZpbGU9Tm9uZSwgZGF0YWJhc2VfdXJsPXVybCkKCgpkZWYgdGVzdF9kYXRhYmFzZV9lbmFibGVfcmVxdWlyZXNfdXJsKCkgLT4gTm9uZToKICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhWYWxpZGF0aW9uRXJyb3IsIG1hdGNoPSJkYXRhYmFzZV91cmwiKToKICAgICAgICBTZXR0aW5ncyhfZW52X2ZpbGU9Tm9uZSwgZGF0YWJhc2VfZW5hYmxlZD1UcnVlKQoKCkBweXRlc3QubWFyay5wYXJhbWV0cml6ZSgKICAgICJzc2xtb2RlIiwgWyJkaXNhYmxlIiwgImFsbG93IiwgInByZWZlciIsICJyZXF1aXJlIiwgInZlcmlmeS1jYSIsICJ2ZXJpZnktZnVsbCJdCikKZGVmIHRlc3Rfc3NsbW9kZV9pc19hX3ZhbGlkYXRlZF9saWJwcV9zZXR0aW5nKHNzbG1vZGU6IHN0cikgLT4gTm9uZToKICAgIHNldHRpbmdzID0gU2V0dGluZ3MoX2Vudl9maWxlPU5vbmUsIGRhdGFiYXNlX3NzbG1vZGU9c3NsbW9kZSkKICAgIGFzc2VydCBzZXR0aW5ncy5kYXRhYmFzZV9zc2xtb2RlID09IHNzbG1vZGUKCgpkZWYgdGVzdF91bmtub3duX3NzbG1vZGVfaXNfcmVqZWN0ZWQoKSAtPiBOb25lOgogICAgd2l0aCBweXRlc3QucmFpc2VzKFZhbGlkYXRpb25FcnJvciwgbWF0Y2g9ImRhdGFiYXNlX3NzbG1vZGUiKToKICAgICAgICBTZXR0aW5ncyhfZW52X2ZpbGU9Tm9uZSwgZGF0YWJhc2Vfc3NsbW9kZT0iaW5zZWN1cmUtaXNoIikKCgpkZWYgdGVzdF9wb29sX2JvdW5kc19hcmVfdmFsaWRhdGVkKCkgLT4gTm9uZToKICAgIHdpdGggcHl0ZXN0LnJhaXNlcyhWYWxpZGF0aW9uRXJyb3IsIG1hdGNoPSJkYXRhYmFzZV9wb29sX3NpemUiKToKICAgICAgICBTZXR0aW5ncyhfZW52X2ZpbGU9Tm9uZSwgZGF0YWJhc2VfcG9vbF9zaXplPTApCiAgICB3aXRoIHB5dGVzdC5yYWlzZXMoVmFsaWRhdGlvbkVycm9yLCBtYXRjaD0iZGF0YWJhc2VfbWF4X292ZXJmbG93Iik6CiAgICAgICAgU2V0dGluZ3MoX2Vudl9maWxlPU5vbmUsIGRhdGFiYXNlX21heF9vdmVyZmxvdz0tMSkK
+"""Stage 21 database configuration secrecy and fail-closed validation."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from waxprep.config import Settings
+
+pytestmark = pytest.mark.configuration
+
+
+@pytest.fixture(autouse=True)
+def isolate_database_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for key in list(os.environ):
+        if key.startswith("WAXPREP_"):
+            monkeypatch.delenv(key, raising=False)
+    monkeypatch.chdir(tmp_path)
+
+
+def test_database_is_disabled_without_optional_configuration() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.database_enabled is False
+    assert settings.database_url is None
+
+
+def test_postgres_urls_normalize_to_psycopg3_and_remain_secret() -> None:
+    settings = Settings(
+        _env_file=None,
+        database_enabled=True,
+        database_url="postgresql://waxprep:super-secret@db.example.test/waxprep",
+    )
+    assert settings.database_url == SecretStr(
+        "postgresql+psycopg://waxprep:super-secret@db.example.test/waxprep"
+    )
+    assert "super-secret" not in repr(settings)
+    assert "super-secret" not in repr(settings.model_dump())
+
+
+def test_legacy_postgres_url_normalizes() -> None:
+    settings = Settings(_env_file=None, database_url="postgres://user:pass@localhost/app")
+    assert settings.database_url == SecretStr("postgresql+psycopg://user:pass@localhost/app")
+
+
+@pytest.mark.parametrize("url", ["sqlite:///waxprep.db", "postgresql+asyncpg://db/app", " "])
+def test_non_psycopg_or_empty_url_is_rejected_or_treated_as_unset(url: str) -> None:
+    if not url.strip():
+        settings = Settings(_env_file=None, database_url=url)
+        assert settings.database_url is None
+        return
+    with pytest.raises(ValidationError, match="Psycopg 3"):
+        Settings(_env_file=None, database_url=url)
+
+
+def test_database_enable_requires_url() -> None:
+    with pytest.raises(ValidationError, match="database_url"):
+        Settings(_env_file=None, database_enabled=True)
+
+
+@pytest.mark.parametrize(
+    "sslmode", ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
+)
+def test_sslmode_is_a_validated_libpq_setting(sslmode: str) -> None:
+    settings = Settings(_env_file=None, database_sslmode=sslmode)
+    assert settings.database_sslmode == sslmode
+
+
+def test_unknown_sslmode_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="database_sslmode"):
+        Settings(_env_file=None, database_sslmode="insecure-ish")
+
+
+def test_pool_bounds_are_validated() -> None:
+    with pytest.raises(ValidationError, match="database_pool_size"):
+        Settings(_env_file=None, database_pool_size=0)
+    with pytest.raises(ValidationError, match="database_max_overflow"):
+        Settings(_env_file=None, database_max_overflow=-1)
