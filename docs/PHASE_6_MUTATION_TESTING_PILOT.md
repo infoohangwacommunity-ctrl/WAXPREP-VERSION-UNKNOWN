@@ -96,7 +96,7 @@ The initial direct-tool experiment generated **29 mutants** for the four functio
 + words = re.findall(r"[a-za-z0-9]+", text.lower())
 ```
 
-The input is converted to lowercase before matching, so the uppercase range is unreachable. The new pattern's duplicated lowercase range recognizes the same characters; this mutant is equivalent for the function's declared transformation. The surviving ID, source span, and diff are preserved in the runner's JSON evidence report. This is a human-reviewed equivalence judgment, not a tool conclusion or a rule for automatically waiving future survivors.
+The input is converted to lowercase before matching, so the uppercase range is unreachable. The new pattern's duplicated lowercase range recognizes the same characters; this mutant is equivalent for the function's declared transformation. The surviving ID, source span, and diff are preserved in the runner's JSON evidence report. This is a human-reviewed equivalence judgment, not a tool conclusion or a rule for automatically waiving future survivors. The later CI adoption removes the redundant uppercase range from the source regex (`[a-z0-9]+`) because `text.lower()` runs first; that keeps the function's behavior while preventing this particular redundant-range mutation from being generated. New survivors still require individual inspection.
 
 The pilot does **not** claim a 100% mutation score, exhaustive defect detection, or that all generated survivors are equivalent. It reports the raw survivor separately from the disposition after review.
 

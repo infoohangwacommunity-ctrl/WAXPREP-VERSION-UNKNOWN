@@ -98,7 +98,7 @@ class TestExtractKeywords:
     def test_numeric_tokens_included(self):
         """Verify numeric-only tokens ARE included (regex is alphanumeric, not alphabetic).
 
-        The regex [a-zA-Z0-9]+ extracts alphanumeric tokens including pure numbers.
+        The regex [a-z0-9]+ extracts alphanumeric tokens including pure numbers.
         This is a known limitation - the extractor is ASCII-centric and not suitable
         as a universal language understanding mechanism.
         """
@@ -119,6 +119,7 @@ class TestExtractKeywords:
     def test_mixed_case_normalized(self):
         """Prove text is lowercased before extraction."""
         assert extract_keywords("Hello HELLO World") == ["hello", "world"]
+        assert extract_keywords("ABC xyz 123") == ["123", "abc", "xyz"]
 
     @pytest.mark.unit
     def test_single_char_words_excluded(self):

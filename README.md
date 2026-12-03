@@ -78,9 +78,13 @@ Verified against `pyproject.toml` and `.github/workflows/quality-gate.yml`:
 exist; they run the same commands.
 
 **`make check` is not identical to CI.** CI additionally runs a smoke test,
-uploads evidence artefacts and makes an acceptance decision bound to the exact
-commit. See [`tests/README.md`](tests/README.md) and
-[`docs/CI_ACCEPTANCE_POLICY.md`](docs/CI_ACCEPTANCE_POLICY.md).
+changed-code impact-aware exploration, and bounded repository-wide Mutmut and
+Atheris campaigns on every branch push, PR update and manual run. It uploads
+commit/run-bound evidence and makes an acceptance decision. Findings, incomplete
+campaigns, stale reports or unexamined affected modules are shown explicitly;
+exploration never replaces deterministic tests or full-source coverage. See
+[`tests/README.md`](tests/README.md), [`docs/CI_OPERATIONS.md`](docs/CI_OPERATIONS.md),
+and [`docs/CI_ACCEPTANCE_POLICY.md`](docs/CI_ACCEPTANCE_POLICY.md).
 
 ---
 
@@ -207,8 +211,9 @@ Verified against the code at this commit. Labels follow
 | Composition root: typed graph, adapter selection, overrides | Implemented | `composition/`, `docs/DEPENDENCY_INJECTION_AND_COMPOSITION.md` |
 | Background execution: job registry, submission boundary, Taskiq adapter, worker entrypoint | Implemented, Taskiq behind **optional extra** | `background/`, `worker.py` |
 | Scheduling: recurrence, occurrence identity, store seam, claim/lease, dispatch handoff, `waxprep-scheduler` | Implemented; **in-memory store is volatile**; no product schedules | `scheduling/`, `scheduler.py`, `docs/SCHEDULING.md` |
-| CI quality gate with evidence-bound acceptance | Implemented | `.github/workflows/`, `docs/CI_ACCEPTANCE_POLICY.md` |
-| Changed-code classification and Python dependency impact | Implemented as a local report; CI lane/evidence integration is Phase 10 | `waxprep.ci.cli impact`, `docs/CHANGED_CODE_IMPACT.md` |
+| CI quality gate with evidence-bound acceptance, exact-run artifacts and per-commit exploration lanes | Implemented | `.github/workflows/quality-gate.yml`, `docs/CI_ACCEPTANCE_POLICY.md`, `docs/CI_OPERATIONS.md` |
+| Changed-code classification, reverse dependency impact and targeted exploration | Implemented in the blocking per-commit CI lane; affected modules outside the reviewed target matrix remain explicit | `waxprep.ci.cli impact`, `scripts/exploration_ci.py`, `docs/CHANGED_CODE_IMPACT.md` |
+| Bounded repository-wide Mutmut and Atheris exploration | Implemented as required per-event CI evidence; bounded completion is not exhaustive | `scripts/exploration_ci.py`, `docs/CI_ACCEPTANCE_POLICY.md` |
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | Database, migrations, durable adapters | **Not implemented** | — |

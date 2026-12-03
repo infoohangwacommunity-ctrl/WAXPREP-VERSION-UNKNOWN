@@ -29,6 +29,7 @@ from waxprep.ci.evidence import (
     build_record,
     load_evidence,
     validate_coverage_xml,
+    validate_exploration_envelope,
     validate_sbom_json,
     write_record,
 )
@@ -75,10 +76,24 @@ def _parser() -> argparse.ArgumentParser:
     accept = subparsers.add_parser("accept", help="Decide acceptance from recorded evidence")
     accept.add_argument("--evidence-dir", required=True, help="Directory of evidence records")
     accept.add_argument("--commit", required=True, help="Commit SHA under assessment")
+    accept.add_argument("--run-id", required=True, help="Exact workflow run ID and attempt")
+    accept.add_argument(
+        "--base-commit", required=True, help="Base SHA used for changed-code selection"
+    )
     accept.add_argument("--coverage", required=True, help="Required coverage XML report")
     accept.add_argument("--sbom", required=True, help="Required CycloneDX SBOM")
     accept.add_argument("--report", required=True, help="Machine-readable decision output path")
     accept.add_argument("--summary", help="Append the Markdown report to this file")
+    accept.add_argument(
+        "--exploration-changed",
+        required=True,
+        help="Changed-code exploration envelope from the current workflow run",
+    )
+    accept.add_argument(
+        "--exploration-repository",
+        required=True,
+        help="Repository-wide exploration envelope from the current workflow run",
+    )
     accept.add_argument(
         "--minimum-coverage",
         type=float,
@@ -161,7 +176,9 @@ def _record(args: argparse.Namespace) -> int:
     return 0
 
 
-def _collect_report_failures(args: argparse.Namespace) -> list[str]:
+def _collect_report_failures(
+    args: argparse.Namespace,
+) -> tuple[list[str], list[dict[str, object]]]:
     try:
         validate_coverage_xml(
             Path(args.coverage),
@@ -178,7 +195,82 @@ def _collect_report_failures(args: argparse.Namespace) -> list[str]:
         validate_sbom_json(Path(args.sbom))
     except EvidenceError as exc:
         failures.append(str(exc))
-    return failures
+
+    exploration: list[dict[str, object]] = []
+    for lane, report_path in (
+        ("changed-code", Path(args.exploration_changed)),
+        ("repository-wide", Path(args.exploration_repository)),
+    ):
+        try:
+            validated = validate_exploration_envelope(
+                report_path,
+                expected_commit=args.commit,
+                expected_workflow_run_id=args.run_id,
+                expected_lane=lane,
+                expected_base_commit=args.base_commit,
+                repository_root=Path.cwd(),
+            )
+            exploration.append(validated)
+            for target in validated["selected_targets"]:
+                if target["status"] != "completed":
+                    failures.append(
+                        f"required {lane} exploration {target['engine']}/{target['target']} "
+                        f"finished as {target['status']} (blocking)"
+                    )
+        except EvidenceError as exc:
+            failures.append(str(exc))
+    return failures, exploration
+
+
+def _render_exploration_summary(reports: Sequence[Mapping[str, object]]) -> str:
+    """Append evidence-first exploration outcomes to the required job summary."""
+    lines = [  # nosemgrep: semgrep.whd-008-vocabulary-assignment
+        "",
+        "### Bounded exploration",
+        "",
+        "| Lane | Engine/target | Status | Budget (s) | Results |",
+        "| --- | --- | --- | ---: | --- |",
+    ]
+    for report in reports:
+        lane = str(report.get("lane", "unknown"))
+        targets = report.get("selected_targets", [])
+        if not isinstance(targets, list) or not targets:
+            lines.append(f"| {lane} | (no validated target) | incomplete | - | incomplete |")
+            continue
+        for target in targets:
+            if not isinstance(target, Mapping):
+                continue
+            summary = target.get("summary", {})
+            result = "completed"
+            if isinstance(summary, Mapping):
+                # Native engines expose intentionally different metrics.
+                # nosemgrep: semgrep.whd-001-fixed-string-comparison
+                if target.get("engine") == "mutmut":
+                    result = ", ".join(
+                        f"{name}={summary.get(name, 0)}"
+                        for name in ("killed", "survived", "timeout", "invalid", "undetermined")
+                    )
+                else:
+                    result = (
+                        f"runs={summary.get('runs', 0)}, "
+                        f"edge-events={summary.get('max_edge_coverage_events', 0)}, "
+                        f"features={summary.get('max_feature_count', 0)}, "
+                        f"findings={summary.get('finding_count', 0)}"
+                    )
+            lines.append(
+                f"| {lane} | {target.get('engine')}/{target.get('target')} | "
+                f"{target.get('status')} | {target.get('budget_seconds')} | {result} |"
+            )
+        unexamined = report.get("unexamined_modules", [])
+        if isinstance(unexamined, list) and unexamined:
+            lines.extend([
+                "",
+                f"**Unexamined affected modules ({lane}):** " + ", ".join(map(str, unexamined)),
+            ])
+        limitations = report.get("limitations", [])
+        if isinstance(limitations, list):
+            lines.extend(f"- {lane} limitation: {item}" for item in limitations)
+    return "\n".join(lines) + "\n"
 
 
 def _write_summary(path: str, markdown: str) -> None:
@@ -193,8 +285,12 @@ def _accept(args: argparse.Namespace) -> int:
         print(f"CI evidence error: {exc}", file=sys.stderr)
         return 1
 
-    decision = evaluate_acceptance(records, args.commit)
-    report_failures = _collect_report_failures(args)
+    decision = evaluate_acceptance(
+        records,
+        args.commit,
+        expected_workflow_run_id=args.run_id,
+    )
+    report_failures, exploration_reports = _collect_report_failures(args)
     if report_failures:
         decision = replace(
             decision,
@@ -202,12 +298,20 @@ def _accept(args: argparse.Namespace) -> int:
             failures=(*decision.failures, *report_failures),
         )
 
-    markdown = render_markdown(decision)
+    markdown = render_markdown(
+        decision,
+        workflow_run_id=args.run_id,
+        base_commit=args.base_commit,
+    ) + _render_exploration_summary(exploration_reports)
     report_path = Path(args.report)
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(
-        json.dumps(decision_to_dict(decision), indent=2) + "\n", encoding="utf-8"
+    payload = decision_to_dict(
+        decision,
+        workflow_run_id=args.run_id,
+        base_commit=args.base_commit,
     )
+    payload["exploration"] = exploration_reports
+    report_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     if args.summary:
         _write_summary(args.summary, markdown)
 

@@ -7,6 +7,8 @@ prevent acceptance. These tests are what makes the CI decision trustworthy.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from waxprep.ci.acceptance import (
@@ -164,6 +166,27 @@ def test_evidence_for_another_commit_rejects() -> None:
 
     assert decision.accepted is False
     assert any(OTHER_COMMIT in failure and "tests-unit" in failure for failure in decision.failures)
+
+
+def test_run_attempt_mismatch_rejects_even_when_commit_matches() -> None:
+    records = [
+        replace(record, workflow_run_id="12345-2")
+        if record.job == "exploration-changed-code"
+        else record
+        for record in successful_evidence()
+    ]
+
+    decision = evaluate_acceptance(records, COMMIT, expected_workflow_run_id="12345-1")
+
+    assert not decision.accepted
+    assert any("workflow run '12345-2'" in failure for failure in decision.failures)
+
+
+def test_invalid_expected_run_identity_rejects() -> None:
+    decision = evaluate_acceptance(successful_evidence(), COMMIT, expected_workflow_run_id="run-x")
+
+    assert not decision.accepted
+    assert any("unusable workflow_run_id" in failure for failure in decision.failures)
 
 
 def test_duplicate_evidence_rejects() -> None:

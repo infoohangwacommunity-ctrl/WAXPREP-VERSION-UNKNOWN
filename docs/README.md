@@ -57,7 +57,8 @@ current guidance.
 
 | Document | Purpose | Role |
 |---|---|---|
-| [`docs/STAGE_10_CI_SPECIFICATION.md`](STAGE_10_CI_SPECIFICATION.md) | CI/acceptance specification | Historical |
+| [`docs/STAGE_10_CI_SPECIFICATION.md`](STAGE_10_CI_SPECIFICATION.md) | Current deterministic acceptance and per-commit exploration policy (extended by Phase 10.1) | Authoritative |
+| [`docs/STAGE_10_PHASE_10_REPORT.md`](STAGE_10_PHASE_10_REPORT.md) | Phase 10 continuous exploration CI implementation, research, evidence and limits | Historical |
 | [`docs/STAGE_10_IMPLEMENTATION_REPORT.md`](STAGE_10_IMPLEMENTATION_REPORT.md) | Stage 10 implementation evidence | Historical |
 | [`docs/STAGE_10_CORRECTION_REPORT.md`](STAGE_10_CORRECTION_REPORT.md) | Stage 10 correction record | Historical |
 | [`docs/STAGE_11_CORRECTION_REPORT.md`](STAGE_11_CORRECTION_REPORT.md) | Stage 11 correction record (no separate Stage 11 implementation report exists; see Stages 12–15) | Historical |

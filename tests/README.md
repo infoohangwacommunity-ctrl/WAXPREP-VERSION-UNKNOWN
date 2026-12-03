@@ -147,8 +147,13 @@ Most fixtures are opt-in — request the ones you need. One fixture is **autouse
 File: `.github/workflows/quality-gate.yml` — **Quality Gate**.
 
 **Triggers:**
-- Push to `main`
-- Pull requests targeting `main`
+- Push to any branch
+- Pull requests targeting `main`: opened, synchronize, reopened, ready_for_review
+- Manual `workflow_dispatch`
+
+Pull requests use `pull_request`, not `pull_request_target`. The workflow does
+not have `merge_group` enabled because this repository has no configured merge
+queue.
 
 **Jobs:**
 
@@ -158,12 +163,14 @@ File: `.github/workflows/quality-gate.yml` — **Quality Gate**.
 | `quality-setup` | `uv sync --extra dev` + uv cache | Runs once; warms shared package cache |
 | `quality-gate` | ruff, ruff format, mypy, import-linter, semgrep, pip-audit, hardcoding detector | Blocking static analysis |
 | `tests` | `pytest tests/<category> -m <category>` | Matrix: unit, integration, contract, lifecycle, architecture, configuration, **regression** (7 categories) |
-| `coverage-gate` | full suite `--cov-fail-under=100` | Blocking, 100% line coverage |
+| `coverage-gate` | full suite `--cov-fail-under=100` | Blocking, 100% line and branch coverage |
 | `smoke-test` | app boot + liveness/readiness health checks | Blocking |
 | `supply-chain-evidence` | CycloneDX SBOM + dependency trust report | Blocking evidence producer |
+| `exploration-changed-code` | changed-tree impact + targeted bounded exploration; Mutmut sentinel always runs | Blocking, exact commit/run-bound |
+| `exploration-repository` | Mutmut 180 s; Atheris 30 s on every supported parser/contract target | Blocking, all registered pairs |
 | `pyright` | `pyright src/ \|\| true` | Advisory — does not block |
 | `vulture` | `vulture src/waxprep/ \|\| true` | Advisory — does not block |
-| `ci-acceptance` | downloads every evidence artefact, binds it to `github.sha`, validates coverage XML and SBOM, writes the JSON decision | Blocking acceptance gate |
+| `ci-acceptance` | downloads evidence and required reports, binds them to exact commit/run, validates coverage, SBOM and both exploration bundles | Blocking acceptance gate |
 
 The `ci-acceptance` job is the aggregate decision point — there is no separate
 `gate-aggregate` job. It fails unless every required job produced a `success`
