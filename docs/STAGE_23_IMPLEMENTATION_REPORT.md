@@ -30,7 +30,8 @@ Research reviewed Martin Fowler's Repository and Data Mapper descriptions, SQLAl
 - Import Linter: **12 contracts kept, 0 broken**.
 - Ruff: all checks passed; 219 Python files already formatted.
 - Mypy: **113 source files**, no issues.
-- Local full CI `make check`/full coverage and live database tests require GitHub's repository tooling and PostgreSQL service matrix; the final exact-head CI run is the acceptance authority. (This workspace snapshot has no `.git` metadata or `git` binary.)
+- Local full CI `make check`/full coverage and live database tests require GitHub's repository tooling and PostgreSQL service matrix; `make check` could not run because `make` is absent. The broader local unit+architecture selection had 301 passes and one unrelated mutation-pilot test failed because `git` is absent. This workspace snapshot has no `.git` metadata. Exact-head hosted CI remains authoritative.
+- First exact-head CI run `47140828861` passed the blocking quality gate, full 100% coverage, all test categories, PostgreSQL 18/19, and both exploration lanes. Independent acceptance rejected its exploration evidence because this new branch's initial push recorded the all-zero GitHub `before` SHA. The advisory Pyright job also recorded failure (527 repository-wide diagnostics; no blocking lane failed). A follow-up push and fresh exact-head acceptance run are required to establish the correct nonzero base and final status.
 
 ## Scope exclusions
 
