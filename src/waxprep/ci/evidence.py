@@ -401,8 +401,8 @@ EXPLORATION_SCHEMA_VERSION = 1
 EXPLORATION_POLICY_VERSION = 1
 EXPLORATION_MAX_ENVELOPE_BYTES = 16 * 1024 * 1024
 EXPLORATION_MAX_FILE_BYTES = 16 * 1024 * 1024
-EXPLORATION_MAX_TOTAL_BYTES = 64 * 1024 * 1024
-EXPLORATION_MAX_FILES = 4096
+EXPLORATION_MAX_TOTAL_BYTES = 128 * 1024 * 1024
+EXPLORATION_MAX_FILES = 8192
 EXPLORATION_SUPPORTED_PAIRS = (
     ("mutmut", "core-pure"),
     ("atheris-libfuzzer", "contract-validation"),
@@ -1059,7 +1059,7 @@ def validate_exploration_envelope(
             raise EvidenceError(f"exploration artifact digest/size mismatch for {reference!r}")
         total += size
         if total > EXPLORATION_MAX_TOTAL_BYTES:
-            raise EvidenceError("exploration artifacts exceed the 64 MiB total size limit")
+            raise EvidenceError("exploration artifacts exceed the 128 MiB total size limit")
         manifest[reference] = (size, digest)
     for run in runs:
         result = run["orchestration"]["results"][0]

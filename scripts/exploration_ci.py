@@ -12,13 +12,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from exploration.contract import RunRequest
-from exploration.orchestrator import (
+if __package__ in {None, ""}:
+    # Support the workflow's direct script invocation while keeping the test and
+    # package-import path explicit under the scripts namespace.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.exploration.contract import RunRequest
+from scripts.exploration.orchestrator import (
     ExplorationOrchestrator,
     current_commit,
     make_builtin_registry,
 )
-
 from waxprep.ci.impact import ImpactReport, build_impact_report
 
 POLICY_VERSION = 1
