@@ -231,6 +231,53 @@ class Settings(BaseSettings):
             "Supplied by the hosting platform, never committed."
         ),
     )
+    database_enabled: bool = Field(
+        default=False,
+        description="Explicitly enable the optional PostgreSQL connection runtime.",
+    )
+    database_url: SecretStr | None = Field(
+        default=None,
+        description=(
+            "PostgreSQL connection URL. Redacted from repr/model dumps; provide via "
+            "the deployment secret manager, never commit it."
+        ),
+    )
+    database_pool_size: int = Field(default=5, ge=1, le=100)
+    database_max_overflow: int = Field(default=5, ge=0, le=100)
+    database_pool_timeout_seconds: float = Field(default=10.0, gt=0, le=300)
+    database_pool_recycle_seconds: int = Field(default=1800, ge=0, le=86400)
+    database_connect_timeout_seconds: int = Field(default=5, ge=1, le=120)
+    database_tls_mode: Literal["disable", "verify-full"] = Field(
+        default="verify-full",
+        description=(
+            "TLS policy for asyncpg. The secure default verifies CA and hostname; "
+            "disable only for an explicitly trusted local development server."
+        ),
+    )
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def validate_database_url(cls, value: object) -> object:
+        """Accept PostgreSQL URLs and select SQLAlchemy's asyncpg dialect."""
+        if value is None or isinstance(value, SecretStr):
+            return value
+        if not isinstance(value, str):
+            raise ValueError("database_url must be a PostgreSQL URL string")
+        value = value.strip()
+        if not value:
+            return None
+        if "\n" in value or "\r" in value:
+            raise ValueError("database_url must be a single-line PostgreSQL URL")
+        if value.startswith("postgres://"):
+            return "postgresql+asyncpg://" + value.removeprefix("postgres://")
+        if value.startswith("postgresql://"):
+            return "postgresql+asyncpg://" + value.removeprefix("postgresql://")
+        if not value.startswith("postgresql+asyncpg://"):
+            raise ValueError(
+                "database_url must use PostgreSQL with the asyncpg driver "
+                "(postgresql:// or postgresql+asyncpg://)"
+            )
+        return value
 
     # ── Optional telemetry configuration ─────────────────────────────────────
     telemetry_enabled: bool = Field(
@@ -285,6 +332,16 @@ class Settings(BaseSettings):
         if not 0.0 <= value <= 1.0:
             raise ValueError(f"telemetry_sample_ratio must be between 0.0 and 1.0, got {value}")
         return value
+
+    @model_validator(mode="after")
+    def database_url_required_when_enabled(self) -> Settings:
+        """Require a connection URL only when this optional runtime is enabled."""
+        if self.database_enabled and self.database_url is None:
+            raise ValueError(
+                "database_enabled is true but database_url is empty. "
+                "Supply WAXPREP_DATABASE_URL or disable the database runtime."
+            )
+        return self
 
     @model_validator(mode="after")
     def telemetry_endpoint_required_when_enabled(self) -> Settings:

@@ -34,6 +34,8 @@ from waxprep.composition.bundles import (
 from waxprep.composition.graph import DependencyGraph, ProviderSpec
 from waxprep.composition.lifetimes import Lifetime
 from waxprep.config import Settings
+from waxprep.database.errors import DatabaseConfigurationError
+from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelRegistry
@@ -63,6 +65,7 @@ class CompositionRoot:
         job_contributors: Sequence[JobContributor] = (),
         background_middlewares: Sequence[Any] = (),
         background_factory: Callable[[JobRegistry, bool], WorkerBackgroundRuntime] | None = None,
+        database_factory: Callable[[Settings], DatabaseRuntime] | None = None,
         schedule_contributors: Sequence[ScheduleContributor] = (),
         schedule_store_factory: Callable[[], ScheduleStore] | None = None,
     ) -> None:
@@ -72,6 +75,7 @@ class CompositionRoot:
         self._job_contributors = tuple(job_contributors)
         self._background_middlewares = tuple(background_middlewares)
         self._background_factory = background_factory
+        self._database_factory = database_factory
         self._schedule_contributors = tuple(schedule_contributors)
         self._schedule_store_factory = schedule_store_factory
 
@@ -92,6 +96,14 @@ class CompositionRoot:
                 lambda: self._settings,
                 lifetime=Lifetime.PROCESS,
                 name="settings",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                DatabaseRuntime,
+                self._select_database,
+                lifetime=Lifetime.APPLICATION,
+                name="database-runtime",
             )
         )
         for registry_type, name in (
@@ -151,6 +163,7 @@ class CompositionRoot:
                     ModelRegistry,
                     ToolRegistry,
                     AdapterSelection,
+                    DatabaseRuntime,
                     ApplicationLifecycle,
                     BackgroundTaskSupervisor,
                     BackgroundRuntime,
@@ -319,6 +332,24 @@ class CompositionRoot:
             "the in-memory store is development/test only",
             context={"environment": self._settings.environment.value},
         )
+
+    def _select_database(self) -> DatabaseRuntime | None:
+        """Select the optional SQL runtime at the composition boundary."""
+        if not self._settings.database_enabled:
+            return None
+        if self._database_factory is not None:
+            database = self._database_factory(self._settings)
+        else:
+            # The adapter module itself has no optional-driver imports or side
+            # effects; the driver is checked lazily by its lifecycle start().
+            from waxprep.database.postgres import PostgresDatabase
+
+            database = PostgresDatabase(self._settings)
+        if database is None:
+            raise DatabaseConfigurationError(
+                "database_factory returned no runtime while database support is enabled"
+            )
+        return database
 
     def _select_background(self, registry: JobRegistry) -> BackgroundRuntime:
         return self._default_background(registry, worker_process=False)

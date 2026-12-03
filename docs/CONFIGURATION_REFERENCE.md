@@ -96,9 +96,42 @@ Production deployments must:
 - Never rely on development defaults for operational parameters.
 - Correct any known critical misspellings before the process will start.
 
-Production secrets (API keys, database credentials, messaging credentials) are **not**
-part of the current configuration model. They will be introduced alongside their
-corresponding integrations in later stages.
+Database credentials are now represented by `WAXPREP_DATABASE_URL` as a
+`SecretStr`; it is not logged or included in settings representations. Supply it
+only through a protected secret source. Messaging credentials and product
+integration secrets remain outside the current configuration model.
+
+The optional PostgreSQL connection runtime is disabled by default. Enabling it
+requires a URL and adds a mandatory database startup probe; it does not create
+schema or run migrations. See [`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md).
+
+## Stage 21 — PostgreSQL connection settings
+
+| Variable | Type | Default | Required | Secret | Validation / effect |
+|---|---|---:|---|---|---|
+| `WAXPREP_DATABASE_ENABLED` | bool | `false` | no | no | Explicit opt-in. When true, a URL is mandatory and the database lifecycle component must pass its startup probe. |
+| `WAXPREP_DATABASE_URL` | `SecretStr` | — | when enabled | **yes** | PostgreSQL URL using `postgresql://`, `postgres://`, or `postgresql+asyncpg://`. The first two forms normalize to asyncpg. |
+| `WAXPREP_DATABASE_POOL_SIZE` | int | `5` | no | no | 1–100 persistent pool connections per process. |
+| `WAXPREP_DATABASE_MAX_OVERFLOW` | int | `5` | no | no | 0–100 temporary overflow connections per process. |
+| `WAXPREP_DATABASE_POOL_TIMEOUT_SECONDS` | float | `10.0` | no | no | Must be positive and at most 300 seconds. |
+| `WAXPREP_DATABASE_POOL_RECYCLE_SECONDS` | int | `1800` | no | no | 0–86400; 0 requests no connection recycling. |
+| `WAXPREP_DATABASE_CONNECT_TIMEOUT_SECONDS` | int | `5` | no | no | 1–120 seconds, passed to asyncpg. |
+| `WAXPREP_DATABASE_TLS_MODE` | enum | `verify-full` | no | no | asyncpg TLS mode: `disable` or `verify-full`. The default validates CA and hostname; disabling TLS should be restricted to local development. |
+
+The total per-process connection ceiling is `pool_size + max_overflow`. Multiply
+by the number of worker/application processes and replicas when budgeting server
+connections. Pool settings are defaults, not capacity guarantees. The password
+must be URL-escaped when embedded in a URL. Prefer a managed secret value and
+avoid placing it in shell history. The adapter does not enforce production TLS,
+role privileges, schema version, or runtime health after the startup probe; see
+the database architecture and later-stage security/operations requirements.
+
+Example (dummy local credentials only; do not use in a deployed environment):
+
+```bash
+WAXPREP_DATABASE_ENABLED=true
+WAXPREP_DATABASE_URL='postgresql+asyncpg://waxprep:local-only@127.0.0.1:5432/waxprep'
+```
 
 ## Error Handling
 

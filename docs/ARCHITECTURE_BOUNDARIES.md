@@ -15,8 +15,10 @@ contracts are owned by the documents linked below.
 WaxPrep is an engineering foundation for a future tutoring product. It has
 application lifecycle, composition, contracts, background execution, scheduling,
 configuration, observability, security and CI infrastructure. It does **not** yet
-implement tutor behaviour, model orchestration, student-facing channels, durable
-storage or product schedules.
+implement tutor behaviour, model orchestration, student-facing channels, domain
+schemas/repositories, a durable schedule store or product schedules. Stage 21
+adds an opt-in PostgreSQL connection runtime only; see
+[`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md).
 
 The main architectural distinction is responsibility, not a rigid numbered
 layer diagram:
@@ -45,6 +47,7 @@ layer diagram:
 | `waxprep.contracts` and `contracts/` | Versioned immutable DTOs, envelopes, validation, JSON Schema and compatibility checks | Boundary data and compatibility, not business orchestration |
 | `waxprep.background` and `waxprep.worker` | Open-world job registration, submission/runtime boundary, Taskiq adapter and independent worker entrypoint | Executes accepted work; does not decide schedule timing |
 | `waxprep.scheduling` and `waxprep.scheduler` | Recurrence, occurrence identity, schedule management, storage seam, claims/leases/fencing, dispatch handoff and independent scheduler entrypoint | Decides *when*; hands off through the background runtime; delivery is at-least-once, not exactly-once |
+| `waxprep.database` | Optional PostgreSQL async engine/session lifecycle; `DatabaseRuntime` capability protocol | Connection infrastructure only; no tables, repositories, migrations or claim of durable application storage |
 | `waxprep.config`, `waxprep.main`, `waxprep.middleware` | Validated settings and secrets, ASGI application entrypoint, request middleware | HTTP/application edge; composition owns assembly and middleware does not own domain work |
 | `waxprep.errors`, `waxprep.observability`, `waxprep.secrets` | Shared error taxonomy/retry classification, telemetry/logging, secret handling and redaction | Cross-cutting primitives; use their subsystem contracts rather than duplicating policy |
 | `waxprep.supplychain`, `waxprep.detector` | Dependency trust/security checks and source hardcoding detector | Engineering-time tooling, not tutoring runtime features |

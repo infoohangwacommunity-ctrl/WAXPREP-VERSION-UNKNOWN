@@ -19,6 +19,7 @@ from waxprep.composition.errors import CompositionError
 from waxprep.composition.root import CompositionRoot
 from waxprep.composition.state import AppState
 from waxprep.config import Settings
+from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.lifecycle import (
     ApplicationLifecycle,
     BackgroundTaskSupervisor,
@@ -98,6 +99,34 @@ async def _stop_background(app_state: AppState) -> None:
         await dependencies.background.stop()
 
 
+async def _start_database(app_state: AppState) -> None:
+    """Start and verify an explicitly configured database runtime."""
+    dependencies = app_state.dependencies
+    if dependencies is None:
+        raise CompositionError("Database cannot initialize without composed dependencies")
+    database = dependencies.database
+    if database is None:
+        if dependencies.settings.database_enabled:
+            raise DatabaseConfigurationError(
+                "Database support is enabled but composition supplied no database runtime"
+            )
+        return
+    try:
+        await database.start()
+    except BaseException as error:
+        try:
+            await database.stop()
+        except Exception as cleanup_error:
+            error.add_note(f"Database cleanup after startup failure also failed: {cleanup_error!r}")
+        raise
+
+
+async def _stop_database(app_state: AppState) -> None:
+    dependencies = app_state.dependencies
+    if dependencies is not None and dependencies.database is not None:
+        await dependencies.database.stop()
+
+
 def _release_registries(app_state: AppState) -> None:
     app_state.registries_ready = False
     app_state.channel_registry = None
@@ -167,6 +196,19 @@ def register_application_components(
             release=lambda: _release_composition(app_state),
             depends_on=("configuration",),
             description="Builds the typed application dependency bundle",
+        )
+    )
+    lifecycle.register(
+        LifecycleComponent(
+            name="database",
+            initialize=lambda: _start_database(app_state),
+            release=lambda: _stop_database(app_state),
+            mandatory=bool(getattr(getattr(root, "settings", None), "database_enabled", False)),
+            depends_on=("composition",),
+            description=(
+                "Optional PostgreSQL connection runtime; a configured runtime must "
+                "pass its startup probe"
+            ),
         )
     )
     lifecycle.register(
