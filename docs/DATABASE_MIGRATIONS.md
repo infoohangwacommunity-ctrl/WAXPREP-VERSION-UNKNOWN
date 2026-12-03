@@ -8,7 +8,7 @@
 
 WaxPrep uses **Alembic**, the SQLAlchemy project's migration tool, for one central, reviewed migration history. PostgreSQL schema changes are represented by version-controlled revisions; Alembic's revision graph is the sole schema-version authority. Migration execution is an explicit operator/deployment action. Application, worker and scheduler startup never run schema changes.
 
-The base revision creates the `waxprep` namespace; Stage 25 adds principal, external-identity, tenant and membership tables. There are no student-profile or learning-content tables. `alembic_version` remains Alembic control state in `public`; shared metadata registers the Stage 25 tables.
+The base revision creates the `waxprep` namespace; Stage 25 adds principal, external-identity, tenant and membership tables; Stage 27 adds owner-scoped `stored_objects` metadata with forced row-level security. Object bytes remain outside PostgreSQL, and there are no student-profile or learning-content tables. `alembic_version` remains Alembic control state in `public`; shared metadata registers these tables.
 
 ## Scope and ownership
 
@@ -75,7 +75,7 @@ The initial namespace downgrade uses PostgreSQL's non-CASCADE `DROP SCHEMA`, so 
 
 ## Explicit exclusions
 
-The migration stream contains Stage 25 identity tables. Stage 26 adds no production RLS policies or role/grant migration: no student-owned resource table, authentication verifier or production role-provisioning environment exists. The Stage 26 RLS probe is created and dropped by PostgreSQL integration tests only. There are still no student profiles, tenant-content tables, retention/deletion or startup-time migrations. Stage 20 scheduling remains volatile.
+The migration stream contains Stage 25 identity tables and Stage 27 owner-scoped object metadata. Stage 26 added no identity-table RLS or production role provisioning; Stage 27's object metadata table has forced RLS using transaction-local principal/tenant scope and is exercised by a separate restricted non-owner PostgreSQL 18/19 test login. Production runtime grants/role provisioning, an object-byte provider, student profiles, learning-content tables, retention/deletion and startup-time migrations remain unimplemented. Stage 20 scheduling remains volatile.
 
 ## Primary sources
 

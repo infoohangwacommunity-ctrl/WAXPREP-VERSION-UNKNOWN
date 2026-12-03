@@ -16,6 +16,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from tests.integration.object_storage import exercise_live_object_metadata
 from tests.integration.security_boundary import exercise_live_security_boundary
 from waxprep.database.identity import PostgresIdentityRepository
 from waxprep.database.migration_lock import MIGRATION_LOCK_KEY
@@ -142,7 +143,7 @@ asyncio.run(main())
                     text("SELECT version_num FROM public.alembic_version")
                 )
                 assert schema_exists is True
-                assert revision == "25a000000000"
+                assert revision == "27a000000000"
         finally:
             await engine.dispose()
 
@@ -217,6 +218,7 @@ asyncio.run(main())
 
     asyncio.run(exercise_identity_operations())
     asyncio.run(exercise_live_security_boundary(url))
+    asyncio.run(exercise_live_object_metadata(url))
     _run_alembic(environment, "downgrade", "base")
 
     async def inspect_downgrade() -> None:

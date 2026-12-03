@@ -235,6 +235,7 @@ source_modules =
     waxprep.scheduling
     waxprep.identity
     waxprep.security
+    waxprep.storage
 
 forbidden_modules =
     waxprep.database

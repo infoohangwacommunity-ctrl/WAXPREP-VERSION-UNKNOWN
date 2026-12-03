@@ -11,7 +11,7 @@ This specification proposes the scope and acceptance criteria for construction S
 
 **Review outcome:** the user approved proceeding from the specification to implementation on 2026-12-03. The approved scope is the provider-neutral object contract, private owner-first access model, PostgreSQL control plane/external object data plane, and the transfer-integrity/recovery acceptance rules below. The user has not yet selected a provider account, region, hosting environment, or transfer profile; those remain implementation gates, not assumptions to fill in from a provider comparison.
 
-This specification itself adds no storage runtime code, schema, dependencies, settings, cloud resources, credentials, or provider SDK. Implementation now proceeds as a separate code change, but provider-specific adapter/resource work cannot be finalized until the provider/deployment decision is available. The earlier assignment's instruction to write the specification before building storage has been satisfied and the user approved it.
+The implementation change approved after this specification adds the provider-neutral `ObjectMetadataRepository` and `ObjectStorageProvider` contracts, PostgreSQL object metadata/RLS migration, and owner-scoped/idempotent metadata operations with live PostgreSQL tests. It does not add a byte provider, SDK, bucket, credentials, settings, or public upload/download endpoint. This is the first control-plane slice, not completion of Stage 27. Provider-specific adapter/resource work cannot be finalized until deployment/provider requirements are decided.
 
 ## 2. Repository baseline and verified current state
 
@@ -61,7 +61,7 @@ These rules provide an internal object boundary, not complete end-to-end account
 
 ## 5. Transfer contract and state machine
 
-The provider-neutral contract should express intent and opaque handles, not expose AWS/GCS/Azure SDK classes, URLs, bucket names, session objects, SQLAlchemy sessions, or provider-specific protocol fields to application/domain code. The exact Python names/signatures belong in the implementation design after this specification is approved.
+The initial code now defines `ObjectMetadataRepository` and `ObjectStorageProvider` in `src/waxprep/storage.py`. These are internal capability contracts, not a public API and not proof of a byte provider. The provider-neutral contract expresses intent and opaque handles; it does not expose AWS/GCS/Azure SDK classes, bucket names, SQLAlchemy sessions, or provider-specific protocol fields to application/domain code. Transfer URL material is wrapped in `TransferCapability` whose representation redacts URL and signed headers.
 
 Required conceptual operations:
 
@@ -131,13 +131,13 @@ Mocks/unit tests are appropriate for contract branches, but do not count as proo
 
 ## 8. Ownership of code and data
 
-Proposed package responsibilities for review against existing `docs/ARCHITECTURE_BOUNDARIES.md` and `.importlinter` before code:
+The initial control-plane slice follows these package responsibilities, reviewed against existing `docs/ARCHITECTURE_BOUNDARIES.md` and `.importlinter`: 
 
 | Responsibility | Owner/boundary |
 |---|---|
-| Provider-neutral object values and small capability contract | New consumer/domain-owned module only if the Stage 27 operation has an actual caller; no provider or SQLAlchemy imports |
-| Ownership/state metadata and PostgreSQL persistence | Infrastructure adapter near `waxprep.database`, with Alembic in the existing single root migration stream |
-| Byte transfer, provider generation and signed capability | One selected concrete provider adapter; no SDK leakage into application/domain |
+| `waxprep.storage` | Provider-neutral object values and metadata/provider capability protocols; no provider or SQLAlchemy imports |
+| Ownership/state metadata and PostgreSQL persistence | `waxprep.database.object_schema` and `PostgresObjectMetadataRepository`; Alembic remains in the existing single root migration stream |
+| Byte transfer, provider generation and signed capability | Deferred until a provider is selected; later one concrete adapter, no SDK leakage into application/domain |
 | Adapter selection | Existing `CompositionRoot`; no second container, vendor registry or module scanning |
 | Client-facing feature/API/channel | Not in Stage 27 without an existing authorized consumer and approved endpoint/auth design |
 | Lifecycle | Existing `ApplicationLifecycle`; no second storage manager/lifecycle system. Add a provider client resource only if it has a real lifecycle to own. |
@@ -156,9 +156,9 @@ Metadata tables containing tenant-owned object rows must apply resource-level ow
 - Completed-object retention, deletion/erasure policy, archival, lifecycle expiration, backup/restore/DR workflow (Stage 28/operations). Stage 27 may abort incomplete multipart uploads and clean temporary staging left by failed intents as bounded operational recovery only.
 - Public download links or immediate revocation claims for already-issued bearer URLs.
 
-## 10. Acceptance criteria for the later implementation PR
+## 10. Acceptance criteria for the remaining Stage 27 implementation
 
-The implementation PR must be separately reviewed after this specification and provider decision are approved. At minimum it must:
+The initial control-plane slice is being implemented separately. Remaining Stage 27 work must be separately reviewed after the provider and deployment decisions are approved. At minimum it must:
 
 1. use one real selected provider behind a minimal provider-neutral capability and existing composition/lifecycle boundaries, with no provider SDK imports in application/domain code;
 2. introduce only the metadata schema and fields needed for object ownership, pending/available state, location/generation, verified size/checksum and optional untrusted descriptive hints;
