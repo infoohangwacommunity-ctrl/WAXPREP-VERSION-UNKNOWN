@@ -12,6 +12,14 @@ import pytest
 from waxprep.config import Settings
 from waxprep.database.errors import DatabaseConfigurationError, DatabaseConnectionError
 from waxprep.database.postgres import PostgresDatabase
+from waxprep.database.runtime import DatabaseRuntime
+
+
+def test_application_database_runtime_contract_exposes_lifecycle_only() -> None:
+    """Application bundles cannot type-check against raw engine/session access."""
+    assert {"active", "start", "stop"}.issubset(DatabaseRuntime.__dict__)
+    assert "engine" not in DatabaseRuntime.__dict__
+    assert "sessions" not in DatabaseRuntime.__dict__
 
 
 class FakeResult:

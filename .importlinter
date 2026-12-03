@@ -220,3 +220,21 @@ forbidden_modules =
     waxprep.config
     waxprep.contracts
     waxprep.core
+
+# Contract 13: Application/domain capabilities stay persistence-provider agnostic.
+# They consume domain-owned ports; only infrastructure adapters may know SQLAlchemy,
+# asyncpg, or the database runtime/session API.
+[importlinter:contract:13]
+name = "Application and domain packages do not import database providers"
+type = forbidden
+
+source_modules =
+    waxprep.context
+    waxprep.services
+    waxprep.messaging
+    waxprep.scheduling
+
+forbidden_modules =
+    waxprep.database
+    sqlalchemy
+    asyncpg

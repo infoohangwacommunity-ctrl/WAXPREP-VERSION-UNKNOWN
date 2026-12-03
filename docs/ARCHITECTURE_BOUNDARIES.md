@@ -18,9 +18,11 @@ configuration, observability, security and CI infrastructure. It does **not** ye
 implement tutor behaviour, model orchestration, student-facing channels, domain
 tables/repositories, a durable schedule store or product schedules. Stage 21 adds
 an opt-in PostgreSQL connection runtime; Stage 22 adds migration control and an
-empty application schema namespace, but no product data model. See
-[`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md) and
-[`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md).
+empty application schema namespace; Stage 23 defines and enforces the provider-
+neutral data access boundary without product operations. See
+[`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md),
+[`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md) and
+[`DATA_ACCESS.md`](DATA_ACCESS.md).
 
 The main architectural distinction is responsibility, not a rigid numbered
 layer diagram:
@@ -49,7 +51,7 @@ layer diagram:
 | `waxprep.contracts` and `contracts/` | Versioned immutable DTOs, envelopes, validation, JSON Schema and compatibility checks | Boundary data and compatibility, not business orchestration |
 | `waxprep.background` and `waxprep.worker` | Open-world job registration, submission/runtime boundary, Taskiq adapter and independent worker entrypoint | Executes accepted work; does not decide schedule timing |
 | `waxprep.scheduling` and `waxprep.scheduler` | Recurrence, occurrence identity, schedule management, storage seam, claims/leases/fencing, dispatch handoff and independent scheduler entrypoint | Decides *when*; hands off through the background runtime; delivery is at-least-once, not exactly-once |
-| `waxprep.database` | Optional PostgreSQL async engine/session lifecycle, empty shared SQLAlchemy schema metadata and migration lock primitive | Connection/schema foundation only; no product tables or repositories. Alembic runs separately from root `migrations/`, never in application lifecycle |
+| `waxprep.database` | Optional PostgreSQL async engine/session lifecycle, empty shared SQLAlchemy schema metadata and migration lock primitive | Infrastructure-only connection/schema foundation; no product tables or repositories. Application/domain packages may not import it or SQLAlchemy/asyncpg; Alembic runs separately from root `migrations/`, never in application lifecycle |
 | `waxprep.config`, `waxprep.main`, `waxprep.middleware` | Validated settings and secrets, ASGI application entrypoint, request middleware | HTTP/application edge; composition owns assembly and middleware does not own domain work |
 | `waxprep.errors`, `waxprep.observability`, `waxprep.secrets` | Shared error taxonomy/retry classification, telemetry/logging, secret handling and redaction | Cross-cutting primitives; use their subsystem contracts rather than duplicating policy |
 | `waxprep.supplychain`, `waxprep.detector` | Dependency trust/security checks and source hardcoding detector | Engineering-time tooling, not tutoring runtime features |
@@ -98,7 +100,7 @@ checked.
 
 ### Import Linter contracts
 
-The configuration contains **11 active contracts** (IDs 1 and 3–12; ID 2 is an
+The configuration contains **12 active contracts** (IDs 1 and 3–13; ID 2 is an
 explicitly disabled, unsupported contract definition and is not counted). The
 configuration is the source of truth for the exact forbidden-import lists.
 
@@ -111,6 +113,7 @@ configuration is the source of truth for the exact forbidden-import lists.
 | 9 | Background package cannot import composition or the ASGI entrypoint |
 | 10–11 | Scheduling isolation from listed outer packages; scheduler entrypoint cannot import the ASGI application |
 | 12 | CI acceptance tooling cannot import application layers |
+| 13 | Application/domain capabilities cannot import database providers |
 
 Some architectural statements are also covered by focused tests or review rather
 than Import Linter. Do not infer that an unlisted edge has been mechanically

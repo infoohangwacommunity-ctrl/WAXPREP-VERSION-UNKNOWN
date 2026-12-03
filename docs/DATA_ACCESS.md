@@ -1,0 +1,92 @@
+# Data Access Layer — Stage 23
+
+**Status:** Active — authoritative for application-to-persistence boundaries  
+**Owner:** Persistence contracts, database adapters, mapping and session isolation  
+**Last researched:** 2026-12-03
+
+## Stage boundary
+
+The roadmap defines Stage 23 as: **“Separate database operations from application intelligence and business logic.”** Stage 21 supplied an optional PostgreSQL/SQLAlchemy async connection lifecycle. Stage 22 supplied migration ownership, versioning and an empty `waxprep` namespace. Neither created a functioning student database. Stage 23 establishes and enforces the access boundary; it does not invent the product data model.
+
+There are currently no student, account, conversation, message, learning-history or notebook entities, no corresponding tables, and no product repositories. Their examples in discussion are future requirements, not permission to create those structures now. The only existing persistence contract with real operations is Stage 20's `waxprep.scheduling.store.ScheduleStore`, owned by the scheduling consumer and implemented in memory. It is a useful existing port-and-adapter example, not evidence that schedule data is durable.
+
+## Responsibility and dependency direction
+
+```text
+Application/domain capability (CI, Teacher, scheduler, future services)
+    depends on a small, use-case-shaped persistence contract
+                         ↑ implemented by
+Database adapter (SQLAlchemy statements, ORM mappings, conversion)
+                         ↓ uses
+Lifecycle-owned database engine and session factory
+
+CompositionRoot selects and supplies implementations.
+ApplicationLifecycle starts/stops the database resource.
+```
+
+The dependency points inward: the contract is owned beside its consumer or domain, and the concrete adapter depends on that contract. The consumer never imports PostgreSQL, SQLAlchemy, `asyncpg`, schema names, ORM models or database configuration. Composition is the one implementation-selection boundary; lifecycle is the one resource-lifecycle owner. A worker and scheduler are separate processes and receive dependencies in their own composition bundle; they never share a web-process `AsyncSession`.
+
+The existing Stage 21 `DatabaseRuntime` protocol is now deliberately lifecycle-only (`active`, `start`, `stop`). It no longer advertises the concrete adapter's `engine` or session factory through the application dependency type. The concrete `PostgresDatabase` may internally own those resources, but an application-facing runtime reference is not a query capability. Future SQLAlchemy adapters must be assembled by composition at the infrastructure edge and passed to the consumer through its owned persistence contract—not by handing application intelligence the database runtime.
+
+## Contract design
+
+- Put an interface beside the capability that consumes it (as `ScheduleStore` already does), or beside a bounded domain that owns the data. Define only operations needed by an approved current use case.
+- Express intent in domain terms (`get_schedule`, `claim_occurrence`) rather than leaking tables, SQL strings, SQLAlchemy statements, sessions, driver types or generic query builders.
+- Return stable domain values or immutable, explicitly shaped results. Do not return ORM instances, lazy relationships, open cursors or session-bound objects across the boundary.
+- Keep contracts and domain objects independent of storage packages. A database schema migration and a Python model are separate artifacts with separately reviewed evolution.
+- Keep read/query needs narrow. Add a repository or query port only when a real consumer needs it; do not add a universal `Repository[T]`, `BaseRepository`, CRUD generator, unit-of-work framework or plugin registry without a concrete requirement.
+- If one operation needs a distinct read projection, define a small query contract for that consumer. Do not contort a write repository into a generic query language or adopt CQRS as a framework by default.
+
+## Implementations and mapping
+
+Concrete persistence adapters own SQL construction, SQLAlchemy model mapping, query optimization, row locking when later authorized, and conversion to the consumer's returned types. They live in the infrastructure/database side and implement a consumer-owned contract. SQLAlchemy ORM's mapping facilities already provide a Data Mapper mechanism; an additional mapper layer is warranted only when an actual domain/storage shape mismatch calls for explicit conversion. Do not create mirrored ORM and Pydantic models for entities that do not yet exist.
+
+Schema metadata stays in `waxprep.database.schema` and migration changes stay in the root Alembic stream described by [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). The application/domain contract must not import migration metadata. Migrations are not a runtime data access interface.
+
+## Session ownership and async use
+
+- The `AsyncEngine` and session factory have application/process lifetime and are created/disposed by the existing `PostgresDatabase` lifecycle through `CompositionRoot` and `ApplicationLifecycle`; never create an engine per request or per repository operation.
+- An adapter opens and closes a session within the bounded operation/unit of work supplied by its caller. Sessions do not escape the adapter or consumer boundary as persistent shared state.
+- An `AsyncSession` is mutable transaction state and is **not safe to share across concurrent asyncio tasks**. Use one session per task/unit of work; independent concurrent operations acquire independent sessions from the same factory.
+- Never use `async_scoped_session` as a default convenience. Its task-local lifecycle and `remove()` obligations add hidden state; use explicit ownership unless a demonstrated application requirement justifies it.
+- Database drivers and session APIs are absent from application/domain code. Do not stash a session in global state, a dependency singleton, a background job envelope, a schedule record or an ORM object returned to a caller.
+
+SQLAlchemy's official asyncio documentation specifically notes that `AsyncSession` is mutable, stateful and unsafe for concurrent tasks, recommending a separate session per task. This policy avoids a shared-session race; it does not decide transaction scope or retry semantics.
+
+## Composition, lifecycle and background processes
+
+The existing `CompositionRoot` selects concrete implementations, typed bundles carry only process-needed dependencies, and `ApplicationLifecycle` owns database start/stop. Do not add another dependency container, lifecycle manager, or database engine. Persistence adapters and contracts are selected and supplied through the existing composition mechanism when an authorized data use case exists.
+
+Application, worker and scheduler are independent entrypoints. Each process owns its own engine/pool if it needs persistence. A session never crosses a process boundary. Taskiq transports job envelopes; it is not a place for open database resources. The scheduler's `ScheduleStore` stays a scheduling-owned protocol; a future durable adapter can implement it without teaching recurrence/dispatch code about PostgreSQL.
+
+## Testing expectations
+
+- Unit-test application/domain behavior against a small fake implementation of the consumer-owned contract; keep those tests independent of SQLAlchemy and PostgreSQL.
+- Test concrete mapping, SQL statements and adapter behaviour with an appropriate database-adapter test. A fake engine proves local adapter behavior only.
+- Exercise SQLAlchemy/PostgreSQL behavior against PostgreSQL 18 and 19 for a real persistence adapter, including correct result conversion and clean async resource disposal. A test that skips without service URLs is not live-database evidence.
+- Keep contract semantics and integration behavior distinct: a fake can show an application depends only on the port, while a live database test proves the adapter actually honors it.
+
+No persistence adapter with product operations is being added in this stage because no such application data contract or schema is yet authorized. The existing schedule in-memory store remains volatile; don't describe it as database-backed.
+
+## Explicit deferrals
+
+| Concern | Owner |
+|---|---|
+| Product-specific entities, repositories and table definitions | The stage that authorizes each actual data domain and schema |
+| Atomic transactions across operations, isolation level, uniqueness, concurrency and retry/recovery guarantees | Stage 24 |
+| Student identity, tenant ownership and authorization predicates | Stage 25 |
+| Classification, encryption, privacy and access-control policy | Stage 26 |
+| Object/blob storage | Stage 27 |
+| Retention, deletion, backup, restore and disaster recovery | Stage 28 |
+| Conversation history and Student Notebook | Stages 33 and 35 |
+| CI Context Intelligence and Teacher behavior | Stages 34 and 39 |
+
+Stage 23's separation is necessary groundwork, not proof of persistence, a student database, durable scheduling, or production readiness.
+
+## Research and primary sources
+
+- Martin Fowler's [Repository pattern](https://martinfowler.com/eaaCatalog/repository.html) describes a collection-like mediator between domain and data mapping layers, and notes value when query construction is substantial or duplicated. It does not require a universal CRUD base class for every project.
+- Fowler's [Data Mapper pattern](https://martinfowler.com/eaaCatalog/dataMapper.html) describes moving data between object and relational representations while keeping them independent. SQLAlchemy's ORM already supplies object-relational mapping; add explicit conversion only for a real representation mismatch.
+- SQLAlchemy's [asyncio ORM guidance](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html) documents engine/sessionmaker use and that a single `AsyncSession` is not safe for concurrent asyncio tasks; the concurrency model is one session per task.
+- Microsoft Learn's [persistence-layer design guidance](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/infrastructure-persistence-layer-design) summarizes ports and provider-specific adapters, while also noting repositories are not mandatory and genericity is contextual. It is a secondary .NET example, not a WaxPrep implementation prescription.
+- Repository constraints in [`ENGINEERING-STANDARDS.md`](ENGINEERING-STANDARDS.md) require present consumers for abstractions and discourage speculative frameworks. The existing `ScheduleStore` protocol and `InMemoryScheduleStore` are the in-repository example.
