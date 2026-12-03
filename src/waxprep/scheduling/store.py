@@ -1,10 +1,12 @@
-"""Schedule persistence seam (Stage 20).
+"""Persistence contract for schedules, occurrences, claims and tombstones.
 
-The scheduler stores durable schedule state through this interface and never
-speaks to a database driver directly. That keeps the storage engine replaceable
-(PostgreSQL, Redis, an in-memory test double) without touching recurrence,
-dispatch or lifecycle code, and it keeps the "durable vs volatile" decision in
-the composition root rather than scattered through the runtime.
+The scheduler uses this interface rather than speaking to a database driver.
+Implementations may provide durable or volatile storage; durability is a declared
+property of each implementation, not a guarantee of this protocol. The current
+in-memory adapter is volatile and intended for development/testing. Composition
+selects the implementation and rejects a non-durable store in durable
+environments. This keeps storage replaceable without changing recurrence,
+dispatch or lifecycle behavior.
 
 The interface is deliberately *small and atomic*. The hard part of scheduling is
 not reading a row; it is the distributed handoff in

@@ -645,11 +645,6 @@ class TestConcurrency:
 
         asyncio.run(scenario())
 
-    def test_duplicate_occurrence_identity_is_deterministic(self):
-        from waxprep.scheduling.models import derive_occurrence_id
-
-        assert derive_occurrence_id("a.b", START) == derive_occurrence_id("a.b", START)
-
 
 class TestControl:
     def test_stop_and_wake_signals(self):

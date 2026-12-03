@@ -1,4 +1,4 @@
-"""Generic job-contributor extension point (Stage 19).
+"""Open-world job-contributor protocol.
 
 A component contributes its handlers to the worker/application registry through
 this interface. The background infrastructure never contains a hardcoded

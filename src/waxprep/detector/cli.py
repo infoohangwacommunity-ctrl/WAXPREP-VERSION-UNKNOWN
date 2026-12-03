@@ -12,7 +12,7 @@ from waxprep.detector import DEFAULT_SCAN_TARGETS, run_detection
 
 def main() -> int:
     """Run the detector CLI."""
-    parser = argparse.ArgumentParser(description="Universal Hardcoding Detector - Stage 08")
+    parser = argparse.ArgumentParser(description="Universal Hardcoding Detector")
     parser.add_argument(
         "targets",
         nargs="*",

@@ -1,5 +1,7 @@
 # WaxPrep Foundation Correction Report
 
+**Status:** Archived — superseded historical material; not current guidance.
+
 **Date:** 2026-11-23
 **Repository:** infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN
 **Branch:** main

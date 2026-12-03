@@ -1,5 +1,5 @@
 """
-Redaction - Stage 12
+Output redaction
 
 Defence-in-depth scrubbing for anything that leaves the process: logs, trace
 attributes, metric labels, error payloads, and diagnostics.

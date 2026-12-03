@@ -1,5 +1,7 @@
 # Environment Setup Guide — Stage 11
 
+**Status:** Active — procedural guidance.
+
 ## Overview
 
 WaxPrep runs in four environments using the same application binary.

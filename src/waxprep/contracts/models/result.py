@@ -1,4 +1,4 @@
-"""Typed operation results and error details (Stage 17).
+"""Typed operation results and safe error details.
 
 A discriminated union is used instead of guessing a variant from whichever
 fields happen to be present. The variants cover the four documented outcomes:
@@ -38,7 +38,7 @@ class ErrorDetail(ContractModel):
 
     @classmethod
     def from_error(cls, error: WaxPrepError) -> ErrorDetail:
-        """Translate a Stage 15 error without copying its message or context."""
+        """Translate a shared typed error without copying its message or context."""
         return cls(
             code=error.code,
             category=error.category,

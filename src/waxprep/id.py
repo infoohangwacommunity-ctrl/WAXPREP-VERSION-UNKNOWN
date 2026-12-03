@@ -1,29 +1,24 @@
-"""
-Wax ID - Reusable Internal Identity Generation
+"""Generate opaque UUID identifiers for internal entities.
 
-Stage 04 Foundation: Provides UUIDv7 based identity generation for system entities.
+``generate_id`` returns UUIDv7 strings when the optional ``uuid7`` package is
+available, providing time-ordered values; if that import is unavailable, it
+falls back to UUIDv4. Both outputs are standard UUID strings with no embedded
+student or business meaning. This helper does not attach identifiers to HTTP
+requests; request correlation IDs and tracing identifiers have separate owners.
 
-Design Principles:
-- UUIDv7 format (time-sortable, RFC 9562)
-- Standard UUID string representation
-- No semantic prefixes (no wax_, student_, message_, etc.)
-- Centralized generation - all components use this utility
-- No automatic attachment to HTTP requests
-- Entity IDs, request IDs, and trace IDs remain conceptually separate
+Example::
 
-Usage:
     from waxprep.id import generate_id
     entity_id = generate_id()
-    # Returns: "01936f4a-7b21-7c31-9e82-8a45d7c612ab"
 """
 
-# uuid7 may not be available on all Python versions
-# We try to import it, falling back to uuid4 if not available
+from __future__ import annotations
+
 from uuid import UUID
 
 
 def _fallback_uuid7() -> UUID:
-    """Fallback UUID generation using uuid4 when uuid7 is unavailable."""
+    """Return a UUIDv4 when the optional UUIDv7 implementation is unavailable."""
     import uuid as _uuid_mod
 
     return _uuid_mod.uuid4()
@@ -36,39 +31,16 @@ except ImportError:
 
 
 def generate_id() -> str:
-    """
-    Generate a new UUIDv7 identifier.
+    """Return a standard UUID string (UUIDv7, or UUIDv4 fallback).
 
-    Returns a time-sortable UUID string suitable for use as an internal
-    identifier for system entities (messages, conversations, requests,
-    context records, jobs, events, etc.).
-
-    The ID contains no student information, category, role, or business
-    meaning. It is purely a technical identifier.
-
-    Returns:
-        str: Standard UUID string format (e.g., "01936f4a-7b21-7c31-9e82-8a45d7c612ab")
-
-    Example:
-        >>> id = generate_id()
-        >>> len(id)
-        36
-        >>> '-' in id
-        True
+    The identifier carries no student data or business meaning. UUIDv7 values
+    are time-sortable; the UUIDv4 fallback is not time-ordered.
     """
     return str(uuid7())
 
 
 def is_valid_id(id_string: str) -> bool:
-    """
-    Validate that a string is a properly formatted UUID.
-
-    Args:
-        id_string: String to validate
-
-    Returns:
-        bool: True if valid UUID format, False otherwise
-    """
+    """Return whether ``id_string`` can be parsed as a standard UUID."""
     try:
         UUID(id_string)
         return True

@@ -1,4 +1,4 @@
-"""Independent scheduler entrypoint (Stage 20).
+"""Independent scheduler process entrypoint.
 
 This module is an outer entrypoint, like ``main.py`` and ``worker.py``. It may
 import composition; the scheduling package does not.
@@ -6,9 +6,9 @@ import composition; the scheduling package does not.
 The scheduler is a **third** process with its own lifecycle, not a mode of the
 application or the worker:
 
-* it decides *when* work is due and hands it to Stage 19 for execution;
+* it decides *when* work is due and hands it to background execution;
 * it does not accept HTTP requests and does not execute the work itself;
-* it uses the Stage 18 composition root and the Stage 16 lifecycle rather than
+* it uses composition and the lifecycle manager rather than
   creating another lifecycle or dependency container.
 
 Startup is ordered so no occurrence is claimed before the submission boundary it
@@ -18,12 +18,12 @@ depends on is ready:
 2. ``composition``    — the scheduler bundle (store, manager, runtime, background);
 3. ``store``           — schedule store started (connection/schema in a durable adapter);
 4. ``materials``       — contributed schedules reconciled against it (idempotent);
-5. ``background``      — Stage 19 submission boundary started;
-6. ``loop``            — the scheduling poll loop started through the Stage 16
+5. ``background``      — background submission boundary started;
+6. ``loop``            — the scheduling poll loop started through the lifecycle
    supervisor, so it has an owner and a bounded, recorded termination.
 
 On stop the loop is cancelled first, then the submission boundary is closed, then
-the store, then composition — reverse acquisition order, via Stage 16.
+the store, then composition — reverse acquisition order, via the lifecycle manager.
 """
 
 from __future__ import annotations
@@ -195,7 +195,7 @@ class Scheduler:
                 initialize=lambda: _start_background(state),
                 release=lambda: _stop_background(state),
                 depends_on=("composition",),
-                description="Stage 19 submission boundary startup and shutdown",
+                description="Background submission boundary startup and shutdown",
             )
         )
         lifecycle.register(

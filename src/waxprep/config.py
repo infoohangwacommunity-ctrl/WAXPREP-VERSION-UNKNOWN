@@ -220,7 +220,7 @@ class Settings(BaseSettings):
         description="Application log level. One of: DEBUG, INFO, WARNING, ERROR, CRITICAL.",
     )
 
-    # ── Stage 12: secret-typed inputs ────────────────────────────────────────
+    # ── Secret-typed inputs ───────────────────────────────────────────────────
     # SecretStr keeps values out of repr(), model_dump() and logging. There is
     # deliberately no default: a missing credential must fail loudly, not
     # silently fall back. No component requires one yet, so it is optional.
@@ -232,7 +232,7 @@ class Settings(BaseSettings):
         ),
     )
 
-    # ── Stage 14: telemetry (disabled by default) ────────────────────────────
+    # ── Optional telemetry configuration ─────────────────────────────────────
     telemetry_enabled: bool = Field(
         default=False,
         description="Enable OpenTelemetry export. Disabled by default; no-op when off.",

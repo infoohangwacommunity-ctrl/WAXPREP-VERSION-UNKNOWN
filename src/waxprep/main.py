@@ -1,33 +1,19 @@
-"""
-Main Application - Stages 01-20
-Thin ASGI entrypoint for a typed, failure-safe application.
+"""ASGI application entrypoint and HTTP boundary.
 
-Assembly is delegated to the Stage 18 composition root; the Stage 16 lifecycle
-owns initialization, rollback and reverse-order cleanup. This module owns the
-HTTP boundary: routes, middleware, exception handlers, health checks and the
-application factory. Stages 19 and 20 run as separate processes and are not
-imported here.
+Composition selects and assembles the application dependency graph. The
+lifecycle manager owns initialization, rollback, readiness, shutdown and
+resource release. This module owns HTTP routes, middleware, exception handlers,
+health checks and the application factory. Worker and scheduler entrypoints run
+as separate processes and are not imported here.
 
-Readiness is evaluated against the adapters the composition root selected, not
-a fixed adapter catalogue; see ``_readiness_failure_reason``.
-
-Includes:
-- One authoritative lifecycle state per application instance
-- Ordered, dependency-aware component initialization
-- Reverse-order cleanup with failure isolation and cancellation safety
-- Composition-root assembly via Stage 18
-- Owned background-task supervision
-- Request correlation ID middleware
-- Global exception handlers
-- Lifecycle-aware health endpoints
-- Structured logging with structlog
+Readiness is evaluated against the adapters selected by composition, not a
+fixed adapter catalogue; see ``_readiness_failure_reason``.
 
 Application-instance state lives on ``app.state`` (``app_state``, ``lifecycle``,
-``supervisor``, ``composition_root``). ``get_app()`` returns the default process
-instance used by Uvicorn; ``create_app()`` builds independent instances for
-tests and embedding.
-``_app_state`` is a compatibility alias to the default instance's state only; it
-does not decide request handling, readiness or cleanup.
+``supervisor`` and ``composition_root``). ``get_app()`` returns the default
+process instance used by Uvicorn; ``create_app()`` builds independent instances
+for tests and embedding. ``_app_state`` is a compatibility alias to the default
+instance's state only; it does not decide request handling, readiness or cleanup.
 """
 
 from __future__ import annotations
@@ -61,7 +47,7 @@ from waxprep.observability.logging import configure_logging
 from waxprep.observability.metrics import metrics
 from waxprep.observability.telemetry import route_template
 
-# Logging is configured once from validated settings (Stage 13). This is an
+# Logging is configured once from validated settings. This is an
 # explicit call rather than an import side effect so CLI entry points, tests
 # and future workers share one contract. It creates no lifecycle resources.
 configure_logging(

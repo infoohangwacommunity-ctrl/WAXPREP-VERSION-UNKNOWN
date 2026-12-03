@@ -1,5 +1,7 @@
 # Stage 03 Package Boundaries
 
+**Status:** Archived — superseded historical material; not current guidance.
+
 ## Overview
 
 Stage 03 introduces four new packages:

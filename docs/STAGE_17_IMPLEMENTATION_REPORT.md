@@ -1,5 +1,7 @@
 # Stage 17 Implementation Report — Internal Communication Contracts
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 **Base:** `be2f740` (main).
 **Scope:** contract-first typed communication machinery, schema publication,
 validation, versioning/compatibility, testing and enforcement.

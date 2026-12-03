@@ -1,4 +1,4 @@
-"""Background execution infrastructure (Stage 19).
+"""Background execution infrastructure.
 
 Responsibilities:
 

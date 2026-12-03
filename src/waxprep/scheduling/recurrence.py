@@ -1,4 +1,4 @@
-"""Time-based recurrence calculation (Stage 20).
+"""Time-based recurrence calculation.
 
 Pure functions. Given a schedule definition and an absolute UTC instant, compute
 the next occurrence. Nothing here reads the wall clock, the store or a broker, so

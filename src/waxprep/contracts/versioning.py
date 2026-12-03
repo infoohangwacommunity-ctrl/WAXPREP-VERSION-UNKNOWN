@@ -1,4 +1,4 @@
-"""Contract identity, semantic versions and compatibility rules (Stage 17).
+"""Contract identity, semantic versions and compatibility rules.
 
 Published contracts use ``name.major.minor.patch`` identity:
 

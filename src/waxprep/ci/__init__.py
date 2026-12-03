@@ -1,4 +1,4 @@
-"""Stage 10 — Continuous Integration (CI).
+"""CI acceptance, inventory and workflow-audit tooling.
 
 Development-time only. This package records what each workflow job actually
 did, decides acceptance from that evidence, validates required reports and

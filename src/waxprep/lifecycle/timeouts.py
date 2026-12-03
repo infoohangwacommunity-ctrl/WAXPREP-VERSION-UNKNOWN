@@ -1,4 +1,4 @@
-"""Central lifecycle timeout policy (Stage 16).
+"""Central lifecycle timeout policy.
 
 Timeouts are defined once and validated here instead of being scattered as
 arbitrary literals through startup and shutdown code. Every value is a positive,

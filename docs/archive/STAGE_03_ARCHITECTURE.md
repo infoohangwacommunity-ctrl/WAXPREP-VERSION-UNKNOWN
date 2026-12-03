@@ -1,5 +1,7 @@
 # Stage 03 Architecture Guide
 
+**Status:** Archived — superseded historical material; not current guidance.
+
 > **Philosophy reminder:** We are creating *land*, not a *finished house*. The architecture should leave room for discovery while preventing accidental tight coupling.
 
 ## Current State (Stage 03 Completed)

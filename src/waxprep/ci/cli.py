@@ -1,4 +1,4 @@
-"""Stage 10 CI CLI.
+"""CI evidence, inventory, impact and workflow-audit command-line interface.
 
 Usage:
     python -m waxprep.ci.cli record --job quality-gate --class blocking \
@@ -49,7 +49,7 @@ _GH_TIMEOUT_SECONDS = 60
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="WaxPrep continuous integration (Stage 10)")
+    parser = argparse.ArgumentParser(description="WaxPrep CI evidence and acceptance")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     record = subparsers.add_parser("record", help="Record one job's evidence")
@@ -473,7 +473,7 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the Stage 10 CI CLI and return its exit status."""
+    """Run the CI evidence and acceptance CLI and return its exit status."""
     return _run(_parser().parse_args(argv))
 
 

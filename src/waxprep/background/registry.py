@@ -1,8 +1,8 @@
-"""Open-world background job registration and dispatch (Stage 19).
+"""Open-world background job registration and dispatch.
 
 A component registers a typed handler under a stable task identity. The
 background infrastructure dispatches by ``MessageEnvelope.message_type`` and
-validates the complete Stage 17 envelope before invoking the handler; it never
+validates the complete typed message envelope before invoking the handler; it never
 contains a fixed list of WaxPrep business jobs.
 """
 

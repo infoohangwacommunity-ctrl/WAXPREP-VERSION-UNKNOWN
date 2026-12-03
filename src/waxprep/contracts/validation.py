@@ -1,4 +1,4 @@
-"""Runtime validation and controlled JSON serialization (Stage 17).
+"""Runtime validation and bounded JSON serialization.
 
 Rules enforced at every contract boundary:
 

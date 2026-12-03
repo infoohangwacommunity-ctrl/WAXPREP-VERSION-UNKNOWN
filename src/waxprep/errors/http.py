@@ -1,11 +1,10 @@
 """
-HTTP Error Boundary - Stage 15
+HTTP error translation boundary
 
 The only place internal error meaning becomes an HTTP response. Business logic
 stays out of exception handlers; they translate and report, nothing more.
 
-Public contract (deliberately unchanged from the Stage 01-11 foundation so
-existing clients and tests keep working):
+Public error response contract for clients:
 
     4xx/5xx  {"detail": "<safe summary>", ...}
     500      {"detail": "Internal server error",

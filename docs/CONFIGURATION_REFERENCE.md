@@ -1,5 +1,7 @@
 # WaxPrep Configuration Reference — Stage 11
 
+**Status:** Active — authoritative guidance.
+
 ## Overview
 
 WaxPrep uses a single validated configuration model defined in `src/waxprep/config.py`.

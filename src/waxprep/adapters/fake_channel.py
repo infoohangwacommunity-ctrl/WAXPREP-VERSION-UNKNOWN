@@ -1,13 +1,14 @@
-"""
-Fake Channel Adapter - Stage 02
-ONLY for testing registry. NOT a real channel implementation.
+"""Fake channel adapter selected by the foundation composition for development.
+
+It provides deterministic placeholder behavior for local use and tests; it is
+not a real messaging-channel integration.
 """
 
 from typing import Any
 
 
 class FakeChannelAdapter:
-    """Fake channel adapter. Proves registry architecture works."""
+    """Deterministic fake channel for foundation composition and tests."""
 
     name = "fake"
 

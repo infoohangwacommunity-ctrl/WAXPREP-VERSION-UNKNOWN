@@ -1,4 +1,4 @@
-"""Contract schema CLI (Stage 17).
+"""Contract schema generation, drift-check and compatibility CLI.
 
 Commands:
 

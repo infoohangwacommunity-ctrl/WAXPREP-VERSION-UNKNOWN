@@ -1,5 +1,7 @@
 # Lifecycle Testing (Stage 16)
 
+**Status:** Active — procedural guidance.
+
 How lifecycle correctness is proven. Line coverage alone is explicitly not
 accepted as evidence.
 

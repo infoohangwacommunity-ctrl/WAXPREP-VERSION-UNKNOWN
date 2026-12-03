@@ -1,4 +1,4 @@
-# Quality Gate Integration for Universal Hardcoding Detector (Stage 08)
+# Quality Gate Integration for the Universal Hardcoding Detector
 #
 # This module provides integration with the existing WaxPrep Quality Gate.
 #

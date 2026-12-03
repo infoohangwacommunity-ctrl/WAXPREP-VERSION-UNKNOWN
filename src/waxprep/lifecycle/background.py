@@ -1,8 +1,8 @@
-"""Owned background-task supervision (Stage 16).
+"""Owned supervision for lifecycle-managed asyncio background tasks.
 
-WaxPrep has no production background services yet. This is the ownership
-boundary future services must use so they never call ``asyncio.create_task``
-without an owner.
+No product background services are registered today. This is the ownership
+boundary any such task must use so it cannot outlive its lifecycle owner.
+
 
 Design notes:
 

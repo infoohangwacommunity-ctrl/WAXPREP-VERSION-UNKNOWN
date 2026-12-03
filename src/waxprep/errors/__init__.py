@@ -1,4 +1,4 @@
-"""WaxPrep error taxonomy and retry policy (Stage 15).
+"""Shared typed error taxonomy and bounded retry policy.
 
 Pure package: standard library only. Outer layers translate their vendor and
 framework exceptions into these types at their own boundaries.

@@ -1,5 +1,7 @@
 # Contract Evolution and Compatibility (Stage 17)
 
+**Status:** Active — authoritative guidance.
+
 ---
 
 ## 1. Identity

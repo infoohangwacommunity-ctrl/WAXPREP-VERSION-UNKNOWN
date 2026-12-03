@@ -1,4 +1,4 @@
-"""Explicit application lifecycle orchestration (Stage 16).
+"""Explicit application lifecycle orchestration.
 
 The manager owns one lifecycle execution at a time for one application instance.
 It coordinates four phases:

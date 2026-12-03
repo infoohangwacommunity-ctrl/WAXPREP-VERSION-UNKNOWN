@@ -1,4 +1,4 @@
-"""Typed application dependency bundles (Stage 18).
+"""Typed dependency bundles for the application, worker and scheduler entrypoints.
 
 Bundles are small, purpose-specific and use concrete Python types — never a
 string-keyed dictionary or one enormous global container. The application bundle
@@ -85,7 +85,7 @@ class SchedulerDependencies:
     """Scheduler-scope dependencies assembled by the composition root.
 
     The scheduler process receives only what it needs to decide *when* work is
-    due and to hand it to Stage 19. It does not inherit the HTTP application, the
+    due and hand it to background execution. It does not inherit the HTTP application, the
     worker's job registry, FastAPI, middleware or request handlers, and it does
     not own a second lifecycle or composition mechanism.
     """

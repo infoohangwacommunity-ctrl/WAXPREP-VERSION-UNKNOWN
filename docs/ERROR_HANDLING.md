@@ -1,5 +1,7 @@
 # Error Handling and Exception Architecture (Stage 15)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** Error taxonomy, propagation and ownership, public HTTP mapping, retry policy.
 **Does not cover:** Logging implementation (see `OBSERVABILITY_AND_LOGGING.md`).
 

@@ -1,4 +1,4 @@
-"""Contract failures integrated with the Stage 15 error taxonomy (Stage 17).
+"""Typed contract failures integrated with the shared error taxonomy.
 
 A contract failure is not a new error universe: it is a bounded category with a
 stable code, a retryability decision and a safe public message. The distinction

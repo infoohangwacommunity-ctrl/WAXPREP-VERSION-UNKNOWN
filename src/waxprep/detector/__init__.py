@@ -1,11 +1,11 @@
 # Universal Hardcoding Detection System
 #
-# Stage 08 — Independent, deterministic source-code detection system
+# Independent, deterministic source-code detection system
 # that identifies prohibited hardcoded conversational behavior.
 #
 # This detector investigates HOW source code makes decisions about
 # student messages, not just what words appear in the code.
-"""Universal Hardcoding Detection System — Stage 08."""
+"""Deterministic source scanner for prohibited hardcoded conversational behavior."""
 
 from __future__ import annotations
 

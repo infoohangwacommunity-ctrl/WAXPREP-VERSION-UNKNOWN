@@ -1,5 +1,5 @@
 """
-Observability Middleware - Stages 13-14
+HTTP request tracing, timing and bounded metrics middleware
 
 Times every request, binds trace/span IDs into the logging context, and records
 bounded metrics. It runs *outside* the request-ID middleware's concerns and adds

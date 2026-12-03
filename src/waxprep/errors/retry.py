@@ -1,5 +1,5 @@
 """
-Retry Policy - Stage 15
+Bounded retry policy
 
 A single, bounded, cancellation-aware retry policy.
 

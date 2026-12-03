@@ -1,4 +1,4 @@
-"""Stage 09 supply-chain CLI.
+"""Dependency security and supply-chain command-line interface.
 
 Usage:
     python -m waxprep.supplychain.cli check [--root .] [--format summary|json]
@@ -28,9 +28,7 @@ DEFAULT_SBOM_PATH = Path("artifacts") / "waxprep-sbom.cdx.json"
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="WaxPrep dependency and supply-chain security (Stage 09)"
-    )
+    parser = argparse.ArgumentParser(description="WaxPrep dependency and supply-chain security")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     def add_common(subparser: argparse.ArgumentParser) -> None:

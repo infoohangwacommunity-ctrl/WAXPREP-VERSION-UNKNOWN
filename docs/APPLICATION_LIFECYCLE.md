@@ -1,5 +1,7 @@
 # Application Lifecycle Architecture (Stage 16)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** Startup, resource ownership, shutdown, cancellation and lifecycle reliability.
 **Does not cover:** Request-level retries (see `ERROR_HANDLING.md`) or telemetry configuration details (see `OBSERVABILITY_AND_LOGGING.md`).
 

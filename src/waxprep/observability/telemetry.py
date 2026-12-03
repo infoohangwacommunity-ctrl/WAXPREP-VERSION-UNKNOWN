@@ -1,5 +1,5 @@
 """
-Observability and Metrics - Stage 14
+OpenTelemetry tracing and metrics
 
 Portable telemetry: OpenTelemetry API/SDK with OTLP export. The application
 emits standard signals and stays vendor-neutral; the backend is a deployment

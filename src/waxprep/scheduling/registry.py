@@ -1,10 +1,10 @@
-"""Open-world schedule registration and management (Stage 20).
+"""Open-world schedule contribution and management.
 
 Two operations are deliberately separate, because they are not the same thing:
 
 * **Contributing** a schedule *capability* — a component implements
   ``ScheduleContributor`` and, during composition, declares the schedules it
-  offers. Like Stage 19's ``JobContributor``, this is how the scheduler stays open
+  offers. Like the background ``JobContributor``, this is how the scheduler stays open
   to future components without any central catalogue of business schedules.
 * **Creating / changing** an individual persisted schedule — done at runtime
   through ``ScheduleManager``, which is also how contributed schedules are

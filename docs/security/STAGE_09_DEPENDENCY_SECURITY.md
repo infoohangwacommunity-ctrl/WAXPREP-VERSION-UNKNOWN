@@ -1,5 +1,7 @@
 # Stage 09 — Dependency and Supply-Chain Security
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 > **Scope:** the external software WaxPrep depends on, and the integrity of the
 > process that brings it into the application. It is separate from Stage 08,
 > which inspects WaxPrep's own source for prohibited patterns.

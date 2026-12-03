@@ -1,4 +1,4 @@
-"""CycloneDX SBOM generation for Stage 09.
+"""CycloneDX software bill of materials generation.
 
 The SBOM is generated from the resolved runtime closure in ``uv.lock``, not
 from the installed environment, so it describes the dependency set CI approved.

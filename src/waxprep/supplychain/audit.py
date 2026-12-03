@@ -1,4 +1,4 @@
-"""pip-audit integration for Stage 09.
+"""pip-audit invocation and structured-result parsing.
 
 pip-audit remains the single blocking vulnerability scanner. This module only
 runs it and parses its JSON report; exception decisions are made by the gate

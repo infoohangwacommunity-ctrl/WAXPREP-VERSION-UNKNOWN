@@ -1,6 +1,6 @@
 # Phase 9 — Exploration Registry and Orchestration
 
-**Status:** Experimental engines and reviewed targets; integrated into required Phase 10 per-commit CI lanes. Atheris orchestration has an end-to-end local smoke result. The Mutmut adapter's exact end-to-end local campaign remains constrained by the small coding workspace; its per-commit CI campaign is independently validated by the Phase 10 evidence policy and GitHub acceptance.  
+**Status:** Active — Experimental engines and reviewed targets; integrated into required Phase 10 per-commit CI lanes. Atheris orchestration has an end-to-end local smoke result. The Mutmut adapter's exact end-to-end local campaign remains constrained by the small coding workspace; its per-commit CI campaign is independently validated by the Phase 10 evidence policy and GitHub acceptance.  
 **Scope:** A small shared run contract and explicit in-process registry for the reviewed Phase 6 mutmut and Phase 8 Atheris pilots.
 
 ## Research and design decision
@@ -77,4 +77,4 @@ Other local verification: `tests/unit/test_exploration_registry.py` (including a
 
 The test suite does not require either optional engine just to import or unit-test the registry. The registry remains an explicit local/CI orchestration component: it does not auto-load third-party packages, run engines concurrently, or compare engine-native metrics. Phase 10 supplies event-driven workflow scheduling, lane policies, artifact transport and independent evidence validation around this engine contract. The runner adapters and capabilities remain bounded to reviewed targets and recorded versions; installing the opt-in extras is required for actual campaigns.
 
-**Outstanding acceptance evidence:** run `mutmut --target core-pure` through `scripts/exploration_pilot.py` on a host with enough disk for the isolated dev+mutation environment; confirm its envelope and native report. Until then, treat Phase 9's Atheris adapter as demonstrated and the Mutmut adapter as locally unverified end-to-end, despite its unit-level status mapping and Phase 6 pilot evidence.
+**Historical local follow-up limitation:** the original authoring workspace could not provision the isolated Mutmut environment within its 1 GiB storage ceiling, so that local orchestration run produced no result. This is not a pending CI acceptance requirement: the adapter/target now runs in the required Phase 10 lanes, whose exact-run evidence is validated under [`CI_ACCEPTANCE_POLICY.md`](CI_ACCEPTANCE_POLICY.md). Do not use the failed local attempt to imply that current CI acceptance is unverified.

@@ -2,7 +2,7 @@
 
 > **⚠️ HISTORICAL SNAPSHOT — Not current implementation guidance**
 >
-> **Status:** Research / Planning  
+> **Status:** Archived — superseded historical material; not current guidance.
 > **Date:** 2026-11-18  
 > **Branch:** main  
 >

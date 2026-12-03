@@ -1,5 +1,7 @@
 # CI Security
 
+**Status:** Active — authoritative guidance.
+
 The CI workflow is part of the security boundary: whoever can change it can
 change what "accepted" means. This document records the controls and the
 reasoning behind them.

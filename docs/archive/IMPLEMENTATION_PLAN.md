@@ -1,5 +1,7 @@
 # WaxPrep Foundation Upgrades - Implementation Plan (Stage 01-02)
 
+**Status:** Archived — superseded historical material; not current guidance.
+
 > **⚠️ HISTORICAL — Completed Stage 01–02 plan**
 >
 > This plan tracked the Stage 01–02 foundation upgrades. That work is complete. Treat this as a historical record, not current guidance.

@@ -1,4 +1,4 @@
-"""Secret safety primitives (Stage 12).
+"""Secret-handling and output-redaction primitives.
 
 Pure package: standard library only, no vendor SDKs. Vendor secret stores are
 wired in outer layers; this package only guarantees that values which do reach

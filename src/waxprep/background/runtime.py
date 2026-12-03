@@ -1,4 +1,4 @@
-"""Application-facing background runtime boundary (Stage 19).
+"""Application-facing background submission boundary.
 
 Components submit work through ``BackgroundRuntime.submit`` without importing
 Taskiq, a broker package or a worker implementation. The runtime adapter owns

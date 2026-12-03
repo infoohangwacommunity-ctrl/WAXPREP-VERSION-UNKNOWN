@@ -1,5 +1,7 @@
 # Stage 18 Implementation Report — Dependency Injection and Composition
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 **Base:** `6ef9085` (main).
 **Scope:** explicit typed composition, provider graph, lifetimes, typed bundles,
 registry implementation selection and Stage 16 integration.

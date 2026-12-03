@@ -1,5 +1,7 @@
 # Living Specification — Universal Hardcoding Detection Rules
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 > This specification defines the enforceable architectural principles for the
 > Universal Hardcoding Detection System (Stage 08). Each rule describes
 > structural and behavioral anti-patterns, not individual words.

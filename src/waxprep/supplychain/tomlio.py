@@ -1,4 +1,4 @@
-"""Strict TOML helpers for Stage 09 supply-chain data.
+"""Strict TOML readers for supply-chain policy and lockfile data.
 
 The supply-chain gate reads ``uv.lock`` and its own policy files. Both are
 TOML, so the gate uses the standard library and adds no dependency of its own.

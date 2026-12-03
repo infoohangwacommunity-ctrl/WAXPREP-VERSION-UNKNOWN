@@ -1,4 +1,4 @@
-"""Standard communication envelope (Stage 17).
+"""Versioned communication envelope for asynchronous and independently deployed boundaries.
 
 The envelope is used where durable, asynchronous or independently deployed
 communication needs identity and lifecycle metadata. Ordinary same-process

@@ -1,4 +1,4 @@
-"""Typed communication data models (Stage 17)."""
+"""Typed, immutable communication data models."""
 
 from waxprep.contracts.models.base import ContractModel, FrozenDict, FrozenJSON
 from waxprep.contracts.models.result import (

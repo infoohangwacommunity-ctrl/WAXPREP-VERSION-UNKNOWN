@@ -1,6 +1,6 @@
-"""Application lifecycle wiring for the composition root (Stage 18).
+"""Application lifecycle wiring for the composition root.
 
-The composition root owns assembly; Stage 16 owns initialization and release.
+The composition root owns assembly; the lifecycle manager owns initialization and release.
 This module connects them without creating a second lifecycle manager:
 
 * ``configuration`` logs the validated non-secret identity;
@@ -152,7 +152,7 @@ def register_application_components(
     supervisor: BackgroundTaskSupervisor,
     root: CompositionRoot,
 ) -> None:
-    """Register the application component graph with the Stage 16 lifecycle."""
+    """Register the application component graph with the lifecycle manager."""
     lifecycle.register(
         LifecycleComponent(
             name="configuration",

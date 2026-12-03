@@ -196,6 +196,13 @@ Markdown document under `docs/` (including archived and review records, except
 the index itself) is registered in `docs/README.md` with a recognized role.
 The repository inventory may therefore report `doc-link-check` for Markdown.
 
+Every indexed document also needs a header `Status` label consistent with its
+index role: active/supporting status for authoritative or procedural guidance,
+Historical for historical records, Archived for archived material, and
+non-authoritative for reviews. The check catches missing status metadata and
+obvious role/status disagreement; reviewers still decide whether the label is
+truthful.
+
 The check is intentionally bounded: it does not fetch external URLs, validate
 heading fragments, prove that prose agrees with implementation, or evaluate
 whether a role is substantively correct. Human review remains responsible for

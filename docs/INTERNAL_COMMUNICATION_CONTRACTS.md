@@ -1,5 +1,7 @@
 # Internal Communication Contracts (Stage 17)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** contract identity, typed interfaces, DTOs, envelopes, validation,
 serialization, schema publication, compatibility and error mapping.
 **Does not cover:** transport infrastructure (queues, brokers, RPC), concrete

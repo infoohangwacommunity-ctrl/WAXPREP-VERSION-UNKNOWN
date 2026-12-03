@@ -1,5 +1,7 @@
 # Operations Runbook
 
+**Status:** Active — procedural guidance.
+
 **Audience:** whoever is on call. Assumes no deep knowledge of the codebase.
 **Companion documents:** `OBSERVABILITY_AND_LOGGING.md`, `SECURITY_AND_SECRETS.md`, `ERROR_HANDLING.md`.
 

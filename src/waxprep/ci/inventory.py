@@ -1,4 +1,4 @@
-"""Stage 10 — repository inventory and verification classification (Phase 2).
+"""Tracked repository inventory and verification classification.
 
 Every tracked file is enumerated from Git and assigned one or more verification
 methods by a *registration* mechanism, not a hardcoded extension chain. A file

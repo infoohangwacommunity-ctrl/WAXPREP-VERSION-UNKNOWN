@@ -1,4 +1,4 @@
-"""Typed component capability protocols (Stage 17).
+"""Typed component capability protocols for communication boundaries.
 
 These are *generic* communication capabilities, not concrete Tutor, Judge or
 Notebook interfaces. They deliberately do not duplicate the existing

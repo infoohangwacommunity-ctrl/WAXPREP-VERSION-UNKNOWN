@@ -1,5 +1,7 @@
 # Lifecycle Operations (Stage 16)
 
+**Status:** Active — authoritative guidance.
+
 Operational behaviour for startup failure, cancellation, shutdown and diagnosis.
 Companion documents: `APPLICATION_LIFECYCLE.md`, `OPERATIONS_RUNBOOK.md`.
 

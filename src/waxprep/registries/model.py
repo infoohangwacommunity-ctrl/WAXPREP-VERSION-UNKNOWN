@@ -2,8 +2,8 @@
 Model registry
 Registry for model adapters. NO import-time side effects.
 
-Fake adapter source of truth: src/waxprep/adapters/fake_model.py
-Register via register_defaults() method explicitly, not at import time.
+Fake adapter implementation: ``waxprep.adapters.fake_model``. Registration
+is explicit; importing this module has no side effects.
 """
 
 from typing import Protocol, runtime_checkable
@@ -37,7 +37,7 @@ class ModelRegistry(BaseRegistry):
     def register_defaults(self) -> None:
         """Legacy convenience for the fake adapter.
 
-        Production composition (Stage 18) selects adapters in
+        Production composition selects adapters in
         ``waxprep.composition`` and registers them explicitly. This method is
         retained for the foundation tests and older embedding code; new code
         should not use it as an implementation-selection mechanism.

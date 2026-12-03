@@ -54,7 +54,7 @@ finding, not a note.
       `tests/README.md` is updated.
 - [ ] Source docstrings describe current responsibilities; a stage number is historical context, not the module's current contract.
 - [ ] No comment describes removed behaviour or obsolete package ownership.
-- [ ] `python scripts/check_documentation.py` passes: local Markdown links and the complete docs index are checked. Commands and config examples match the code.
+- [ ] `python scripts/check_documentation.py` passes: local Markdown links, complete docs index, and status metadata against each index role are checked. Commands and config examples match the code.
 - [ ] No truth-label violation: a protocol/seam is not described as a shipped
       capability; a bounded guarantee states its scope.
 

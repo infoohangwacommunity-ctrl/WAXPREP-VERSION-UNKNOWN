@@ -1,4 +1,4 @@
-"""Injected time source (Stage 20).
+"""Injected time source for scheduling and lease evaluation.
 
 Recurrence, lease expiry and misfire detection are all functions of "now". To
 test them without sleeping or patching the global clock, the runtime reads time

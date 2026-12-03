@@ -1,8 +1,8 @@
-"""Typed scheduling failures (Stage 20).
+"""Typed scheduling failures.
 
 Codes occupy the ``WAX-8xxx`` band so scheduling failures are distinguishable
 from background-execution failures (``WAX-7xxx``). Every error carries a bounded
-category and retryability from the Stage 15 taxonomy, so callers never have to
+category and retryability from the shared error taxonomy, so callers never have to
 classify a scheduling failure by string matching.
 """
 

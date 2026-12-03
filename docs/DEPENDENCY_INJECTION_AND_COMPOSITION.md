@@ -1,5 +1,7 @@
 # Dependency Injection and Composition (Stage 18)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** application assembly, typed dependency graph, lifetimes, composition
 root, constructor/factory injection and lifecycle integration.
 **Does not cover:** product components (Tutor, Judge, Notebook, Context

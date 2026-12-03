@@ -1,7 +1,6 @@
-"""Scheduling contract models (Stage 20).
+"""Schedule definitions, state and occurrence contract models.
 
-These are frozen, strict, self-validating value objects — the scheduling
-equivalent of the Stage 17 contract models, but kept inside the scheduling
+These are frozen, strict, self-validating value objects — strict immutable value objects for scheduling infrastructure, but kept inside the scheduling
 package because they describe infrastructure state rather than a wire message
 payload. They are independent of any scheduling provider, storage engine or
 broker:
@@ -20,7 +19,7 @@ A schedule is identified by an id derived from its unique name, so re-registerin
 the same schedule updates it in place instead of creating a duplicate.
 
 Fields are frozen and every instant is normalised to UTC on construction.
-``ScheduleTarget.payload`` is opaque JSON object data; it is handed to Stage 19 as
+``ScheduleTarget.payload`` is opaque JSON object data; it is handed to background execution as
 the ``parameters`` of
 :class:`waxprep.contracts.models.schedule.ScheduledInvocation`, so a declared target
 is actually delivered without the scheduler learning any business shape.
@@ -57,7 +56,7 @@ _SCHEDULE_NAMESPACE = UUID("d1b6c1c4-8c6e-4b8b-9a0e-9d8f3a2c7e11")
 def evolve[ModelT: BaseModel](model: ModelT, /, **changes: Any) -> ModelT:
     """Return a validated copy of ``model`` with ``changes`` applied.
 
-    ``model_copy(update=...)`` is forbidden here (and by the Stage 08 contract
+    ``model_copy(update=...)`` is forbidden here (and by the repository contract
     check) because it skips validation. Dumping and re-validating keeps every
     schedule occurrence inside the contract boundary: a state transition can
     never produce a record that a fresh load would reject.
@@ -133,7 +132,7 @@ class OccurrenceStatus(StrEnum):
     """Lifecycle state of one occurrence, ordered to make recovery explicit.
 
     ``CLAIMED``    — a scheduler owns it and is attempting dispatch.
-    ``DISPATCHED`` — Stage 19 accepted the message. Terminal.
+    ``DISPATCHED`` — background execution accepted the message. Terminal.
     ``FAILED``     — dispatch raised. Reclaimable after its lease expires.
     ``SKIPPED``    — policy suppressed it (overlap/misfire/expired). Terminal.
     """
@@ -207,7 +206,7 @@ class ScheduleDefinition(BaseModel):
 
 
 class ScheduleTarget(BaseModel):
-    """The Stage 19 task a due occurrence is handed to.
+    """The background task to which a due occurrence is handed.
 
     ``task_name`` is the ``MessageEnvelope.message_type`` the background registry
     dispatches on. ``payload`` is a JSON *object* of task parameters; it is
@@ -230,7 +229,7 @@ class ScheduleTarget(BaseModel):
         return value
 
     def to_payload(self, *, schedule_name: str, scheduled_for: datetime) -> ScheduledInvocation:
-        """Build the validated Stage 19 payload for one occurrence."""
+        """Build the validated scheduled-invocation payload for one occurrence."""
         return ScheduledInvocation(
             schedule_name=schedule_name,
             scheduled_for=scheduled_for,

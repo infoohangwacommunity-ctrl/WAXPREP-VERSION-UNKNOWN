@@ -1,4 +1,4 @@
-"""Independent background worker entrypoint (Stage 19).
+"""Independent background worker process entrypoint.
 
 This module is an outer entrypoint, like ``main.py``. It may import composition;
 the background infrastructure package does not depend on composition.
@@ -7,8 +7,8 @@ The worker is not a second FastAPI application and does not create a second
 lifecycle/DI system. It:
 
 1. loads validated settings;
-2. assembles a worker-specific bundle through the Stage 18 composition root;
-3. starts the selected Taskiq broker/runtime through a Stage 16 lifecycle component;
+2. assembles a worker-specific bundle through the composition root;
+3. starts the selected Taskiq broker/runtime through an owned lifecycle component;
 4. waits for termination and shuts down in reverse order.
 
 The selected execution framework owns worker consumption mechanics for a real

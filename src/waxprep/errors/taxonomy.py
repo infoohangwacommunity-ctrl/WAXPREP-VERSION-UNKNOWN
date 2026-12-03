@@ -1,5 +1,5 @@
 """
-Error Taxonomy - Stage 15
+Typed error taxonomy
 
 A small, explicit internal error model. Every failure carries a stable code, a
 bounded category, a safe message, and a retryability classification.

@@ -1,4 +1,4 @@
-"""Deterministic JSON Schema generation and publication (Stage 17).
+"""Deterministic JSON Schema generation and publication.
 
 Every registered contract has one stable identity and one generated JSON Schema
 (Draft 2020-12). Schemas are sorted and serialized deterministically so a diff

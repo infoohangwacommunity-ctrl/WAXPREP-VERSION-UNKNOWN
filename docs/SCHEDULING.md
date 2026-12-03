@@ -1,5 +1,7 @@
 # Scheduling Infrastructure (Stage 20)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** deciding *when* work becomes due — schedule definitions, recurrence
 calculation (including DST), occurrence identity, durable schedule state, atomic
 claim and the distributed handoff into execution.
@@ -243,10 +245,13 @@ Both reclamation guards are explicit:
   read. A stale writer cannot rewind or clobber a newer state (pause, resume,
   replace, delete, or another scheduler's advance).
 
-This is **at-least-once**, never exactly-once: a crash after Stage 19 accepts a
-message but before `DISPATCHED` is written can produce a second submission. The
-occurrence identity is stable across redelivery and handlers must be idempotent
-for external effects.
+This is **at-least-once**, never exactly-once: a crash after the background
+system accepts a message but before `DISPATCHED` is written can produce a second
+submission. The occurrence/message identity is stable across redelivery and can
+serve as a deduplication key; identity alone does not make a handler idempotent.
+Handlers whose external effects cannot safely repeat must implement and test
+their own idempotency or deduplication policy. The scheduler does not provide
+that handler-side guarantee.
 
 ## 8. Composition and startup
 

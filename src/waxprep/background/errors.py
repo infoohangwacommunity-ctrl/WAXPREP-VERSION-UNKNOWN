@@ -1,4 +1,4 @@
-"""Typed background-execution failures (Stage 19)."""
+"""Typed failures from job registration, validation and submission."""
 
 from __future__ import annotations
 
