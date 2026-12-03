@@ -48,8 +48,10 @@ type-check and focused tests; they are not production-coverage targets.
 
 Two files under `tests/integration/` (`test_exception_handler_pattern.py`, `test_final_coverage.py`) cover pattern documentation and final coverage assertions respectively.
 
-The repository inventory JSON format, classifier, and inventory policy versions
-are all `2`; the changed-code impact report has independent format version `1`.
+The repository inventory JSON and inventory-policy versions are `2`; the
+classifier version is `3` because nested maintenance-script packages are now
+explicitly classified. The changed-code impact report has independent format
+version `1`.
 Reviewed fuzz seed corpora have an explicit inventory disposition and do not
 silently fall through as unclassified files.
 
@@ -325,3 +327,19 @@ selection, boundaries, sandbox limits, commands, results and known limitations.
 `tests/unit/test_fuzz_pilot.py` checks allowlisting, corpus bounds, environment
 stripping and the Linux sandbox self-test; the parser regression is separately
 replayed by `tests/scheduling/test_recurrence.py`.
+
+## Experimental exploration registry and orchestration
+
+Phase 9 adds a shared, dependency-free structural contract and explicit registry
+for the existing mutmut and Atheris pilots. See
+[`docs/PHASE_9_EXPLORATION_ORCHESTRATION.md`](../docs/PHASE_9_EXPLORATION_ORCHESTRATION.md)
+for the researched design, capability matrix, status semantics and commands.
+Run `python scripts/exploration_pilot.py plan --target all --engine all` to see
+supported and unsupported pairs. A campaign requires both opt-in extras:
+`uv sync --extra dev --extra mutation --extra fuzzing --frozen`; regular tests and
+CI do not require either tool. `tests/unit/test_exploration_registry.py` uses a
+third fake engine to test extension without adding an engine-specific branch to
+the registry, and verifies that unsupported, failed, timed-out or incomplete
+engine outcomes cannot be reported as completed. The engine-native reports
+remain nested in the common versioned envelope; their scores are not compared.
+This is local and advisory only; CI acceptance and Phase 10 remain unchanged.
