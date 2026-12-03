@@ -46,7 +46,7 @@ layer diagram:
 | `waxprep.core` | Generic pure utilities and capability protocols | No tutor or student-domain behaviour; must not depend on infrastructure |
 | `waxprep.registries` | Registration and lookup for selected adapter implementations | Does not choose production implementations; legacy default registration is not the production composition path |
 | `waxprep.adapters` | Current fake adapters used to exercise registry/composition seams | No production WhatsApp, Telegram, model-provider or tool integration is present; adapters do not import `core` |
-| `waxprep.composition` | Typed dependency graph, concrete implementation selection, application/worker/scheduler bundles | Assembly boundary, not a service locator or business-logic layer |
+| `waxprep.composition` | Typed dependency graph, concrete implementation selection, lifecycle-only database façade, application/worker/scheduler bundles | Assembly boundary, not a service locator or business-logic layer; concrete database handles are not placed in application bundles |
 | `waxprep.lifecycle` | Ordered component initialization, rollback, readiness, shutdown, resource release and owned-task supervision | Sole owner of application component lifecycle; does not select implementations |
 | `waxprep.contracts` and `contracts/` | Versioned immutable DTOs, envelopes, validation, JSON Schema and compatibility checks | Boundary data and compatibility, not business orchestration |
 | `waxprep.background` and `waxprep.worker` | Open-world job registration, submission/runtime boundary, Taskiq adapter and independent worker entrypoint | Executes accepted work; does not decide schedule timing |

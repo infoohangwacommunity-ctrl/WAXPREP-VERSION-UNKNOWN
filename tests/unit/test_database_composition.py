@@ -28,14 +28,6 @@ class FakeDatabase:
     def active(self) -> bool:
         return self.started > self.stopped
 
-    @property
-    def engine(self) -> object:
-        return object()
-
-    @property
-    def sessions(self) -> object:
-        return object()
-
     async def start(self) -> None:
         self.started += 1
         if self.fail_start:
@@ -45,6 +37,50 @@ class FakeDatabase:
         self.stopped += 1
         if self.fail_stop:
             raise RuntimeError("fake database disposal failed")
+
+
+class FakeSession:
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+
+    async def __aenter__(self) -> FakeSession:
+        return self
+
+    async def __aexit__(self, *_args: object) -> None:
+        return None
+
+    async def execute(self, statement: str) -> int:
+        self.statements.append(statement)
+        return 1
+
+
+class FakeSessionFactory:
+    def __init__(self) -> None:
+        self.sessions: list[FakeSession] = []
+
+    def __call__(self) -> FakeSession:
+        session = FakeSession()
+        self.sessions.append(session)
+        return session
+
+
+class FakeInfrastructureDatabase(FakeDatabase):
+    """Test-only concrete provider with a factory private to composition."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sessions = FakeSessionFactory()
+
+
+class SessionProbeAdapter:
+    """Test-only adapter receives the provider capability, not app dependencies."""
+
+    def __init__(self, sessions: FakeSessionFactory) -> None:
+        self._sessions = sessions
+
+    async def read_probe(self) -> int:
+        async with self._sessions() as session:
+            return await session.execute("SELECT 1")
 
 
 def enabled_settings() -> Settings:
@@ -72,8 +108,40 @@ def test_composition_selects_default_lazy_postgres_runtime_when_enabled() -> Non
         lifecycle=ApplicationLifecycle(background=supervisor),
         supervisor=supervisor,
     )
-    assert isinstance(dependencies.database, PostgresDatabase)
+    assert dependencies.database is not None
+    assert callable(dependencies.database.start)
+    assert callable(dependencies.database.stop)
+    assert not isinstance(dependencies.database, PostgresDatabase)
+    assert not hasattr(dependencies.database, "engine")
+    assert not hasattr(dependencies.database, "sessions")
     assert dependencies.database.active is False
+
+
+def test_infrastructure_adapter_receives_sessions_while_application_gets_lifecycle_only() -> None:
+    """Prove the selected provider can back an adapter without leaking into app DI."""
+    provider = FakeInfrastructureDatabase()
+    root = CompositionRoot(enabled_settings(), database_factory=lambda _settings: provider)
+    supervisor = BackgroundTaskSupervisor()
+    dependencies = root.build(
+        lifecycle=ApplicationLifecycle(background=supervisor),
+        supervisor=supervisor,
+    )
+    application_database = dependencies.database
+    assert application_database is not None
+    assert callable(application_database.start)
+    assert callable(application_database.stop)
+    assert application_database is not provider
+    assert not hasattr(application_database, "sessions")
+    adapter = SessionProbeAdapter(provider.sessions)
+
+    async def scenario() -> None:
+        await application_database.start()
+        assert await adapter.read_probe() == 1
+        assert len(provider.sessions.sessions) == 1
+        assert provider.sessions.sessions[0].statements == ["SELECT 1"]
+        await application_database.stop()
+
+    asyncio.run(scenario())
 
 
 def test_composition_rejects_factory_that_returns_no_runtime() -> None:
