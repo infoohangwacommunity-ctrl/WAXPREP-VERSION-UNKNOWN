@@ -100,7 +100,7 @@ what currently runs.
 | [`docs/STAGE_24_IMPLEMENTATION_REPORT.md`](STAGE_24_IMPLEMENTATION_REPORT.md) | Stage 24 transaction-scope implementation, verification and explicit limits | Historical |
 | [`docs/STAGE_25_IMPLEMENTATION_REPORT.md`](STAGE_25_IMPLEMENTATION_REPORT.md) | Stage 25 identity and tenant ownership implementation, verification and limits | Historical |
 | [`docs/STAGE_26_IMPLEMENTATION_REPORT.md`](STAGE_26_IMPLEMENTATION_REPORT.md) | Stage 26 security/privacy scope, code, tests and explicit limits | Historical |
-| [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Proposed provider-neutral Stage 27 scope, object ownership, transfer safety, recovery and provider-selection gates | Proposed |
+| [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_9_EXPLORATION_ORCHESTRATION.md`](PHASE_9_EXPLORATION_ORCHESTRATION.md) | Shared exploration contract, reviewed target capabilities, engine registry and commands; CI acceptance is defined in the Phase 10 policy | Procedural |

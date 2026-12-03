@@ -1,6 +1,6 @@
 # Stage 27 — Object and File Storage Specification
 
-**Status:** Proposed — specification for review; implementation and provider selection are not authorized by this document alone  
+**Status:** Active — approved Stage 27 specification; provider-specific implementation remains gated on provider and deployment decision  
 **Document type:** Stage specification  
 **Owner:** Provider-neutral object boundary, ownership metadata, transfer finalization, and recovery requirements  
 **Research checked:** 2026-12-03 against current `main` `effca4459a4c6fcaa89e9245b6e1d2f067aefd62`, PostgreSQL 19 provider references, AWS S3, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Ceph, and OWASP upload guidance
@@ -9,9 +9,9 @@
 
 This specification proposes the scope and acceptance criteria for construction Stage 27. It follows the roadmap sequence and Stage 26's handoff: Stage 27 owns object bytes, ownership metadata, access decisions, short-lived transfer capabilities, integrity, finalization, and recovery of incomplete **upload operations**. Stage 28 retains lifecycle policy for completed objects (retention, correction, expiration, deletion, recovery, archival) and production backup/disaster recovery decisions.
 
-**Review outcome requested:** approve or revise the provider-neutral contract, initial ownership rule, upload/finalization safety rule, and provider-selection gate. After that review, make the provider decision from real deployment requirements and implement only that approved provider/operation set.
+**Review outcome:** the user approved proceeding from the specification to implementation on 2026-12-03. The approved scope is the provider-neutral object contract, private owner-first access model, PostgreSQL control plane/external object data plane, and the transfer-integrity/recovery acceptance rules below. The user has not yet selected a provider account, region, hosting environment, or transfer profile; those remain implementation gates, not assumptions to fill in from a provider comparison.
 
-This document intentionally does **not** add storage code, schema, dependencies, settings, cloud resources, credentials, a new CI service, or a provider SDK. The task file itself says the next step is a Stage 27 specification and that implementation follows its review and provider decision.
+This specification itself adds no storage runtime code, schema, dependencies, settings, cloud resources, credentials, or provider SDK. Implementation now proceeds as a separate code change, but provider-specific adapter/resource work cannot be finalized until the provider/deployment decision is available. The earlier assignment's instruction to write the specification before building storage has been satisfied and the user approved it.
 
 ## 2. Repository baseline and verified current state
 
@@ -183,7 +183,7 @@ Implementation must stop for explicit review on each decision that cannot be der
 6. Pending-intent/reconciliation command or service cadence; no Stage 28 policy for completed data.
 7. Privacy professional review of region, controller/processor relationship, child-data processing, vendor contracts and transfer basis before real student bytes are accepted.
 
-Until those are reviewed, this document is a proposed Stage 27 specification, not an implementation, provider commitment, production design certification, DPIA or legal opinion.
+The specification is approved as the provider-neutral Stage 27 design. The unresolved items in this section still gate the provider-specific adapter and any real bucket/account provisioning. This approval is not an implementation, provider commitment, production design certification, DPIA or legal opinion.
 
 ## 12. Research sources (official / primary)
 
