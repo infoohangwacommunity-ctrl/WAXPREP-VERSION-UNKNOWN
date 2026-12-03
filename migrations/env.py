@@ -16,6 +16,7 @@ from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+import waxprep.database.identity_schema  # noqa: F401
 from waxprep.config import Settings
 from waxprep.database.migration_lock import run_with_migration_lock
 from waxprep.database.schema import (

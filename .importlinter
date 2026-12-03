@@ -233,6 +233,7 @@ source_modules =
     waxprep.services
     waxprep.messaging
     waxprep.scheduling
+    waxprep.identity
 
 forbidden_modules =
     waxprep.database

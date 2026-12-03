@@ -1,7 +1,6 @@
-"""Shared migration metadata and schema identity.
+"""Shared migration metadata, schema identity and naming conventions.
 
-This module declares no application tables. The schema and naming convention
-provide the single ownership point that later domain-owned models can register.
+Stage-owned table modules register actual metadata; this is the shared owner.
 """
 
 from __future__ import annotations

@@ -2,14 +2,13 @@
 
 WaxPrep is a Python engineering foundation for an AI tutoring product. Stages
 01–20 provide lifecycle, composition, contracts, background execution and
-scheduling. Stage 21 adds an **opt-in PostgreSQL connection runtime**; Stage 22
-adds explicit Alembic migration management and an empty `waxprep` schema
-namespace; Stage 23 defines and enforces the data-access boundary. There are still
-no product tables, domain repositories or durable schedule store. Tutor behaviour, model orchestration and student-facing channel handlers
-remain unimplemented.
+scheduling. Stages 21–24 add PostgreSQL connectivity, migrations, provider-neutral
+data access and bounded transactions. Stage 25 adds minimal principal, external
+identity, tenant and membership records. Student profiles, provider authentication,
+student-facing channel handlers and durable schedule storage remain unimplemented.
 
 **Status:** The original engineering-foundation implementation sequence is
-Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration and data-access-boundary foundations in Stages 21–23.
+Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration, data-access, transaction and identity foundations in Stages 21–25.
 The separate behavioral-assurance programme is numbered Phases 1–10; those
 phases strengthen verification and are not construction Stages 21–28. See
 [Current implementation status](#current-implementation-status) for what exists
@@ -110,7 +109,7 @@ Verified against the code at this commit. Labels follow
 | Configuration with `WAXPREP_` env prefix, validation, secrets as `SecretStr` | Implemented | `config.py`, `docs/CONFIGURATION_REFERENCE.md` |
 | ASGI app, request-ID/correlation and observability middleware, exception handling | Implemented | `main.py`, `middleware/request_id.py`, `middleware/observability.py` |
 | `TimingMiddleware` / `HeaderSanitizationMiddleware` in `middleware/base.py` | Pass-through prototypes only; not installed and do not measure or sanitize | `middleware/base.py` |
-| Opaque UUID identity (UUIDv7 when available; UUIDv4 fallback) | Implemented | `id.py` |
+| Opaque WAX ID generation | Implemented with standard-library UUIDv7; parser remains backward-compatible with previous UUID versions | `id.py`, `docs/IDENTITY_AND_TENANCY.md` |
 | Registry pattern with fake adapters | Implemented | `registries/`, `adapters/` |
 | Typed errors, category→HTTP mapping, bounded retry | Implemented | `errors/` |
 | Structured JSON logging with pre-output redaction | Implemented | `observability/`, `docs/OBSERVABILITY_AND_LOGGING.md` |
@@ -127,9 +126,9 @@ Verified against the code at this commit. Labels follow
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | PostgreSQL connection runtime (async SQLAlchemy/asyncpg) | Implemented in Stage 21, **optional** and disabled by default | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
-| Schema/migration management | Implemented in Stage 22 with Alembic, one reviewed history, an empty `waxprep` schema namespace and explicit operator commands; no product tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
-| Data-access boundary, session isolation and persistence-provider import policy | Implemented in Stage 23; transaction scope added in Stage 24; no product data operations or domain repositories | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `.importlinter`, `database/runtime.py` |
-| Domain repositories and durable schedule adapter | **Not implemented**; require approved domain operations; Stage 24 provides only the transaction-scoping building block | — |
+| Schema/migration management | One reviewed Alembic history; Stage 22 namespace plus Stage 25 identity tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
+| Data-access boundary, session isolation and provider-neutral identity persistence | Stages 23–25; bounded identity repository only, no learning-data repositories | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `.importlinter` |
+| Durable schedule adapter and learning/product repositories | **Not implemented**; Stage 25 identity repository covers identity records only | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
@@ -148,7 +147,7 @@ map, not the authority.
 | `contracts/` | Versioned message and model contracts at subsystem boundaries | A place for business logic |
 | `background/` | Job execution: registry, submission, Taskiq adapter, worker entrypoint | A scheduler |
 | `scheduling/` | *When* to run: recurrence, occurrence identity, store seam, dispatch handoff | A job executor |
-| `database/` and root `migrations/` | PostgreSQL connection/runtime, transaction context, migration metadata and separately invoked Alembic stream; lifecycle never runs migrations; raw SQLAlchemy session access stays infrastructure-side | Application/domain queries, product tables beyond the empty namespace, or startup-time schema mutation |
+| `identity.py`, `database/` and root `migrations/` | Provider-neutral identity contracts; PostgreSQL identity adapter/tables and separately invoked Alembic stream; lifecycle never runs migrations | Application/domain SQL, learning-data tables or startup-time schema mutation |
 | `registries/` | Lookup of selected adapters | The decision of which adapter to use |
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |
@@ -174,12 +173,11 @@ Listing these is part of the documentation contract — a reader must be able to
 tell what does not exist:
 
 - ❌ WhatsApp and Telegram handlers
-- ✅ Database schema migration framework and empty `waxprep` namespace; ❌ domain repositories, product tables, PostgreSQL production-server provisioning
+- ✅ Database migration framework, namespace and minimal Stage 25 identity tables; ❌ learning-content repositories and production database provisioning
 - ❌ A durable PostgreSQL-backed schedule store; Stage 20's only shipped store remains volatile/in-memory
 - ❌ Tutor logic and the intelligence layer
 - ❌ Model orchestrator and tool executor
 - ❌ Message router and student context manager
-- ❌ Product tables, tenant/student identities, backup/restore and disaster-recovery operations
 - ❌ Scheduler dashboard, HTTP administration API, workflow engine
 - ❌ Cost-control / budgeting, hosting management
 - ❌ Production deployment manifests
@@ -194,7 +192,8 @@ src/waxprep/
 ├── scheduler.py       # Independent scheduler process entrypoint
 ├── worker.py          # Independent worker process entrypoint
 ├── config.py          # Settings (WAXPREP_ env prefix, SecretStr secrets)
-├── id.py              # UUID identity (v7 where available, v4 fallback)
+├── id.py              # Opaque standard-library UUIDv7 WAX IDs
+├── identity.py        # Provider-neutral principal, tenant and identity contracts
 ├── composition/       # Composition root: typed graph, adapter selection, bundles
 ├── lifecycle/         # State machine, supervisor, ordered init/rollback/shutdown
 ├── contracts/         # Versioned DTOs, envelopes, schemas, compatibility
@@ -202,7 +201,7 @@ src/waxprep/
 ├── adapters/          # Fake adapter implementations (prove the architecture)
 ├── background/        # Job execution: registry, submission, Taskiq adapter
 ├── scheduling/        # Recurrence, occurrence identity, store seam, dispatch
-├── database/          # Optional PostgreSQL engine/session runtime and schema metadata
+├── database/          # Optional PostgreSQL runtime, schema metadata and identity adapter
 ├── observability/     # Logging, telemetry, metrics
 ├── secrets/           # Secret boundary, inventory, redaction
 ├── errors/            # Typed taxonomy, HTTP mapping, retry
@@ -243,6 +242,10 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 21 database decision and connection runtime | [`docs/DATABASE_ARCHITECTURE.md`](docs/DATABASE_ARCHITECTURE.md) |
 | Stage 22 schema ownership, Alembic migration/versioning, execution and rollback policy | [`docs/DATABASE_MIGRATIONS.md`](docs/DATABASE_MIGRATIONS.md) |
 | Stage 24 transaction scope, isolation limits and integrity testing | [`docs/DATA_TRANSACTIONS.md`](docs/DATA_TRANSACTIONS.md) |
+| Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
+| Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
+| Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
+| Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
 | Scheduling contract | [`docs/SCHEDULING.md`](docs/SCHEDULING.md) |
 | Background execution | [`docs/BACKGROUND_EXECUTION.md`](docs/BACKGROUND_EXECUTION.md) |
 | Lifecycle | [`docs/LIFECYCLE_OPERATIONS.md`](docs/LIFECYCLE_OPERATIONS.md) |
