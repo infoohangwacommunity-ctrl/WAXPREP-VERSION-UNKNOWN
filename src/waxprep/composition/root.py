@@ -53,6 +53,30 @@ from waxprep.scheduling.runtime import SchedulingRuntime
 from waxprep.scheduling.store import ScheduleStore
 
 
+class _LifecycleDatabaseHandle:
+    """Hide provider-only methods from the application dependency bundle.
+
+    Composition selects the concrete runtime. The application receives this
+    lifecycle-only façade, never the provider object that owns SQLAlchemy's
+    engine and session factory.
+    """
+
+    __slots__ = ("__runtime",)
+
+    def __init__(self, runtime: DatabaseRuntime) -> None:
+        self.__runtime = runtime
+
+    @property
+    def active(self) -> bool:
+        return self.__runtime.active
+
+    async def start(self) -> None:
+        await self.__runtime.start()
+
+    async def stop(self) -> None:
+        await self.__runtime.stop()
+
+
 class CompositionRoot:
     """Assemble one application dependency bundle."""
 
@@ -349,7 +373,7 @@ class CompositionRoot:
             raise DatabaseConfigurationError(
                 "database_factory returned no runtime while database support is enabled"
             )
-        return database
+        return _LifecycleDatabaseHandle(database)
 
     def _select_background(self, registry: JobRegistry) -> BackgroundRuntime:
         return self._default_background(registry, worker_process=False)
