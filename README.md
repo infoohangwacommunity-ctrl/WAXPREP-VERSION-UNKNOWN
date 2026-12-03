@@ -5,8 +5,10 @@ WaxPrep is a Python engineering foundation for an AI tutoring product. Stages
 scheduling. Stages 21–24 add PostgreSQL connectivity, migrations, provider-neutral
 data access and bounded transactions. Stage 25 adds minimal identity/tenant records;
 Stage 26 adds an authorization-scoped database transaction foundation and security
-requirements. Student profiles, provider authentication, student-facing channels,
-learning data and durable schedule storage remain unimplemented.
+requirements. Stage 27 adds owner-scoped object metadata and safe finalization foundations;
+provider byte storage and a public upload path await provider selection and an authenticated
+consumer. Student profiles, provider authentication, student-facing channels, learning data
+and durable schedule storage remain unimplemented.
 
 **Status:** The original engineering-foundation implementation sequence is
 Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration, data-access, transaction, identity and security foundations in Stages 21–26.
@@ -126,9 +128,9 @@ Verified against the code at this commit. Labels follow
 | Bounded repository-wide Mutmut and Atheris exploration | Implemented as required per-event CI evidence; bounded completion is not exhaustive | `scripts/exploration_ci.py`, `docs/CI_ACCEPTANCE_POLICY.md` |
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
-| PostgreSQL connection runtime (async SQLAlchemy/asyncpg) | Implemented in Stage 21, **optional** and disabled by default | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
-| Schema/migration management | One reviewed Alembic history; Stage 22 namespace plus Stage 25 identity tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
-| Data-access boundary, session isolation, identity persistence and scoped authorization | Stages 23–26; no authenticated student data repositories or product-table RLS | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md` |
+| Object storage | Stage 27 owner-scoped metadata and finalization control plane implemented; no byte provider, bucket, signed transfer or upload/download API selected | `storage.py`, `database/object_storage.py`, `docs/STAGE_27_OBJECT_STORAGE_SPEC.md` |
+| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity and Stage 27 object metadata/RLS table | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
+| Data-access boundary, identity persistence, scoped authorization and object metadata | Stages 23–27; no authenticated student-data repository or selected byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md` |
 | Durable schedule adapter and learning-data repositories | **Not implemented**; Stage 25 identity records and Stage 26 scope helper do not implement student learning data | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
@@ -174,7 +176,7 @@ Listing these is part of the documentation contract — a reader must be able to
 tell what does not exist:
 
 - ❌ WhatsApp and Telegram handlers
-- ✅ Database migration framework, namespace, minimal Stage 25 identity tables and Stage 26 scoped-authorization foundation; ❌ authenticated student workflows, product data/RLS policies and production security-role provisioning
+- ✅ Database migration framework, Stage 25 identity, Stage 26 scoped authorization and Stage 27 object metadata/RLS control plane; ❌ selected object-byte provider, signed transfers, authenticated student upload flow and production role provisioning
 - ❌ A durable PostgreSQL-backed schedule store; Stage 20's only shipped store remains volatile/in-memory
 - ❌ Tutor logic and the intelligence layer
 - ❌ Model orchestrator and tool executor
@@ -202,7 +204,8 @@ src/waxprep/
 ├── adapters/          # Fake adapter implementations (prove the architecture)
 ├── background/        # Job execution: registry, submission, Taskiq adapter
 ├── scheduling/        # Recurrence, occurrence identity, store seam, dispatch
-├── database/          # Optional PostgreSQL runtime, schema metadata and identity adapter
+├── database/          # Optional PostgreSQL runtime, schema metadata, identity and object metadata adapters
+├── storage.py         # Provider-neutral object metadata values and byte-provider contract
 ├── observability/     # Logging, telemetry, metrics
 ├── secrets/           # Secret boundary, inventory, redaction
 ├── errors/            # Typed taxonomy, HTTP mapping, retry
@@ -245,6 +248,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 24 transaction scope, isolation limits and integrity testing | [`docs/DATA_TRANSACTIONS.md`](docs/DATA_TRANSACTIONS.md) |
 | Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
 | Stage 26 request authorization scope, RLS/security test limits and privacy engineering | [`docs/DATA_SECURITY_AND_PRIVACY.md`](docs/DATA_SECURITY_AND_PRIVACY.md) |
+| Approved Stage 27 object-storage specification and provider-selection gates | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](docs/STAGE_27_OBJECT_STORAGE_SPEC.md) |
 | Scheduling contract | [`docs/SCHEDULING.md`](docs/SCHEDULING.md) |
 | Background execution | [`docs/BACKGROUND_EXECUTION.md`](docs/BACKGROUND_EXECUTION.md) |
 | Lifecycle | [`docs/LIFECYCLE_OPERATIONS.md`](docs/LIFECYCLE_OPERATIONS.md) |

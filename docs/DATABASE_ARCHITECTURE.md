@@ -10,7 +10,7 @@ WaxPrep selects **PostgreSQL as its primary relational source of truth**, access
 
 The Python driver is selected by the SQLAlchemy URL scheme `postgresql+asyncpg://`. The configuration layer also accepts `postgresql://` and the legacy `postgres://` spelling and normalizes them to asyncpg. The optional install extra is `waxprep[database]`. The database remains disabled unless `WAXPREP_DATABASE_ENABLED=true` is set.
 
-Stages 21–25 establish connection, migrations and bounded identity storage; Stage 26 adds an authorization-scope transaction boundary and a disposable live-RLS test. The current schema has principal, external identity, tenant and membership records, but no student profile or learning-content tables; production DB provisioning is not included. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). No database server is provisioned for production by these stages.
+Stages 21–25 establish connection, migrations and bounded identity storage; Stage 26 adds an authorization-scope transaction boundary and a disposable live-RLS test. Stage 27 adds owner-scoped object metadata in PostgreSQL, not object bytes or a provider SDK. The current schema has principal, external identity, tenant, membership and stored-object metadata, but no student profile or learning-content tables; production DB provisioning is not included. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). No database server is provisioned for production by these stages.
 
 ## Why PostgreSQL
 
@@ -76,7 +76,7 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 | 24 | Infrastructure transaction context and database-backed commit/rollback/unique-key race tests are implemented. Product-specific constraints, isolation policy, retries/idempotency and recovery guarantees remain operation-specific and are not implemented without a product consumer; see [`DATA_TRANSACTIONS.md`](DATA_TRANSACTIONS.md) |
 | 25 | Implemented minimal principal, external identity, tenant and membership operations; provider authentication, profiles and production resource RLS are deferred to [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) |
 | 26 | Data security and privacy engineering; request-scoped authorization scope and PostgreSQL security test foundation, not production content RLS or data-lifecycle machinery |
-| 27 | Object/blob storage; attachments are not stored in PostgreSQL by this decision |
+| 27 | Provider-neutral object metadata, ownership/RLS and upload finalization foundations; object bytes/provider adapter remain gated on deployment/provider selection |
 | 28 | Data lifecycle: retention, correction, expiration, deletion, recovery and archival; not implemented here |
 
 The Stage 20 `ScheduleStore` protocol already requires atomic claim/fence/CAS operations, but no PostgreSQL implementation ships. The Stage 24 transaction helper is a building block only; it does not implement that store or imply durable scheduling. A later adapter needs operation-specific concurrency tests against real PostgreSQL. Do not claim durable scheduling merely because the connection engine exists.
