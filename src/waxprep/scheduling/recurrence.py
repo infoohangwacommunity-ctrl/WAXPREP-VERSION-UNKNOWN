@@ -79,7 +79,8 @@ def _expand_field(spec: str, low: int, high: int, *, label: str) -> frozenset[in
                     "cron step must be a positive integer", context={"field": label}
                 )
             step = int(step_text)
-        if base == "*":
+        # The wildcard is a finite cron grammar token, not conversational routing.
+        if base == "*":  # nosemgrep: semgrep.whd-001-fixed-string-comparison
             start, end = low, high
         elif base.isdigit():
             start = int(base)
