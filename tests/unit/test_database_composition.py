@@ -18,10 +18,11 @@ from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 
 
 class FakeDatabase:
-    def __init__(self, *, fail_start: bool = False) -> None:
+    def __init__(self, *, fail_start: bool = False, fail_stop: bool = False) -> None:
         self.started = 0
         self.stopped = 0
         self.fail_start = fail_start
+        self.fail_stop = fail_stop
 
     @property
     def active(self) -> bool:
@@ -42,6 +43,8 @@ class FakeDatabase:
 
     async def stop(self) -> None:
         self.stopped += 1
+        if self.fail_stop:
+            raise RuntimeError("fake database disposal failed")
 
 
 def enabled_settings() -> Settings:
@@ -115,6 +118,21 @@ def test_database_startup_failure_aborts_lifecycle_without_leaking_runtime() -> 
             await lifecycle.start()
         assert runtime.started == 1
         assert runtime.stopped == 1
+
+    asyncio.run(scenario())
+
+
+def test_failed_database_cleanup_is_attached_without_masking_startup_error() -> None:
+    runtime = FakeDatabase(fail_start=True, fail_stop=True)
+    root = CompositionRoot(enabled_settings(), database_factory=lambda _settings: runtime)
+    supervisor = BackgroundTaskSupervisor()
+    lifecycle = ApplicationLifecycle(background=supervisor)
+    register_application_components(lifecycle, AppState(), supervisor, root)
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConnectionError, match="test database unavailable") as captured:
+            await lifecycle.start()
+        assert "fake database disposal failed" in captured.value.__notes__[0]
 
     asyncio.run(scenario())
 

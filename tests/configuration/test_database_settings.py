@@ -27,6 +27,18 @@ def test_database_is_disabled_without_optional_configuration() -> None:
     assert settings.database_url is None
 
 
+def test_database_url_validator_rejects_non_string_and_multiline_values() -> None:
+    with pytest.raises(ValueError, match="PostgreSQL URL string"):
+        Settings.validate_database_url(42)
+    with pytest.raises(ValueError, match="single-line"):
+        Settings.validate_database_url("postgresql://db/app" + chr(10) + "invalid")
+
+
+def test_asyncpg_url_is_preserved_by_validator() -> None:
+    url = "postgresql+asyncpg://user:pass@localhost/app"
+    assert Settings.validate_database_url(url) == url
+
+
 def test_postgres_urls_normalize_to_asyncpg_and_remain_secret() -> None:
     settings = Settings(
         _env_file=None,

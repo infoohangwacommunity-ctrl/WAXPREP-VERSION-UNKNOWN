@@ -340,12 +340,10 @@ class CompositionRoot:
         if self._database_factory is not None:
             database = self._database_factory(self._settings)
         else:
-            try:
-                from waxprep.database.postgres import PostgresDatabase
-            except ImportError as exc:
-                raise DatabaseConfigurationError(
-                    "Database support requires the optional 'database' extra"
-                ) from exc
+            # The adapter module itself has no optional-driver imports or side
+            # effects; the driver is checked lazily by its lifecycle start().
+            from waxprep.database.postgres import PostgresDatabase
+
             database = PostgresDatabase(self._settings)
         if database is None:
             raise DatabaseConfigurationError(
