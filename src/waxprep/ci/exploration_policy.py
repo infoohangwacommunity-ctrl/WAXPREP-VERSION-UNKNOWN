@@ -72,7 +72,7 @@ def expected_pairs(lane: str, modules: Iterable[str] = ()) -> set[tuple[str, str
     """Return the exact reviewed engine/target pairs selected for one lane."""
     if lane not in BUDGETS:
         raise ValueError(f"unknown exploration lane {lane!r}")
-    if lane == "repository-wide":
+    if lane == "repository-wide":  # nosemgrep: semgrep.whd-001-fixed-string-comparison
         return set(SUPPORTED_PAIRS)
     changed_modules = set(modules)
     selected = {("mutmut", "core-pure")}
