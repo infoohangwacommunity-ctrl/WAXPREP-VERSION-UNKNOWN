@@ -826,7 +826,6 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     env:
-      WAXPREP_DATABASE_ENABLED: "true"
       WAXPREP_TEST_POSTGRES_18_URL: postgresql+asyncpg://postgres:waxprep-ci-only@127.0.0.1:5432/waxprep
       WAXPREP_TEST_POSTGRES_19_URL: postgresql+asyncpg://postgres:waxprep-ci-only@127.0.0.1:5433/waxprep
     steps:
