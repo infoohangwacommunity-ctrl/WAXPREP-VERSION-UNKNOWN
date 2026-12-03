@@ -6,7 +6,7 @@
 
 ## Stage boundary and current data model
 
-Stage 24 builds on PostgreSQL/SQLAlchemy connection ownership (Stage 21), the empty `waxprep` schema and Alembic stream (Stage 22), and the consumer-owned persistence boundary (Stage 23). The repository has **no product tables, student/account identity, domain repositories or application persistence operations**. This stage does not invent example entities, product constraints, ownership rules or operations merely to demonstrate transactions.
+Stage 24 builds on PostgreSQL/SQLAlchemy connection ownership (Stage 21), the `waxprep` schema and Alembic stream (Stage 22), the consumer-owned persistence boundary (Stage 23), and identity tables (Stage 25). Stage 26 adds `authorized_transaction()` with transaction-local request scope. The repository still has **no student-owned product tables, authentication verifier, learning-data repositories or application persistence operations**. This stage does not invent example entities, product constraints, ownership rules or operations merely to demonstrate transactions.
 
 Stage 24 implements the smallest useful building block for the existing database adapter: `PostgresDatabase.transaction()`. Infrastructure-side adapters may use it to group SQLAlchemy statements into one bounded asynchronous transaction. Operation-specific consumer contracts and adapters remain for stages that authorize them. This does not expose sessions to application/domain code or change the lifecycle-only `DatabaseRuntime` façade.
 
@@ -24,9 +24,11 @@ The context delegates to SQLAlchemy `async_sessionmaker.begin()`:
 - An exception or cancellation rolls back and propagates.
 - The session is closed on exit.
 - Every entry obtains an independent session; do not share `AsyncSession` across concurrent tasks.
-- It is usable only while the database runtime is active.
+- It is usable only while the database runtime is active. Stage 26 clears `waxprep.principal_id` and `waxprep.tenant_id` transaction-locally in this generic context; it is not suitable for protected tenant-owned rows.
 
 It does not swallow exceptions or map database constraint failures into product errors. A later consumer adapter owns that mapping.
+
+For future protected data operations, Stage 26's `PostgresDatabase.authorized_transaction(SecurityContext(...))` checks active principal/membership and sets row-security scope in the same transaction. It does not lock identity rows or grant runtime UPDATE privileges; authorization is re-evaluated at the next transaction after revocation. It is not an authentication mechanism; see [`DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md).
 
 ## ACID guarantees and limits
 

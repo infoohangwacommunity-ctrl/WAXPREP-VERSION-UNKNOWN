@@ -6,7 +6,7 @@
 
 ## Stage boundary
 
-The roadmap defines Stage 23 as: **“Separate database operations from application intelligence and business logic.”** Stage 21 supplied an optional PostgreSQL/SQLAlchemy async connection lifecycle. Stage 22 supplied migration ownership, versioning and an empty `waxprep` namespace. Neither created a functioning student database. Stage 23 established and enforces the access boundary; Stage 24 adds a PostgreSQL transaction scope for infrastructure adapters. Neither stage invents the product data model.
+The roadmap defines Stage 23 as: **“Separate database operations from application intelligence and business logic.”** Stage 21 supplied an optional PostgreSQL/SQLAlchemy async connection lifecycle. Stage 22 supplied migration ownership and versioning; Stage 25 added identity/tenant tables. No student learning-data model exists. Stage 23 established and enforces the access boundary; Stage 24 adds a PostgreSQL transaction scope for infrastructure adapters; Stage 26 adds an authorized transaction context without an authentication path or student-content tables.
 
 There are currently no student, account, conversation, message, learning-history or notebook entities, no corresponding tables, and no product repositories. Their examples in discussion are future requirements, not permission to create those structures now. The only existing persistence contract with real operations is Stage 20's `waxprep.scheduling.store.ScheduleStore`, owned by the scheduling consumer and implemented in memory. It is a useful existing port-and-adapter example, not evidence that schedule data is durable.
 
@@ -68,7 +68,7 @@ Application, worker and scheduler are independent entrypoints. Each process owns
 - Exercise SQLAlchemy/PostgreSQL behavior against PostgreSQL 18 and 19 for a real persistence adapter, including correct result conversion and clean async resource disposal. A test that skips without service URLs is not live-database evidence.
 - Keep contract semantics and integration behavior distinct: a fake can show an application depends only on the port, while a live database test proves the adapter actually honors it.
 
-Stage 25 adds one bounded identity repository using the transaction support. It is not generic CRUD or a learning-data repository. The schedule in-memory store remains volatile; don't describe it as database-backed. See [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md).
+Stage 25 adds one bounded identity repository using the transaction support. Stage 26 adds an authorization-scoped transaction boundary, not generic CRUD or a learning-data repository. The schedule in-memory store remains volatile; don't describe it as database-backed. See [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md).
 
 ## Explicit deferrals
 
@@ -77,7 +77,7 @@ Stage 25 adds one bounded identity repository using the transaction support. It 
 | Product-specific entities, repositories and table definitions | The stage that authorizes each actual data domain and schema |
 | Product-specific transaction boundaries, invariants, isolation choices and safe retry/idempotency policy | The stage that authorizes each operation; Stage 24 supplies a transaction scope but no product policy |
 | Student profiles, authentication verification, content RLS and deployment roles | Later stages requiring those capabilities |
-| Classification, encryption, privacy and access-control policy | Stage 26 |
+| Classification, encryption, privacy and access-control policy | Stage 26; see [`DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md) |
 | Object/blob storage | Stage 27 |
 | Retention, deletion, backup, restore and disaster recovery | Stage 28 |
 | Conversation history and Student Notebook | Stages 33 and 35 |
@@ -87,9 +87,9 @@ Stage 23's separation is necessary groundwork, not proof of persistence, a stude
 
 ## Transaction use (Stage 24)
 
-Infrastructure adapters that perform a bounded multi-statement unit of work use `async with postgres_database.transaction() as session:`. Normal exit commits; an exception or cancellation rolls back, and the SQLAlchemy sessionmaker context closes the session. Each call creates an independent session, so concurrent tasks must each enter their own context. This API is available only while the concrete runtime is active and is not exposed through the lifecycle-only application `DatabaseRuntime` façade.
+Infrastructure adapters that perform a bounded multi-statement unit of work use `async with postgres_database.transaction() as session:`. Normal exit commits; an exception or cancellation rolls back, and the SQLAlchemy sessionmaker context closes the session. Each call creates an independent session, so concurrent tasks must each enter their own context. Stage 26 adds `authorized_transaction(SecurityContext(...))` for future protected data operations: it rechecks active principal and exact active membership in the same transaction, clears prior GUC scope, then sets principal/tenant settings transaction-locally. It does not row-lock identity tables because PostgreSQL requires UPDATE privilege for locking SELECTs; this avoids granting the runtime account write access to its own authorization state. Revocation is observed by subsequent transactions. It remains an infrastructure adapter and is not exposed through the lifecycle-only application `DatabaseRuntime` façade.
 
-PostgreSQL uses its configured server/session isolation default (normally `READ COMMITTED`); this helper does not imply serializable execution. It does not retry deadlocks, serialization failures, or constraint violations, and it cannot make external calls atomic with the database. A retry must rerun the whole transaction and be justified by operation idempotency; retrying an unchanged unique-key conflict is not useful. There are no product tables or business operations today, so product constraints and conflict mappings remain with later stages that authorize them.
+PostgreSQL uses its configured server/session isolation default (normally `READ COMMITTED`); this helper does not imply serializable execution. It does not retry deadlocks, serialization failures, or constraint violations, and it cannot make external calls atomic with the database. A retry must rerun the whole transaction and be justified by operation idempotency; retrying an unchanged unique-key conflict is not useful. There are no student-owned product tables or request authentication path today. The scoped transaction is a security foundation, not evidence of end-to-end identity verification or a claim that current product data is protected. Future repositories must use the scoped boundary and table-specific owner/resource checks; see [`DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md).
 
 ## Research and primary sources
 

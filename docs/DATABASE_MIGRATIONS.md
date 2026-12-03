@@ -75,7 +75,7 @@ The initial namespace downgrade uses PostgreSQL's non-CASCADE `DROP SCHEMA`, so 
 
 ## Explicit exclusions
 
-The migration stream contains Stage 25 identity tables only; it does not add student profiles, authentication, tenant-content tables, RLS, production roles/grants, retention, backup/restore or startup-time migration. It does not make Stage 20 scheduling durable. Those responsibilities remain assigned to later roadmap stages.
+The migration stream contains Stage 25 identity tables. Stage 26 adds no production RLS policies or role/grant migration: no student-owned resource table, authentication verifier or production role-provisioning environment exists. The Stage 26 RLS probe is created and dropped by PostgreSQL integration tests only. There are still no student profiles, tenant-content tables, retention/deletion or startup-time migrations. Stage 20 scheduling remains volatile.
 
 ## Primary sources
 
