@@ -23,7 +23,7 @@ SQLAlchemy documentation supports `async_sessionmaker.begin()` for commit on suc
 - Focused PostgreSQL adapter and live-test selection: **15 passed, 4 skipped**; skips require PostgreSQL 18/19 service URLs not available locally.
 - Full `pytest tests/ -q`: **2,139 passed, 2 failed, 7 skipped, 9 xfailed**. Both failures are existing unrelated subprocess integration tests (`test_producer_and_independent_worker_communicate` cannot deliver over the test ZeroMQ worker; `test_entrypoint_binds_configured_host_and_port` cannot connect to its spawned local web server). The run nevertheless reported **100.00% line and branch coverage**. Do not treat this as a passing test suite.
 - Ruff check/format, mypy (113 files), Import Linter (12 kept, 0 broken), documentation integrity (69 Markdown docs), workflow audit, lock check, dependency trust gate (zero findings) and `git diff --check`: passed.
-- Full `make check` did not complete within the local execution window. PostgreSQL live behavior and exact-commit GitHub acceptance remain pending the PR CI run.
+- Full `make check` did not complete within the local execution window. Exact-head GitHub Actions PR run **47167180417** passed PostgreSQL 18/19 integration, full 100% coverage, static quality, all test-category jobs, exploration lanes, smoke test and independent CI acceptance for code commit `73962a6faeddf8a6cef1bc7f51c67e2fa48204a9`. This verifies the implementation commit; a documentation-only follow-up requires its own exact-head acceptance run.
 
 ## Limits
 
