@@ -1,4 +1,4 @@
-"""Dependency policy loading for Stage 09.
+"""Machine-readable dependency and license policy loading.
 
 Three machine-readable policies live under ``security/dependency-policy/``:
 
@@ -150,7 +150,7 @@ class DependencyInventory:
 
 @dataclass(frozen=True)
 class DependencyPolicy:
-    """Combined Stage 09 policy."""
+    """Combined dependency and supply-chain policy."""
 
     exceptions: tuple[VulnerabilityException, ...]
     licenses: LicensePolicy
@@ -343,7 +343,7 @@ def _load_inventory(path: Path) -> DependencyInventory:
 
 
 def load_policy(root: Path = Path(".")) -> DependencyPolicy:
-    """Load all Stage 09 policies from ``root``.
+    """Load all configured supply-chain policies from ``root``.
 
     Raises:
         PolicyError: when any policy file is missing or invalid.

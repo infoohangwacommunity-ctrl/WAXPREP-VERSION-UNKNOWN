@@ -1,10 +1,9 @@
-"""Scheduling runtime (Stage 20).
+"""Scheduling runtime for due-occurrence evaluation and dispatch.
 
 The runtime answers one question, repeatedly and cheaply: *which occurrences are
 due now, and what should happen to each?* It owns recurrence evaluation, the
 policy decisions and the dispatch handoff. It does **not** own scheduling
-expressions (``recurrence``), storage (``store``), message brokering (Stage 19) or
-the process lifecycle (Stage 16); those are seams it is given.
+expressions (``recurrence``), storage (``store``), background submission or process lifecycle; those are seams it is given.
 
 Per schedule, one :meth:`SchedulingRuntime.tick` performs:
 
@@ -14,14 +13,17 @@ Per schedule, one :meth:`SchedulingRuntime.tick` performs:
    a bounded set of missed instants for ``CATCH_UP``;
 4. apply the overlap policy and the occurrence ``expiration_seconds`` bound;
 5. for each surviving instant: claim it (atomic, de-duplicating), then dispatch
-   it through the Stage 19 boundary, then finalise the outcome;
+   it through the background boundary, then finalise the outcome;
 6. advance ``next_due_at`` to the next occurrence after the last instant consumed,
    or mark the schedule ``COMPLETED`` when recurrence has ended.
 
-Every step is a separate await against a seam, so an interrupted tick is safe:
-the claim is durable, the cursor advances only after the outcome is recorded, and
-a crash leaves a reclaimable claim rather than a lost occurrence. See
-:mod:`waxprep.scheduling.dispatch` for the handoff argument.
+Every step is a separate await against a seam. With a durable
+``ScheduleStore``, an interrupted tick is recoverable: the claim persists, the
+cursor advances only after the outcome is recorded, and a crash leaves a
+reclaimable claim rather than a lost occurrence. The shipped in-memory store does
+not survive process restart, so this recovery guarantee requires a durable adapter
+selected by composition. See :mod:`waxprep.scheduling.dispatch` for the handoff
+argument.
 """
 
 from __future__ import annotations
@@ -54,7 +56,7 @@ _DEFAULT_CLOCK_SKEW_SECONDS = 0
 
 
 class SchedulingRuntime:
-    """Evaluate due occurrences and dispatch them through the Stage 19 boundary."""
+    """Evaluate due occurrences and dispatch them through the background boundary."""
 
     def __init__(
         self,

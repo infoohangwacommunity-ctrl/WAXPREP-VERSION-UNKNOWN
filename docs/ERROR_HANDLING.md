@@ -1,5 +1,7 @@
 # Error Handling and Exception Architecture (Stage 15)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** Error taxonomy, propagation and ownership, public HTTP mapping, retry policy.
 **Does not cover:** Logging implementation (see `OBSERVABILITY_AND_LOGGING.md`).
 
@@ -46,7 +48,7 @@ resurrects work the process is trying to stop.
 | `core/` | Raises dependency-neutral meaning. Never imports FastAPI, Starlette or vendor SDKs. |
 | `services/` | Coordinates, decides recovery, preserves causes. |
 | `adapters/` | **Translates** vendor/library exceptions into WaxPrep categories. No vendor exception escapes upward. |
-| HTTP boundary (`errors/http.py`) | Maps category → status, builds the sanitized body. No business logic. |
+| HTTP boundary (`errors/http.py`) | Maps category → status and builds the documented body. It does not sanitize arbitrary client-category messages; safety is a caller contract. No business logic. |
 | Startup boundary | Invalid configuration fails fast with a value-free diagnostic. |
 | Shutdown boundary | Handles cancellation without mislabelling it a fault. |
 
@@ -87,10 +89,14 @@ Rules:
 
 - Server-side categories *always* return the generic pair, even if the exception
   carries a more specific message. `should_expose_message()` enforces this.
-- Client-side categories may surface `safe_message` only.
+- Client-side categories may surface `safe_message` only. The taxonomy does not
+  sanitize custom strings: use a static, reviewed message and never pass through
+  raw user/provider text, credentials, exception messages or internal details.
+  The built-in default messages are safe; caller-supplied messages are trusted.
 - Every response carries `X-Request-ID`.
-- Never returned: traceback, file path, exception class, database detail, secret,
-  provider credential, internal configuration.
+- Never intentionally returned: traceback, file path, exception class, database
+  detail, secret, provider credential or internal configuration. This relies on
+  the safe-message construction rule above; the HTTP boundary is not a redactor.
 
 **RFC 9457 Problem Details:** evaluated and deliberately **deferred**. The current
 shape is already established and locked by tests, and there is no external
@@ -108,11 +114,13 @@ Requirements enforced by `RetryPolicy` and `run_with_retry`:
 
 - Only `TRANSIENT` categories are retried. Invalid input, invalid credentials,
   permission denial and programming defects are never retried.
-- Hard attempt ceiling **and** a total monotonic wall-clock budget. The budget
-  covers the operation itself, every retry delay and every subsequent attempt:
-  each operation runs under the remaining time, and an operation that outlives
-  the deadline is cancelled and surfaced as `DependencyTimeoutError` rather than
-  hanging past the promised budget.
+- Hard attempt ceiling **and** a total monotonic timeout budget. The budget
+  covers the operation itself, every retry delay and every subsequent attempt;
+  each operation runs under the remaining time. At expiry, asyncio requests
+  cancellation and a cooperative operation surfaces as `DependencyTimeoutError`.
+  Cancellation is cooperative: a coroutine that suppresses cancellation may
+  return a late result or delay the caller beyond the budget. The policy cannot
+  forcibly terminate arbitrary Python code in the same event loop.
 - Exponential backoff with jitter (parallel callers do not synchronise).
 - Cancellation always propagates; it is never converted into a retry or a
   timeout.

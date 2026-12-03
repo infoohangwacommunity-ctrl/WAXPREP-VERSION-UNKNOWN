@@ -1,5 +1,7 @@
 # Stage 12–15 Implementation Report
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 **Branch:** `stage-12-15-observability-foundation`
 **Base commit:** `9e2768de6e289df995ab7b026c6f5eb4a53adc26` (`main`, "fix(config): complete Stage 11 hardening pass")
 **Scope:** Secrets · Logging · Observability · Error architecture

@@ -1,5 +1,7 @@
 # Stage 11 Correction Report
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 ## What was already implemented
 
 Stage 11 (`da255a5`) introduced a central Pydantic Settings model with recognised

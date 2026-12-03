@@ -1,16 +1,20 @@
-"""Central lifecycle timeout policy (Stage 16).
+"""Central lifecycle timeout policy.
 
-Timeouts are defined once and validated here instead of being scattered as
-arbitrary literals through startup and shutdown code. Every value is a positive,
-finite number of seconds.
+Timeout budgets are defined once and validated here instead of being scattered
+as arbitrary literals through startup and shutdown code. Every value is a
+positive, finite number of seconds. The lifecycle requests cancellation when a
+budget expires; Python cancellation is cooperative, so a component or exporter
+that suppresses cancellation may delay return. Lifecycle components must not
+suppress cancellation during acquisition or cleanup.
 
 Policy:
 
-* ``startup_seconds`` bounds the whole mandatory initialization sequence.
-* ``component_seconds`` bounds one component's initialization and one cleanup
-  callback, so a hung component cannot block the rest of the lifecycle.
-* ``background_stop_seconds`` bounds cooperative background-task termination.
-* ``observability_seconds`` bounds the final telemetry flush/shutdown.
+* ``startup_seconds`` budgets the whole mandatory initialization sequence.
+* ``component_seconds`` budgets one component's initialization and one cleanup
+  callback before cancellation is requested.
+* ``background_stop_seconds`` budgets cooperative background-task termination.
+* ``observability_seconds`` budgets the final telemetry flush/shutdown before
+  cancellation is requested.
 """
 
 from __future__ import annotations

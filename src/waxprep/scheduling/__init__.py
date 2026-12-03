@@ -1,24 +1,24 @@
-"""Independent scheduling infrastructure (Stage 20).
+"""Independent scheduling infrastructure.
 
 Responsibilities:
 
 * schedule definitions, policies and stable occurrence identity (``models``);
 * time-zone-aware, DST-correct recurrence calculation (``recurrence``);
 * open-world schedule contribution and runtime management (``registry``);
-* a durable persistence seam and its in-memory development adapter
-  (``store``, ``memory``);
-* the due-occurrence dispatch handoff into Stage 19 (``dispatch``);
+* a persistence protocol that durable adapters may implement, plus the current
+  volatile in-memory development adapter (``store``, ``memory``);
+* the due-occurrence dispatch handoff into background execution (``dispatch``);
 * the scheduling runtime that evaluates due occurrences (``runtime``);
 * an injected clock (``clock``) and typed failures (``errors``).
 
 Boundaries
 ----------
 This package owns *when* work becomes due. It does **not** execute work: due
-occurrences are handed to Stage 19's ``BackgroundRuntime`` as Stage 17 envelopes.
+occurrences are handed to the ``BackgroundRuntime`` as validated message envelopes.
 It contains no product schedules, no dashboard, no HTTP API, no workflow engine,
 no retry engine and no second lifecycle/DI system. It never imports the
 composition root, the ASGI entrypoint, configuration, the broker or Taskiq — the
-concrete store and background runtime are supplied by Stage 18 composition and
+concrete store and background runtime are supplied by the composition root and
 the process is driven by ``waxprep.scheduler``.
 """
 

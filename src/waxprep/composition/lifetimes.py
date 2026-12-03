@@ -1,4 +1,4 @@
-"""Dependency lifetime policy (Stage 18).
+"""Dependency lifetime compatibility policy.
 
 Lifetimes are ordered from longest to shortest. A consumer may depend on a
 provider with the same or a longer lifetime, never a shorter one:

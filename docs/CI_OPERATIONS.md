@@ -1,5 +1,7 @@
 # CI Operations
 
+**Status:** Active — procedural guidance.
+
 How to run, read, investigate and re-run the Stage 10 acceptance system.
 
 ## 1. What runs when

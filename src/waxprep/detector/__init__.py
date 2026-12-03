@@ -1,11 +1,11 @@
 # Universal Hardcoding Detection System
 #
-# Stage 08 — Independent, deterministic source-code detection system
+# Independent, deterministic source-code detection system
 # that identifies prohibited hardcoded conversational behavior.
 #
 # This detector investigates HOW source code makes decisions about
 # student messages, not just what words appear in the code.
-"""Universal Hardcoding Detection System — Stage 08."""
+"""Deterministic source scanner for prohibited hardcoded conversational behavior."""
 
 from __future__ import annotations
 
@@ -315,7 +315,12 @@ class UniversalHardcodingDetector:
         return findings
 
     def scan_directory(self, directory: str | Path = ".") -> list[Finding]:
-        """Scan all Python files in a directory."""
+        """Scan eligible Python files recursively below ``directory``.
+
+        Known cache/build directories and files whose stem starts with
+        ``test_`` are excluded; use :func:`analyze` with explicit targets when a
+        caller needs a different scope.
+        """
         self.findings = []
         self._visited_files = set()
 
@@ -335,7 +340,11 @@ class UniversalHardcodingDetector:
         return self.findings
 
     def scan_project(self) -> list[Finding]:
-        """Scan the entire project from the configured root."""
+        """Scan eligible project files from the configured root.
+
+        This uses :meth:`scan_directory` exclusions for known cache/build
+        directories and ``test_``-prefixed Python files.
+        """
         return self.scan_directory(self.root_path)
 
     def get_report(self) -> dict[str, object]:
@@ -1171,7 +1180,11 @@ class DataFileInspector:
         return findings
 
     def inspect_directory(self, directory: str | Path = ".") -> list[Finding]:
-        """Inspect all data files in a directory."""
+        """Inspect supported data-file suffixes below ``directory``.
+
+        Known cache/build directories are skipped. Supported suffixes are JSON,
+        YAML, TOML, CSV and Markdown; unrelated files are ignored.
+        """
         self.findings = []
         root = Path(directory)
 

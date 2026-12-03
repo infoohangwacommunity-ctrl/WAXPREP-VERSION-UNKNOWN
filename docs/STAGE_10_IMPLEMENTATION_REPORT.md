@@ -1,5 +1,7 @@
 # Stage 10 — Implementation Report
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 Scope: turn the existing Stages 05–09 quality systems into an independently
 verifiable acceptance system, without redesigning Stage 09, weakening any
 threshold, or adding a runtime subsystem.

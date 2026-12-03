@@ -1,4 +1,4 @@
-"""In-memory schedule store (Stage 20) — development/test only.
+"""Volatile in-memory schedule-store adapter for development and tests.
 
 This is the reference implementation of the :class:`~waxprep.scheduling.store.
 ScheduleStore` contract. It is deliberately **not** durable: state lives in the

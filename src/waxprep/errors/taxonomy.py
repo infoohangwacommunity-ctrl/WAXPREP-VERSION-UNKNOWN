@@ -1,5 +1,5 @@
 """
-Error Taxonomy - Stage 15
+Typed error taxonomy
 
 A small, explicit internal error model. Every failure carries a stable code, a
 bounded category, a safe message, and a retryability classification.
@@ -51,8 +51,10 @@ class WaxPrepError(Exception):
 
     Subclasses declare ``code``, ``category``, ``retryability`` and
     ``default_message`` as class attributes so callers never have to guess.
-    ``safe_message`` is always safe to return to a client: it must never contain
-    credentials, raw provider output, prompts, or user content.
+    ``safe_message`` is intended for client-facing categories, but this class
+    does not sanitize arbitrary caller-supplied strings. Callers must use a
+    static, reviewed message and keep credentials, raw provider output, prompts
+    and user content in non-public context instead.
     """
 
     code: ClassVar[str] = "waxprep_error"

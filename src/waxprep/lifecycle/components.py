@@ -1,4 +1,4 @@
-"""Lifecycle component contract (Stage 16).
+"""Lifecycle component ownership and initialization contract.
 
 A component answers the four ownership questions explicitly:
 

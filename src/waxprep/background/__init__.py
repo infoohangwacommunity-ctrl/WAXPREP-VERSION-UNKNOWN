@@ -1,11 +1,11 @@
-"""Background execution infrastructure (Stage 19).
+"""Background execution infrastructure.
 
 Responsibilities:
 
 * application-facing submission boundary (``BackgroundRuntime``);
 * open-world typed job handler registration and dispatch (``JobRegistry``);
 * Taskiq adapter (``waxprep.background.taskiq`` — optional extra);
-* independent worker entrypoint (``waxprep.background.worker``);
+* independent worker entrypoint (``waxprep.worker``);
 * typed background failures (``waxprep.background.errors``).
 
 No product jobs, scheduler, custom queue, broker or retry engine is implemented.

@@ -1,5 +1,7 @@
 # Observability and Logging (Stages 13–14)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** Log schema and severity policy, log correlation, telemetry configuration, metric catalogue, cardinality, exporter failure policy.
 **Does not cover:** Any in-app operational UI (none is built — signals are exported to an operator-chosen backend); secret rotation (see `SECURITY_AND_SECRETS.md`); error taxonomy (see `ERROR_HANDLING.md`).
 

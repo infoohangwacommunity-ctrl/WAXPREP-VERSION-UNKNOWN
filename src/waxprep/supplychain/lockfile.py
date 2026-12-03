@@ -1,4 +1,4 @@
-"""Lockfile and requirement reading for Stage 09.
+"""Lockfile and requirement parsing for dependency verification.
 
 ``uv.lock`` is the record of the exact dependency set the team resolved and
 approved. The supply-chain gate reads it directly rather than trusting the

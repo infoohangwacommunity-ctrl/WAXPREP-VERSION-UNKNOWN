@@ -1,4 +1,4 @@
-"""Scheduled-invocation payload contract (Stage 20 → Stage 19).
+"""Typed payload contract for handing scheduled work to background execution.
 
 A due schedule occurrence is handed to background execution as one
 ``ScheduledInvocation``. This is the contract between the scheduler and an

@@ -198,6 +198,16 @@ are not part of the acceptance decision. See
 - Failing examples are stored in `.hypothesis/examples` and replayed
   automatically on the next run. A minimised counterexample may be saved under
   `repro/` for a bug report (both directories are git-ignored).
+- Contract serialization, open registry registration/lookup, JobHandler identity
+  syntax, retry limits, occurrence identity, and schedule-name/instant rejection
+  each have property-driven tests.
+  The negative-domain properties follow rules that are actually part of the
+  relevant model contract; the generic channel registry intentionally has no
+  closed name syntax and is not tested against an invented naming rule.
+- `test_occurrence_identity_property.py` covers timezone-equivalent instants,
+  distinct instants, and distinct schedule identities. A duplicate call with the
+  identical inputs was removed from the runtime suite because it added no
+  contract distinction beyond those stronger properties.
 
 ## Stateful tests (Hypothesis `RuleBasedStateMachine`)
 
@@ -299,6 +309,20 @@ reproducible and keep cleanup/cancellation at named await points.
 References: [Principles of Chaos Engineering](https://principlesofchaos.org/),
 [Shopify Toxiproxy](https://github.com/Shopify/toxiproxy), and
 [AWS FIS stop conditions](https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html).
+
+## Documentation-integrity checks
+
+`tests/regression/test_documentation_audit.py` covers the repository's mechanical
+documentation check. `python scripts/check_documentation.py` is also run directly
+by `make docs-check`, `just docs-check`, `make check`, `just check`, and the
+blocking GitHub quality gate. It verifies repository-local Markdown link targets,
+that every Markdown file below `docs/` is registered in the documentation index,
+and that each indexed document's header status is consistent with its role.
+
+The check deliberately does not fetch external URLs, validate heading fragments,
+or decide whether an architecture or behavior claim is true. Those remain review
+responsibilities under `docs/DOCUMENTATION_GOVERNANCE.md`; a green mechanical
+check is not semantic approval.
 
 ## Philosophy
 

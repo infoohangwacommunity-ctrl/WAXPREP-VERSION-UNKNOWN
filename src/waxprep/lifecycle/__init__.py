@@ -1,4 +1,4 @@
-"""Application lifecycle management (Stage 16).
+"""Application lifecycle management.
 
 One explicit lifecycle per application instance:
 

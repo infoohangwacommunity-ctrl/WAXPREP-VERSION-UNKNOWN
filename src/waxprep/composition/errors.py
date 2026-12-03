@@ -1,6 +1,6 @@
-"""Typed composition failures (Stage 18).
+"""Typed failures raised while building or validating the dependency graph.
 
-Composition errors reuse the Stage 15 taxonomy: a broken dependency graph is an
+Composition errors reuse the shared error taxonomy: a broken dependency graph is an
 internal invariant/programming defect, not an external validation failure.
 """
 

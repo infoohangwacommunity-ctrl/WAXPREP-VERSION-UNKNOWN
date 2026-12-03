@@ -1,4 +1,4 @@
-"""Base contract models and genuine immutability policy (Stage 17).
+"""Base contract models and deep immutability policy.
 
 ``ContractModel`` is strict, frozen and rejects unknown fields. Pydantic's
 ``frozen=True`` only prevents field assignment; it does not freeze a mutable

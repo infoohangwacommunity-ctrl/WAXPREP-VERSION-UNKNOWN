@@ -1,6 +1,8 @@
-"""
-Test Middleware - Stage 02
-Prove middleware classes work correctly including RequestIdMiddleware context restoration.
+"""Exercise pass-through middleware prototypes and request-ID context handling.
+
+Timing and header-sanitization classes are not wired into the application; these
+tests pin their current pass-through behavior and prevent names or constants from
+being mistaken for active functionality.
 """
 
 import inspect
@@ -16,7 +18,7 @@ from waxprep.middleware.request_id import RequestIdMiddleware
 
 
 class TestTimingMiddleware:
-    """Prove TimingMiddleware skeleton is properly structured."""
+    """Pin the current pass-through prototype contract."""
 
     @pytest.mark.unit
     def test_can_be_instantiated(self):
@@ -81,7 +83,7 @@ class TestTimingMiddleware:
 
 
 class TestHeaderSanitizationMiddleware:
-    """Prove HeaderSanitizationMiddleware skeleton is properly structured."""
+    """Pin that this prototype does not currently sanitize headers."""
 
     @pytest.mark.unit
     def test_can_be_instantiated(self):

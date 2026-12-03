@@ -1,5 +1,5 @@
 """
-Metrics - Stage 14
+Bounded application metrics
 
 A small catalogue built on the four golden signals, limited to operations that
 actually exist today: HTTP request count/duration, bounded error counts, and

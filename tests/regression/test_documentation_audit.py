@@ -13,7 +13,9 @@ def _repo(tmp_path: Path, *, role: str = "Authoritative") -> Path:
         f"| [Guide](GUIDE.md) | Guidance | {role} |\n",
         encoding="utf-8",
     )
-    (root / "docs/GUIDE.md").write_text("# Guide\n", encoding="utf-8")
+    (root / "docs/GUIDE.md").write_text(
+        "# Guide\n\n**Status:** Active — authoritative guidance.\n", encoding="utf-8"
+    )
     (root / "README.md").write_text("[Guide](docs/GUIDE.md)\n", encoding="utf-8")
     return root
 
@@ -57,13 +59,37 @@ def test_index_check_rejects_missing_role_metadata(tmp_path: Path) -> None:
     assert "missing recognized document role" in failures[0]
 
 
+def test_index_check_rejects_missing_status_metadata(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    (root / "docs/GUIDE.md").write_text("# Guide\n", encoding="utf-8")
+
+    failures = check_documentation_index(root)
+
+    assert failures == ["docs/GUIDE.md: missing Status metadata in the document header"]
+
+
+def test_index_check_rejects_status_that_conflicts_with_index_role(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    (root / "docs/GUIDE.md").write_text(
+        "# Guide\n\n**Status:** Historical — old note.\n", encoding="utf-8"
+    )
+
+    failures = check_documentation_index(root)
+
+    assert failures == [
+        "docs/GUIDE.md: Status does not match the index role Authoritative: **Status:** Historical — old note."
+    ]
+
+
 def test_index_check_requires_review_records_to_be_non_authoritative_review_entries(
     tmp_path: Path,
 ) -> None:
     root = _repo(tmp_path)
     review = root / "docs/reviews/REVIEW.md"
     review.parent.mkdir()
-    review.write_text("# Review\n", encoding="utf-8")
+    review.write_text(
+        "# Review\n\n**Status:** Review record — non-authoritative.\n", encoding="utf-8"
+    )
     index = root / "docs/README.md"
     with index.open("a", encoding="utf-8") as handle:
         handle.write("| [Review](reviews/REVIEW.md) | Findings | Historical |\n")

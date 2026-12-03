@@ -1,4 +1,4 @@
-"""Dependency Trust assessment for Stage 09.
+"""Evidence-based dependency trust assessment.
 
 This module combines the individual controls into one evidence-based result.
 It does not replace the existing scanners; it decides what their evidence means

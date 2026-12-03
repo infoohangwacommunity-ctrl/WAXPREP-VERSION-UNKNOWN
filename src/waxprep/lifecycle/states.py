@@ -1,4 +1,4 @@
-"""Explicit lifecycle state model and transition contract (Stage 16).
+"""Explicit lifecycle state model and transition contract.
 
 There is exactly one authoritative state per application instance. Booleans such
 as ``shutting_down`` no longer decide readiness or cleanup; they may be derived

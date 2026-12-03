@@ -1,4 +1,4 @@
-"""Dependency and supply-chain security — Stage 09.
+"""Dependency and software supply-chain security.
 
 Purpose:
     Assess the external software WaxPrep depends on: known vulnerabilities,

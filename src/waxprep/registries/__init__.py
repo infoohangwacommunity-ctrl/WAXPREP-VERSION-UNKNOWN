@@ -1,7 +1,8 @@
-"""
-Generic registration and lookup interfaces for selected adapters.
-Empty registries with fake adapters to prove architecture works.
-NO real adapters. NO channel implementations. NO model implementations.
+"""Generic registration and lookup for implementations selected by composition.
+
+Concrete fakes live in ``waxprep.adapters``; the foundation currently provides
+no real channel, model-provider or tool integrations. Production composition
+selects the implementation, and registries own only registration and lookup.
 """
 
 from waxprep.registries.base import BaseRegistry

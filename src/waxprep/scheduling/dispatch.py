@@ -1,21 +1,23 @@
-"""Due-occurrence dispatch boundary (Stage 20).
+"""Claim and hand off due occurrences through the background execution boundary.
 
-This module owns the one genuinely hard problem in scheduling: handing a due
-occurrence to Stage 19 *without* either losing it or duplicating its side effect.
-The two operations cannot be made atomic:
+The store claim and background submission cannot be made one atomic operation:
 
     (1) record "I own this occurrence"            (store write)
     (2) submit the message to background execution (broker write)
 
-so the design makes the ambiguity visible and recoverable instead of pretending
-it does not exist.
+The protocol prevents concurrent live ownership and makes interrupted claims
+recoverable, but it cannot promise exactly-once delivery. A crash after the
+background system accepts a message and before the scheduler records
+``DISPATCHED`` can cause that occurrence to be submitted again. Delivery is
+at-least-once; stable identity makes a deduplication key available, but handlers
+must implement any required deduplication themselves.
 
 Dispatch protocol
 -----------------
 1. **Claim before submit.** The runtime writes a ``CLAIMED`` occurrence with a
-   lease *before* submitting to Stage 19. If the store refuses the claim, another
+   lease *before* submitting to background execution. If the store refuses the claim, another
    scheduler already owns the occurrence and this dispatcher does nothing.
-2. **Submit.** The occurrence is turned into a Stage 17 ``MessageEnvelope`` and
+2. **Submit.** The occurrence is turned into a typed ``MessageEnvelope`` and
    handed to ``BackgroundRuntime.submit``. The scheduler never invokes the
    business handler itself and never executes anything.
 3. **Finalise.** On acceptance the occurrence becomes ``DISPATCHED``; on failure
@@ -30,18 +32,19 @@ If we recorded ``DISPATCHED`` before submitting, a crash would permanently drop
 the occurrence. If we submitted before claiming, two schedulers could both submit
 the same occurrence.
 
-The unavoidable residual risk is a crash *after* Stage 19 accepted the message but
-*before* the ``DISPATCHED`` write. That window can produce a second submission
-once the lease expires. This is why:
+The unavoidable residual risk is a crash *after* background execution accepts the
+message but *before* the ``DISPATCHED`` write. That window can produce a second
+submission once the lease expires. This is why:
 
 * the occurrence identity is stable and deterministic (schedule name + intended
   instant), so the *same* message identity is reused on redelivery;
-* handlers are required to be idempotent for external effects;
 * the system promises controlled, at-least-once dispatch — never exactly-once.
 
-There is no idempotency key beyond the stable occurrence identity, because none
-is needed: duplicate deliveries of one occurrence share that identity, so a
-handler that records it once is naturally idempotent.
+The stable occurrence/message identity can be used as a deduplication key, but
+identity alone does not make a handler idempotent and the scheduler does not
+record external-effect deduplication on the handler's behalf. A handler that
+cannot safely repeat an external effect must implement and test its own
+idempotency or deduplication policy.
 """
 
 from __future__ import annotations
@@ -80,10 +83,10 @@ def _envelope_ids(occurrence: ScheduleOccurrence) -> tuple[UUID, UUID]:
 
 
 class DueOccurrenceDispatcher:
-    """Materialise a claimed occurrence into a Stage 17 envelope and submit it.
+    """Materialise a claimed occurrence into a validated envelope and submit it.
 
-    The dispatcher holds only the Stage 19 submission boundary. It knows nothing
-    about the concrete job work, the broker or partitioning; Stage 19 owns all of
+    The dispatcher holds only the background submission boundary. It knows nothing
+    about the concrete job work, the broker or partitioning; the background subsystem owns all of
     that.
     """
 
@@ -101,7 +104,7 @@ class DueOccurrenceDispatcher:
     def build_envelope(
         self, record: ScheduleRecord, occurrence: ScheduleOccurrence
     ) -> MessageEnvelope[ScheduledInvocation]:
-        """Turn one due occurrence into a validated Stage 17 envelope.
+        """Turn one due occurrence into a validated message envelope.
 
         The payload is the declared target's parameters, carried inside a
         ``ScheduledInvocation``. The scheduler states *which* schedule fired,
@@ -131,7 +134,7 @@ class DueOccurrenceDispatcher:
         )
 
     async def dispatch(self, record: ScheduleRecord, occurrence: ScheduleOccurrence) -> str:
-        """Submit the occurrence to Stage 19 and return the framework job id."""
+        """Submit the occurrence to background execution and return the framework job id."""
         envelope = self.build_envelope(record, occurrence)
         try:
             job_id = await self._background.submit(envelope)

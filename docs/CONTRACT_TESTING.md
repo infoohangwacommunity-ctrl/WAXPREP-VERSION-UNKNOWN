@@ -1,5 +1,7 @@
 # Contract Testing (Stage 17)
 
+**Status:** Active — procedural guidance.
+
 ---
 
 ## 1. Layers of verification

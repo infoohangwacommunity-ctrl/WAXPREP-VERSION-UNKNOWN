@@ -1,7 +1,7 @@
-"""
-Adapter implementations (currently test-oriented fakes)
-FAKE adapters only to prove registry architecture works.
-NO real implementations. NO WhatsApp. NO Telegram. NO AI providers.
+"""Concrete adapter implementations selected at the composition boundary.
+
+The current implementations are deterministic fakes for foundation development
+and tests. No real channel, model-provider or tool integrations are included.
 """
 
 from waxprep.adapters.fake_channel import FakeChannelAdapter

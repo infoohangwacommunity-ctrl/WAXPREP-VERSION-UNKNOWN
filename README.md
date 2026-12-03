@@ -6,9 +6,12 @@ time-based scheduling — is implemented and verified. The tutoring product
 itself (channel handlers, database, tutor logic, model orchestration) is **not**
 implemented.
 
-**Status:** foundation, Stages 01–20. See
-[Current implementation status](#current-implementation-status) for what exists
-and what deliberately does not.
+**Status:** The engineering foundation's original numbered implementation
+sequence is Stages 01–20. The separate behavioral-assurance programme is numbered
+Phases 1–10; those phases strengthen verification and are **not** Stages 21–28.
+See [Current implementation status](#current-implementation-status) for what
+exists and what deliberately does not, and [`tests/README.md`](tests/README.md)
+for the assurance programme's current test/CI evidence.
 
 The full documentation index is [`docs/README.md`](docs/README.md). Working
 agreement for contributors and coding agents: [`AGENTS.md`](AGENTS.md).
@@ -19,7 +22,7 @@ agreement for contributors and coding agents: [`AGENTS.md`](AGENTS.md).
 
 - [Quick start](#quick-start)
 - [Commands](#commands)
-- [Branch protection on `main`](#branch-protection-on-main)
+- [Branch protection](#branch-protection)
 - [Current implementation status](#current-implementation-status)
 - [Architecture](#architecture)
 - [Deliberately not implemented](#deliberately-not-implemented)
@@ -58,7 +61,8 @@ Verified against `pyproject.toml` and `.github/workflows/quality-gate.yml`:
 
 | Command | What it does |
 |---|---|
-| `make check` | The local quality gate: lint, format check, mypy, Import Linter, contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit, tests, coverage |
+| `make check` | The local quality gate: lint, format check, mypy, Import Linter, contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit, documentation integrity, repository inventory, tests, coverage |
+| `make docs-check` | Verify local Markdown links, docs-index completeness, and status-role consistency |
 | `make impact BASE=<sha> HEAD=<sha>` | Phase 5 changed-file classification and conservative Python dependency-impact report; does not replace `make check` |
 | `make test` | Full test suite |
 | `make coverage` | Tests with coverage, enforcing `fail_under = 100` for line and branch coverage |
@@ -101,8 +105,9 @@ Verified against the code at this commit. Labels follow
 | Capability | Status | Where |
 |---|---|---|
 | Configuration with `WAXPREP_` env prefix, validation, secrets as `SecretStr` | Implemented | `config.py`, `docs/CONFIGURATION_REFERENCE.md` |
-| ASGI app, middleware, correlation IDs, exception handling | Implemented | `main.py`, `middleware/` |
-| UUIDv7 identity | Implemented | `id.py` |
+| ASGI app, request-ID/correlation and observability middleware, exception handling | Implemented | `main.py`, `middleware/request_id.py`, `middleware/observability.py` |
+| `TimingMiddleware` / `HeaderSanitizationMiddleware` in `middleware/base.py` | Pass-through prototypes only; not installed and do not measure or sanitize | `middleware/base.py` |
+| Opaque UUID identity (UUIDv7 when available; UUIDv4 fallback) | Implemented | `id.py` |
 | Registry pattern with fake adapters | Implemented | `registries/`, `adapters/` |
 | Typed errors, category→HTTP mapping, bounded retry | Implemented | `errors/` |
 | Structured JSON logging with pre-output redaction | Implemented | `observability/`, `docs/OBSERVABILITY_AND_LOGGING.md` |
@@ -141,8 +146,9 @@ map, not the authority.
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |
 
-Dependency direction is outer → inner and is never reversed. The full boundary
-map, the Import Linter contract names and the diagram:
+The intended dependency direction is outer → inner. Import Linter and focused
+tests enforce specific listed edges; they do not claim to forbid every possible
+reverse dependency. The full boundary map and exact contract scope:
 
 [`docs/ARCHITECTURE_BOUNDARIES.md`](docs/ARCHITECTURE_BOUNDARIES.md).
 
@@ -181,7 +187,7 @@ src/waxprep/
 ├── scheduler.py       # Independent scheduler process entrypoint
 ├── worker.py          # Independent worker process entrypoint
 ├── config.py          # Settings (WAXPREP_ env prefix, SecretStr secrets)
-├── id.py              # UUIDv7 identity
+├── id.py              # UUID identity (v7 where available, v4 fallback)
 ├── composition/       # Composition root: typed graph, adapter selection, bundles
 ├── lifecycle/         # State machine, supervisor, ordered init/rollback/shutdown
 ├── contracts/         # Versioned DTOs, envelopes, schemas, compatibility

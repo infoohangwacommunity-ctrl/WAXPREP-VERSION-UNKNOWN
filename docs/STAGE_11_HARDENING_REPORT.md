@@ -1,5 +1,7 @@
 # Stage 11 — Hardening Pass Report
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 This report records the independent review follow-up on the Stage 11 Application
 Configuration System. It is a correction and hardening pass; the architecture
 introduced in `da255a5` and corrected in `4763d76` is preserved.

@@ -1,5 +1,7 @@
 # Dependency Vulnerability Exception Policy
 
+**Status:** Active — authoritative guidance.
+
 ## Principle
 
 An exception is a tracked, temporary acceptance of one known vulnerability for

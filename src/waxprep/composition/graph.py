@@ -1,4 +1,4 @@
-"""Explicit typed dependency graph (Stage 18).
+"""Explicit typed dependency graph owned by the composition root.
 
 This is deliberately a small, local resolver owned by the composition root — not
 a global service locator. Components never ask it for objects; the composition
@@ -15,7 +15,7 @@ The graph provides the parts a manual composition needs to stay reliable:
 * one instance per provider within a build.
 
 Factories are synchronous constructors. Asynchronous resource initialization and
-release remain Stage 16's responsibility.
+release remain the lifecycle manager's responsibility.
 """
 
 from __future__ import annotations

@@ -1,5 +1,7 @@
 # Security and Secret Management (Stage 12)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** Secret lifecycle, credential classification, redaction policy, incident response.
 **Does not cover:** CI workflow implementation (see `CI_SECURITY.md`) or telemetry export (see `OBSERVABILITY_AND_LOGGING.md`).
 

@@ -1,4 +1,4 @@
-"""Dependency injection and composition (Stage 18).
+"""Typed dependency injection and application composition.
 
 Explicit typed composition first:
 
@@ -7,7 +7,7 @@ Explicit typed composition first:
 * constructor/factory injection;
 * lifetime validation;
 * typed application bundles;
-* integration with the Stage 16 lifecycle.
+* integration with the application lifecycle manager.
 
 No global service locator, third-party IoC container, transport or product
 component is introduced.

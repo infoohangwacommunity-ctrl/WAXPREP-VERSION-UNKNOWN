@@ -1,4 +1,4 @@
-"""Per-application mutable state (Stage 18).
+"""Per-application mutable readiness and registry state.
 
 The immutable dependency bundle is produced by the composition root; this small
 state object holds the registries for request-time readiness checks and is reset

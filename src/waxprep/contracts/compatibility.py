@@ -1,4 +1,4 @@
-"""Automatic compatibility enforcement against a published baseline (Stage 17).
+"""Automatic compatibility enforcement against a published contract baseline.
 
 The drift check proves the committed schema matches the current model. This
 module proves a proposed contract did not silently rewrite or break a previously

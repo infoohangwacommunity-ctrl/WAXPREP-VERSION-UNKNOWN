@@ -1,18 +1,8 @@
 """
-WaxPrep Context - Understanding the Learner
+Reserved package boundary; no learner-context implementation exists.
 
-This package is OPEN LAND for learner understanding:
-- Student profiles and preferences
-- Learning context and session state
-- Progress tracking
-
-Intentionally minimal package boundary. Do not predefine a learner-context shape before a product requirement exists.
-
-The context package's internal structure will be defined when we understand
-what "understanding the learner" means for WaxPrep.
-
-BOUNDARY RULES:
-- Open architecture - internal structure TBD
-- May depend on core/ if domain concepts emerge
-- Should NOT depend on specific channels or messaging details
+There is no student profile, preference schema, progress tracker or session
+state model in this namespace. Do not infer those capabilities from the package
+name or predefine a closed learner taxonomy before an assigned product
+requirement establishes its data ownership and consumers.
 """

@@ -1,4 +1,4 @@
-"""Internal communication contracts (Stage 17).
+"""Typed internal communication contracts and serialization boundaries.
 
 Contract-first building blocks for independent WaxPrep components:
 
@@ -8,7 +8,7 @@ Contract-first building blocks for independent WaxPrep components:
 * bounded validation/serialization (``validation``);
 * semantic contract identity and compatibility policy (``versioning``);
 * deterministic JSON Schema publication and drift detection (``schema``);
-* contract failures integrated with the Stage 15 taxonomy (``errors``).
+* contract failures integrated with the shared typed error taxonomy (``errors``).
 
 The package is inner-layer: it may import the error taxonomy and Pydantic, but
 not concrete adapters, registries, middleware, configuration or the application.

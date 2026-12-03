@@ -1,8 +1,12 @@
 """
-Redaction - Stage 12
+Output redaction
 
-Defence-in-depth scrubbing for anything that leaves the process: logs, trace
-attributes, metric labels, error payloads, and diagnostics.
+Defence-in-depth helpers for scrubbing structured values and strings before
+external output. The active integration is the structured-logging processor;
+this module does not automatically intercept trace attributes, metric labels,
+HTTP responses or every diagnostic path. Those surfaces have separate bounded
+label and safe-message contracts, and callers must explicitly apply redaction
+before sending arbitrary values to another sink.
 
 Layer order (each layer catches what the previous one missed):
 1. Sensitive *key* names are replaced wholesale (``password``, ``api_key``...).

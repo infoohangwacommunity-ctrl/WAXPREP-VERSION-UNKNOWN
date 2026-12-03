@@ -78,8 +78,9 @@ the Import Linter contracts that enforce it.
 A change is not complete until you have reviewed the documentation it affects
 and either updated it or recorded why no update is needed. That includes
 Markdown under `docs/`, the root `README.md`, `tests/README.md`, and
-source-code docstrings and comments. The documentation-impact statement in the
-PR template is mandatory.
+source-code docstrings and comments. Run `make docs-check` after changing
+Markdown; it verifies internal links, docs-index completeness and role/status
+metadata. The documentation-impact statement in the PR template is mandatory.
 
 ## G. Testing and acceptance
 

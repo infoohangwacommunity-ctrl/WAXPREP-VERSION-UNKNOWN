@@ -1,51 +1,35 @@
 """
-Base Middleware Patterns - Stage 02
-Reference implementations for common middleware patterns.
+Optional pass-through middleware prototypes; neither is installed by the app.
 
-These are skeletons - real implementations go in separate modules.
-Uncomment and customize when needed.
+Both current ``dispatch`` implementations simply await ``call_next`` and return
+its response. ``TimingMiddleware`` does not record timing. Despite its name,
+``HeaderSanitizationMiddleware`` does not remove headers; its class attribute is
+only a list of names and is not a security control. Do not rely on either class
+for observability or secret sanitization. The active request telemetry path is
+``ObservabilityMiddleware``; output redaction is owned by ``waxprep.secrets``.
 """
 
-import structlog
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
-logger = structlog.get_logger()
-
 
 class TimingMiddleware(BaseHTTPMiddleware):
     """
-    Skeleton: Request timing middleware.
-
-    Measures request duration for observability.
-    Uncomment and customize when needed.
+    Pass-through prototype; this method does not measure or report duration.
     """
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        # import time
-        # start = time.perf_counter()
-        # response = await call_next(request)
-        # duration = time.perf_counter() - start
-        # response.headers["X-Response-Time"] = str(duration)
-        # logger.info("request_completed", duration=duration, path=request.url.path)
         return await call_next(request)
 
 
 class HeaderSanitizationMiddleware(BaseHTTPMiddleware):
     """
-    Skeleton: Header sanitization middleware.
-
-    Remove sensitive headers from responses.
-    Uncomment and customize when needed.
+    Pass-through prototype; this method does not sanitize request or response headers.
     """
 
-    # Headers to strip from responses
+    # Reserved names only; dispatch does not remove these headers.
     SENSITIVE_HEADERS = frozenset({"X-Internal-Token", "X-Debug-Info"})
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        # response = await call_next(request)
-        # for header in self.SENSITIVE_HEADERS:
-        #     response.headers.pop(header, None)
-        # return response
         return await call_next(request)

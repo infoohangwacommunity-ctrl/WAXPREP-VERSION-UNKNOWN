@@ -1,4 +1,4 @@
-"""Stage 10 acceptance engine.
+"""Evidence-based CI acceptance decision engine.
 
 The engine is deliberately pure: it receives the evidence that each workflow
 job recorded and decides whether the exact commit under assessment is

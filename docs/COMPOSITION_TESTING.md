@@ -1,5 +1,7 @@
 # Composition Testing (Stage 18)
 
+**Status:** Active — procedural guidance.
+
 ---
 
 ## 1. Required categories

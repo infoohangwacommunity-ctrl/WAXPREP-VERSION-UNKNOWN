@@ -1,9 +1,11 @@
 """
-Observability and Metrics - Stage 14
+OpenTelemetry tracing and metrics
 
 Portable telemetry: OpenTelemetry API/SDK with OTLP export. The application
 emits standard signals and stays vendor-neutral; the backend is a deployment
-choice, not an architectural one.
+choice, not an architectural one. Initialization and request instrumentation are
+best-effort: telemetry failures must not prevent application startup or request
+handling.
 
 Two hard rules:
 1. Telemetry is optional. If it is disabled, unconfigured, or the SDK is

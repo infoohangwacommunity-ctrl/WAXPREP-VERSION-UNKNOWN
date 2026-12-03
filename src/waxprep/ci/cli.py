@@ -1,4 +1,4 @@
-"""Stage 10 CI CLI.
+"""CI evidence, inventory, impact and workflow-audit command-line interface.
 
 Usage:
     python -m waxprep.ci.cli record --job quality-gate --class blocking \
@@ -6,11 +6,14 @@ Usage:
     python -m waxprep.ci.cli accept --evidence-dir ci-evidence --commit <sha> \
         --coverage coverage.xml --sbom sbom.json --report acceptance.json
     python -m waxprep.ci.cli audit [--root .]
+    python -m waxprep.ci.cli inventory [--root .] [--output inventory.json]
+    python -m waxprep.ci.cli impact --base <sha> --head <sha> [--root .]
 
 ``record`` writes one job's evidence. ``accept`` validates evidence and
 required reports, writes a machine-readable decision and fails the job unless
-the commit is accepted. ``audit`` checks the workflow definitions themselves.
-No subcommand installs, upgrades or deploys anything.
+the commit is accepted. ``audit`` checks workflow definitions; ``inventory``
+classifies tracked files; ``impact`` analyses committed changes. No subcommand
+installs, upgrades or deploys anything.
 """
 
 from __future__ import annotations
@@ -49,7 +52,7 @@ _GH_TIMEOUT_SECONDS = 60
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="WaxPrep continuous integration (Stage 10)")
+    parser = argparse.ArgumentParser(description="WaxPrep CI evidence and acceptance")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     record = subparsers.add_parser("record", help="Record one job's evidence")
@@ -473,7 +476,7 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the Stage 10 CI CLI and return its exit status."""
+    """Run the CI evidence and acceptance CLI and return its exit status."""
     return _run(_parser().parse_args(argv))
 
 

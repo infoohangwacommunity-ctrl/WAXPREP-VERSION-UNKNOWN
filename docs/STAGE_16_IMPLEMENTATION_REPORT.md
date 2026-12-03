@@ -1,5 +1,7 @@
 # Stage 16 Implementation Report — Application Lifecycle Management
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 **Base:** `f2aded6` (main).
 **Scope:** Startup, initialization order, resource ownership, rollback, shutdown,
 cancellation, background-task foundation, telemetry lifecycle, lifecycle-aware

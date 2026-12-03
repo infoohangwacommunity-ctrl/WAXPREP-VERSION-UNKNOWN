@@ -10,6 +10,8 @@ should be added.
 Roles: **Authoritative** — owns the subject. **Procedural** — how to do
 something. **Historical** — records a past state. **Archived** — superseded, not
 current guidance. **Review** — independent assessment or discussion, not authority.
+Every indexed document also carries header status metadata that agrees with its
+role; the blocking documentation check verifies this mechanically.
 
 ---
 
@@ -52,6 +54,16 @@ current guidance. **Review** — independent assessment or discussion, not autho
 |---|---|---|
 | [`docs/ENGINEERING-STANDARDS.md`](ENGINEERING-STANDARDS.md) | Canonical mandatory engineering rules | Authoritative |
 | [`docs/CONTRIBUTING.md`](CONTRIBUTING.md) | Setup, branch, test and submission workflow | Procedural |
+
+## Numbering: architecture stages versus assurance phases
+
+WaxPrep uses two separate numbering systems. **Stages 01–20** refer to the
+engineering-foundation implementation sequence, whose current subsystem
+contracts are listed above. **Phases 1–10** refer to the separate
+behavioral-assurance and CI programme: they add verification techniques and
+acceptance evidence; they are not follow-on application stages 21–28. Phase
+plans and designs are indexed below as historical records, while `tests/README.md`
+and the CI policy documents describe what currently runs.
 
 ## 5. Stage specifications and implementation reports
 
@@ -126,6 +138,7 @@ configuration before treating them as requirements.
 | Document | Purpose | Role |
 |---|---|---|
 | [`docs/reviews/2026-12-03-documentation-integrity-audit.md`](reviews/2026-12-03-documentation-integrity-audit.md) | Initial documentation-integrity audit and recommendations; findings are validated and addressed in the current documentation work | Review (non-authoritative) |
+| [`docs/reviews/2026-12-03-source-documentation-audit.md`](reviews/2026-12-03-source-documentation-audit.md) | Line-by-line review of 1,104 source docstrings/comments across 105 production modules, with per-file counts and corrections | Review (non-authoritative) |
 | [`docs/reviews/2026-11-30-phase-3-and-phase-4-review.md`](reviews/2026-11-30-phase-3-and-phase-4-review.md) | Historical independent review of property-based and stateful testing | Review (non-authoritative) |
 
 ## 12. Plans and design records

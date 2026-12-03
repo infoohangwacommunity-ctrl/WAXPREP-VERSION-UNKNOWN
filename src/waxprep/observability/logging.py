@@ -1,5 +1,5 @@
 """
-Logging Infrastructure - Stage 13
+Structured logging configuration
 
 One logging contract for the whole process. Logging is configured once, from
 validated settings, by an explicit call - never as an import side effect - so

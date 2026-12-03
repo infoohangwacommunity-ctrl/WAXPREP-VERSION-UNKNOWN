@@ -1,4 +1,4 @@
-"""Structured lifecycle outcomes (Stage 16).
+"""Structured lifecycle outcomes and cleanup evidence.
 
 The report is the evidence a caller (or an operator reading logs) uses to answer:
 what was acquired, what was released, what failed, and whether the original

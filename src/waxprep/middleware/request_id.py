@@ -1,5 +1,5 @@
 """
-Request ID Middleware - Stage 02
+Request ID and correlation-context middleware
 Generates and propagates request correlation IDs.
 Binds to structlog context for structured logging.
 """

@@ -1,4 +1,4 @@
-"""Dependency name handling for Stage 09.
+"""Canonical dependency-name normalization.
 
 Lockfiles and requirement declarations do not have to spell a package the same
 way (``python-dotenv`` vs ``python_dotenv``). Checks must compare canonical

@@ -1,4 +1,4 @@
-"""The authoritative application composition root (Stage 18).
+"""The authoritative application composition root.
 
 ``CompositionRoot`` is the only production location that selects concrete
 infrastructure implementations and builds the application dependency graph. It
@@ -6,7 +6,7 @@ returns a typed, immutable ``ApplicationDependencies`` bundle; it does not expos
 a service locator, process messages or contain business logic.
 
 Construction is synchronous and in-memory. Asynchronous resource initialization
-and release are delegated to the Stage 16 lifecycle, which owns the component
+and release are delegated to the lifecycle manager, which owns the component
 order, rollback and reverse cleanup.
 """
 
@@ -222,7 +222,7 @@ class CompositionRoot:
 
         The scheduler process is a third composition target alongside the
         application and the worker. It reuses the same composition root and the
-        same Stage 16 lifecycle; it does not introduce a second DI container or
+        same lifecycle manager; it does not introduce a second DI container or
         lifecycle manager.
         """
         schedule_store = store or self._select_schedule_store()

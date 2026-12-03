@@ -1,4 +1,4 @@
-"""Taskiq adapter for the background execution boundary (Stage 19).
+"""Taskiq adapter for the background execution boundary.
 
 Taskiq owns task submission, broker transport and worker mechanics. WaxPrep owns
 the envelope contract, validation, handler registration, composition and

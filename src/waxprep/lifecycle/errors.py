@@ -1,6 +1,6 @@
 """Typed lifecycle failures.
 
-They reuse the Stage 15 error taxonomy so the HTTP boundary and logs already
+They reuse the shared error taxonomy so the HTTP boundary and logs already
 know how to classify them as bounded ``internal_invariant`` failures.
 """
 

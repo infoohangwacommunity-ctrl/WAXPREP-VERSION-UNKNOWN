@@ -1,3 +1,4 @@
+**Status:** Archived — superseded historical material; not current guidance.
 Worked for 6m 3s
 
 I understand what you’re asking. You don’t just want someone to tell you that Stage 07 is complete. You want an independent investigation that compares what the team says was implemented, what the actual code does, what the commit history shows, and what the documentation tells future developers.

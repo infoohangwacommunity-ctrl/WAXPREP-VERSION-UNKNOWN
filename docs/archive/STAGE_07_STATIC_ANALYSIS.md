@@ -2,7 +2,7 @@
 
 > **⚠️ HISTORICAL SNAPSHOT — Not current implementation state**
 >
-> **Status:** Audit only — no configuration changes implemented (as of original authoring)  
+> **Status:** Archived — superseded historical material; not current guidance.
 > **Auditor:** Static Analysis Engineer  
 >
 > This document is a historical snapshot. It describes an **older** repository state and must not be treated as the current implementation specification. It has been superseded by Stage 07 implementation.

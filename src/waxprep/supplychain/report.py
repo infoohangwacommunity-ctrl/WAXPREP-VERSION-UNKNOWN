@@ -1,4 +1,4 @@
-"""Reporting for Stage 09.
+"""Dependency assessment and trust-report rendering.
 
 Two outputs matter to the team: a short gate summary, and the Dependency Trust
 Intelligence report that shows the evidence per dependency. Both are rendered

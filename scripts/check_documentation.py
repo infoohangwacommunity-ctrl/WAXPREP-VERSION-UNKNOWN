@@ -83,11 +83,12 @@ def check_internal_links(root: Path) -> list[str]:
     return failures
 
 
-def _indexed_documents(root: Path) -> tuple[set[str], list[str]]:
+def _indexed_documents(root: Path) -> tuple[set[str], list[str], dict[str, str]]:
     index = root / "docs/README.md"
     text = _strip_fenced_code(index.read_text(encoding="utf-8"))
     indexed: set[str] = set()
     failures: list[str] = []
+    roles: dict[str, str] = {}
     for line_number, line in enumerate(text.splitlines(), start=1):
         if not line.lstrip().startswith("|"):
             continue
@@ -107,6 +108,7 @@ def _indexed_documents(root: Path) -> tuple[set[str], list[str]]:
         if not relative.startswith("docs/") or not relative.endswith(".md"):
             continue
         indexed.add(relative)
+        roles[relative] = next((role for role in VALID_ROLES if role in role_text), "")
         if not any(role in role_text for role in VALID_ROLES):
             failures.append(
                 f"docs/README.md:{line_number}: missing recognized document role in {role_text.strip()!r}"
@@ -119,12 +121,46 @@ def _indexed_documents(root: Path) -> tuple[set[str], list[str]]:
             failures.append(
                 f"docs/README.md:{line_number}: review record must have Review role: {relative}"
             )
-    return indexed, failures
+    return indexed, failures, roles
+
+
+def check_status_metadata(root: Path, roles: dict[str, str]) -> list[str]:
+    """Require each indexed document's status to agree with its navigation role."""
+    failures: list[str] = []
+    required_terms = {
+        "Authoritative": ("active", "supported", "implemented"),
+        "Procedural": ("active", "supported", "implemented"),
+        "Historical": ("historical",),
+        "Archived": ("archived",),
+        "Review": ("non-authoritative",),
+        "Proposed": ("proposed", "draft"),
+    }
+    for relative, role in sorted(roles.items()):
+        if role not in required_terms:
+            continue
+        path = root / relative
+        if not path.exists():
+            continue
+        top = path.read_text(encoding="utf-8").splitlines()[:30]
+        status_line = next(
+            (line for line in top if re.search(r"\bStatus:\s*", line, re.IGNORECASE)),
+            None,
+        )
+        if status_line is None:
+            failures.append(f"{relative}: missing Status metadata in the document header")
+            continue
+        status = status_line.lower()
+        if not any(term in status for term in required_terms[role]):
+            failures.append(
+                f"{relative}: Status does not match the index role {role}: {status_line.strip()}"
+            )
+    return failures
 
 
 def check_documentation_index(root: Path) -> list[str]:
-    """Require each docs Markdown file to appear in the index with a role."""
-    indexed, failures = _indexed_documents(root)
+    """Require each docs Markdown file to be indexed with a role and status."""
+    indexed, failures, roles = _indexed_documents(root)
+    failures.extend(check_status_metadata(root, roles))
     expected = {
         path.relative_to(root).as_posix()
         for path in (root / "docs").rglob("*.md")
@@ -152,7 +188,7 @@ def main() -> int:
         return 1
     docs_count = sum(1 for _ in (root / "docs").rglob("*.md"))
     print(
-        f"Documentation integrity check passed ({docs_count} docs Markdown files; local links and index verified)."
+        f"Documentation integrity check passed ({docs_count} docs Markdown files; local links, index and status roles verified)."
     )
     print("Semantic accuracy and external URLs remain human-review responsibilities.")
     return 0

@@ -1,17 +1,19 @@
 """
-Observability Middleware - Stages 13-14
+HTTP request tracing, timing and bounded metrics middleware
 
 Times every request, binds trace/span IDs into the logging context, and records
 bounded metrics. It runs *outside* the request-ID middleware's concerns and adds
 no new correlation identifier of its own.
 
-The middleware is deliberately fail-open: any telemetry problem is logged and
-swallowed so an observability outage can never turn a healthy request into a
-500.
+The middleware is deliberately fail-open: span extraction/creation, context
+binding, span annotation, metric recording and span cleanup are isolated from the
+request handler. Telemetry failures are logged and swallowed so an observability
+outage cannot turn a healthy request into a 500.
 """
 
 from __future__ import annotations
 
+import sys
 import time
 from typing import Any
 
@@ -40,28 +42,50 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
         # a new root trace. One request-span boundary is created here (outside
         # routing) so the whole request, including the response, is covered.
         # Attributes come from bounded values only: method, route, status class.
-        parent = telemetry.extract_context(request.headers)
-        with telemetry.span(
-            "http.server.request",
-            {"http.request.method": normalize_method(request.method)},
-            parent=parent,
-        ) as span:
+        span_context = None
+        span = None
+        try:
+            parent = telemetry.extract_context(request.headers)
+            span_context = telemetry.span(
+                "http.server.request",
+                {"http.request.method": normalize_method(request.method)},
+                parent=parent,
+            )
+            span = span_context.__enter__()
+        except Exception:  # noqa: BLE001 - tracing setup must not break a request
+            span_context = None
+            logger.warning("observability_span_start_failed", exc_info=True)
+
+        trace_ids: dict[str, str] = {}
+        try:
             trace_ids = telemetry.current_ids()
             if trace_ids:
                 structlog.contextvars.bind_contextvars(**trace_ids)
+        except Exception:  # noqa: BLE001 - context binding must not break a request
+            trace_ids = {}
+            logger.warning("observability_context_bind_failed", exc_info=True)
 
-            status_code = 500
-            try:
-                response = await call_next(request)
-                status_code = response.status_code
-                return response
-            finally:
-                if span is not None:
-                    self._annotate_span(span, request, status_code)
-                duration_ms = (time.perf_counter() - started) * 1000
-                self._record(request, status_code, duration_ms)
-                if trace_ids:
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            request_exception = sys.exc_info()
+            if span is not None:
+                self._annotate_span(span, request, status_code)
+            duration_ms = (time.perf_counter() - started) * 1000
+            self._record(request, status_code, duration_ms)
+            if span_context is not None:
+                try:
+                    span_context.__exit__(*request_exception)
+                except Exception:  # noqa: BLE001 - span cleanup must not break a request
+                    logger.warning("observability_span_cleanup_failed", exc_info=True)
+            if trace_ids:
+                try:
                     structlog.contextvars.unbind_contextvars(*trace_ids)
+                except Exception:  # noqa: BLE001 - context cleanup must not break a request
+                    logger.warning("observability_context_unbind_failed", exc_info=True)
 
     @staticmethod
     def _safe_route(request: Request) -> str:

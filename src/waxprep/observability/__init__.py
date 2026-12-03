@@ -1,4 +1,4 @@
-"""Observability: logging, telemetry, and metrics (Stages 13-14).
+"""Logging, telemetry and metrics instrumentation.
 
 Infrastructure-facing package. It may import the standard library and the
 OpenTelemetry SDK, but it must never be imported by ``core/``.

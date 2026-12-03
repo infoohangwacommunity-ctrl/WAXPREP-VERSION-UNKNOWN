@@ -447,10 +447,19 @@ def test_documentation_verification_method_has_a_real_gate_command() -> None:
         assert VerificationMethod.DOC_LINK_CHECK in record.methods
 
     repository_markdown = [
-        entry for entry in build_report(root).entries if entry.path.endswith(".md")
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*.md")
+        if not any(part in {".git", ".venv", "node_modules"} for part in path.parts)
     ]
     assert repository_markdown
-    assert all(VerificationMethod.DOC_LINK_CHECK in entry.methods for entry in repository_markdown)
+    for path in repository_markdown:
+        record = classify(
+            path,
+            FileKind.TEXT,
+            registry=default_registry(),
+            policy=default_policy(),
+        )
+        assert VerificationMethod.DOC_LINK_CHECK in record.methods
 
 
 # ── Robustness: a hung git must not block the gate forever ──────────────────

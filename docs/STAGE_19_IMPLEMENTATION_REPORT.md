@@ -1,5 +1,7 @@
 # Stage 19 Implementation Report — Background Execution
 
+**Status:** Historical — records an earlier implementation or design; not current authority.
+
 **Base:** `8cfe193` (main).
 **Scope:** open-world job registration/submission, Taskiq integration, broker
 selection, independent worker consumption, middleware and lifecycle integration.

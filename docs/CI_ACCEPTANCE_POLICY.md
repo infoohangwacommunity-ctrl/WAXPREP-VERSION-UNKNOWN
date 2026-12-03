@@ -1,5 +1,7 @@
 # CI Acceptance Policy
 
+**Status:** Active — authoritative guidance.
+
 The rule set that decides whether a commit is accepted. Implemented in
 `src/waxprep/ci/acceptance.py`; enforced by the `ci-acceptance` job.
 
@@ -65,9 +67,10 @@ A check is blocking when its failure makes the software unacceptable. In
 Stage 10:
 
 - **Blocking:** workflow audit, environment preparation, ruff, ruff format,
-  mypy (strict), import-linter, semgrep, Stage 09 supply-chain gate, Stage 08
-  detector (its blocking rules), every test category, coverage at 100% of the
-  measured scope (line **and** branch), smoke test, SBOM generation.
+  mypy (strict), import-linter, semgrep, supply-chain gate, detector (its
+  blocking rules), the documentation links/index/status-role check, repository
+  inventory, every test category, coverage at 100% of the measured scope (line
+  **and** branch), smoke test, SBOM generation.
 - **Advisory:** pyright (strict type check), vulture (dead code report).
 
 A blocking check is never reclassified to advisory to obtain a green pipeline.
@@ -121,9 +124,12 @@ the exact commit it describes.
 
 The inventory is a **classification** step: it records which verification
 methods apply to a file; it does not itself execute them (the blocking gate
-does). A method may only be recorded when this repository actually runs it — for
-example, markdown is reported as `reviewed` rather than `verified` because no
-link checker is configured here.
+does). A method may only be recorded when this repository actually runs it.
+Markdown files now receive `doc-link-check`: the blocking quality gate executes
+`scripts/check_documentation.py`, which checks repository-local Markdown targets,
+complete `docs/README.md` indexing, and status metadata against each indexed
+role. This is a mechanical check only; external URLs, heading-fragment accuracy,
+and semantic truth remain human-review responsibilities.
 
 Standalone Python maintenance tools under `scripts/` are classified for syntax,
 lint, type-check and test verification; they are not production coverage targets.

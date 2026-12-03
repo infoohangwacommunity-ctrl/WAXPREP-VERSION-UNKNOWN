@@ -1,5 +1,7 @@
 # Background Execution (Stage 19)
 
+**Status:** Active — authoritative guidance.
+
 **Owner:** job registration and dispatch, application-facing submission,
 Taskiq adapter, broker selection, worker consumption, middleware extension and
 worker lifecycle.

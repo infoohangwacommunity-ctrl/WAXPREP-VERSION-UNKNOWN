@@ -1,4 +1,4 @@
-"""License resolution for Stage 09.
+"""Installed-distribution license metadata resolution.
 
 License metadata is read from the installed distribution for the exact
 lockfile version. That is the only offline source available to the gate, and it

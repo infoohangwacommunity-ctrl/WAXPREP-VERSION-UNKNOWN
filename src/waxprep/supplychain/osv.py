@@ -1,4 +1,4 @@
-"""OSV malicious-package intelligence for Stage 09.
+"""OSV malicious-package intelligence lookup.
 
 A clean vulnerability scan does not make a package trustworthy: a malicious
 release may have no CVE yet. The OpenSSF malicious-package reports are
