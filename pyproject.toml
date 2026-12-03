@@ -46,12 +46,12 @@ background = [
     "taskiq>=0.13.0",
 ]
 # Stage 21 — PostgreSQL is an optional infrastructure extra. The app remains
-# database-free unless explicitly enabled. Psycopg's binary distribution avoids
-# a compiler/libpq development-header requirement on supported install targets;
-# platforms without a binary wheel can use psycopg with system libpq instead.
+# database-free unless explicitly enabled. asyncpg is Apache-2.0 and publishes
+# Python 3.14 Linux x86_64/aarch64 wheels; the app still works without this
+# optional extra or a database server.
 database = [
     "sqlalchemy>=2.0,<3.0",
-    "psycopg[binary]>=3.3,<4.0",
+    "asyncpg>=0.32,<1.0",
 ]
 # Stage 6 mutation pilot only. This explicit opt-in does not add the tool to the
 # normal dev environment, runtime dependencies, or CI quality-gate workflow.

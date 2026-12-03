@@ -125,7 +125,7 @@ Verified against the code at this commit. Labels follow
 | Bounded repository-wide Mutmut and Atheris exploration | Implemented as required per-event CI evidence; bounded completion is not exhaustive | `scripts/exploration_ci.py`, `docs/CI_ACCEPTANCE_POLICY.md` |
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
-| PostgreSQL connection runtime (async SQLAlchemy/Psycopg 3) | Implemented in Stage 21, **optional** and disabled by default; no schema or repositories | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
+| PostgreSQL connection runtime (async SQLAlchemy/asyncpg) | Implemented in Stage 21, **optional** and disabled by default; no schema or repositories | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
 | Database schema, Alembic migrations, domain repositories, durable schedule adapter | **Not implemented**; deferred to Stages 22–24 | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |

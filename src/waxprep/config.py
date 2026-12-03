@@ -247,12 +247,10 @@ class Settings(BaseSettings):
     database_pool_timeout_seconds: float = Field(default=10.0, gt=0, le=300)
     database_pool_recycle_seconds: int = Field(default=1800, ge=0, le=86400)
     database_connect_timeout_seconds: int = Field(default=5, ge=1, le=120)
-    database_sslmode: Literal[
-        "disable", "allow", "prefer", "require", "verify-ca", "verify-full"
-    ] = Field(
+    database_tls_mode: Literal["disable", "verify-full"] = Field(
         default="verify-full",
         description=(
-            "Psycopg/libpq TLS policy. The secure default verifies CA and hostname; "
+            "TLS policy for asyncpg. The secure default verifies CA and hostname; "
             "disable only for an explicitly trusted local development server."
         ),
     )
@@ -260,7 +258,7 @@ class Settings(BaseSettings):
     @field_validator("database_url", mode="before")
     @classmethod
     def validate_database_url(cls, value: object) -> object:
-        """Accept PostgreSQL URLs and select the Psycopg 3 SQLAlchemy dialect."""
+        """Accept PostgreSQL URLs and select SQLAlchemy's asyncpg dialect."""
         if value is None or isinstance(value, SecretStr):
             return value
         if not isinstance(value, str):
@@ -271,13 +269,13 @@ class Settings(BaseSettings):
         if "\n" in value or "\r" in value:
             raise ValueError("database_url must be a single-line PostgreSQL URL")
         if value.startswith("postgres://"):
-            return "postgresql+psycopg://" + value.removeprefix("postgres://")
+            return "postgresql+asyncpg://" + value.removeprefix("postgres://")
         if value.startswith("postgresql://"):
-            return "postgresql+psycopg://" + value.removeprefix("postgresql://")
-        if not value.startswith("postgresql+psycopg://"):
+            return "postgresql+asyncpg://" + value.removeprefix("postgresql://")
+        if not value.startswith("postgresql+asyncpg://"):
             raise ValueError(
-                "database_url must use PostgreSQL with the Psycopg 3 driver "
-                "(postgresql:// or postgresql+psycopg://)"
+                "database_url must use PostgreSQL with the asyncpg driver "
+                "(postgresql:// or postgresql+asyncpg://)"
             )
         return value
 

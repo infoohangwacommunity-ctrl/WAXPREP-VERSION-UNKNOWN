@@ -73,7 +73,7 @@ def make_settings(*, recycle_seconds: int = 0) -> Settings:
         database_pool_timeout_seconds=7.5,
         database_pool_recycle_seconds=recycle_seconds,
         database_connect_timeout_seconds=4,
-        database_sslmode="verify-ca",
+        database_tls_mode="verify-full",
     )
 
 
@@ -108,13 +108,13 @@ def test_runtime_builds_bounded_engine_and_verifies_connectivity() -> None:
         assert runtime.active is True
         assert runtime.engine is engine
         assert runtime.sessions is not None
-        assert captured["url"] == "postgresql+psycopg://waxprep:secret@localhost/waxprep"
+        assert captured["url"] == "postgresql+asyncpg://waxprep:secret@localhost/waxprep"
         assert captured["pool_pre_ping"] is True
         assert captured["pool_size"] == 3
         assert captured["max_overflow"] == 2
         assert captured["pool_timeout"] == 7.5
         assert captured["pool_recycle"] == -1
-        assert captured["connect_args"] == {"connect_timeout": 4, "sslmode": "verify-ca"}
+        assert captured["connect_args"] == {"timeout": 4, "ssl": "verify-full"}
         assert captured["session_engine"] is engine
         assert captured["session_kwargs"] == {"expire_on_commit": False}
         assert connection.statements == ["SELECT 1"]
@@ -217,12 +217,12 @@ def test_unexpected_probe_result_disposes_engine() -> None:
 def test_missing_optional_driver_extra_fails_clearly(monkeypatch: pytest.MonkeyPatch) -> None:
     original_import = builtins.__import__
 
-    def import_without_psycopg(name: str, *args: Any, **kwargs: Any) -> Any:
-        if name == "psycopg":
+    def import_without_asyncpg(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "asyncpg":
             raise ImportError("driver intentionally hidden for test")
         return original_import(name, *args, **kwargs)
 
-    monkeypatch.setattr(builtins, "__import__", import_without_psycopg)
+    monkeypatch.setattr(builtins, "__import__", import_without_asyncpg)
     runtime = PostgresDatabase(make_settings())
 
     async def scenario() -> None:
@@ -243,8 +243,8 @@ def test_default_factories_use_async_sqlalchemy_dialect(monkeypatch: pytest.Monk
         return engine
 
     def import_for_default_runtime(name: str, *args: Any, **kwargs: Any) -> Any:
-        if name == "psycopg":
-            return SimpleNamespace(__name__="psycopg")
+        if name == "asyncpg":
+            return SimpleNamespace(__name__="asyncpg")
         if name == "sqlalchemy.ext.asyncio":
             return SimpleNamespace(
                 create_async_engine=engine_factory,
@@ -257,7 +257,7 @@ def test_default_factories_use_async_sqlalchemy_dialect(monkeypatch: pytest.Monk
 
     async def scenario() -> None:
         await runtime.start()
-        assert captured["url"].startswith("postgresql+psycopg://")
+        assert captured["url"].startswith("postgresql+asyncpg://")
         await runtime.stop()
 
     asyncio.run(scenario())

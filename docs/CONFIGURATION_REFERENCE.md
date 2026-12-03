@@ -110,13 +110,13 @@ schema or run migrations. See [`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE
 | Variable | Type | Default | Required | Secret | Validation / effect |
 |---|---|---:|---|---|---|
 | `WAXPREP_DATABASE_ENABLED` | bool | `false` | no | no | Explicit opt-in. When true, a URL is mandatory and the database lifecycle component must pass its startup probe. |
-| `WAXPREP_DATABASE_URL` | `SecretStr` | — | when enabled | **yes** | PostgreSQL URL using `postgresql://`, `postgres://`, or `postgresql+psycopg://`. The first two forms normalize to Psycopg 3. |
+| `WAXPREP_DATABASE_URL` | `SecretStr` | — | when enabled | **yes** | PostgreSQL URL using `postgresql://`, `postgres://`, or `postgresql+asyncpg://`. The first two forms normalize to asyncpg. |
 | `WAXPREP_DATABASE_POOL_SIZE` | int | `5` | no | no | 1–100 persistent pool connections per process. |
 | `WAXPREP_DATABASE_MAX_OVERFLOW` | int | `5` | no | no | 0–100 temporary overflow connections per process. |
 | `WAXPREP_DATABASE_POOL_TIMEOUT_SECONDS` | float | `10.0` | no | no | Must be positive and at most 300 seconds. |
 | `WAXPREP_DATABASE_POOL_RECYCLE_SECONDS` | int | `1800` | no | no | 0–86400; 0 requests no connection recycling. |
-| `WAXPREP_DATABASE_CONNECT_TIMEOUT_SECONDS` | int | `5` | no | no | 1–120 seconds, passed to Psycopg. |
-| `WAXPREP_DATABASE_SSLMODE` | enum | `verify-full` | no | no | Libpq TLS mode: `disable`, `allow`, `prefer`, `require`, `verify-ca`, or `verify-full`. The default validates CA and hostname; disabling TLS should be restricted to local development. |
+| `WAXPREP_DATABASE_CONNECT_TIMEOUT_SECONDS` | int | `5` | no | no | 1–120 seconds, passed to asyncpg. |
+| `WAXPREP_DATABASE_TLS_MODE` | enum | `verify-full` | no | no | asyncpg TLS mode: `disable` or `verify-full`. The default validates CA and hostname; disabling TLS should be restricted to local development. |
 
 The total per-process connection ceiling is `pool_size + max_overflow`. Multiply
 by the number of worker/application processes and replicas when budgeting server
@@ -130,7 +130,7 @@ Example (dummy local credentials only; do not use in a deployed environment):
 
 ```bash
 WAXPREP_DATABASE_ENABLED=true
-WAXPREP_DATABASE_URL='postgresql+psycopg://waxprep:local-only@127.0.0.1:5432/waxprep'
+WAXPREP_DATABASE_URL='postgresql+asyncpg://waxprep:local-only@127.0.0.1:5432/waxprep'
 ```
 
 ## Error Handling

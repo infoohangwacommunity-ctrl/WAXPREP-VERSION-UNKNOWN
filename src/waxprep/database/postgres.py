@@ -1,4 +1,4 @@
-"""PostgreSQL connection runtime built on SQLAlchemy 2 and Psycopg 3.
+"""PostgreSQL connection runtime built on SQLAlchemy 2 and asyncpg.
 
 This module is imported only when database support is explicitly enabled. It
 creates no connection at import time. The engine is verified at lifecycle start,
@@ -17,7 +17,7 @@ from waxprep.database.errors import DatabaseConfigurationError, DatabaseConnecti
 
 
 class PostgresDatabase:
-    """Manage one SQLAlchemy async engine and Psycopg session factory.
+    """Manage one SQLAlchemy async engine and asyncpg session factory.
 
     The engine and session factory are constructed lazily at ``start()``. This
     keeps import/configuration safe when the optional database extra is absent,
@@ -86,8 +86,8 @@ class PostgresDatabase:
                     else -1
                 ),
                 connect_args={
-                    "connect_timeout": self._settings.database_connect_timeout_seconds,
-                    "sslmode": self._settings.database_sslmode,
+                    "timeout": self._settings.database_connect_timeout_seconds,
+                    "ssl": self._settings.database_tls_mode,
                 },
             )
             self._sessions = session_builder(self._engine, expire_on_commit=False)
@@ -138,10 +138,10 @@ class PostgresDatabase:
                 "Database test factories must be supplied as a complete pair"
             )
         try:
-            import psycopg  # noqa: F401 - fail clearly before constructing an engine
+            import asyncpg  # noqa: F401 - fail clearly before constructing an engine
             from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
         except ImportError as exc:
             raise DatabaseConfigurationError(
-                "Database support requires the optional 'database' extra, including Psycopg 3"
+                "Database support requires the optional 'database' extra, including asyncpg"
             ) from exc
         return create_async_engine, async_sessionmaker

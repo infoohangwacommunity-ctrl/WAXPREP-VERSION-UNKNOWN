@@ -6,14 +6,14 @@
 
 ## Scope delivered
 
-Stage 21 selects PostgreSQL for WaxPrep's primary relational source of truth and adds an optional connection lifecycle. The PostgreSQL 19.0 release and current 18.7 minor were verified against the PostgreSQL versioning policy. PostgreSQL 19 is the preferred target; PostgreSQL 18 stays in the compatibility support set until hosted integration tests establish a single required major. SQLAlchemy 2.x and Psycopg 3 provide the async connection stack. Psycopg 3.3.9 metadata and its CPython 3.14 Linux x86_64/aarch64 binary wheel availability were checked. No native Android/Termux wheel claim is made.
+Stage 21 selects PostgreSQL for WaxPrep's primary relational source of truth and adds an optional connection lifecycle. The PostgreSQL 19.0 release and current 18.7 minor were verified against the PostgreSQL versioning policy. PostgreSQL 19 is the preferred target; PostgreSQL 18 stays in the compatibility support set until hosted integration tests establish a single required major. SQLAlchemy 2.x and asyncpg provide the async connection stack. After initial exact-head CI correctly rejected Psycopg 3's LGPL-3.0-only license under the repository policy, the adapter was changed to Apache-2.0 asyncpg 0.32.0. Its CPython 3.14 Linux x86_64/aarch64 wheels and license were verified. No native Android/Termux wheel claim is made.
 
 Implemented code:
 
 - `waxprep.database.DatabaseRuntime`: narrow lifecycle and session-factory protocol.
 - `PostgresDatabase`: lazily constructs an SQLAlchemy async engine/session maker, uses a bounded pool and `pool_pre_ping`, probes `SELECT 1` before activation, safely disposes on startup failure/cancellation, and disposes at shutdown.
-- `WAXPREP_DATABASE_*` validated settings. The feature defaults disabled, the URL is a `SecretStr`, accepted PostgreSQL URL forms are normalized to `postgresql+psycopg://`, pool bounds and startup connect timeout are validated, and `verify-full` TLS verification is the default. Disabling TLS is an explicit local-development choice.
-- Optional `database` installation extra with bounded SQLAlchemy 2.x and Psycopg 3 requirements; lockfile updated. Base app and default dev/test behavior do not install or connect to PostgreSQL.
+- `WAXPREP_DATABASE_*` validated settings. The feature defaults disabled, the URL is a `SecretStr`, accepted PostgreSQL URL forms are normalized to `postgresql+asyncpg://`, pool bounds and startup connect timeout are validated, and `verify-full` TLS verification is the default. Disabling TLS is an explicit local-development choice.
+- Optional `database` installation extra with bounded SQLAlchemy 2.x and asyncpg requirements; lockfile updated. Base app and default dev/test behavior do not install or connect to PostgreSQL.
 - `CompositionRoot` selects the runtime through the existing composition root and supports a typed `database_factory` seam. `ApplicationLifecycle` starts and releases the connection resource; explicitly enabled database startup fails closed on connection/configuration errors.
 - `ApplicationDependencies.database` carries the optional database capability. No application component reads the URL or creates an engine.
 - Database configuration, architecture decision, pool-sizing, security, JSONB, PostgreSQL 18/19 compatibility, Python 3.14 and Termux packaging limits are documented in `DATABASE_ARCHITECTURE.md` and `CONFIGURATION_REFERENCE.md`.
