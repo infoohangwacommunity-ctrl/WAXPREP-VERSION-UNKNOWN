@@ -34,5 +34,5 @@ No authentication provider or proof verifier, student product records, actual pr
 - Focused unit tests: **21 passed**. New `PostgresDatabase` plus `SecurityContext` code: **100% line and branch coverage**.
 - Architecture/configuration tests: **145 passed**.
 - Full local coverage run with temporary Git available: **2,166 passed, 2 skipped, 9 xfailed; 100% line and branch coverage**. Two unrelated process integration tests failed in this sandbox (Taskiq cross-process worker communication and spawned HTTP server bind/reachability); neither exercises the Stage 26 changes. Live PostgreSQL 18/19 security fixture still skips locally because service URLs are absent.
-- Hosted PostgreSQL 18/19 security execution and exact-final-commit independent acceptance are still required.
-- Do not merge or call Stage 26 accepted until the complete quality gate, 100% line/branch coverage, PostgreSQL 18/19 security tests, and exact-final-commit independent acceptance all pass.
+- On initial implementation commit `6eb19f531cb52530649a8e54cbd1d65836210d62`, hosted PostgreSQL 18/19 security tests and the full-suite 100% coverage gate passed; the pull-request-event independent acceptance passed. A separate first-branch-push acceptance run failed because its event base SHA was all zeros, so exploration evidence had no valid base commit. This is why the current branch needs a subsequent commit and exact-head CI rerun; the failure is recorded, not ignored.
+- Do not merge or call Stage 26 accepted until all checks and independent acceptance pass for the final PR head.
