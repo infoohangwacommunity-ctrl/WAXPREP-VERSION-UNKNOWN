@@ -8,7 +8,8 @@ The rule set that decides whether a commit is accepted. Implemented in
 ## 1. Definitions
 
 - **Required job** — a job listed in `REQUIRED_JOBS`. Its success is necessary
-  for acceptance.
+  for acceptance. This includes `postgres-integration`, which exercises the async
+  engine and session factory against live PostgreSQL 18 and 19 service containers.
 - **Advisory job** — a job listed in `ADVISORY_JOBS`. Its outcome is reported
   but never changes the decision.
 - **Evidence** — the JSON record a job writes to `ci-evidence/`, uploaded as an

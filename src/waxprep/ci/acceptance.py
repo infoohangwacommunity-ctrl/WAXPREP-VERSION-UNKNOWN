@@ -42,6 +42,7 @@ TEST_CATEGORIES: tuple[str, ...] = (
 #: Jobs whose success is required before a commit may be accepted.
 REQUIRED_JOBS: tuple[str, ...] = (
     "ci-audit",
+    "postgres-integration",
     "quality-setup",
     "quality-gate",
     "coverage-gate",
