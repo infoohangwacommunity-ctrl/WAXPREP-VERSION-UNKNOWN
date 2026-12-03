@@ -450,6 +450,37 @@ def test_acceptance_exploration_path_must_match_downloaded_artifact(tmp_path: Pa
     }
 
 
+def test_exploration_artifact_from_missing_producer_is_reported(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        step = next(
+            item
+            for item in job(document, "exploration-changed-code")["steps"]
+            if item.get("uses", "").startswith("actions/upload-artifact")
+            and item.get("with", {}).get("name") == "exploration-changed-code"
+        )
+        step["with"]["name"] = "wrong-artifact-name"
+
+    findings = audit_mutation(tmp_path, mutate)
+    assert any(finding.rule == "report-producer-mismatch" for finding in findings)
+
+
+def test_exploration_artifact_from_unexpected_directory_is_reported(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        step = next(
+            item
+            for item in job(document, "exploration-repository")["steps"]
+            if item.get("uses", "").startswith("actions/upload-artifact")
+            and item.get("with", {}).get("name") == "exploration-repository"
+        )
+        step["with"]["path"] = "${{ runner.temp }}/unexpected"
+
+    findings = audit_mutation(tmp_path, mutate)
+    assert any(
+        finding.rule == "exploration-report-mismatch" and "unexpected directory" in finding.message
+        for finding in findings
+    )
+
+
 def test_acceptance_job_not_running_always_is_reported(tmp_path: Path) -> None:
     def mutate(document: dict[str, Any]) -> None:
         del job(document, "ci-acceptance")["if"]

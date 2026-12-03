@@ -18,7 +18,7 @@ from waxprep.ci.acceptance import (
     Status,
     evaluate_acceptance,
 )
-from waxprep.ci.cli import main
+from waxprep.ci.cli import _render_exploration_summary, main
 from waxprep.ci.evidence import build_record, write_record
 from waxprep.ci.report import decision_to_dict, render_markdown
 
@@ -240,6 +240,82 @@ def test_accept_accepts_when_evidence_and_reports_are_valid(
     ]
     assert "CI Acceptance Report" in summary.read_text(encoding="utf-8")
     assert "ACCEPTED" in capsys.readouterr().out
+
+
+def test_accept_blocks_on_exploration_findings(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    evidence = tmp_path / "evidence"
+    write_evidence(evidence)
+    coverage, sbom = write_reports(tmp_path / "reports")
+    monkeypatch.setattr(
+        "waxprep.ci.cli.validate_exploration_envelope",
+        lambda path, **kwargs: {
+            "lane": kwargs["expected_lane"],
+            "selected_targets": [{"engine": "mutmut", "target": "core-pure", "status": "findings"}],
+            "unexamined_modules": [],
+            "limitations": [],
+        },
+    )
+
+    status = main(accept_arguments(tmp_path, evidence, coverage, sbom))
+
+    assert status == 1
+    assert "finished as findings (blocking)" in capsys.readouterr().out
+
+
+def test_render_exploration_summary_covers_native_metrics_and_limitations() -> None:
+    summary = _render_exploration_summary([
+        {
+            "lane": "changed-code",
+            "selected_targets": [
+                {
+                    "engine": "mutmut",
+                    "target": "core-pure",
+                    "status": "completed",
+                    "budget_seconds": 180,
+                    "summary": {
+                        "killed": 28,
+                        "survived": 0,
+                        "timeout": 0,
+                        "invalid": 0,
+                        "undetermined": 0,
+                    },
+                }
+            ],
+            "unexamined_modules": ["waxprep.unmapped"],
+            "limitations": ["bounded campaign"],
+        },
+        {
+            "lane": "repository-wide",
+            "selected_targets": [
+                {
+                    "engine": "atheris-libfuzzer",
+                    "target": "cron-parser",
+                    "status": "completed",
+                    "budget_seconds": 30,
+                    "summary": {
+                        "runs": 5,
+                        "max_edge_coverage_events": 3,
+                        "max_feature_count": 4,
+                        "finding_count": 0,
+                    },
+                },
+                "not-a-mapping",
+            ],
+            "unexamined_modules": [],
+            "limitations": None,
+        },
+        {"lane": "empty", "selected_targets": [], "limitations": []},
+    ])
+
+    assert "killed=28" in summary
+    assert "runs=5, edge-events=3, features=4, findings=0" in summary
+    assert "Unexamined affected modules (changed-code):** waxprep.unmapped" in summary
+    assert "bounded campaign" in summary
+    assert "(no validated target)" in summary
 
 
 def test_accept_rejects_missing_required_reports(

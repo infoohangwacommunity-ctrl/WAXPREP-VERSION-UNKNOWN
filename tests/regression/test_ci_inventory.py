@@ -6,6 +6,7 @@ import inspect
 import json
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -247,6 +248,20 @@ def test_commit_tree_identity_changes_for_committed_additions_and_deletions(
     removed = commit_tree_identity(root, current_commit(root))
     assert removed[0] == initial[0]
     assert removed[1] != added[1]
+
+
+def test_commit_tree_identity_rejects_invalid_git_tree_sha(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    def fake_run(command: list[str], **kwargs: object) -> SimpleNamespace:
+        if "rev-parse" in command:
+            return SimpleNamespace(stdout="not-a-tree-sha")
+        return SimpleNamespace(stdout=b"tracked.py\\0")
+
+    monkeypatch.setattr("waxprep.ci.inventory.subprocess.run", fake_run)
+    with pytest.raises(InventoryError, match="invalid commit tree SHA"):
+        commit_tree_identity(tmp_path, "a" * 40)
 
 
 def test_commit_tree_identity_rejects_invalid_commit_and_missing_repository(
