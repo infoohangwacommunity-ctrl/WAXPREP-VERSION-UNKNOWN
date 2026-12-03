@@ -32,4 +32,4 @@ No token/provider verification, authentication/session, login, profiles, invitat
 - Alembic revision graph: one head, `25a000000000`; offline `upgrade head --sql` produced the identity tables and unique external identity index.
 - Lockfile, workflow audit and dependency trust check: passed; zero dependency findings.
 - Full local `pytest tests/` exceeded the local command time window and produced no final report; no full-suite pass is claimed.
-- Live PostgreSQL 18/19 operations and exact-final-commit acceptance must be confirmed by hosted PR CI.
+- Hosted PR CI run **47179725983** passed the PostgreSQL 18/19 identity/migration job, 100% coverage gate, static quality, all test-category jobs, exploration, smoke test, and independent acceptance on implementation commit `d568ccc0ae26ed56d2df30d6dd27c573dc038ab6`. The following documentation-only evidence update still requires exact-final-commit acceptance.
