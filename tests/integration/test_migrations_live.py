@@ -119,44 +119,43 @@ asyncio.run(main())
         assert holder.returncode == 0
 
     url = environment["WAXPREP_DATABASE_URL"]
-    engine = create_async_engine(url, connect_args={"ssl": "disable", "timeout": 5})
 
     async def inspect_revision() -> None:
-        async with engine.connect() as connection:
-            schema_exists = await connection.scalar(
-                text("SELECT to_regnamespace('waxprep') IS NOT NULL")
-            )
-            revision = await connection.scalar(
-                text("SELECT version_num FROM public.alembic_version")
-            )
-            assert schema_exists is True
-            assert revision == "22a000000000"
+        engine = create_async_engine(url, connect_args={"ssl": "disable", "timeout": 5})
+        try:
+            async with engine.connect() as connection:
+                schema_exists = await connection.scalar(
+                    text("SELECT to_regnamespace('waxprep') IS NOT NULL")
+                )
+                revision = await connection.scalar(
+                    text("SELECT version_num FROM public.alembic_version")
+                )
+                assert schema_exists is True
+                assert revision == "22a000000000"
+        finally:
+            await engine.dispose()
 
-    try:
-        asyncio.run(inspect_revision())
-    finally:
-        asyncio.run(engine.dispose())
+    asyncio.run(inspect_revision())
 
     _run_alembic(environment, "check")
     _run_alembic(environment, "downgrade", "base")
 
-    engine = create_async_engine(url, connect_args={"ssl": "disable", "timeout": 5})
-
     async def inspect_downgrade() -> None:
-        async with engine.connect() as connection:
-            schema_exists = await connection.scalar(
-                text("SELECT to_regnamespace('waxprep') IS NOT NULL")
-            )
-            revision_table_exists = await connection.scalar(
-                text("SELECT to_regclass('public.alembic_version') IS NOT NULL")
-            )
-            assert schema_exists is False
-            assert revision_table_exists is True
+        engine = create_async_engine(url, connect_args={"ssl": "disable", "timeout": 5})
+        try:
+            async with engine.connect() as connection:
+                schema_exists = await connection.scalar(
+                    text("SELECT to_regnamespace('waxprep') IS NOT NULL")
+                )
+                revision_table_exists = await connection.scalar(
+                    text("SELECT to_regclass('public.alembic_version') IS NOT NULL")
+                )
+                assert schema_exists is False
+                assert revision_table_exists is True
+        finally:
+            await engine.dispose()
 
-    try:
-        asyncio.run(inspect_downgrade())
-    finally:
-        asyncio.run(engine.dispose())
+    asyncio.run(inspect_downgrade())
 
 
 @pytest.mark.parametrize("major", (18, 19))
