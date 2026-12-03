@@ -45,7 +45,7 @@ A configured database is a **mandatory lifecycle component**: connection failure
 
 The configured maximum connections per process are `database_pool_size + database_max_overflow` (10 by default). Across processes/replicas the upper bound is approximately `replica_count × process_count × (pool_size + max_overflow)`, plus migration/administrative connections. Operators must budget this against the server or pooler connection limit; defaults are conservative starting values, not a capacity recommendation. `pool_pre_ping` detects stale connections at checkout but does not make a transaction retry-safe.
 
-Use one `AsyncSession` per unit of work and never share a session concurrently between tasks. No transaction retry policy is supplied by this adapter: a caller must know whether the transaction is safe to repeat. The exact boundaries, isolation choices, uniqueness and recovery guarantees are Stage 24 work.
+Use one `AsyncSession` per unit of work and never share a session concurrently between tasks. Stage 24 adds `PostgresDatabase.transaction()` for infrastructure adapters; it commits on normal exit and rolls back on exceptions or cancellation. PostgreSQL’s configured isolation default remains unchanged (normally `READ COMMITTED`); no retry policy is supplied, and callers must establish that the whole operation is safe to repeat. Product-specific invariants, isolation choices and conflict policy require an authorized use case.
 
 ## Architecture and open-world extension
 
@@ -73,13 +73,13 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 |---|---|
 | 22 | Implemented in [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md): central Alembic revision stream, empty `waxprep` namespace, version tracking, explicit migration execution and documented downgrade/recovery boundaries |
 | 23 | Implemented in [`DATA_ACCESS.md`](DATA_ACCESS.md): application/provider separation, consumer-owned persistence contracts, async session isolation and import enforcement; no product repositories or tables |
-| 24 | Transaction boundaries, concurrency/uniqueness contracts and retry/recovery proof |
+| 24 | Infrastructure transaction context and database-backed commit/rollback/unique-key race tests are implemented. Product-specific constraints, isolation policy, retries/idempotency and recovery guarantees remain operation-specific and are not implemented without a product consumer; see [`DATA_TRANSACTIONS.md`](DATA_TRANSACTIONS.md) |
 | 25 | Student identity, tenant/account ownership and authorization boundaries |
 | 26 | Data classification, retention/deletion, encryption, access controls and privacy operations |
 | 27 | Object/blob storage; attachments are not stored in PostgreSQL by this decision |
 | 28 | Backup, restore, retention and disaster-recovery verification |
 
-The Stage 20 `ScheduleStore` protocol already requires atomic claim/fence/CAS operations, but no PostgreSQL implementation ships in Stage 21. It should be supplied as a repository implementation in the appropriate later data-access/integrity work, with concurrency tests against a real PostgreSQL service. Do not claim durable scheduling merely because the connection engine exists.
+The Stage 20 `ScheduleStore` protocol already requires atomic claim/fence/CAS operations, but no PostgreSQL implementation ships. The Stage 24 transaction helper is a building block only; it does not implement that store or imply durable scheduling. A later adapter needs operation-specific concurrency tests against real PostgreSQL. Do not claim durable scheduling merely because the connection engine exists.
 
 ## Research and primary sources
 

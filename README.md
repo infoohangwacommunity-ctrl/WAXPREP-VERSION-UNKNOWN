@@ -128,8 +128,8 @@ Verified against the code at this commit. Labels follow
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | PostgreSQL connection runtime (async SQLAlchemy/asyncpg) | Implemented in Stage 21, **optional** and disabled by default | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
 | Schema/migration management | Implemented in Stage 22 with Alembic, one reviewed history, an empty `waxprep` schema namespace and explicit operator commands; no product tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
-| Data-access boundary, session isolation and persistence-provider import policy | Implemented in Stage 23; no product data operations or domain repositories | `docs/DATA_ACCESS.md`, `.importlinter`, `database/runtime.py` |
-| Domain repositories and durable schedule adapter | **Not implemented**; require approved domain operations and Stage 24 integrity guarantees | — |
+| Data-access boundary, session isolation and persistence-provider import policy | Implemented in Stage 23; transaction scope added in Stage 24; no product data operations or domain repositories | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `.importlinter`, `database/runtime.py` |
+| Domain repositories and durable schedule adapter | **Not implemented**; require approved domain operations; Stage 24 provides only the transaction-scoping building block | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
@@ -148,7 +148,7 @@ map, not the authority.
 | `contracts/` | Versioned message and model contracts at subsystem boundaries | A place for business logic |
 | `background/` | Job execution: registry, submission, Taskiq adapter, worker entrypoint | A scheduler |
 | `scheduling/` | *When* to run: recurrence, occurrence identity, store seam, dispatch handoff | A job executor |
-| `database/` and root `migrations/` | PostgreSQL connection/runtime, migration metadata and separately invoked Alembic stream; lifecycle never runs migrations; raw SQLAlchemy session access stays infrastructure-side | Application/domain queries, product tables beyond the empty namespace, or startup-time schema mutation |
+| `database/` and root `migrations/` | PostgreSQL connection/runtime, transaction context, migration metadata and separately invoked Alembic stream; lifecycle never runs migrations; raw SQLAlchemy session access stays infrastructure-side | Application/domain queries, product tables beyond the empty namespace, or startup-time schema mutation |
 | `registries/` | Lookup of selected adapters | The decision of which adapter to use |
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |
@@ -242,6 +242,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Settings catalogue | [`docs/CONFIGURATION_REFERENCE.md`](docs/CONFIGURATION_REFERENCE.md) |
 | Stage 21 database decision and connection runtime | [`docs/DATABASE_ARCHITECTURE.md`](docs/DATABASE_ARCHITECTURE.md) |
 | Stage 22 schema ownership, Alembic migration/versioning, execution and rollback policy | [`docs/DATABASE_MIGRATIONS.md`](docs/DATABASE_MIGRATIONS.md) |
+| Stage 24 transaction scope, isolation limits and integrity testing | [`docs/DATA_TRANSACTIONS.md`](docs/DATA_TRANSACTIONS.md) |
 | Scheduling contract | [`docs/SCHEDULING.md`](docs/SCHEDULING.md) |
 | Background execution | [`docs/BACKGROUND_EXECUTION.md`](docs/BACKGROUND_EXECUTION.md) |
 | Lifecycle | [`docs/LIFECYCLE_OPERATIONS.md`](docs/LIFECYCLE_OPERATIONS.md) |

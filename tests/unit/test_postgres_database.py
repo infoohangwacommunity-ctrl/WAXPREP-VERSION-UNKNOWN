@@ -71,6 +71,37 @@ class FailingDisposeEngine(FakeEngine):
         raise RuntimeError("cleanup refused")
 
 
+class FakeTransactionSession:
+    def __init__(self) -> None:
+        self.commits = 0
+        self.rollbacks = 0
+
+
+class FakeTransactionContext:
+    def __init__(self, session: FakeTransactionSession) -> None:
+        self.session = session
+
+    async def __aenter__(self) -> FakeTransactionSession:
+        return self.session
+
+    async def __aexit__(self, exc_type: object, *_args: object) -> bool:
+        if exc_type is None:
+            self.session.commits += 1
+        else:
+            self.session.rollbacks += 1
+        return False
+
+
+class FakeTransactionalSessionFactory:
+    def __init__(self) -> None:
+        self.sessions: list[FakeTransactionSession] = []
+
+    def begin(self) -> FakeTransactionContext:
+        session = FakeTransactionSession()
+        self.sessions.append(session)
+        return FakeTransactionContext(session)
+
+
 def make_settings(*, recycle_seconds: int = 0) -> Settings:
     return Settings(
         _env_file=None,
@@ -296,5 +327,95 @@ def test_engine_and_session_factories_must_be_supplied_together() -> None:
     async def scenario() -> None:
         with pytest.raises(DatabaseConfigurationError, match="complete pair"):
             await runtime.start()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.unit
+def test_transaction_commits_and_closes_on_normal_exit() -> None:
+    sessions = FakeTransactionalSessionFactory()
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: FakeEngine(FakeConnection()),
+        session_factory_builder=lambda *_args, **_kwargs: sessions,
+    )
+
+    async def scenario() -> None:
+        await runtime.start()
+        async with runtime.transaction() as session:
+            assert session is sessions.sessions[0]
+        await runtime.stop()
+
+    asyncio.run(scenario())
+    assert len(sessions.sessions) == 1
+    assert sessions.sessions[0].commits == 1
+    assert sessions.sessions[0].rollbacks == 0
+
+
+@pytest.mark.unit
+def test_transaction_rolls_back_and_propagates_failure() -> None:
+    sessions = FakeTransactionalSessionFactory()
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: FakeEngine(FakeConnection()),
+        session_factory_builder=lambda *_args, **_kwargs: sessions,
+    )
+    expected = ValueError("operation failed")
+
+    async def scenario() -> None:
+        await runtime.start()
+        with pytest.raises(ValueError, match="operation failed") as captured:
+            async with runtime.transaction():
+                raise expected
+        assert captured.value is expected
+        await runtime.stop()
+
+    asyncio.run(scenario())
+    assert len(sessions.sessions) == 1
+    assert sessions.sessions[0].commits == 0
+    assert sessions.sessions[0].rollbacks == 1
+
+
+@pytest.mark.unit
+def test_concurrent_transactions_receive_distinct_sessions() -> None:
+    sessions = FakeTransactionalSessionFactory()
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: FakeEngine(FakeConnection()),
+        session_factory_builder=lambda *_args, **_kwargs: sessions,
+    )
+
+    async def scenario() -> None:
+        await runtime.start()
+        ready = asyncio.Event()
+
+        async def use_transaction() -> FakeTransactionSession:
+            async with runtime.transaction() as session:
+                if len(sessions.sessions) == 2:
+                    ready.set()
+                await ready.wait()
+                return session
+
+        first, second = await asyncio.gather(use_transaction(), use_transaction())
+        assert first is not second
+        await runtime.stop()
+
+    asyncio.run(scenario())
+    assert len(sessions.sessions) == 2
+    assert all(session.commits == 1 for session in sessions.sessions)
+
+
+@pytest.mark.unit
+def test_transaction_requires_started_database_runtime() -> None:
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: FakeEngine(FakeConnection()),
+        session_factory_builder=lambda *_args, **_kwargs: FakeTransactionalSessionFactory(),
+    )
+
+    async def scenario() -> None:
+        with pytest.raises(DatabaseConnectionError, match="not started"):
+            async with runtime.transaction():
+                pytest.fail("transaction body must not run")
 
     asyncio.run(scenario())
