@@ -1,6 +1,6 @@
 # Phase 9 — Exploration Registry and Orchestration
 
-**Status:** Implemented as an opt-in local pilot; no CI job, acceptance gate, score threshold, or scheduled campaign is enabled.  
+**Status:** Experimental implementation; Atheris end-to-end verified, mutmut adapter semantics tested but its orchestrated campaign could not be completed in the local disk quota. No CI job, acceptance gate, score threshold, or scheduled campaign is enabled.  
 **Scope:** A small shared run contract and explicit in-process registry for the reviewed Phase 6 mutmut and Phase 8 Atheris pilots.
 
 ## Research and design decision
@@ -69,6 +69,12 @@ The registry's `--target` and `--engine` flags are repeatable. `all` plans the c
 
 ## Verification and limits
 
-`tests/unit/test_exploration_registry.py` uses a third independent fake engine to prove a new plugin registers without modifying mutmut, Atheris, or registry internals. Tests cover duplicate registrations, deterministic plans, positive and negative capability matches, unsupported/unknown names, generated argv, native status mapping, report/commit mismatches, missing progress, crash findings, timeouts, partial outcomes and preservation of raw engine evidence. The test suite does not require either optional engine just to import or unit-test the registry.
+On exact source commit `935b30e82ae1b0f7f5a74414435efd1efb35718d`, the common runner executed Atheris against `cron-parser` with a 2-second requested budget and seed `20261203`. It completed successfully, reported 237,345 executions, 48 edge events / 135 features, and no findings. The envelope preserved the raw report and commit identity. This is a bounded adapter smoke run, not a substitute for the Phase 8 30-second campaign.
 
-The registry is an advisory local orchestration facility. It does not validate algorithmic correctness of the pilot runners, run engines concurrently, auto-load third-party packages, add a CI workflow, set a quality policy, or merge engine-native metrics. The runner adapters and capabilities are bounded to their reviewed targets and recorded versions; installing the opt-in extras is still required for actual campaigns. Phase 10 remains separate and is not implemented here.
+The Mutmut adapter has passing tests for its declared capability, argv construction, raw result normalization, killed/survived counts, and conservative rejection of timeouts, invalid/undetermined outcomes, stale commits, and incomplete reports. An end-to-end Mutmut orchestration attempt was blocked twice while its isolated environment was provisioned: the host exceeded its 1 GiB workspace-plus-temp storage ceiling, and the process was killed before producing a report. **No Mutmut orchestration result is claimed.** Phase 6's earlier independent runner campaign remains evidence that mutmut itself worked; the adapter's full runner handoff still needs an environment with sufficient temporary storage.
+
+Other local verification: `tests/unit/test_exploration_registry.py` (including a third independent fake engine) and the focused fuzz/mutation/inventory tests passed; Ruff lint/format, mypy for production source and the scripts, import-linter, lock check, contract schema check, Semgrep (zero findings), and repository inventory (319 tracked files, zero unclassified) passed. A broader full-suite coverage run reached 1,966 passing tests and 100% for most modules, but local sandbox restrictions prevented Git regression tests and loopback service tests from running correctly; it timed out with failures and does not count as a pass. The exact PR head's GitHub acceptance CI is required before calling the phase accepted.
+
+The test suite does not require either optional engine just to import or unit-test the registry. The registry is an advisory local orchestration facility. It does not run engines concurrently, auto-load third-party packages, add a CI workflow, set a quality policy, or compare engine-native metrics. The runner adapters and capabilities are bounded to reviewed targets and recorded versions; installing the opt-in extras is required for actual campaigns. Phase 10 remains separate and is not implemented here.
+
+**Outstanding acceptance evidence:** run `mutmut --target core-pure` through `scripts/exploration_pilot.py` on a host with enough disk for the isolated dev+mutation environment; confirm its envelope and native report. Until then, treat Phase 9's Atheris adapter as demonstrated and the Mutmut adapter as locally unverified end-to-end, despite its unit-level status mapping and Phase 6 pilot evidence.
