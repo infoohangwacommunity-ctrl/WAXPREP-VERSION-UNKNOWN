@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 INVENTORY_VERSION = "2"
-CLASSIFIER_VERSION = "2"
+CLASSIFIER_VERSION = "3"
 POLICY_VERSION = "2"
 
 #: Seconds to wait for a git query before failing the inventory. A wedged git
@@ -333,7 +333,7 @@ def default_registry() -> ClassifierRegistry:
         ),
         ClassificationRule(
             name="python-maintenance-tools",
-            patterns=("scripts/*.py",),
+            patterns=("scripts/*.py", "scripts/**/*.py"),
             methods=(
                 VerificationMethod.SYNTAX,
                 VerificationMethod.LINT,
