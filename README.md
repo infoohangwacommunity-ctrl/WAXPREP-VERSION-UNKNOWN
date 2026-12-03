@@ -245,6 +245,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 24 transaction scope, isolation limits and integrity testing | [`docs/DATA_TRANSACTIONS.md`](docs/DATA_TRANSACTIONS.md) |
 | Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
 | Stage 26 request authorization scope, RLS/security test limits and privacy engineering | [`docs/DATA_SECURITY_AND_PRIVACY.md`](docs/DATA_SECURITY_AND_PRIVACY.md) |
+| Proposed Stage 27 object-storage specification and provider-selection gates | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](docs/STAGE_27_OBJECT_STORAGE_SPEC.md) |
 | Scheduling contract | [`docs/SCHEDULING.md`](docs/SCHEDULING.md) |
 | Background execution | [`docs/BACKGROUND_EXECUTION.md`](docs/BACKGROUND_EXECUTION.md) |
 | Lifecycle | [`docs/LIFECYCLE_OPERATIONS.md`](docs/LIFECYCLE_OPERATIONS.md) |
