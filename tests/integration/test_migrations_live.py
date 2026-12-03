@@ -61,7 +61,11 @@ import asyncpg
 
 async def main():
     connection = await asyncpg.connect(
-        os.environ["WAXPREP_DATABASE_URL"], ssl="disable", timeout=5
+        os.environ["WAXPREP_DATABASE_URL"].replace(
+            "postgresql+asyncpg://", "postgresql://", 1
+        ),
+        ssl="disable",
+        timeout=5
     )
     try:
         await connection.execute(
