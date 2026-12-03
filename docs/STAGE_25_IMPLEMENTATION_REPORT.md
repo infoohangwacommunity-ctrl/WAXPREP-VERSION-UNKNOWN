@@ -24,7 +24,8 @@ No token/provider verification, authentication/session, login, profiles, invitat
 
 ## Verification evidence
 
-- Focused unit and migration tests: **27 passed, 2 skipped**; the two skips require PostgreSQL service URLs not available locally.
+- Focused identity, migration and repository tests: **39 passed, 2 skipped**; the two skips require PostgreSQL service URLs not available locally.
+- Hermetic identity-repository unit tests achieve **100% line and branch coverage** for `waxprep.database.identity`.
 - Architecture and configuration tests: **145 passed**.
 - The full unit directory selection was terminated by the sandbox at 25% (exit 137); no full unit-suite result is claimed. A separate full-suite attempt exceeded the command window without producing final counts.
 - Ruff check/format: passed (224 files formatted); mypy: passed (117 files); Import Linter: 12 kept, 0 broken; documentation integrity: 71 Markdown docs passed.
