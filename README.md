@@ -2,13 +2,14 @@
 
 WaxPrep is a Python engineering foundation for an AI tutoring product. Stages
 01–20 provide lifecycle, composition, contracts, background execution and
-scheduling. Stage 21 now adds an **opt-in PostgreSQL connection runtime**; no
-product schema, migrations, repositories or durable schedule store are shipped.
-Tutor behaviour, model orchestration and student-facing channel handlers remain
-unimplemented.
+scheduling. Stage 21 adds an **opt-in PostgreSQL connection runtime**; Stage 22
+adds explicit Alembic migration management and an empty `waxprep` schema
+namespace. There are still no product tables, repositories or durable schedule
+store. Tutor behaviour, model orchestration and student-facing channel handlers
+remain unimplemented.
 
 **Status:** The original engineering-foundation implementation sequence is
-Stages 01–20; the new construction roadmap has begun Stage 21 (data foundation).
+Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection and migration foundations in Stages 21–22.
 The separate behavioral-assurance programme is numbered Phases 1–10; those
 phases strengthen verification and are not construction Stages 21–28. See
 [Current implementation status](#current-implementation-status) for what exists
@@ -125,8 +126,9 @@ Verified against the code at this commit. Labels follow
 | Bounded repository-wide Mutmut and Atheris exploration | Implemented as required per-event CI evidence; bounded completion is not exhaustive | `scripts/exploration_ci.py`, `docs/CI_ACCEPTANCE_POLICY.md` |
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
-| PostgreSQL connection runtime (async SQLAlchemy/asyncpg) | Implemented in Stage 21, **optional** and disabled by default; no schema or repositories | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
-| Database schema, Alembic migrations, domain repositories, durable schedule adapter | **Not implemented**; deferred to Stages 22–24 | — |
+| PostgreSQL connection runtime (async SQLAlchemy/asyncpg) | Implemented in Stage 21, **optional** and disabled by default | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
+| Schema/migration management | Implemented in Stage 22 with Alembic, one reviewed history, an empty `waxprep` schema namespace and explicit operator commands; no product tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
+| Domain repositories and durable schedule adapter | **Not implemented**; deferred to Stages 23–24 | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
@@ -145,7 +147,7 @@ map, not the authority.
 | `contracts/` | Versioned message and model contracts at subsystem boundaries | A place for business logic |
 | `background/` | Job execution: registry, submission, Taskiq adapter, worker entrypoint | A scheduler |
 | `scheduling/` | *When* to run: recurrence, occurrence identity, store seam, dispatch handoff | A job executor |
-| `database/` | Optional PostgreSQL connection runtime and async session factory, owned through composition/lifecycle | A product schema, repository layer or migration runner |
+| `database/` and root `migrations/` | PostgreSQL connection runtime and separately invoked Alembic schema migration stream; lifecycle never runs migrations | Product tables beyond the empty namespace, repositories, or startup-time schema mutation |
 | `registries/` | Lookup of selected adapters | The decision of which adapter to use |
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |
@@ -171,7 +173,7 @@ Listing these is part of the documentation contract — a reader must be able to
 tell what does not exist:
 
 - ❌ WhatsApp and Telegram handlers
-- ❌ Database schema, Alembic migrations, domain repositories, PostgreSQL server provisioning
+- ✅ Database schema migration framework and empty `waxprep` namespace; ❌ domain repositories, product tables, PostgreSQL production-server provisioning
 - ❌ A durable PostgreSQL-backed schedule store; Stage 20's only shipped store remains volatile/in-memory
 - ❌ Tutor logic and the intelligence layer
 - ❌ Model orchestrator and tool executor
@@ -199,7 +201,7 @@ src/waxprep/
 ├── adapters/          # Fake adapter implementations (prove the architecture)
 ├── background/        # Job execution: registry, submission, Taskiq adapter
 ├── scheduling/        # Recurrence, occurrence identity, store seam, dispatch
-├── database/          # Optional PostgreSQL engine/session runtime (Stage 21)
+├── database/          # Optional PostgreSQL engine/session runtime and schema metadata
 ├── observability/     # Logging, telemetry, metrics
 ├── secrets/           # Secret boundary, inventory, redaction
 ├── errors/            # Typed taxonomy, HTTP mapping, retry
@@ -238,6 +240,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Test layout and CI categories | [`tests/README.md`](tests/README.md) |
 | Settings catalogue | [`docs/CONFIGURATION_REFERENCE.md`](docs/CONFIGURATION_REFERENCE.md) |
 | Stage 21 database decision and connection runtime | [`docs/DATABASE_ARCHITECTURE.md`](docs/DATABASE_ARCHITECTURE.md) |
+| Stage 22 schema ownership, Alembic migration/versioning, execution and rollback policy | [`docs/DATABASE_MIGRATIONS.md`](docs/DATABASE_MIGRATIONS.md) |
 | Scheduling contract | [`docs/SCHEDULING.md`](docs/SCHEDULING.md) |
 | Background execution | [`docs/BACKGROUND_EXECUTION.md`](docs/BACKGROUND_EXECUTION.md) |
 | Lifecycle | [`docs/LIFECYCLE_OPERATIONS.md`](docs/LIFECYCLE_OPERATIONS.md) |

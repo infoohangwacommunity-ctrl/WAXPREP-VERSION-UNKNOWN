@@ -431,6 +431,14 @@ def default_policy() -> InventoryPolicy:
             ReviewedDisposition(".gitignore", "VCS configuration"),
             ReviewedDisposition(".env.example", "configuration template; reviewed manually"),
             ReviewedDisposition(".importlinter", "consumed by import-linter at check time"),
+            ReviewedDisposition(
+                "alembic.ini",
+                "migration script location and logging only; connection secrets are loaded at runtime",
+            ),
+            ReviewedDisposition(
+                "migrations/script.py.mako",
+                "reviewed Alembic revision template; exercised by migration tests",
+            ),
             # Keep deleted legacy root files classified in changed-tree reports
             # when a PR migrates them into docs/reviews/.
             ReviewedDisposition(
