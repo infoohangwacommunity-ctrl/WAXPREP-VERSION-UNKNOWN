@@ -41,38 +41,14 @@ class TestGenerateId:
         assert all(c in "0123456789abcdef" for c in id_value if c != "-")
 
     @pytest.mark.unit
-    def test_version_is_v7_or_fallback(self) -> None:
-        """UUIDv7 version nibble at position 14 must be '7' if uuid7 is available.
-
-        On Python < 3.14, uuid7 may not be in stdlib. The code uses uuid7 package
-        or falls back to uuid4. This test verifies the actual behavior.
-        """
-        id_value = generate_id()
-        # Check if it's actually uuid7 (version nibble is '7')
-        # or uuid4 fallback (version nibble is '4')
-        assert id_value[14] in ("7", "4"), (
-            f"UUID version nibble should be '7' (uuid7) or '4' (uuid4 fallback), got: {id_value[14]}"
-        )
+    def test_new_ids_are_uuidv7(self) -> None:
+        assert generate_id()[14] == "7"
 
     @pytest.mark.unit
-    def test_monotonicity_or_uniqueness(self) -> None:
-        """UUIDv7 IDs must be time-ordered if uuid7 is available.
-
-        Uses freezegun to deterministically advance time instead of
-        wall-clock sleep, eliminating flakiness under CI load.
-        If uuid7 is not available, fallback to uuid4 provides uniqueness.
-        """
-        from freezegun import freeze_time
-
-        with freeze_time("2026-01-01 00:00:00 UTC"):
-            id1 = generate_id()
-        with freeze_time("2026-01-01 00:00:01 UTC"):
-            id2 = generate_id()
-
-        # If uuid7: time-ordered (id1 < id2)
-        # If uuid4 fallback: not time-ordered but still unique
-        if id1[14] == "7":
-            assert id1 < id2, "uuid7 IDs should be time-ordered"
+    def test_uuidv7_ordering(self) -> None:
+        first, second = generate_id(), generate_id()
+        assert first[14] == second[14] == "7"
+        assert first < second
 
     @pytest.mark.unit
     def test_mass_uniqueness(self) -> None:
@@ -92,6 +68,7 @@ class TestGenerateId:
         assert not is_valid_id("00000000-0000-gggg-0000-000000000000")
         assert is_valid_id("f47ac10b-58cc-4372-a567-0e02b2c3d479")
         assert is_valid_id("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
+        assert is_valid_id("018f22b4-1d86-7cc3-98c5-2b7f4c0d6a31")
         assert is_valid_id("00000000-0000-0000-0000-000000000000")
         assert not is_valid_id("---")
 

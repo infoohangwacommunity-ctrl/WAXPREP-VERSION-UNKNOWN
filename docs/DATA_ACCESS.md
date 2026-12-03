@@ -68,7 +68,7 @@ Application, worker and scheduler are independent entrypoints. Each process owns
 - Exercise SQLAlchemy/PostgreSQL behavior against PostgreSQL 18 and 19 for a real persistence adapter, including correct result conversion and clean async resource disposal. A test that skips without service URLs is not live-database evidence.
 - Keep contract semantics and integration behavior distinct: a fake can show an application depends only on the port, while a live database test proves the adapter actually honors it.
 
-No persistence adapter with product operations is being added because no such application data contract or schema is yet authorized. `PostgresDatabase.transaction()` is infrastructure support for adapters, not a generic repository or product data API. The existing schedule in-memory store remains volatile; don't describe it as database-backed.
+Stage 25 adds one bounded identity repository using the transaction support. It is not generic CRUD or a learning-data repository. The schedule in-memory store remains volatile; don't describe it as database-backed. See [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md).
 
 ## Explicit deferrals
 
@@ -76,7 +76,7 @@ No persistence adapter with product operations is being added because no such ap
 |---|---|
 | Product-specific entities, repositories and table definitions | The stage that authorizes each actual data domain and schema |
 | Product-specific transaction boundaries, invariants, isolation choices and safe retry/idempotency policy | The stage that authorizes each operation; Stage 24 supplies a transaction scope but no product policy |
-| Student identity, tenant ownership and authorization predicates | Stage 25 |
+| Student profiles, authentication verification, content RLS and deployment roles | Later stages requiring those capabilities |
 | Classification, encryption, privacy and access-control policy | Stage 26 |
 | Object/blob storage | Stage 27 |
 | Retention, deletion, backup, restore and disaster recovery | Stage 28 |

@@ -68,6 +68,18 @@ Deliberate non-goals: redaction is **not** a substitute for access control,
 rotation, or incident response. It also does not redact every word containing
 `key` or `token`, because over-redaction destroys the diagnostics operators need.
 
+## Identity and tenant access boundary
+
+WAX IDs and external subject mappings are not credentials. Do not treat supplied principal/tenant IDs as authentication or authorization; follow [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) for trusted provider verification requirements and tenant scope limits.
+
+## Identity and tenant access boundary
+
+WAX IDs and external subject mappings are not credentials. Do not treat a supplied principal or tenant ID as authentication or authorization. The trusted-provider verification requirements and tenant-scope limits are documented in [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md).
+
+## Identity and tenant access boundary
+
+WAX IDs and external subject mappings are not credentials. Do not treat supplied principal/tenant IDs as authentication or authorization; follow [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) for trusted provider verification requirements and tenant scope limits.
+
 ## 4. Secret inventory
 
 No component currently requires a runtime credential, so no secret is active

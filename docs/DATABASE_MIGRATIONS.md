@@ -8,7 +8,7 @@
 
 WaxPrep uses **Alembic**, the SQLAlchemy project's migration tool, for one central, reviewed migration history. PostgreSQL schema changes are represented by version-controlled revisions; Alembic's revision graph is the sole schema-version authority. Migration execution is an explicit operator/deployment action. Application, worker and scheduler startup never run schema changes.
 
-The initial revision creates only the empty `waxprep` PostgreSQL namespace. It creates **no product tables or records**. `alembic_version` is Alembic's control table in `public`; it records the applied revision and is not an application table. `waxprep.database.schema.metadata` is the shared SQLAlchemy metadata and naming-convention point for future models. It is currently empty.
+The base revision creates the `waxprep` namespace; Stage 25 adds principal, external-identity, tenant and membership tables. There are no student-profile or learning-content tables. `alembic_version` remains Alembic control state in `public`; shared metadata registers the Stage 25 tables.
 
 ## Scope and ownership
 
@@ -75,7 +75,7 @@ The initial namespace downgrade uses PostgreSQL's non-CASCADE `DROP SCHEMA`, so 
 
 ## Explicit exclusions
 
-This stage does not implement application ORM entities, student/conversation/message/notebook/evaluation tables, repositories, tenant or identity policy, row-level security, data retention, application startup migration, automatic schema mutation, production roles/grants, backup/restore, a migration dashboard, or database provisioning. It does not make Stage 20 scheduling durable. Those responsibilities remain assigned to later roadmap stages.
+The migration stream contains Stage 25 identity tables only; it does not add student profiles, authentication, tenant-content tables, RLS, production roles/grants, retention, backup/restore or startup-time migration. It does not make Stage 20 scheduling durable. Those responsibilities remain assigned to later roadmap stages.
 
 ## Primary sources
 

@@ -10,7 +10,7 @@ WaxPrep selects **PostgreSQL as its primary relational source of truth**, access
 
 The Python driver is selected by the SQLAlchemy URL scheme `postgresql+asyncpg://`. The configuration layer also accepts `postgresql://` and the legacy `postgres://` spelling and normalizes them to asyncpg. The optional install extra is `waxprep[database]`. The database remains disabled unless `WAXPREP_DATABASE_ENABLED=true` is set.
 
-Stage 21 established connection infrastructure without product tables. Stage 22 now adds a reviewed Alembic migration stream and an empty `waxprep` schema namespace; it still does not define product tables, student records, repositories, or production provisioning. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). No database server is provisioned for production by these stages.
+Stages 21–25 establish connection, migrations and bounded identity storage. The current schema has principal, external identity, tenant and membership records, but no student profile or learning-content tables; production DB provisioning is not included. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). No database server is provisioned for production by these stages.
 
 ## Why PostgreSQL
 
@@ -74,7 +74,7 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 | 22 | Implemented in [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md): central Alembic revision stream, empty `waxprep` namespace, version tracking, explicit migration execution and documented downgrade/recovery boundaries |
 | 23 | Implemented in [`DATA_ACCESS.md`](DATA_ACCESS.md): application/provider separation, consumer-owned persistence contracts, async session isolation and import enforcement; no product repositories or tables |
 | 24 | Infrastructure transaction context and database-backed commit/rollback/unique-key race tests are implemented. Product-specific constraints, isolation policy, retries/idempotency and recovery guarantees remain operation-specific and are not implemented without a product consumer; see [`DATA_TRANSACTIONS.md`](DATA_TRANSACTIONS.md) |
-| 25 | Student identity, tenant/account ownership and authorization boundaries |
+| 25 | Implemented minimal principal, external identity, tenant and membership operations; provider authentication, profiles, content RLS and deployment role controls are deferred to [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) |
 | 26 | Data classification, retention/deletion, encryption, access controls and privacy operations |
 | 27 | Object/blob storage; attachments are not stored in PostgreSQL by this decision |
 | 28 | Backup, restore, retention and disaster-recovery verification |

@@ -12,10 +12,20 @@ from pathlib import Path
 from subprocess import PIPE, Popen, TimeoutExpired
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from waxprep.database.identity import PostgresIdentityRepository
 from waxprep.database.migration_lock import MIGRATION_LOCK_KEY
+from waxprep.database.postgres import PostgresDatabase
+from waxprep.identity import (
+    IdentityConflictError,
+    IdentityUnavailableError,
+    MembershipRole,
+    TenantAccessDeniedError,
+    VerifiedExternalIdentity,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -131,13 +141,80 @@ asyncio.run(main())
                     text("SELECT version_num FROM public.alembic_version")
                 )
                 assert schema_exists is True
-                assert revision == "22a000000000"
+                assert revision == "25a000000000"
         finally:
             await engine.dispose()
 
     asyncio.run(inspect_revision())
 
     _run_alembic(environment, "check")
+
+    async def exercise_identity_operations() -> None:
+        from sqlalchemy import text
+
+        from waxprep.config import Settings
+
+        database = PostgresDatabase(
+            Settings(
+                database_enabled=True,
+                database_url=SecretStr(url),
+                database_tls_mode="disable",
+            )
+        )
+        repository = PostgresIdentityRepository(database)
+        await database.start()
+        primary = VerifiedExternalIdentity("https://issuer.example.test", "oidc", "subject-1")
+        telegram_user = VerifiedExternalIdentity("telegram", "user_id", "10001")
+        other_issuer = VerifiedExternalIdentity("other-provider", "oidc", "subject-1")
+        other_type = VerifiedExternalIdentity("telegram", "chat_id", "10001")
+        try:
+            first, simultaneous = await asyncio.gather(
+                repository.resolve_or_enroll(primary), repository.resolve_or_enroll(primary)
+            )
+            assert first.principal_id == simultaneous.principal_id
+            assert first.principal_id.version == 7
+            assert len(first.memberships) == 1
+            assert first.memberships[0].role == MembershipRole.OWNER
+            assert first.memberships[0].tenant_id == simultaneous.memberships[0].tenant_id
+
+            distinct_issuer = await repository.resolve_or_enroll(other_issuer)
+            distinct_type = await repository.resolve_or_enroll(other_type)
+            assert distinct_issuer.principal_id != first.principal_id
+            assert distinct_type.principal_id != first.principal_id
+
+            linked = await repository.link_external_identity(first.principal_id, telegram_user)
+            assert linked.principal_id == first.principal_id
+            assert await repository.resolve_or_enroll(telegram_user) == linked
+            with pytest.raises(IdentityConflictError):
+                await repository.link_external_identity(distinct_issuer.principal_id, telegram_user)
+
+            second_tenant = await repository.create_tenant(first.principal_id)
+            assert second_tenant.tenant_id != first.memberships[0].tenant_id
+            assert (
+                await repository.authorize_tenant_access(
+                    first.principal_id, second_tenant.tenant_id
+                )
+            ) == second_tenant
+            with pytest.raises(TenantAccessDeniedError):
+                await repository.authorize_tenant_access(
+                    distinct_issuer.principal_id, second_tenant.tenant_id
+                )
+
+            async with database.transaction() as session:
+                await session.execute(
+                    text("UPDATE waxprep.principals SET status='suspended' WHERE id=:id"),
+                    {"id": first.principal_id},
+                )
+            with pytest.raises(IdentityUnavailableError):
+                await repository.resolve_or_enroll(primary)
+            with pytest.raises(TenantAccessDeniedError):
+                await repository.authorize_tenant_access(
+                    first.principal_id, second_tenant.tenant_id
+                )
+        finally:
+            await database.stop()
+
+    asyncio.run(exercise_identity_operations())
     _run_alembic(environment, "downgrade", "base")
 
     async def inspect_downgrade() -> None:

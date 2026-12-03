@@ -5,6 +5,12 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.sql.elements import TextClause
 
+from waxprep.database.identity_schema import (
+    external_identities,
+    principals,
+    tenant_memberships,
+    tenants,
+)
 from waxprep.database.migration_lock import MIGRATION_LOCK_KEY, run_with_migration_lock
 from waxprep.database.schema import APPLICATION_SCHEMA, metadata
 
@@ -51,7 +57,19 @@ def test_metadata_defines_shared_waxprep_schema_and_stable_naming_convention() -
     assert APPLICATION_SCHEMA == "waxprep"
     assert metadata.schema == APPLICATION_SCHEMA
     assert metadata.naming_convention["pk"] == "pk_%(table_name)s"
-    assert metadata.tables == {}
+    assert set(metadata.tables) == {
+        "waxprep.principals",
+        "waxprep.tenants",
+        "waxprep.tenant_memberships",
+        "waxprep.external_identities",
+    }
+    assert principals.c.id.primary_key
+    assert tenants.c.id.primary_key
+    assert {column.name for column in tenant_memberships.primary_key.columns} == {
+        "tenant_id",
+        "principal_id",
+    }
+    assert any(index.unique for index in external_identities.indexes)
 
 
 def test_migration_lock_runs_operation_and_releases_session_lock() -> None:
