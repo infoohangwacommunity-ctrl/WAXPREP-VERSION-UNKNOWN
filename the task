@@ -1,1255 +1,707 @@
-Worked for 6m 12s
+Worked for 5m 15s
 
-### Stage 26 — Data Security and Privacy
+### Stage 27 — Object and file storage
 
-I understand what you're trying to prevent. You're not asking us to write Terms and Conditions or build a data-deletion system. You're asking a more fundamental question:
+I have gone through the complete construction roadmap, inspected the current repository and its existing data architecture, checked the engineering standards, and compared the relevant object-storage approaches and provider documentation.
 
-How do we make sure WaxPrep never gives one student's information to another student, even when thousands or millions of people are using it, several requests happen simultaneously, a process crashes, or an application component makes a mistake?
+There is one architectural rule I want to establish before anything else:
 
-That's the heart of Stage 26.
+WaxPrep must store objects without needing to know what kind of object it is storing.
 
-Student A could be in Kano and Student B in Abuja. They could ask exactly the same question, at exactly the same time. WaxPrep must still know which student is asking, which information that student is allowed to access, and which information must never enter that student's response.
+The roadmap mentions attachments, documents, images and audio, but those are examples of things future parts of WaxPrep may store. They are not a list of permitted object types, and they should not become a closed catalogue in the storage implementation.
 
-And there is something important here: the AI model itself is not the main security boundary. WaxPrep's infrastructure must enforce the boundary before information reaches the AI.
+A future user might upload something that we have not anticipated. The storage system should not need a code change just because that object is unfamiliar.
 
-Let's go through it properly.
+### 1\. Where WaxPrep actually stands
 
-### 1\. First, let's establish exactly where Stage 26 belongs
-
-I inspected the uploaded `waxprep-construction-roadmap.md`, particularly the Data Foundation section. Its sequence is clear:
-
-| Stage | Responsibility                                                                                |
-| ----- | --------------------------------------------------------------------------------------------- |
-| 21    | Database technology and architecture                                                          |
-| 22    | Database schema and migration management                                                      |
-| 23    | Data access layer                                                                             |
-| 24    | Data integrity and transaction management                                                     |
-| 25    | Identity and student ownership                                                                |
-| 26    | Data security and privacy                                                                     |
-| 27    | Object and file storage                                                                       |
-| 28    | Data lifecycle management: retention, correction, expiration, deletion, recovery and archival |
-
-Source: Uploaded WaxPrep construction roadmap.
-
-So we are not doing Stage 28 now. Stage 26 must not turn into a deletion project.
-
-There is one documentation problem I found, though. The repository's `docs/DATABASE_ARCHITECTURE.md` describes Stage 26 as including retention and deletion, and describes Stage 28 in terms of backup, restore and disaster recovery. That wording does not match the construction roadmap you supplied.
-
-That discrepancy should be corrected during Stage 26's documentation work. Otherwise, a future coding agent might read the database document and start implementing deletion prematurely.
-
-For this research, the uploaded construction roadmap is the scope we're following.
-
-### 2\. What has actually been built in the repository?
-
-I inspected the canonical repository:
+I checked the canonical repository:
 
 [WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
 
-At the time of inspection, its `main` branch was at:
+The current `main` commit is `b23876a05b3c54f2e5ae073b8713e3fdf13ce81c`, which merges Stage 26 through PR #49.
 
-`b163d8f2e00b14ed74433c581696447bcc3a899f`
+The latest push workflows for that commit show:
 
-That commit merges Stage 25, titled `stage25: add principal, external identity, and tenant ownership`.
+| Check                       | Result     |
+| --------------------------- | ---------- |
+| Dependency Security, run 73 | Successful |
+| CI — Quality Gate, run 275  | Successful |
 
-I reviewed the relevant database architecture, identity implementation, migrations, security documentation, repository tests and CI workflow. This is a source review, not a penetration test or a fresh execution of the current CI run.
+I also searched for a Stage 27 branch and pull request. Neither was present when I checked.
 
-### What the existing stages give us
+### What is already in the repository?
 
-Stage 21 — Database foundation
+The previous stages have established important foundations:
 
-WaxPrep selected PostgreSQL, SQLAlchemy 2.x and asyncpg.
+| Stage                      | Existing responsibility                             | What Stage 27 inherits                                                                   |
+| -------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 21 — Database architecture | PostgreSQL, SQLAlchemy and asyncpg                  | A relational system for object metadata and ownership records                            |
+| 22 — Migrations            | Central Alembic migration history                   | One managed schema and migration stream                                                  |
+| 23 — Data access           | Consumer-owned persistence contracts                | Storage must not leak SQLAlchemy into application logic                                  |
+| 24 — Transactions          | Bounded database transaction handling               | Database operations can be grouped, but external storage is not part of that transaction |
+| 25 — Identity              | Principal, external identity, tenant and membership | A foundation for identifying the owner and tenant                                        |
+| 26 — Security and privacy  | SecurityContext and authorized transactions         | A foundation for protecting access to stored objects                                     |
 
-The database connection runtime supports TLS verification by default through `verify-full`. However, the database is optional and disabled by default, and the repository does not provision a production database or its security roles.
+The existing database contains identity and tenancy records. It does not contain student profiles, learning records, documents, attachments or object-storage records.
 
-The database architecture document explicitly says that dedicated least-privilege application roles and a separate migration role remain to be finalized in Stage 26.
+The repository currently has no object-storage implementation, no object-storage provider adapter and no storage SDK dependency.
 
-[Read the database architecture](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATABASE_ARCHITECTURE.md?utm_source=chatgpt.com)
+That means Stage 27 is a genuine new subsystem. We are not extending an existing file-storage implementation.
 
-Stage 24 — Transactions
+Sources: [Database architecture](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATABASE_ARCHITECTURE.md?utm_source=chatgpt.com), [Data access](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATA_ACCESS.md?utm_source=chatgpt.com), [Identity and tenancy](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/IDENTITY_AND_TENANCY.md?utm_source=chatgpt.com), [Data security and privacy](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATA_SECURITY_AND_PRIVACY.md?utm_source=chatgpt.com).
 
-WaxPrep already has a database transaction boundary.
+### An important detail in the existing design
 
-Its PostgreSQL transaction context commits when an operation succeeds, rolls back on an exception or cancellation, and closes the session. Each transaction obtains its own session.
+Stage 21 already makes an explicit architectural distinction: PostgreSQL is the relational source of truth, but object bytes should not be stored in PostgreSQL by default.
 
-That is a useful foundation for preventing partially completed database operations.
+Stage 26 also specifically tells Stage 27 to establish:
 
-But remember something:
+* Object ownership.
 
-Database transaction isolation and student data isolation are two different things.
+* Tenant boundaries.
 
-Stage 24's transaction isolation helps prevent competing database operations from interfering with each other. It does not automatically prevent Student A from reading Student B's records.
+* Read and download permissions.
 
-You can have a perfectly valid ACID transaction that reads the wrong student's record. Stage 26 has to prevent that.
+* Signed-link expiration.
 
-[Read the transaction design](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATA_TRANSACTIONS.md?utm_source=chatgpt.com)
+These are requirements handed to us by the previous architecture. We shouldn't ignore them or invent a separate security system.
 
-Stage 25 — Identity and ownership
+### 2\. What should an object mean to WaxPrep?
 
-This is particularly important.
+We need to distinguish the identity of stored data from the meaning of that data.
 
-Stage 25 introduced four concepts:
+Imagine WaxPrep receives a sequence of bytes.
 
-| Concept           | Meaning                                             |
-| ----------------- | --------------------------------------------------- |
-| Principal         | The internal account-bearing identity               |
-| External identity | An external provider identity mapped to a principal |
-| Tenant            | An independent data-ownership scope                 |
-| Membership        | The relationship between a principal and a tenant   |
+The storage subsystem should be capable of answering:
 
-When a verified external identity is enrolled for the first time, the repository creates a principal, a personal tenant, an owner membership and the external identity mapping in one transaction.
+* What is the internal identifier of this stored object?
 
-A principal can also belong to more than one tenant.
+* Who owns it?
 
-The database has tables for:
+* Which tenant does it belong to?
 
-* `principals`
+* Where is its data stored?
 
-* `external_identities`
+* How many bytes were received?
 
-* `tenants`
+* Can its integrity be verified?
 
-* `tenant_memberships`
+* Is the object available for retrieval?
 
-It also has database constraints and a uniqueness index for the external identity mapping.
+* Is the requesting person authorized to retrieve it?
 
-[Read the Stage 25 identity design](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/IDENTITY_AND_TENANCY.md?utm_source=chatgpt.com)
+It should not need to answer:
 
-### But here is the important gap
+* Is this a document?
 
-Stage 25 did not implement production authentication or complete tenant isolation.
+* Is this an image?
 
-The identity document explicitly defers:
+* Is this audio?
 
-* Provider authentication and proof verification.
+* Is this a diagram?
 
-* Login and session management.
+* Does this belong to a particular learning feature?
 
-* Resource-level authorization.
+* Which AI model should process it?
 
-* PostgreSQL Row-Level Security on content.
+* Which transcription or image-recognition algorithm should run?
 
-* Application database role provisioning.
+Those questions belong to future capabilities.
 
-* Encryption and key management.
+The storage subsystem should understand objects, ownership, bytes, integrity and access. It should not understand the educational or semantic meaning of the objects.
 
-* Privacy classification and audit trails.
+### What this means for the data model
 
-There are also no student-profile, conversation, message or learning-content tables yet.
+I would reject a design built around a required `ObjectType` enum containing values such as `IMAGE`, `AUDIO`, `DOCUMENT` and `VIDEO`.
 
-This means Stage 25 has given us the identity and ownership foundation, but it has not yet built the complete security barrier around students' information.
+I would equally reject separate storage tables or storage services for every anticipated content category.
 
-One detail deserves special attention: `VerifiedExternalIdentity` is a value object. Its name does not mean it verifies a Telegram identity, an OIDC token or any other provider proof. The caller is responsible for actually verifying the provider before passing that object into the repository.
+Instead, the foundational record should describe an object in neutral terms.
 
-A future implementation must not mistake a valid-looking WAX ID or a manually supplied principal ID for proof that a person owns an account.
+| Possible field          | Responsibility                                           |
+| ----------------------- | -------------------------------------------------------- |
+| object_id               | Internal identifier for the object                       |
+| tenant_id               | Ownership boundary                                       |
+| owner_principal_id      | Principal who owns the object                            |
+| created_by_principal_id | Principal who initiated its creation                     |
+| storage_location        | Internal reference to its provider location              |
+| object_generation       | Provider version or generation reference, when supported |
+| status                  | Generic availability state                               |
+| size_bytes              | Size of the stored data                                  |
+| checksum                | Integrity verification information                       |
+| created_at              | Creation timestamp                                       |
+| available_at            | When the object became available                         |
 
-My conclusion from the code: Stage 26 is where we establish how the existing identity and tenant foundation becomes an enforceable security boundary for every future data operation.
+Some additional descriptive information might be useful, such as an optional display name or content-type hint.
 
-### 3\. The biggest problem Stage 26 must prevent
+However, such information must remain optional metadata. It must not determine whether an object can be stored or route it to a particular processor.
 
-Let's use your example.
+The provider's storage key should be generated internally. It should not be derived from a user's filename or supplied directly by a client.
 
-The dangerous situation
+Also, a WAX ID or object ID is an identifier, not authorization. Knowing an object's identifier must never give someone permission to download it.
 
-### A
+### 3\. Combining five architectural approaches
 
-Student A
+I think this is where we should combine the different architectural ideas.
 
-Kano
+Not five independent applications. Not five separate storage engines. Five compatible architectural patterns working together.
 
-Asks: "Explain cell division."
+Architecture 1 — Hexagonal architecture / Ports and Adapters
 
-### B
+Recommended
 
-Student B
+WaxPrep's internal storage capability defines what it needs. External providers implement that capability.
 
-Abuja
+Application logic should not import AWS SDKs, Cloudflare SDKs, Azure clients or provider-specific storage classes.
 
-Asks: "Explain cell division."
+Provider selection belongs in the existing `CompositionRoot`.
 
-Both requests enter WaxPrep
+Why: We can change the underlying provider without teaching the application how every provider works.
 
-Security failure
+Architecture 2 — Control plane and data plane separation
 
-A shared context, cache, retrieval query or incorrectly reused session puts Student B's private information into Student A's AI request.
+Recommended
 
-The questions may be identical. The students' personal contexts must not become interchangeable.
+PostgreSQL manages the records and relationships. An independent object-storage provider holds the actual bytes.
 
-Notice something: the two students do not need to have the same name, location, school or account number for this mistake to happen.
+The database knows where the object is and who is permitted to access it. The storage provider holds the content.
 
-It could happen because of:
+Why: We avoid treating large object contents as ordinary relational records and keep storage responsibilities independent from database operations.
 
-* A database query that forgot to filter by the correct owner.
+Architecture 3 — Capability-based access
 
-* A shared memory object that was not reset between requests.
+Recommended
 
-* A cache that used the question but not the student's identity as part of its key.
+A client should not receive permanent storage credentials.
 
-* A background task that resumed with stale information.
+Once WaxPrep has authenticated the actor and authorized the requested operation, it can issue a temporary capability for a specific object and operation.
 
-* A retrieval system that fetched Student B's learning history.
+This may be a signed upload or download URL, depending on the provider.
 
-* A reused database connection with improperly managed request context.
+Why: Uploading or downloading does not require exposing the provider's permanent credentials to the client.
 
-* A crash or retry that accidentally reused another request's state.
+Architecture 4 — Immutable object identity and concurrency control
 
-A new AI model instance would not automatically solve this. A shared AI endpoint is perfectly normal. The real danger is sending the wrong student's information into that endpoint.
+Recommended
 
-This is why I want Stage 26 to cover more than the database.
+An uploaded object should have an identifiable physical generation or immutable storage reference.
 
-### 4\. The security architecture WaxPrep needs
+New content should not silently replace an object that another operation already finalized.
 
-The correct approach is to protect student information at multiple boundaries.
+Use provider-supported generation/version references and conditional writes where available.
 
-```mermaid
+Why: Concurrent uploads, retries and clients reusing old upload links must not silently change already-accepted content.
 
-flowchart TD
-    A["Incoming student request"] --> B["Verify trusted identity proof"]
-    B --> C["Resolve internal principal"]
-    C --> D["Check active membership in requested tenant"]
-    D --> E{"Is access authorized?"}
-    E -->|No| X["Reject request — no private data retrieved"]
-    E -->|Yes| F["Create request-scoped security context"]
-    F --> G["Scoped application data access"]
-    G --> H["PostgreSQL tenant and resource restrictions"]
-    H --> I["Authorized memory, cache and retrieval"]
-    I --> J["Prepare minimum permitted AI context"]
-    J --> K["AI model or future AI provider"]
-    K --> L["Return response to the requesting student"]
-```
+Architecture 5 — Distributed consistency and reconciliation
 
-Let's examine the parts.
+Recommended
 
-### 4.1 Authentication: who is actually making the request?
+PostgreSQL and an independent object-storage provider cannot participate in one ordinary shared transaction.
 
-Authentication answers:
+We therefore need a controlled upload/finalization process, idempotent operations and a way to identify incomplete or orphaned transfers.
 
-Who is this person or system?
+Why: A database row must not claim an object is available when the actual object was never successfully stored.
 
-For a future Telegram integration, WaxPrep must distinguish the actual sender from the chat or group in which a message appeared.
+These five ideas are complementary. They do not require us to introduce CQRS frameworks, a new message broker, a separate microservice or a second dependency-injection system.
 
-For another identity provider, it must verify the actual provider proof before trusting its identity claims.
+They also fit the existing repository's architectural standards: small contracts, explicit composition, lifecycle-owned resources and no speculative abstractions.
 
-This is not the same as accepting a WAX ID from a user.
+### 4\. The architecture I recommend
 
-For example, somebody could send a request containing:
+Future WaxPrep components
 
-`principal_id = Student_B`
+Request an object operation without depending on a provider
 
-That does not establish that the person sending the request is Student B.
+Object storage capability
 
-WaxPrep must derive the trusted principal from a verified authentication boundary.
+Opaque object references, access decisions, upload and retrieval operations
 
-Stage 25 gives us the identity mapping structure. Stage 26 needs to establish the security rules around trusting that structure. Provider-specific login and messaging integration should still follow the stages that actually introduce those providers; we should not build every possible provider now.
+Control plane
 
-### 4.2 Authorization: what is this person allowed to do?
+PostgreSQL
 
-Authentication answers who someone is.
+Ownership, tenant, state, location reference, size and integrity metadata
 
-Authorization answers what that person may do.
+Data plane
 
-For example:
+Object storage
 
-* Student A can read their own private learning history.
+Raw bytes, object versions, streaming transfer and retrieval
 
-* Student A cannot read Student B's private learning history.
+Provider adapter selected through CompositionRoot
 
-* A teacher may have permission to access certain students' records, but only through a properly defined relationship.
+One initial implementation; other implementations only when justified
 
-* A system component may be allowed to read a limited set of records but not modify them.
+### Why not another database?
 
-* A suspended principal must not continue using previously granted access.
+We already have PostgreSQL.
 
-This is where Stage 25's membership becomes useful.
+We should not introduce MongoDB, another relational database or a separate document database just to store objects.
 
-However, an active membership in a school tenant must not automatically mean that every student in that school can read every other student's information.
+That would create another persistence system and another set of operational responsibilities without solving a problem that PostgreSQL metadata plus object storage cannot solve.
 
-Tenant membership and access to an individual resource are not the same permission.
+### Why not save everything on the application filesystem?
 
-A tenant can contain multiple people. WaxPrep still needs to know whether the requesting principal is allowed to access the particular student record, notebook, conversation, file or other resource.
+A local filesystem can be useful for isolated tests and development. It is not automatically a suitable production storage foundation for an application that may have multiple instances, workers and deployment environments.
 
-OWASP recommends checking authorization for every request, denying access by default and applying least privilege. OWASP Cheat Sheet Series
+A local disk also introduces shared-volume, backup, deployment and recovery concerns.
 
-That is the standard I would use here.
+The actual object bytes should therefore be held by a storage service designed for that purpose, not tied to the lifetime of one application instance.
 
-### 4.3 Tenant isolation: where does the information belong?
+### Why not make this a separate microservice?
 
-This is one of the most important parts of Stage 26.
+The roadmap asks for an independent storage system. That does not automatically mean an independent deployable microservice.
 
-Every piece of student-owned information must have an explicit ownership boundary.
+WaxPrep currently follows a modular-monolith architecture. The storage subsystem should be independent in responsibility and dependency direction, while remaining part of the existing application architecture.
 
-Imagine future records like these:
+The external object-storage provider is already an independent infrastructure service.
 
-| Record                   | Ownership information WaxPrep must enforce |
-| ------------------------ | ------------------------------------------ |
-| Student profile          | Authorized student and tenant              |
-| Conversation             | Authorized conversation owner and tenant   |
-| Message                  | Parent conversation's authorized ownership |
-| Student Notebook         | Authorized student and tenant              |
-| Learning history         | Authorized student and tenant              |
-| Uploaded file            | Authorized file owner and tenant           |
-| Retrieved document chunk | Authorized source document and tenant      |
+### 5\. How uploading and retrieving should work
 
-The important principle is that every operation must use the correct ownership information.
+This is particularly important because the database and object storage do not share a transaction.
 
-An identifier by itself does not grant access.
+### Upload process
 
-This is particularly important because UUIDs are not a security mechanism. Someone can still obtain or guess an object's identifier and try to request it. OWASP's Broken Object Level Authorization guidance specifically warns that UUIDs do not remove the need for object-level permission checks. OWASP API Security Top 10
+* Request an upload
 
-### One important distinction
+    A trusted application component requests an object upload. The request includes the authorized actor and tenant context, not a user-supplied principal ID treated as proof.
 
-If Student A and Student B each have completely separate personal tenants, the tenant boundary can separate them.
+* Create an upload record
 
-But imagine that both students eventually belong to one school tenant. A tenant-only filter might allow each student to see information belonging to the same school.
+    WaxPrep creates a pending metadata record in PostgreSQL and generates a random internal storage key.
 
-That is not enough.
+    At this point, the object is not yet considered available.
 
-WaxPrep must also apply the appropriate student-level ownership or sharing relationship. A tenant boundary is one layer; resource-level authorization is another.
+* Issue a restricted upload capability
 
-### 5\. PostgreSQL Row-Level Security: an important protection
+    WaxPrep gives the client temporary permission to upload to the designated location.
 
-There is a PostgreSQL feature I particularly want WaxPrep to investigate and test in Stage 26.
+    This may be a signed URL or a server-mediated streaming operation, depending on provider capabilities and security requirements.
 
-It is called Row-Level Security (RLS).
+* Transfer the data
 
-In normal language, it lets the database itself enforce which rows a database user is permitted to see or modify.
+    The bytes travel to the object-storage provider. For larger transfers, the provider may support multipart or resumable uploads.
 
-Suppose a future table contains private student records:
+    The storage system does not need to know what the bytes represent.
 
-| Record ID | Tenant   | Student   | Private information  |
-| --------- | -------- | --------- | -------------------- |
-| 101       | Tenant A | Student A | A's learning history |
-| 102       | Tenant B | Student B | B's learning history |
+* Finalize and verify
 
-WaxPrep's application code should filter its queries correctly.
+    WaxPrep verifies the completed object, including available size, checksum and provider generation information.
 
-But what happens if a developer accidentally forgets the ownership filter?
+    It then marks the metadata record as available.
 
-Without another protection, the database may return both records.
+* Retrieve later
 
-With properly configured RLS, the database has another opportunity to reject access to the wrong records.
+    A trusted request is authorized against the object record. WaxPrep can issue a temporary download capability or stream the content through the application.
 
-PostgreSQL supports policies for reading, inserting, updating and deleting rows. If RLS is enabled and no applicable policy permits access, access is denied by default. postgresql.org
+### A security issue that ordinary upload designs can miss
 
-### Illustrative SQL — not existing WaxPrep code
+Signed URLs are bearer capabilities. Someone possessing the URL can perform the operation it authorizes until the URL expires.
 
-This is the type of rule Stage 26 should research and test. `tenant_records`, `owner_principal_id` and `waxprep_app` below are illustrative names, not tables or roles that currently exist in the repository.
+AWS documents that a presigned upload URL can be reused and that uploading to the same key can replace the existing object. Google also explains that a resumable-upload session URI acts as an authentication token. Amazon Simple Storage Service +2
 
-```sql
-ALTER TABLE waxprep.tenant_records
-ENABLE ROW LEVEL SECURITY;
+That creates a serious finalization problem.
 
-ALTER TABLE waxprep.tenant_records
-FORCE ROW LEVEL SECURITY;
+Imagine an upload finishes, WaxPrep marks the object available, and the original upload URL is still valid. The holder may be able to upload different bytes to the same location before expiration.
 
-CREATE POLICY student_record_scope
-ON waxprep.tenant_records
-FOR ALL
-TO waxprep_app
-USING (
-    tenant_id =
-        NULLIF(
-            current_setting('waxprep.tenant_id', true),
-            ''
-        )::uuid
+We should not let an already-finalized object be silently changed that way.
 
-    AND owner_principal_id =
-        NULLIF(
-            current_setting('waxprep.principal_id', true),
-            ''
-        )::uuid
-)
-WITH CHECK (
-    tenant_id =
-        NULLIF(
-            current_setting('waxprep.tenant_id', true),
-            ''
-        )::uuid
+My recommendation is to use one of two approaches:
 
-    AND owner_principal_id =
-        NULLIF(
-            current_setting('waxprep.principal_id', true),
-            ''
-        )::uuid
-);
-```
+* Version-pinned storage: record the exact immutable provider generation/version and ensure downloads retrieve that exact generation.
 
-This demonstrates two protections:
+* Staging and finalization: upload to a temporary, unique location, verify the uploaded generation and then commit it to a separate final location. The database references only the finalized object.
 
-* The record must belong to the authorized tenant.
+When neither approach is safely available through a provider, use server-mediated uploading rather than pretending a reusable upload URL is single-use.
 
-* The record must also belong to the authorized student under this simple personal-student example.
+This is a provider-adapter responsibility. The application-facing storage contract should not expose provider-specific tricks.
 
-Later, when a school or teacher needs legitimate access, the policy must support explicit, approved relationships. We must not solve that by casually allowing everyone in a school tenant to access everything.
+### Download process
 
-### Where does the database get the tenant information?
+Downloads need the same discipline.
 
-The application establishes it only after verifying the request and checking the student's membership.
+Before giving access to an object, WaxPrep must verify that the requesting actor is authorized for that particular object.
 
-That context must be set inside the same database transaction used for the protected operation.
+A tenant membership alone is not sufficient. Stage 26 correctly warns that membership in a school tenant does not automatically grant access to every student's private data.
 
-For example:
+A temporary download link should be restricted to one object and one operation, with an explicit expiration. For sensitive data requiring immediate revocation, proxying the download through WaxPrep may be necessary because an already-issued bearer link cannot always be revoked immediately.
 
-```sql
-SELECT set_config(
-    'waxprep.tenant_id',
-    :authorized_tenant_id,
-    true
-);
+AWS and Cloudflare both describe these links as bearer capabilities. Amazon Simple Storage Service +1
 
-SELECT set_config(
-    'waxprep.principal_id',
-    :authenticated_principal_id,
-    true
-);
-```
+### 6\. Comparing the storage providers
 
-The final `true` makes the settings transaction-local.
+There are several credible options. They offer different strengths, and an API-compatibility label should never be treated as proof that all their features behave identically.
 
-That matters because PostgreSQL connections are pooled and reused. We do not want Student A's tenant information remaining on a database connection that later handles Student B's request.
+![Amazon S3 Logo PNG Vector (SVG) Free Download](https://images.openai.com/static-rsc-4/Iyfr6V9lTiaoQlXoNeSJ-oE7jReGb2Zs552kvUjY-gXlvHRHhHYWXJYs4vt8wmIvWu0qhWhilGVuynq45UmsITGlQ6pF7_TLTtlJWKfqz4aoJ9cQg7goo3lKVzsiYJ9eVL_YphOvb7Wh8SoW8wH3IasdfPc3cDC4PnT_1lQShkSEcxuHViAIKCv09l0aADIk?purpose=fullsize)
 
-PostgreSQL documents that transaction-local settings last only until the transaction ends, whether it commits or rolls back. postgresql.org
+Amazon S3
 
-### A warning about RLS
+A strong reference implementation for object storage. It supports multipart uploads, checksums, conditional writes and versioning-related capabilities. New buckets block public access by default and disable object ACLs under the default ownership setting. Amazon Simple Storage Service +2
 
-There is a trap that Stage 26 must not miss.
+Assessment: Excellent technical baseline. It is a strong candidate where AWS infrastructure is selected, but the repository has not committed to AWS hosting.
 
-PostgreSQL table owners normally bypass RLS, and superusers or roles with `BYPASSRLS` always bypass it. `FORCE ROW LEVEL SECURITY` changes the normal table-owner behaviour, but it does not turn a superuser into an ordinary restricted user. postgresql.org
+![Exploring Cloudflare R2 Storage: A Cost-Effective Alternative to S3 - DEV Community](https://images.openai.com/static-rsc-4/ZIntVhIu1jFxCk5YPBh5hHENkxF-5jEz5scVSpXsNsru-LMMjMlUme16quEM-ibQSrpKn2EZIJfrb5ud-OFvidf1AngWLUXNsdfyg1nKHaTQ9_4su1S0kSM6QrviHMbGLxnVGyXDX9iPnnvN_UgFeUEHshgmS8Qu_oAuZv7KyHF2YNHdZY_dCEUFAY0xk48G?purpose=fullsize)
 
-That means WaxPrep should have separate database responsibilities:
+Cloudflare R2
 
-| Database identity        | Responsibility                                                       |
-| ------------------------ | -------------------------------------------------------------------- |
-| Migration/owner role     | Owns schema changes and performs authorized migrations               |
-| Runtime application role | Executes permitted application operations with restricted privileges |
-| Other service roles      | Added only where a real service needs a distinct level of access     |
+Provides an S3-compatible API, and Cloudflare documents using Python's `boto3` SDK. Its presigned URLs support GET, HEAD, PUT and DELETE, with expirations from one second to seven days. HTML-form POST uploads are not supported through that mechanism. Cloudflare R2 docs +2
 
-The public-facing application should not casually connect as a database superuser or table owner.
+Assessment: A credible candidate, particularly if the eventual infrastructure uses Cloudflare. Its exact feature support must be tested against the operations WaxPrep requires.
 
-And RLS is a second fence, not a replacement for application authorization. The application must still verify the person and resource permissions.
+![How To Make A Bucket Public In Gcp at Norma Shanks blog](https://images.openai.com/static-rsc-4/idoeo5JOiQGjhnhZuUjXbkJaeccgspz5pqPlk4smxtIg7q_rg7HtiqhueeDLBoR7ccMvkx_ni4UIkqN8NI2gTOiVwX-qVfPojx9A9fTuYGLIZWYM9ri9pdwt92SoG_K-jPcOEgfS9Rj5EvmDPL384BasNHcTdqQoshGvtAEOGctGTeSAPrYz_oCPS1HUHEiQ?purpose=fullsize)
 
-### 6\. The protection must extend beyond PostgreSQL
+Google Cloud Storage
 
-This is where I want us to be especially careful.
+Its generation and metageneration preconditions are particularly useful for safe updates and concurrency control. Google recommends using generation-based preconditions rather than relying only on ETags. Resumable-upload session URIs are themselves bearer tokens. docs.cloud.google.com +1
 
-A system can have perfect database restrictions and still leak student information through other parts of the infrastructure.
+Assessment: Strong native object-version semantics. It deserves consideration if Google Cloud becomes the hosting environment.
 
-### 6.1 Memory and context
+![Openai azure logo Icons, Logos, Symbols – Free Download PNG, SVG](https://images.openai.com/static-rsc-4/GxfGI5EH01tbdwi8iD_8mcb4elcCw3pQjj5H96Y0pCBzUkNwa5ZgB7skBbfgYLO3Bygs3f7rBbg-A2_qaiuzFEpQlv-0I_dJpXzp1mlFx-6k_sXW5v2SXM9bXr-hfi0UU8Z6XR6LD_BvMFIigi1y5jwpF7GbfsMqjxlzvOgzM5sFIwz6ysEkaaBirrIpYXHi?purpose=fullsize)
 
-WaxPrep's future intelligence system must not use a shared, mutable current-student context.
+Azure Blob Storage
 
-Each incoming request should have its own security context.
+Uses its own blob and block-upload model. Azure provides an asynchronous Python SDK through `azure.storage.blob.aio`, and its REST API supports conditional ETag headers. Microsoft Learn +1
 
-Conceptually:
+Assessment: Strong option for an Azure-centred infrastructure. Its native semantics should be handled by its own adapter rather than forced into an assumed S3 implementation.
 
-```python
-from dataclasses import dataclass
-from uuid import UUID
+![GitHub - backblaze-b2-samples/b2-browser-upload: Demonstrates uploading files from JavaScript in the browser to Backblaze B2 using both the B2 Native and S3-Compatible APIs](https://images.openai.com/static-rsc-4/uBPWGvGiJumVKN20D0nfbedv1v-xcmoo5JOfn7PZA8wck2phCAkT7cA8-cfVywMgqVz40EU40b6VpxpBIgN0tHXhcapYP-KnyK0mimlcxR2ltLkwxqPtoHkgF_kFAgwZxCuOsvNcqEt4DCSEMcS2q_ctgjSCR0uz-6IOyCp9sGkxjc-KkjohNiGUGuMiCTgs?purpose=fullsize)
 
-@dataclass(frozen=True, slots=True)
-class SecurityContext:
-    principal_id: UUID
-    tenant_id: UUID
-    request_id: str
-```
+Backblaze B2
 
-This is an illustrative design, not a type already present in WaxPrep.
+Offers both its native API and an S3-compatible API. Backblaze recommends its S3-compatible interface for new integrations where broad SDK support is desirable. backblaze.com +1
 
-The important properties are:
+Assessment: Worth including in the provider evaluation. Its supported operations and compatibility limitations must be checked, not assumed.
 
-* The context is created from a trusted identity.
+![Red Hat Ceph Storage 2.0 Lab + Object Storage Configuration Guide - Keith Tenzer’s Blog](https://images.openai.com/static-rsc-4/PAcyFFVETywDDKj3U-KfV3o_SLZxaT6PnUjOUREPZFKzor2CTvcip5PlOvqpEB-RAz-G4xNLHJaLS9JqwrQxmcN3x4ZXdqEkA7HnTGkoXeRuovS-y9Td-70Olfa2AoNwb_FcYPp7l2XI-VPeWQ2-hXZGMVqUVw8lHAKLwqXKx9kc47OYATPx30TGSy9hyMk6?purpose=fullsize)
 
-* It is specific to one request or job.
+Ceph Object Gateway
 
-* It cannot be changed by arbitrary user input.
+Provides an S3-compatible object gateway and supports many core object operations, including multipart uploads and object versions. Its compatibility documentation also identifies partial or differing support for some features. Ceph Documentation +1
 
-* It is not kept as a global current-user variable.
+Assessment: Interesting for organisations that need to operate their own storage infrastructure. It also introduces a substantial operational responsibility.
 
-* It is not reused across students.
+### What should we select?
 
-* It is discarded when the operation ends.
+I would not select a permanent provider based on a feature comparison alone.
 
-This also needs to work correctly when an asynchronous task fails or is cancelled.
+We still need actual deployment requirements: hosting environment, data location, access patterns, expected volume, transfer size, recovery expectations and provider availability.
 
-### 6.2 Cache isolation
+Those facts affect the correct decision.
 
-Suppose Student B asks:
+My current recommendation is:
 
-"What was the question I got wrong yesterday?"
+Design against a provider-neutral object-storage contract, then select and implement one real provider adapter.
 
-WaxPrep retrieves B's learning history and generates a personalized answer.
+An S3-compatible implementation is an attractive first candidate because AWS S3, R2 and B2 offer compatible interfaces. But compatibility is not identical behaviour. Ceph's own documentation, for example, lists different levels of support across S3 features. Cloudflare R2 docs +2
 
-Now Student A asks the same question.
+We should create a provider conformance test suite that checks the operations WaxPrep actually depends on, not a test that merely proves an SDK can connect.
 
-A careless cache may see that the text is identical and return B's personalized response.
+### 7\. Important technical details we must get right
 
-That is a privacy failure.
+### Integrity is not the same as an ETag
 
-For personalized results, the cache key must include the relevant ownership and conversation scope. A cached answer based on Student B's private history must never be treated as a generic answer that Student A can receive.
+We need an explicit checksum strategy.
 
-For example, conceptually:
+One common mistake is treating a provider's ETag as the complete object's MD5 checksum. AWS explicitly documents that multipart-upload ETags are not necessarily the MD5 digest of the complete object. Amazon Simple Storage Service +1
 
-```text
-Unsafe:
-cache["What was the question I got wrong yesterday?"]
+The storage contract should distinguish:
 
-Safer:
-cache[
-    tenant_id,
-    principal_id,
-    conversation_id,
-    request_version
-]
-```
+* A content-integrity checksum.
 
-A completely general biology explanation might be shared safely if it contains no student-specific context. But personalized responses should not be globally shared by default.
+* A provider's object-generation or version reference.
 
-### 6.3 AI retrieval and student context
+* An ETag or equivalent concurrency token.
 
-This is particularly important for Waza and WaxPrep's future tutor.
+They have different purposes. They must not be substituted for one another.
 
-Imagine the system later stores thousands of notebook entries and conversation messages.
+### Conditional writes
 
-When Student A asks a question, the retrieval system searches for relevant information.
+Storage needs protection against overwriting existing content accidentally.
 
-It must search only information Student A is authorized to access.
+AWS supports `If-None-Match` and `If-Match` conditional writes. Google provides generation-based preconditions, and Azure supports ETag conditional headers. Amazon Simple Storage Service +2
 
-It is not enough to retrieve information from everyone, give it to the AI, and then ask the AI to ignore Student B's information.
+The adapter should use the strongest relevant mechanism offered by its selected provider.
 
-The authorization check must happen before the information enters the AI context.
+### Generic content safety
 
-This applies to:
+Not hardcoding object types does not mean trusting everything received from a client.
 
-* Conversation history.
+OWASP warns that a supplied Content-Type can be spoofed and recommends generated filenames, authorization, size controls and layered validation. OWASP Cheat Sheet Series
 
-* Student Notebook.
+For WaxPrep, I would separate the requirements:
 
-* Learning records.
+* Storage accepts opaque byte streams without a fixed type catalogue.
 
-* Retrieved documents.
+* User-provided names and MIME information remain untrusted descriptive metadata.
 
-* Embeddings and vector-search results.
+* Object keys are generated by the server.
 
-* Any future long-term memory.
+* The bucket remains private.
 
-A vector search filter must be enforced during retrieval, not merely applied after results have already been obtained.
+* Generic size and resource limits are configurable.
 
-OWASP's 2026 guidance for sensitive information disclosure in AI systems specifically recommends authorization at document and chunk level inside the retrieval query, and minimizing the information sent to external model providers. OWASP Gen AI Security Project
+* The system does not execute or render arbitrary stored content merely because it was uploaded.
 
-The AI should receive only the information needed to answer the current student's question.
+* Content-specific scanning, transformation or understanding is handled by a separate capability when justified.
 
-It should never be responsible for deciding which student is allowed to see a record.
+We can later introduce a generic security inspection mechanism if the threat model requires it. That does not mean the storage core should become a PDF parser, image classifier or audio processor.
 
-### 6.4 Background jobs and crashes
+### Incomplete multipart transfers
 
-Remember Stages 19 and 20?
+Unfinished multipart uploads can leave data behind even though no completed object exists.
 
-WaxPrep already has a foundation for background execution and scheduling.
+AWS explicitly provides a separate lifecycle action for aborting incomplete multipart uploads. Object expiration alone does not clear those incomplete parts. Amazon Simple Storage Service +1
 
-Those systems introduce another possible privacy problem.
+We need to account for incomplete transfers in the storage reliability design.
 
-Suppose a task is submitted for Student B, the worker crashes, and the task is retried.
+### 8\. Object ownership and security
 
-When it resumes, it must not inherit another student's request context or an old session.
+This is one of the most important parts of Stage 27 because Stage 26 deliberately left it for us.
 
-The task should carry the required ownership identifiers, but it should not blindly trust them. When it executes, it must revalidate the relevant authority.
+A stored object should have an ownership relationship that can be checked independently of its content.
 
-That means:
+For the foundational implementation, I would establish:
 
-* No shared database session across independent tasks.
+| Security concept    | Required behaviour                                                |
+| ------------------- | ----------------------------------------------------------------- |
+| Principal           | The actor must come from a trusted authentication boundary        |
+| Tenant              | The object must be associated with its actual ownership tenant    |
+| Object owner        | The responsible principal must be recorded                        |
+| Creator             | The principal who initiated the upload can be recorded separately |
+| Read access         | Access must be explicitly authorized for that object              |
+| Download grant      | Limited to a specific object and operation                        |
+| Grant expiration    | Short-lived and enforced by the chosen provider mechanism         |
+| Storage credentials | Never given to ordinary clients                                   |
+| Public access       | Disabled by default                                               |
+| Object identifier   | Never treated as proof of permission                              |
 
-* No reused global student context.
+One issue must be highlighted.
 
-* No unverified ownership information in job payloads.
+The existing `SecurityContext` is not authentication. Stage 26 explicitly says it is not a credential, nor an unforgeable capability. The current application does not yet have an end-to-end identity verification path.
 
-* No stale authorization being treated as permanent.
+So Stage 27 must not create an upload endpoint that accepts arbitrary principal IDs from clients and treats them as trusted.
 
-* Proper cleanup when a task fails or is cancelled.
+The storage subsystem can be built around trusted internal authorization context, while actual public request authentication remains a separate requirement.
 
-* Reauthorization when a delayed job executes.
+Also, the initial tenant membership check must not be confused with resource authorization. A teacher or other tenant member does not automatically get access to every student's private objects.
 
-Stage 24 has already established separate database sessions per unit of work. Stage 26 must build the security boundary around that existing behaviour.
+### 9\. Repository integration: where this should live
 
-### 6.5 Logging and monitoring
+The current architecture already gives us a composition root and lifecycle manager.
 
-WaxPrep must be able to investigate a security incident without creating another copy of students' private information in its logs.
+I would extend that design rather than create a competing framework.
 
-For example, an audit record can capture:
+The responsibilities should look like this:
 
-| Information            | Purpose                            |
-| ---------------------- | ---------------------------------- |
-| Actor's internal ID    | Who performed the operation        |
-| Tenant ID              | Which ownership scope was involved |
-| Action                 | Read, update, download, deny, etc. |
-| Resource identifier    | What kind of object was affected   |
-| Outcome                | Allowed or denied                  |
-| Timestamp              | When it happened                   |
-| Request/correlation ID | Which operation it belongs to      |
+| Existing or new area                | Responsibility                                            |
+| ----------------------------------- | --------------------------------------------------------- |
+| Storage capability                  | Generic object operations and provider-neutral contracts  |
+| Storage metadata adapter            | PostgreSQL persistence of ownership, state and references |
+| Object-storage provider adapter     | Actual object upload, retrieval and provider operations   |
+| CompositionRoot                     | Selects and assembles the storage implementation          |
+| ApplicationLifecycle                | Owns initialization and cleanup of storage resources      |
+| Existing identity/security boundary | Supplies trusted actor and tenant context                 |
+| Future consumer components          | Decide what an object means to their own use case         |
 
-But the audit record should not contain the student's entire question, password, token or private learning history.
+The implementation should not put object-storage SDKs inside `waxprep/database/`.
 
-This is different from ordinary debugging logs.
+Nor should it create a second composition root, a generic provider registry for hypothetical vendors or a new `StorageManager` that becomes another application lifecycle system.
 
-The existing Stage 12 secret-redaction system is useful, but the repository itself says that redaction is not a substitute for access control. Redaction also does not automatically create a full student-data audit trail.
+The exact package path should be checked against `docs/ARCHITECTURE_BOUNDARIES.md` and the existing Import Linter contracts before implementation.
 
-[Read the existing secret-management design](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/SECURITY_AND_SECRETS.md?utm_source=chatgpt.com)
+The repository's standards are explicit: open-world extensibility does not mean building registries for every conceivable future implementation. One current provider can be assembled through the existing composition mechanism.
 
-### 7\. A complete picture of the isolation boundaries
+See [Engineering Standards](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/ENGINEERING-STANDARDS.md?utm_source=chatgpt.com).
 
-```mermaid
+### 10\. What belongs to Stage 27, and what does not?
 
-flowchart TB
-    A["Student request"] --> B["Trusted identity and authorization"]
-    B --> C["Request-scoped principal and tenant"]
-    C --> D["Application repositories"]
-    C --> E["Memory and retrieval"]
-    C --> F["Cache"]
-    C --> G["Background jobs"]
-    D --> H["PostgreSQL RLS"]
-    E --> I["Only authorized student context"]
-    F --> I
-    G --> J["Revalidate before execution"]
-    J --> D
-    H --> I
-    I --> K["Minimal authorized AI input"]
-    K --> L["AI provider"]
-    L --> M["Response to the same student"]
-```
+We need to keep the stage boundaries very clear.
 
-| Boundary        | What must be protected                                        |
-| --------------- | ------------------------------------------------------------- |
-| Identity        | One request cannot impersonate another principal              |
-| Authorization   | A principal cannot perform an unapproved operation            |
-| Database        | Queries and writes cannot cross ownership boundaries          |
-| Memory          | One student's context cannot become another student's context |
-| Cache           | Personalized answers cannot cross student boundaries          |
-| Retrieval       | Only authorized records are retrieved                         |
-| Background jobs | Retries cannot reuse stale or wrong ownership context         |
-| File storage    | A student cannot download another student's protected files   |
-| AI provider     | Only authorized, necessary data leaves WaxPrep                |
-| Logs            | Diagnostics cannot expose the data being protected            |
+| Area                                                  | Stage 27 responsibility?                                    |
+| ----------------------------------------------------- | ----------------------------------------------------------- |
+| Storing and retrieving arbitrary object bytes         | Yes                                                         |
+| Generic object identifiers                            | Yes                                                         |
+| Object ownership and tenant association               | Yes                                                         |
+| Read and download authorization                       | Yes                                                         |
+| Temporary upload and download grants                  | Yes                                                         |
+| Streaming and appropriate resumable-transfer support  | Yes, as required by the selected provider and tested limits |
+| Object integrity verification                         | Yes                                                         |
+| Safe upload finalization                              | Yes                                                         |
+| Provider abstraction and initial adapter              | Yes                                                         |
+| Recovery of incomplete upload operations              | Yes, within the upload reliability boundary                 |
+| Retention and expiration policy for completed objects | Stage 28                                                    |
+| Long-term archival policy                             | Stage 28                                                    |
+| Correction and deletion lifecycle policy              | Stage 28                                                    |
+| Full backup and disaster-recovery strategy            | Stage 28 and operations work                                |
+| Speech-to-text                                        | Stage 57                                                    |
+| Text-to-speech                                        | Stage 58                                                    |
+| Image understanding                                   | Stage 59                                                    |
+| Document understanding                                | Stage 60                                                    |
+| Artifact management                                   | Stage 61                                                    |
+| Diagram understanding                                 | Stage 62                                                    |
+| Student workspace                                     | Stage 63                                                    |
 
-Notice that actual object/file storage belongs to Stage 27. We should define its security requirements here, but not start implementing the storage system prematurely.
+This distinction matters.
 
-### 8\. Encryption: what exactly are we protecting?
+For example, Stage 27 must know how to retrieve stored bytes. It must not decide how to interpret a diagram.
 
-Encryption is another major part of Stage 26.
+Stage 27 must know how to store an uploaded document. It must not become the document-understanding engine.
 
-But I want to separate three things that people often mix together.
+Stage 27 must know how to issue a download capability. It must not decide how long a student's learning material should be retained. That belongs to Stage 28.
 
-### A. Encryption in transit
+### 11\. What tests should prove the design?
 
-This protects data while it travels between systems.
+The existing project has strict testing standards, including 100% line and branch coverage. Stage 27 should meet those standards without weakening the quality gate.
 
-Examples include:
+I would organise the testing around behaviour rather than anticipated object categories.
 
-* Student device to WaxPrep server.
+Storage contract tests
 
-* WaxPrep server to PostgreSQL.
+Test generic upload, finalization, retrieval, deletion operations where authorized, empty objects, binary streams, larger streams, metadata absence and provider errors.
 
-* WaxPrep server to an external AI provider.
+No tests should depend on a fixed catalogue of permitted content types.
 
-* Future worker or service communication.
+Ownership and security tests
 
-* Future file-storage transfers.
+Test that:
 
-The current database configuration already defaults to TLS certificate and hostname verification through `verify-full`.
+* One tenant cannot retrieve another tenant's object.
 
-That is a good starting point, but it is not evidence that every future connection is protected. Each connection path must be considered separately.
+* An object ID alone grants no permission.
 
-### B. Encryption at rest
+* An unauthorized member cannot download another principal's private object.
 
-This protects stored data.
+* Expired upload and download grants are rejected.
 
-Examples:
+* A fabricated principal ID does not become trusted authentication.
 
-* Database storage volumes.
+* Private provider credentials never appear in responses or logs.
 
-* Database snapshots.
+Integrity and concurrency tests
 
-* Backups.
+Test:
 
-* Future file storage.
+* Invalid checksums.
 
-* Persistent storage on hosting infrastructure.
+* Incomplete uploads.
 
-The current Stage 21 document explicitly says WaxPrep does not provision database-volume encryption, backups or production infrastructure.
+* Repeated finalization.
 
-So we cannot claim that all stored application data is encrypted just because the connection uses TLS.
+* Repeated upload requests.
 
-### C. Application-level encryption
+* Conflicting writes.
 
-This is encryption applied by WaxPrep itself before certain data is stored.
+* Concurrent attempts to finalize the same upload.
 
-It could become useful for particularly sensitive fields or records.
+* Changes to an uploaded object after finalization.
 
-For example, a sensitive item could be encrypted before it reaches PostgreSQL, meaning that someone who obtains raw database access cannot simply read the plaintext value.
+* Provider generation mismatches.
 
-But encryption has consequences. It can make ordinary searching, filtering and indexing harder. We should not encrypt every database field without examining what the application actually needs to do with it.
+Failure and recovery tests
 
-### How should the encryption system be designed?
+Test the two-system consistency problem:
 
-I would research a managed key-management approach and envelope encryption.
+* Metadata row created, but storage upload fails.
 
-```mermaid
+* Storage upload succeeds, but metadata finalization fails.
 
-flowchart TD
-    A["Sensitive student data"] --> B["Generate or obtain data encryption key"]
-    B --> C["Encrypt data using authenticated encryption"]
-    C --> D["Store ciphertext, nonce, authentication tag and key version"]
-    B --> E["Key management service protects key-encryption key"]
-    E --> F["Wrap data encryption key"]
-    F --> G["Store wrapped data key separately from plaintext key"]
-    D --> H["Authorized application operation"]
-    G --> H
-    H --> I["Retrieve and unwrap key when authorized"]
-    I --> J["Decrypt only for permitted use"]
-```
+* A process stops during an upload.
 
-The general idea is:
+* A provider becomes unavailable during retrieval.
 
-* Generate a strong encryption key for the data.
+* A retry happens after an uncertain response.
 
-* Encrypt the data using an established authenticated-encryption method.
+* An object exists in storage but has no valid metadata record.
 
-* Protect the data key using a separate key-management system.
+* Metadata says an object is available but its physical bytes are missing.
 
-* Store the encrypted data and wrapped key, not the raw master key.
+Real provider tests
 
-* Keep key versions so future rotation can be managed.
+A fake provider is useful, but it does not prove the selected provider behaves correctly.
 
-* Plan what happens when a key is rotated, revoked or compromised.
+The actual selected adapter must be tested against a real isolated test bucket or an equivalent provider integration environment.
 
-OWASP's cryptographic-storage guidance recommends minimizing stored sensitive data, using established cryptographic implementations and managing keys separately from the encrypted data. OWASP Cheat Sheet Series
+The tests must establish the real semantics of signed requests, conditional writes, version references, checksums, multipart completion and cleanup.
 
-We should not invent our own encryption algorithm or key-management system.
+### 12\. Plugins and tools checked
 
-The exact provider, implementation and encryption scope should depend on the actual hosting environment and the classification of the data.
+I checked the available integrations rather than assuming there was an object-storage plugin.
 
-There is also an important point about existing identity records: the external provider's subject identifier may be pseudonymous, but it can still be personal data when it can be linked back to a student. Stage 26 should classify it properly and decide what protection it requires. It should not automatically encrypt everything without considering how identity resolution works.
+![Railway.app | Build, deploy, manage, and scale applications.](https://images.openai.com/static-rsc-4/vt2Hq5F7f2yzSwFD-MArLteVH1cPhpQhgW1hYUBvfhAcd8i4zR_72IaAMSlv2yj4jIXQEsjhWtnXlnbRmBc1vDHMCmjS6ze5-i6B4pGDhJ5aZvC1WN-LqLZScNA-Ly91ETHhGIja3TFTO32ieBbrkfIz9w7YBBiXQJeumtP8jyLtBqUzy0bdIyYcjUaN-7Es?purpose=fullsize)
 
-### 9\. What does privacy actually mean in this stage?
+Railway
 
-This is where I want to distinguish the engineering meaning of privacy from the legal documents you mentioned.
+Available
 
-Privacy is not simply hiding information.
+The Railway integration already available in this environment exposes bucket-management operations, including bucket creation, credential retrieval, renaming and deletion.
 
-Privacy also means WaxPrep should not collect, use or share information unnecessarily.
+Railway buckets use an S3-compatible interface. This could help provision a bucket if Railway becomes the selected infrastructure provider.
 
-For example, suppose a student wants help with Anatomy.
+However, the integration manages infrastructure. It is not a substitute for WaxPrep's Python storage adapter, object authorization or upload lifecycle.
 
-Does WaxPrep need their entire contact list?
+Other integrations found
 
-Does the AI need their exact home address?
+* Box and Dropbox are useful for managing end-user files, not for establishing WaxPrep's underlying object-storage architecture.
 
-Does every service need to know their full identity?
+* The AWS Data Analytics integration is focused on analytics and data services, not a general object-upload runtime.
 
-Does the logging system need to record all their conversations?
+* Supabase and Floot expose broader application or backend capabilities, but adopting either as a storage dependency would require a separate architecture decision.
 
-Usually, no.
+I did not find a dedicated connected Cloudflare R2, Google Cloud Storage or Azure Blob runtime integration that would change the architecture recommendation.
 
-That brings us to four important principles:
+I would not install any of these simply to complete Stage 27. The existing Railway integration is the most directly relevant provisioning tool, but there is no reason to create a bucket before the provider decision is made.
 
-| Principle          | Meaning for WaxPrep                                    |
-| ------------------ | ------------------------------------------------------ |
-| Data minimization  | Collect and use only what is needed                    |
-| Purpose limitation | Use information for approved purposes                  |
-| Confidentiality    | Do not expose it to unauthorized people                |
-| Accountability     | Be able to demonstrate how it is protected and handled |
+### 13\. Final architectural recommendation
 
-The Nigeria Data Protection Act 2023 explicitly requires fair and lawful processing, purpose limitation, data minimization, storage limitation, accuracy and appropriate security. It also establishes a duty of care and accountability. ndpc.gov.ng
+Here is the direction I would approve for the Stage 27 specification.
 
-This is why privacy is not just a document. It must influence the actual infrastructure.
+| Decision               | Recommendation                                                     |
+| ---------------------- | ------------------------------------------------------------------ |
+| Content model          | Open-world; arbitrary opaque objects                               |
+| Object categories      | No fixed catalogue or required type enum                           |
+| Primary metadata store | Existing PostgreSQL                                                |
+| Actual object bytes    | Independent object-storage provider                                |
+| Application design     | Provider-neutral capability with an adapter                        |
+| Provider selection     | One initial provider, chosen after infrastructure evaluation       |
+| Upload                 | Controlled upload intent and verified finalization                 |
+| Download               | Authorization followed by a temporary capability or proxied stream |
+| Object identity        | Internal identifier separate from provider key                     |
+| Integrity              | Explicit checksums and provider-generation references              |
+| Concurrency            | Conditional writes and immutable finalized references              |
+| Access                 | Principal, tenant and resource-level checks                        |
+| Reliability            | Idempotent operations and reconciliation                           |
+| Lifecycle policy       | Stage 28                                                           |
 
-### What kind of privacy policies are we talking about?
+### What I would explicitly prohibit in the implementation
 
-I would divide them into three categories.
+* No required list of object categories.
 
-1\. Internal privacy and security engineering policy
+* No `IMAGE`, `AUDIO`, `PDF`, `DOCUMENT` or similar closed enum to determine storage behaviour.
 
-Stage 26
+* No separate storage service for every future artifact category.
 
-These are the rules the code and infrastructure must follow.
+* No storing arbitrary object bytes inside PostgreSQL as the normal storage strategy.
 
-Examples: who can access student data, which information can be sent to an AI provider, what can be logged, how data is classified and how access is audited.
+* No client-controlled provider keys or permanent provider credentials.
 
-2\. Public Privacy Notice / Privacy Policy
+* No assumption that knowing an object ID means having permission.
 
-Prepare before collecting real student data
+* No assumption that an S3-compatible provider supports every S3 feature identically.
 
-This explains to students what information is collected, why it is processed, who receives it, what their rights are and how to raise a complaint.
+* No document, image, audio or diagram processing inside the storage module.
 
-We should not invent a final document before knowing the actual data flows, providers and purposes.
+* No premature implementation of Stage 28's retention and archival system.
 
-3\. Terms and Conditions
+* No new provider registry or microservice without an actual requirement.
 
-Separate legal/documentation work
+### My conclusion
 
-These cover the relationship between the service and its users, including rules for use of the platform.
+The most important decision in this research is not whether WaxPrep uses AWS, Cloudflare, Google or Azure.
 
-They are not the same thing as encryption, authorization or technical privacy controls.
+It is the design of the boundary between WaxPrep and whatever stores its objects.
 
-The public Privacy Notice is not something to ignore until after deletion is implemented, though.
+WaxPrep should be able to receive an object it has never encountered before, store it safely, associate it with the correct owner, verify its integrity and retrieve it later without needing to understand what the object represents.
 
-Under Section 27 of the Nigerian Data Protection Act, people must receive relevant information before their personal data is collected. The NDPC's 2025 implementation guidance explains that information includes the controller's identity, lawful basis, data categories, processing purposes, third-party access and the data subject's rights. It also distinguishes providing information from requesting consent. ndpc.gov.ng ndpc.gov.ng
+That is the foundation Stage 27 should establish.
 
-So Stage 26 should establish the facts and controls that a later accurate privacy notice will need.
-
-### 10\. Nigeria's legal requirements make this more important
-
-You mentioned that WaxPrep could eventually serve thousands or millions of students and become visible to the public.
-
-That is an important concern.
-
-I checked the official Nigeria Data Protection Act and the NDPC's 2025 General Application and Implementation Directive.
-
-There are several points we should not overlook.
-
-### 10.1 Data protection impact assessment
-
-The NDPC's GAID 2025 lists circumstances where a Data Privacy Impact Assessment (DPIA) is mandatory.
-
-Among those circumstances are:
-
-* Educational services processing records relating to students or pupils.
-
-* Software designed to communicate with data subjects.
-
-* Processing involving vulnerable data subjects.
-
-* Profiling and certain forms of automated decision-making.
-
-* Certain sensitive data and high-risk technologies.
-
-It also requires the DPIA to be vetted by a duly accredited Data Protection Officer and, where required, submitted before processing begins. ndpc.gov.ng
-
-This is directly relevant to what WaxPrep intends to become.
-
-I would therefore make DPIA preparation a formal Stage 26 workstream, not something we discover after the application has started collecting thousands of students' records.
-
-The completed assessment and formal regulatory obligations must be handled with an appropriately qualified privacy professional.
-
-### 10.2 Children and younger students
-
-This matters because an education platform may serve students who are not adults.
-
-Section 31 of the NDPA addresses children and people lacking legal capacity to consent. Where the controller relies on consent for a child, the Act requires the applicable parent or legal guardian's consent and appropriate mechanisms to verify age and consent. ndpc.gov.ng
-
-Stage 26 should therefore establish:
-
-* How WaxPrep treats information about children.
-
-* What information is necessary to establish age where required.
-
-* How guardian consent is handled where applicable.
-
-* How access to children's records is restricted.
-
-* How the system avoids unnecessary exposure of their information.
-
-We should not assume every student is an adult.
-
-### 10.3 Third-party AI providers and data transfers
-
-Imagine WaxPrep sends a student's conversation to an AI provider whose processing infrastructure is outside Nigeria.
-
-That may involve cross-border processing.
-
-Sections 41–43 of the Act establish rules for transfers of personal data from Nigeria to other countries, including the need for an adequate protection basis or an applicable alternative condition, with the transfer basis recorded. ndpc.gov.ng
-
-So before WaxPrep sends actual student information to an external provider, we need to know:
-
-* What information is being sent?
-
-* Why does that provider need it?
-
-* Where is it processed?
-
-* What contractual protections apply?
-
-* What happens to the data after processing?
-
-* What are the provider's confidentiality and security responsibilities?
-
-This is not a reason to build all AI-provider integrations now. It is a reason to establish the security and privacy requirements before those integrations arrive.
-
-### 10.4 Security incidents
-
-The Act requires appropriate technical and organisational protection. Section 39 describes measures proportionate to data sensitivity, potential harm, processing scale, retention and other factors. It mentions measures such as pseudonymisation, encryption, resilience, risk assessment and regular testing. ndpc.gov.ng
-
-The NDPC's GAID also explains notification obligations, including notification to the Commission within 72 hours where a breach is likely to create a risk to individuals' rights and freedoms, and immediate notification to affected data subjects in the high-risk circumstances described there. ndpc.gov.ng
-
-This is why Stage 26 should give WaxPrep the ability to detect, investigate and contain unauthorized exposure.
-
-A privacy breach is not necessarily a deletion problem. We need to recognize and respond to it even when no data has been deleted.
-
-### 10.5 Registration as a data controller or processor of major importance
-
-There is another relevant legal development.
-
-The NDPC's Guidance Notice on registration of Data Controllers and Data Processors of Major Importance provides designation criteria that include processing personal data of more than 200 data subjects within six months, certain commercial ICT services and processing in listed sectors including education. It also gives different categories for different types and levels of processing. ndpc.gov.ng
-
-Whether WaxPrep falls into a particular category depends on its actual legal and commercial arrangement, including whether it acts as a controller, processor or both in different relationships. We should have a qualified professional determine the applicable obligations rather than assume that a particular number of users automatically settles everything.
-
-For the business-registration document you were trying to remember, the CAC uses an electronic Certificate of Incorporation for a company or a Certificate of Registration for a business name. That is separate from NDPC data-protection registration. cac.gov.ng cac.gov.ng
-
-### 11\. Now, the testing issue you raised
-
-This is probably one of the most important parts of your message.
-
-You're saying that we have spent a lot of time writing tests with mocks, fakes and isolated components. Now you want a stronger connection between those tests and the actual infrastructure.
-
-I agree with the direction.
-
-But there is one distinction we need to preserve:
-
-We should not eliminate unit tests. We should stop treating mock-only tests as sufficient evidence for infrastructure security.
-
-A fake test can verify that an application component calls an authorization function.
-
-It cannot prove that PostgreSQL actually blocks Student A from reading Student B's data.
-
-A fake database cannot demonstrate that an RLS policy works.
-
-A mock cache cannot demonstrate that a real pooled connection has not carried the previous student's tenant context into another request.
-
-We need both levels.
-
-### 11.1 What WaxPrep already has
-
-There is already a useful foundation.
-
-The current GitHub Actions workflow has a blocking job named:
-
-`PostgreSQL and Migration Integration — 18 and 19`
-
-It starts real PostgreSQL 18 and PostgreSQL 19 service containers and runs:
-
-* `tests/integration/test_postgres_live.py`
-
-* `tests/integration/test_migrations_live.py`
-
-The existing live tests connect through the real async PostgreSQL adapter and exercise transaction commits, rollbacks and concurrent uniqueness enforcement.
-
-[Inspect the existing CI workflow](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/.github/workflows/quality-gate.yml?utm_source=chatgpt.com)
-
-This is exactly the direction we should extend.
-
-However, I found an important limitation: the current PostgreSQL CI services are configured using the `postgres` database account. That's fine for the existing connection and migration tests, but it is not sufficient proof that RLS protects data for an ordinary restricted application account.
-
-For Stage 26, the test must create a separate application role with restricted privileges and exercise the protected tables through that role.
-
-We must not test RLS only as a superuser and then claim that tenant isolation has been proved.
-
-### 11.2 The bridge between tests and real infrastructure
-
-I would structure the verification like this:
-
-```mermaid
-
-flowchart TD
-    A["Stage 26 implementation"] --> B["Unit tests"]
-    B --> C["Real application composition"]
-    C --> D["Actual PostgreSQL 18 and 19 services"]
-    D --> E["Real migrations and schema"]
-    E --> F["Restricted runtime database role"]
-    F --> G["Real authorization and repository operations"]
-    G --> H["Adversarial student A / student B tests"]
-    H --> I["Concurrent requests and connection reuse"]
-    I --> J["Security scans and regression tests"]
-    J --> K["Blocking CI evidence and acceptance"]
-```
-
-Notice what happens here.
-
-We are not connecting the tests to a live production application with real student data.
-
-Instead, the tests execute the same production components using an isolated environment and synthetic student records.
-
-That is the bridge.
-
-The application code is real. The database is real. The migrations are real. The ownership checks are real. The database role is real.
-
-Only the external services that should not be contacted unnecessarily, such as a paid AI provider, should be replaced at the outer boundary with a test adapter.
-
-### 11.3 The most important real tests
-
-Here is the test plan I would want Stage 26 to research and implement.
-
-| Test                     | What it does                                                   | What must happen                              |
-| ------------------------ | -------------------------------------------------------------- | --------------------------------------------- |
-| Cross-student read       | Student A requests Student B's record ID                       | No B data returned                            |
-| Cross-student write      | Student A attempts to modify B's record                        | Operation denied                              |
-| Cross-tenant query       | A request uses another tenant ID                               | No unauthorized data returned                 |
-| Same school tenant       | Two students share a tenant but own separate records           | Student-level restrictions still work         |
-| Revoked membership       | Membership is revoked before another request                   | Access denied                                 |
-| Suspended principal      | A suspended principal tries to access information              | Access denied                                 |
-| Missing security context | A database operation runs without an authorized tenant context | No protected rows returned or written         |
-| Connection reuse         | A pooled connection handles A and subsequently B               | No A context remains                          |
-| Concurrent operations    | Many students make simultaneous requests                       | No cross-student data exposure                |
-| Crash and retry          | A task fails and resumes                                       | Reauthorization occurs, with no stale context |
-| Logging                  | A request uses a unique private-data marker                    | Marker absent from logs and diagnostics       |
-| RLS enforcement          | Application queries are executed using the restricted DB role  | Database rejects unauthorized access          |
-
-I would also add tests for updates and deletes, not just reading.
-
-A system that prevents Student A from viewing Student B's notebook but permits A to overwrite it is not secure.
-
-### 11.4 An example of the test we actually want
-
-This is a proposed test shape. It is not an existing WaxPrep API endpoint or an existing test function.
-
-```python
-@pytest.mark.integration
-async def test_student_a_cannot_access_student_b_record(
-    real_app,
-    postgres_database,
-):
-    student_a = await create_test_student(
-        postgres_database,
-        name="Student A",
-    )
-
-    student_b = await create_test_student(
-        postgres_database,
-        name="Student B",
-    )
-
-    private_marker = "STUDENT_B_PRIVATE_SENTINEL"
-
-    record_b = await create_private_record(
-        postgres_database,
-        student=student_b,
-        content=private_marker,
-    )
-
-    response = await request_as_student(
-        real_app,
-        student=student_a,
-        resource_id=record_b.id,
-    )
-
-    assert response.status_code in {403, 404}
-
-    assert private_marker not in response.text
-```
-
-The important part is that `real_app` and `postgres_database` are not fake versions of the application and database.
-
-They are the actual WaxPrep application components running in a test environment.
-
-This also gives us a clean way to test AI privacy without paying for an external model call.
-
-We can use a recording model adapter at the model boundary. It records the context WaxPrep is about to send to the model.
-
-Then test:
-
-```python
-assert "STUDENT_B_PRIVATE_SENTINEL" not in recorded_ai_context
-```
-
-This proves that Student B's information never entered Student A's AI request.
-
-The database and retrieval paths remain real; only the external model call is substituted.
-
-That is a sensible use of a test double.
-
-### 11.5 Test concurrency, not just sequential access
-
-I would also make this a mandatory adversarial case:
-
-* A request for Student A starts.
-
-* A request for Student B starts.
-
-* Both use the same application process.
-
-* Both use the same database connection pool.
-
-* They are allowed to overlap.
-
-* Their operations are deliberately interleaved.
-
-The test should repeat these operations with controlled concurrency and verify that each student receives only permitted information.
-
-A particularly valuable test is to set a small database pool so connections are reused frequently.
-
-This helps reveal bugs where someone accidentally uses a session-level setting instead of a transaction-local setting, or fails to reset request-specific context.
-
-### 11.6 What should remain mock-based?
-
-Mocks are still useful for a few specific things.
-
-| Component                         | Recommended approach                                                                 |
-| --------------------------------- | ------------------------------------------------------------------------------------ |
-| Pure authorization decision logic | Unit tests                                                                           |
-| Invalid identity input            | Unit tests                                                                           |
-| Exception handling                | Unit tests                                                                           |
-| PostgreSQL RLS                    | Real PostgreSQL                                                                      |
-| Database grants and roles         | Real PostgreSQL                                                                      |
-| Tenant ownership filters          | Real PostgreSQL integration                                                          |
-| Actual application composition    | Real application components                                                          |
-| External identity proof           | Locally signed test credentials through the real verifier, once that verifier exists |
-| AI prompt-context boundary        | Real context-building path with a recording model adapter                            |
-| External paid AI provider         | No live call required for ordinary security CI                                       |
-
-This is how we reduce unnecessary mock-only testing without turning every test into a slow, complicated environment.
-
-### One more important point about existing quality checks
-
-WaxPrep already has a demanding CI system involving the test matrix, coverage, static checks, security scanning, mutation testing and Atheris exploration.
-
-We should extend the existing quality gate rather than invent a second competing testing system.
-
-In particular, Stage 26's real PostgreSQL security tests should be added to the existing blocking integration path, and the repository's exact-commit acceptance system should continue deciding whether the changes are accepted.
-
-The repository already requires its CI evidence to be tied to the exact commit. That is important because a successful test on an older commit must not count as proof for newer code.
-
-### 12\. What Stage 26 should actually deliver
-
-I would make the stage produce a small but meaningful set of architectural results.
-
-| Deliverable                                 | What it establishes                                                      |
-| ------------------------------------------- | ------------------------------------------------------------------------ |
-| Data classification and threat model        | What information needs protection and what can go wrong                  |
-| Trusted identity and authorization boundary | How a verified principal becomes an authorized request                   |
-| Resource-level access rules                 | What each principal can read, change or download                         |
-| Tenant isolation strategy                   | How cross-tenant and cross-student access is prevented                   |
-| PostgreSQL security design                  | Runtime roles, grants, RLS and transaction-local context                 |
-| Encryption decision                         | What is encrypted, where keys live and how they are managed              |
-| Privacy engineering standard                | Rules for collection, access, use, disclosure and third-party processing |
-| Audit and incident-readiness design         | How unauthorized access is detected and investigated                     |
-| Real integration tests                      | Evidence that the actual infrastructure enforces these rules             |
-| Documentation reconciliation                | One accurate Stage 26 and Stage 28 boundary                              |
-
-I would create one authoritative Stage 26 document, perhaps:
-
-`docs/DATA_SECURITY_AND_PRIVACY.md`
-
-That document should own the security decisions rather than duplicating the same architecture in five different documents.
-
-It should update the existing documentation where necessary and resolve the Stage 26/28 discrepancy.
-
-### What I would specifically keep out of this stage
-
-| Work                                            | Correct scope                                                     |
-| ----------------------------------------------- | ----------------------------------------------------------------- |
-| Student-data deletion and erasure workflows     | Stage 28                                                          |
-| Expiration and retention automation             | Stage 28                                                          |
-| Archival and recovery workflows                 | Stage 28                                                          |
-| Actual object/file storage system               | Stage 27                                                          |
-| Final public Terms and Conditions               | Separate legal/documentation work                                 |
-| Complete user-facing privacy notice             | Prepare accurate inputs now; finalize before collecting real data |
-| Every future login provider                     | Their respective identity/channel integration stages              |
-| Full AI tutor or model orchestration            | Its designated later stages                                       |
-| New dashboard or speculative security framework | Not required                                                      |
-
-We do need to understand retention limits because privacy-by-design includes not keeping data longer than necessary. But that does not authorize us to implement Stage 28's deletion machinery now.
-
-### 13\. My recommended order for researching and building Stage 26
-
-I would not start by immediately installing an encryption package or writing an RLS migration.
-
-That would be doing implementation before we understand the security boundaries.
-
-I would proceed in this order:
-
-First: identify what WaxPrep currently stores and what it will eventually store.
-
-The current identity tables are real. Student profiles, messages, notebooks and learning history are not yet present. The research must distinguish those two categories instead of pretending future data structures already exist.
-
-Second: define the threats.
-
-The most important threat is unauthorized disclosure between students. But include unauthorized modification, impersonation, stale authorization, privilege escalation, accidental logging, compromised credentials and third-party exposure.
-
-Third: design authorization.
-
-Use the existing principal and tenant foundation. Establish how trusted identity becomes an immutable request-scoped security context and how permissions are checked for each operation.
-
-Fourth: design isolation across infrastructure.
-
-That means PostgreSQL, caches, memory, retrieval, background execution and future file storage. Use the existing architecture rather than introducing unnecessary additional infrastructure.
-
-Fifth: settle the encryption strategy.
-
-Distinguish transport encryption, storage encryption and application-level encryption. Decide what genuinely needs which protection and how keys will be managed.
-
-Sixth: establish privacy engineering requirements.
-
-Classify information, minimize data use, define third-party processing rules, establish the requirements for children and prepare the DPIA workstream.
-
-Seventh: implement the controls that have a real target in the current foundation.
-
-For example, database role separation, request-scoped security context, access enforcement and RLS testing can be researched against the existing PostgreSQL and identity infrastructure. Do not invent student-content tables merely to claim that RLS has been implemented for the product.
-
-Eighth: prove the controls using real integration tests.
-
-Use the actual application components and real PostgreSQL services with synthetic records. Test Student A and Student B, simultaneous requests, connection reuse, denied access, and the restricted application database role.
-
-Only then should the stage be considered complete.
-
-### 14\. What would convince me that Stage 26 is genuinely finished?
-
-I would not accept a report saying:
-
-* "Encryption implemented."
-
-* "Authorization added."
-
-* "Tenant isolation completed."
-
-* "All tests passed."
-
-Those statements are too vague.
-
-I would want evidence for specific claims.
-
-For example:
-
-| Claim                                   | Evidence required                                                                              |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Student A cannot read B's information   | A real integration test proving denial against PostgreSQL                                      |
-| Student A cannot modify B's information | A real write-denial test                                                                       |
-| RLS is enforced                         | Test using a non-owner, non-superuser application role                                         |
-| Request context does not leak           | Concurrent and connection-reuse tests                                                          |
-| The AI only receives authorized context | Captured model-request test with private sentinel values                                       |
-| Encryption works                        | Algorithm, key-handling and tamper-detection tests where application encryption is implemented |
-| Secrets are protected                   | Existing redaction tests plus checks for new security paths                                    |
-| Privacy requirements are understood     | Classification, purpose and DPIA documentation                                                 |
-| A breach can be investigated            | Audit-event and incident-readiness evidence                                                    |
-| Future stages can safely add data       | Documented ownership and isolation rules that those stages must follow                         |
-
-Also, 100% line and branch coverage does not itself prove that student data cannot leak. The actual adversarial scenarios must be tested.
-
-### Final conclusion
-
-Stage 26 is not about deleting student information. It is not about writing Terms and Conditions. It is not about building a privacy-policy webpage.
-
-It is about building the protective system around the information students entrust to WaxPrep.
-
-The most important rule I would establish is:
-
-No student-owned information may be accessed, retrieved, cached, processed, passed to an AI provider or returned to a user until WaxPrep has established that the requesting principal is authorized to access that specific information.
-
-And we must enforce that rule at multiple layers, not rely on one developer remembering to add a filter.
-
-My biggest findings from the repository are:
-
-* Stage 25 has established principal and tenant ownership, but it has not completed authentication or content isolation.
-
-* PostgreSQL RLS and restricted application roles are not yet configured.
-
-* The current database transaction foundation is useful, but it does not provide student-level security by itself.
-
-* WaxPrep has a real PostgreSQL 18/19 integration-testing foundation that Stage 26 should extend.
-
-* The existing database integration job needs restricted-role tests before it can prove RLS.
-
-* The Stage 26/28 documentation conflict must be corrected so deletion is not implemented early.
-
-* Nigerian data-protection requirements make DPIA preparation, children's data and third-party processing important parts of this work.
-
-My recommendation is to define Stage 26 as the Data Security and Privacy Engineering Foundation. Its first responsibility is to prove that WaxPrep can keep each student's information inside the correct ownership and authorization boundaries, even under concurrency, failures and future growth.
-
-We should not give the team an instruction to "add encryption and privacy policies" yet. We should give them the researched security specification, its explicit boundaries, and the real integration tests that will prove those boundaries are enforced.
-
-That is the standard I would use before trusting WaxPrep with real students' private information.
+I would not send the implementation team to build storage yet. The next construction document should be the Stage 27 specification: the provider-neutral contract, metadata and ownership model, upload/download protocols, security requirements, distributed-failure behaviour, provider evaluation criteria and test acceptance conditions. After that is reviewed, we select the first real provider and implement only the approved scope.
