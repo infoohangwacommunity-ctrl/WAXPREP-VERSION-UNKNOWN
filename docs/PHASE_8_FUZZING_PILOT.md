@@ -58,7 +58,20 @@ Crash/timeout artifacts are replayed through the same target in the same bounded
 
 A bounded initial run against the cron parser, using the malformed seed `- * * * *`, found an uncaught `ValueError` from converting an empty side of a cron range. That violated the parser boundary's typed `ScheduleDefinitionError` contract. The parser now validates range endpoints before conversion and rejects malformed range/step syntax with the typed definition error. Deterministic cases for empty and incomplete range bounds were promoted to `tests/scheduling/test_recurrence.py`. The original 9-byte triggering input is retained in the cron seed corpus so future campaigns exercise the regression path.
 
-The campaign and source commit-specific evidence, including the first fixed-code runs, is recorded in this section after final validation; no initial run is described as passing after its finding.
+### Fixed-code campaign results
+
+The final fixed tree is commit `3f202c1df4840073508d4f624936ebc693e9bfd0` (tree `94c1cd9a1a9cd8b253f741e03392fb87afee6081`). On CPython 3.14.3 / Atheris 3.1.0 / Linux x86_64, each target received a 30-second campaign budget, seed `20261203`, 3-second per-input timeout, 768 MiB RSS/address-space cap, and network-denying seccomp self-test:
+
+| Target | Run ID | Duration | Inputs | Edge events / features | Result |
+|---|---|---:|---:|---:|---|
+| `cron-parser` | `waxprep-atheris-3f202c1df484-0a36aab6378a` | 32.288 s | 4,305,766 | 48 / 142 | Completed, no findings |
+| `contract-validation` | `waxprep-atheris-3f202c1df484-ee71b06ea3b8` | 32.026 s | 1,610,322 | 47 / 157 | Completed, no findings |
+
+The slight overrun beyond 30 seconds is runner/import/teardown time; Atheris's own log reports a 31-second campaign for cron. Each report records 9 seed hashes, the mutated corpus hashes (47 cron entries and 68 contract entries), exact commit, runtime, fuzzer output and sandbox verification `sandbox=verified; network=denied`. There were no crash/timeout artifacts in these fixed-code campaigns. A separate commit-bound replay of the original crash input returned `reproduced: false` on the fixed source, as expected; the case remains a deterministic regression seed.
+
+The initial pre-fix run on the Phase 7 main commit `c24e6f694c79c2a85bdccd654b5f53de6bf3f458` found `ValueError: invalid literal for int() with base 10: ''` from `- * * * *`. The runner's replay/minimization path reproduced it against that pre-fix parser, retained the same 9-byte input as the minimized case, then replayed it against the fix without reproducing the crash. The precise input is covered by parameterized recurrence tests and committed as `fuzz/corpus/cron/regression-empty-bound`.
+
+The run reports were saved outside the checkout for this work; they are not source corpus and are not automatically committed. These bounded campaigns found no additional issues after the parser fix; the counts are evidence for only these two targets and budgets, not a claim of exhaustive input exploration.
 
 ## Limits and decision
 

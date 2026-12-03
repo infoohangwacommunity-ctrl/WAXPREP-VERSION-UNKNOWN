@@ -48,8 +48,10 @@ type-check and focused tests; they are not production-coverage targets.
 
 Two files under `tests/integration/` (`test_exception_handler_pattern.py`, `test_final_coverage.py`) cover pattern documentation and final coverage assertions respectively.
 
-The repository inventory JSON format and classifier versions are both `2`;
-the changed-code impact report has independent format version `1`.
+The repository inventory JSON format, classifier, and inventory policy versions
+are all `2`; the changed-code impact report has independent format version `1`.
+Reviewed fuzz seed corpora have an explicit inventory disposition and do not
+silently fall through as unclassified files.
 
 ## Running Tests
 

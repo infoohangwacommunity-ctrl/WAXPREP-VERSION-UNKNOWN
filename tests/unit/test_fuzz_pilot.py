@@ -17,6 +17,7 @@ from scripts.fuzz_pilot import (
     validate_request,
 )
 from scripts.fuzzing_targets import CONTRACT_TARGET, CRON_TARGET, TARGETS, target_for
+from waxprep.ci.inventory import default_policy
 
 pytestmark = pytest.mark.unit
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -49,6 +50,16 @@ def test_fuzz_callbacks_distinguish_invalid_input_from_unexpected_exceptions() -
         b"x" * 4097,
     ):
         assert contract(payload) is None
+
+
+def test_seed_corpora_have_an_explicit_inventory_disposition() -> None:
+    policy = default_policy()
+    for target in (CRON_TARGET, CONTRACT_TARGET):
+        seed_dir = TARGETS[target]["corpus"]
+        for path in (REPO_ROOT / seed_dir).iterdir():
+            assert policy.review_reason(path.relative_to(REPO_ROOT).as_posix()) == (
+                "small reviewed seed inputs for the opt-in, target-specific Phase 8 fuzz pilot"
+            )
 
 
 def test_seed_corpora_are_small_and_hash_bound() -> None:

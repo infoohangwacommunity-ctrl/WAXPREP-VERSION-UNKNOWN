@@ -20,7 +20,7 @@ from typing import Any
 
 INVENTORY_VERSION = "2"
 CLASSIFIER_VERSION = "2"
-POLICY_VERSION = "1"
+POLICY_VERSION = "2"
 
 #: Seconds to wait for a git query before failing the inventory. A wedged git
 #: (index lock, hung hook, dead network filesystem) must not block acceptance.
@@ -437,6 +437,10 @@ def default_policy() -> InventoryPolicy:
             ReviewedDisposition(".importlinter", "consumed by import-linter at check time"),
             ReviewedDisposition("the task", "specification document"),
             ReviewedDisposition("review from my team", "external review notes; human review"),
+            ReviewedDisposition(
+                "fuzz/corpus/*",
+                "small reviewed seed inputs for the opt-in, target-specific Phase 8 fuzz pilot",
+            ),
             ReviewedDisposition(
                 "*.md",
                 "documentation; human review — no link checker is configured in this repository",
