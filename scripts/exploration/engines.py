@@ -204,7 +204,10 @@ class AtherisEngine:
         ]
 
     def outer_timeout(self, request: RunRequest) -> int:
-        return request.budget_seconds + self._triage_grace_seconds
+        # The runner performs a 10-second isolation self-test, a campaign with
+        # up to 10 seconds child grace, then triage that may consume its full
+        # 75-second bound. Include every phase so findings are not killed mid-triage.
+        return request.budget_seconds + self._triage_grace_seconds + 20
 
     def normalize(
         self,

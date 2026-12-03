@@ -83,6 +83,14 @@ def accept_arguments(tmp_path: Path, evidence: Path, coverage: Path, sbom: Path)
         str(evidence),
         "--commit",
         COMMIT,
+        "--run-id",
+        "1-1",
+        "--base-commit",
+        COMMIT,
+        "--exploration-changed",
+        str(tmp_path / "exploration-changed" / "envelope.json"),
+        "--exploration-repository",
+        str(tmp_path / "exploration-repository" / "envelope.json"),
         "--coverage",
         str(coverage),
         "--sbom",
@@ -196,13 +204,24 @@ def test_record_rejects_an_unusable_run_id(
 
 
 def test_accept_accepts_when_evidence_and_reports_are_valid(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     evidence = tmp_path / "evidence"
     write_evidence(evidence)
     coverage, sbom = write_reports(tmp_path / "reports")
     report = tmp_path / "acceptance.json"
     summary = tmp_path / "summary.md"
+    monkeypatch.setattr(
+        "waxprep.ci.cli.validate_exploration_envelope",
+        lambda path, **kwargs: {
+            "lane": kwargs["expected_lane"],
+            "selected_targets": [],
+            "unexamined_modules": [],
+            "limitations": [],
+        },
+    )
 
     status = main([
         *accept_arguments(tmp_path, evidence, coverage, sbom),
@@ -213,6 +232,8 @@ def test_accept_accepts_when_evidence_and_reports_are_valid(
     assert status == 0
     written = json.loads(report.read_text(encoding="utf-8"))
     assert written["accepted"] is True
+    assert written["workflow_run_id"] == "1-1"
+    assert written["base_commit"] == COMMIT
     assert written["advisory"] == [
         {"job": "pyright", "state": "passed"},
         {"job": "vulture", "state": "passed"},
@@ -234,6 +255,14 @@ def test_accept_rejects_missing_required_reports(
         str(evidence),
         "--commit",
         COMMIT,
+        "--run-id",
+        "1-1",
+        "--base-commit",
+        COMMIT,
+        "--exploration-changed",
+        str(tmp_path / "missing-changed.json"),
+        "--exploration-repository",
+        str(tmp_path / "missing-repository.json"),
         "--coverage",
         str(tmp_path / "absent.xml"),
         "--sbom",
@@ -245,7 +274,7 @@ def test_accept_rejects_missing_required_reports(
     assert status == 1
     written = json.loads(report.read_text(encoding="utf-8"))
     assert written["accepted"] is False
-    assert len(written["failures"]) == 2
+    assert len(written["failures"]) == 4
     assert "REJECTED" in capsys.readouterr().err
 
 
@@ -268,7 +297,7 @@ def test_accept_rejects_an_empty_download_directory(tmp_path: Path) -> None:
     written = json.loads((tmp_path / "acceptance.json").read_text(encoding="utf-8"))
 
     assert status == 1
-    assert len(written["failures"]) == len(REQUIRED_JOBS)
+    assert len(written["failures"]) == len(REQUIRED_JOBS) + 2
 
 
 def test_accept_rejects_coverage_below_the_policy_threshold(tmp_path: Path) -> None:
@@ -413,6 +442,7 @@ def test_render_markdown_handles_an_empty_decision() -> None:
     assert "(none recorded)" in markdown
     assert decision_to_dict(decision)["observed"] == []
     assert decision_to_dict(decision)["advisory"] == []
+    assert "(not supplied)" in markdown
 
 
 def test_render_markdown_lists_failures_and_warnings() -> None:

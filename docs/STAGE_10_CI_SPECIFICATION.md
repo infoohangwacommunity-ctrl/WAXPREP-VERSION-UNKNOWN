@@ -1,8 +1,9 @@
 # Stage 10 — Continuous Integration (CI) Specification
 
-Status: implemented. This document is the authoritative specification for the
-Stage 10 acceptance system. Where the workflow and this document disagree, the
-workflow is the defect.
+Status: active specification, extended by Phase 10.1. This document is the
+authoritative specification for deterministic CI acceptance and per-commit
+exploration. Where the workflow and this document disagree, the workflow is the
+defect; update both in the same change.
 
 ## 1. Purpose
 
@@ -36,7 +37,7 @@ Out of scope (deliberately unchanged):
 ## 3. Architecture
 
 ```
-code submitted (push to main, pull request to main, manual dispatch)
+code submitted (branch push, pull request to main, manual dispatch)
         │
         ├── ci-audit ................ workflow integrity (Stages 10)
         ├── quality-setup ........... uv sync + package cache
@@ -48,6 +49,8 @@ code submitted (push to main, pull request to main, manual dispatch)
         ├── coverage-gate ........... full suite, --cov-fail-under=100
         ├── smoke-test .............. app boot + liveness/readiness
         ├── supply-chain-evidence ... CycloneDX SBOM (required), trust report
+        ├── exploration-changed-code  ... impact-aware targeted Mutmut/Atheris
+        ├── exploration-repository   ... bounded Mutmut + Atheris target matrix
         ├── pyright ................. advisory
         └── vulture ................. advisory
                     │
@@ -58,8 +61,9 @@ code submitted (push to main, pull request to main, manual dispatch)
         ci-acceptance (if: always())
           · binds evidence to github.sha
           · loads every evidence record
-          · validates coverage.xml and the SBOM contents
-          · writes ci-acceptance/acceptance.json + job summary
+          · validates coverage.xml, SBOM, both exploration envelopes and replay artifacts
+          · binds all required jobs to the exact run and attempt
+          · writes ci-acceptance/acceptance.json + job summary with exploration metrics/limits
           · exits non-zero unless the commit is ACCEPTED
 ```
 
@@ -78,6 +82,8 @@ commit with valid evidence**.
 | Coverage at 100% of measured scope | `coverage-gate` | blocking | 10 min |
 | Boot + health endpoints | `smoke-test` | blocking | 5 min |
 | SBOM + trust report | `supply-chain-evidence` | blocking | 10 min |
+| Changed-code exploration | `exploration-changed-code` | blocking | 20 min |
+| Repository-wide bounded exploration | `exploration-repository` | blocking | 20 min |
 | Strict type check | `pyright` | advisory | 10 min |
 | Dead code report | `vulture` | advisory | 5 min |
 | Acceptance decision | `ci-acceptance` | blocking | 10 min |
@@ -139,7 +145,7 @@ and the acceptance decision 90 days.
 A commit is **accepted** only when all of the following hold:
 
 1. the assessed commit is a full lowercase 40-character SHA;
-2. every required job has exactly one evidence record;
+2. every required job has exactly one evidence record from the current workflow run ID and attempt;
 3. every required record is classified `blocking`;
 4. every required record names the assessed commit;
 5. every required record has status `success`;
@@ -149,7 +155,40 @@ A commit is **accepted** only when all of the following hold:
 8. the CycloneDX SBOM exists, declares `bomFormat: CycloneDX`, and every
    component carries a `purl`;
 9. every required record is well formed (job/file-name pair, run identifier,
-   timestamp, exit code consistent with status).
+   timestamp, exit code consistent with status) and matches the workflow run ID/attempt;
+10. both exploration lanes have exactly the registered target set selected by the
+    versioned policy and completed their minimum budgets on this commit;
+11. all report and replay-artifact references are relative, confined to the
+    downloaded artifact, bounded in count/size and match their declared hashes;
+12. engine-native reports, configured budgets, target/tool versions, runtime,
+    source/target inventories, seed, timestamps and summaries are internally
+    consistent; reproducible findings or incomplete campaigns reject acceptance.
+
+The required lanes run on every branch push, pull-request `opened`,
+`synchronize`, `reopened` and `ready_for_review`, and manual dispatch. Pushes are
+not limited to `main`; PRs target `main`. `pull_request_target` is forbidden.
+The changed-code lane uses the correct event base, imports/contracts and reverse
+dependencies where analysis is available; it always includes the reviewed
+mutation sentinel because no other registered target may match a documentation-
+only or unsupported diff. The repository-wide lane runs every supported pair.
+Neither lane substitutes for the full deterministic test suite. No schedule or
+cache hit can substitute for either current-run campaign.
+
+Current supported pair budgets: Mutmut 3.10.0 on `core-pure` for 180 seconds;
+Atheris 3.1.0 on `cron-parser` for 15 seconds in changed-code / 30 seconds in
+the repository lane; `contract-validation` for 30 seconds repository-wide and
+when changed-code impact selects it. Mutmut survivors, fuzz artifacts, timeouts,
+unsupported selections, zero-run reports and incomplete reports remain visible
+and cannot pass. The targets are a finite reviewed matrix; affected modules not
+in that matrix are reported as unexamined, not implicitly covered.
+
+The common envelope's hashes establish artifact-byte identity, not correctness.
+Acceptance independently checks source commit and inventory, run/attempt,
+registered engine/target and version, lane policy, target set, budget, native
+status and metrics, report timestamp/summary consistency, artifact containment,
+size limits, and report bytes against their hashed copies. The workflow and
+source remain review inputs; an artifact's self-asserted `success` is never the
+sole decision criterion.
 
 Any other outcome — failure, cancellation, skip, missing record, malformed
 record, stale commit, missing or invalid report, unrecognised status — is a

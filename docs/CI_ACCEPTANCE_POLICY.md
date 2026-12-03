@@ -11,8 +11,9 @@ The rule set that decides whether a commit is accepted. Implemented in
   but never changes the decision.
 - **Evidence** — the JSON record a job writes to `ci-evidence/`, uploaded as an
   artifact.
-- **Required report** — an artifact whose *contents* are validated: the
-  coverage XML and the CycloneDX SBOM.
+- **Required report** — an artifact whose *contents* are validated: coverage
+  XML, CycloneDX SBOM, changed-code exploration bundle, and repository-wide
+  exploration bundle.
 - **Acceptance** — a decision bound to one full commit SHA.
 
 ## 2. Decision table
@@ -24,7 +25,8 @@ The rule set that decides whether a commit is accepted. Implemented in
 | A required job was cancelled | Rejected |
 | A required job was skipped | Rejected |
 | A required job produced no evidence | Rejected |
-| A required job's evidence names another commit | Rejected |
+| A required job's evidence names another commit or workflow run/attempt | Rejected |
+| Acceptance has no exact workflow run ID/attempt to compare against | Rejected |
 | Evidence is malformed or unreadable | Rejected |
 | A record's job id does not match its file name | Rejected |
 | A record's run identifier is not `<run id>` or `<run id>-<attempt>` | Rejected |
@@ -39,6 +41,14 @@ The rule set that decides whether a commit is accepted. Implemented in
 | Coverage XML's stated rate contradicts its own `covered`/`valid` counters | Rejected |
 | Coverage XML reports `branches-valid=0` while branch policy is active | Rejected |
 | SBOM is missing, not CycloneDX, empty or has components without `purl` | Rejected |
+| Either exploration lane is missing, stale, from another run/attempt, or malformed | Rejected |
+| Exploration omits a registered target decision, invents a target/engine, or selects a zero-target pass | Rejected |
+| Exploration campaign is incomplete, timed out, unsupported, invalid, or finds a reproducible defect | Rejected |
+| Exploration budget, tool version, target identity, source inventory, run seed, or runtime differs from policy/evidence | Rejected |
+| Exploration artifact path escapes its bundle, is a symlink, oversized, missing, tampered, or not referenced by the manifest | Rejected |
+| Changed-code analysis is incomplete, stale, has unknown changed paths, or reports changed-line coverage as sufficient | Rejected |
+| Repository-wide lane omits any currently supported engine/target pair | Rejected |
+| Engine campaign completes its bounded budget with no findings and all evidence validates | Accepted, non-exhaustive |
 | An advisory check executed and passed | Accepted, no warning |
 | An advisory check executed and failed | Accepted, warning `failed` |
 | An advisory job never reached its check (infrastructure failure) | Accepted, warning `infrastructure-failure` |
@@ -67,9 +77,30 @@ predates Stage 10 and is documented in `pyproject.toml`.
 
 ## 4. Evidence requirements
 
-Per job record: job id, classification, status, commit, workflow run id,
-timestamp, optional exit code, execution phase. Per assessment: coverage XML and
-SBOM, validated by content.
+Per job record: job id, classification, status, commit, workflow run id and
+attempt, timestamp, optional exit code, execution phase. Per assessment: coverage
+XML, SBOM and two exploration bundles, validated by content. Exploration records
+bind to the full source commit, exact workflow run/attempt, lane/policy version,
+registered engine and version, target inventory, runtime, configured budget and
+seed. Each run retains both the orchestration report and engine-native report;
+referenced corpora/finding inputs are copied into bounded artifacts and verified
+by path, size and SHA-256. Hashes prove byte identity, not truth of the underlying
+measurement.
+
+The changed-code lane records the impact report, selected and non-selected
+registered pairs with reasons, the affected modules left outside the supported
+target matrix, and the targeted campaign results. The repository lane must run
+all current supported pairs. Its current policy is Mutmut 3.10.0 / `core-pure`
+for 180 seconds, Atheris 3.1.0 / `cron-parser` and `contract-validation` for 30
+seconds each. Changed-code Atheris campaigns use 15 seconds. Mutmut survivor
+counts and Atheris findings are blocking and retained for review. Completion
+means the configured budget ran; it is not exhaustive exploration. No result is
+reused from another commit, workflow run or attempt.
+
+The registered matrix is finite and reviewed: it is not a claim that every
+changed component is explored. Targets outside that matrix are named in the
+impact report's unexamined-module section; unknown paths or incomplete impact
+analysis reject acceptance.
 
 "Uploaded" is not "valid". The acceptance engine parses the XML and the SBOM and
 rejects empty, truncated or structurally wrong files.

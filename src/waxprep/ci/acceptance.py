@@ -18,12 +18,14 @@ Acceptance rules (see ``docs/CI_ACCEPTANCE_POLICY.md``):
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 COMMIT_LENGTH = 40
 HEX_DIGITS = frozenset("0123456789abcdef")
+_RUN_ID_PATTERN = re.compile(r"^[1-9][0-9]*(?:-[1-9][0-9]*)?$")
 
 #: Test categories that run as independent matrix jobs. The workflow matrix
 #: and this tuple are reconciled by the workflow audit.
@@ -45,6 +47,8 @@ REQUIRED_JOBS: tuple[str, ...] = (
     "coverage-gate",
     "smoke-test",
     "supply-chain-evidence",
+    "exploration-changed-code",
+    "exploration-repository",
     *(f"tests-{category}" for category in TEST_CATEGORIES),
 )
 
@@ -136,7 +140,12 @@ def _index_records(records: Sequence[JobRecord], failures: list[str]) -> dict[st
     return index
 
 
-def _check_required(index: dict[str, JobRecord], expected_commit: str, failures: list[str]) -> None:
+def _check_required(
+    index: dict[str, JobRecord],
+    expected_commit: str,
+    failures: list[str],
+    expected_workflow_run_id: str | None = None,
+) -> None:
     for job in REQUIRED_JOBS:
         record = index.get(job)
         if record is None:
@@ -150,6 +159,14 @@ def _check_required(index: dict[str, JobRecord], expected_commit: str, failures:
             failures.append(
                 f"required job '{job}' recorded commit {record.commit!r}, "
                 f"expected {expected_commit!r}"
+            )
+        if (
+            expected_workflow_run_id is not None
+            and record.workflow_run_id != expected_workflow_run_id
+        ):
+            failures.append(
+                f"required job '{job}' recorded workflow run {record.workflow_run_id!r}, "
+                f"expected {expected_workflow_run_id!r}"
             )
         if record.status is not Status.SUCCESS:
             failures.append(f"required job '{job}' finished as {record.status.value}")
@@ -227,7 +244,12 @@ def _check_extras(index: dict[str, JobRecord], warnings: list[str]) -> None:
             warnings.append(f"unrecognised evidence for job '{job}' was ignored")
 
 
-def evaluate_acceptance(records: Sequence[JobRecord], expected_commit: str) -> AcceptanceDecision:
+def evaluate_acceptance(
+    records: Sequence[JobRecord],
+    expected_commit: str,
+    *,
+    expected_workflow_run_id: str | None = None,
+) -> AcceptanceDecision:
     """Decide acceptance from recorded job evidence for one exact commit.
 
     A required job that is absent, skipped, cancelled, failed, misclassified or
@@ -244,7 +266,12 @@ def evaluate_acceptance(records: Sequence[JobRecord], expected_commit: str) -> A
         )
 
     index = _index_records(records, failures)
-    _check_required(index, expected_commit, failures)
+    if expected_workflow_run_id is not None:
+        if not _RUN_ID_PATTERN.fullmatch(expected_workflow_run_id):
+            failures.append(
+                "acceptance has an unusable workflow_run_id; expected '<run id>' or '<run id>-<attempt>'"
+            )
+    _check_required(index, expected_commit, failures, expected_workflow_run_id)
     advisory = _check_advisory(index, expected_commit, warnings)
     _check_extras(index, warnings)
 

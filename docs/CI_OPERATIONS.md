@@ -6,8 +6,8 @@ How to run, read, investigate and re-run the Stage 10 acceptance system.
 
 | Event | Workflow |
 | --- | --- |
-| Push to `main` | `CI — Quality Gate` (`quality-gate.yml`) |
-| Pull request targeting `main` (opened, synchronised, reopened) | `CI — Quality Gate` + `Dependency Review` |
+| Push to any branch | `CI — Quality Gate` (`quality-gate.yml`) |
+| Pull request targeting `main` (`opened`, `synchronize`, `reopened`, `ready_for_review`) | `CI — Quality Gate` + `Dependency Review` |
 | Manual | `CI — Quality Gate` via **Actions → CI — Quality Gate → Run workflow** |
 | Weekly schedule and push to `main` | `Dependency Security` (`dependency-security.yml`) |
 
@@ -19,10 +19,11 @@ cannot cancel the `push` run whose evidence is the record for that commit.
 ### Local Phase 5 impact report
 
 To compare two commits locally, run `make impact BASE=<full-base-sha>
-HEAD=<full-head-sha>`. This creates `artifacts/impact-report.json`. The report
-is a prioritization aid, not a CI acceptance lane, and it never replaces the
-repository-wide deterministic checks. See [`CHANGED_CODE_IMPACT.md`](CHANGED_CODE_IMPACT.md)
-for report semantics, incomplete-analysis handling and static-import limitations.
+HEAD=<full-head-sha>`. This creates `artifacts/impact-report.json`. The required
+changed-code lane uses this report as one selection input; the standalone report
+is still only a prioritization aid and never replaces repository-wide
+deterministic checks. See [`CHANGED_CODE_IMPACT.md`](CHANGED_CODE_IMPACT.md) for
+report semantics, incomplete-analysis handling and static-import limitations.
 
 ## 2. Reading the result
 
@@ -41,7 +42,32 @@ trusting the run's badge.
 
 A run is **ACCEPTED** only if that job succeeded. If any earlier job failed,
 the acceptance job still runs (`if: always()`), reports exactly which
-requirements were unmet, and fails.
+requirements were unmet, and fails. The same decision binds every record and
+both exploration artifacts to the exact commit **and** workflow run/attempt.
+
+Two blocking exploration jobs run for every applicable branch push, PR update
+and manual dispatch:
+
+- `Exploration — Changed Code` compares the event base with the checked-out
+  head, validates import/contract impact, records all registered target
+  decisions, and runs the policy-selected targets. If no domain target matches
+  (e.g. a docs-only PR), it still runs the required `core-pure` mutation
+  sentinel and states why other targets were not selected.
+- `Exploration — Repository Wide` runs every currently registered supported
+  pair under fixed budgets: Mutmut 180 s; Atheris 30 s per target.
+
+The changed-code Atheris budget is 15 s. Both lanes preserve the complete
+orchestration and native reports, plus bounded corpus/crash inputs where
+produced. The summary shows counts, budgets, selected targets and limitations.
+A survivor, finding, unsupported/missing target, engine error, timeout, invalid
+report or incomplete budget rejects acceptance. A clean bounded campaign is not
+an exhaustive correctness proof. Changed modules outside the reviewed engine
+targets are called out as unexamined; full deterministic tests and line/branch
+coverage continue to run independently.
+
+For a change that affects a new fuzz or mutation target, extending the reviewed
+target matrix is a separately reviewed part of the change. Do not bypass target
+validation or claim an unsupported area was explored.
 
 ## 3. Interpreting statuses
 
@@ -113,8 +139,26 @@ make check            # or: just check
 # Any single system
 uv run python -m waxprep.detector.cli --format summary     # Stage 08
 uv run python -m waxprep.supplychain.cli check --format summary   # Stage 09
-uv run pytest tests/regression -q                          # Stage 10 adversarial tests
+uv run pytest tests/regression -q                          # CI/acceptance adversarial tests
+
+# Optional: reproduce bounded exploration from a clean, committed checkout.
+# Both output directories must be new and outside the repository.
+uv sync --extra dev --extra mutation --extra fuzzing --frozen
+uv run --extra dev --extra mutation --extra fuzzing --frozen \
+  python scripts/exploration_ci.py --lane changed-code \
+  --commit "$(git rev-parse HEAD)" --base-commit <full-base-sha> \
+  --workflow-run-id 1-1 --event-name workflow_dispatch \
+  --output-directory /tmp/exploration-changed-code
+uv run --extra dev --extra mutation --extra fuzzing --frozen \
+  python scripts/exploration_ci.py --lane repository-wide \
+  --commit "$(git rev-parse HEAD)" --base-commit <full-base-sha> \
+  --workflow-run-id 1-1 --event-name workflow_dispatch \
+  --output-directory /tmp/exploration-repository
 ```
+
+The first command checks out the right commit; the local command will refuse a
+dirty worktree and will not accept its output as GitHub CI evidence. It is for
+reproduction and debugging only.
 
 Local runs cannot create acceptance evidence for a commit; only the workflow
 can. Local green output is useful for diagnosis, not for acceptance.
@@ -144,7 +188,9 @@ rules:
 | --- | --- |
 | `workflow-invalid` | The file is not valid YAML, has no `jobs`/triggers, or a job is not a mapping |
 | `workflow-permissions` | Least-privilege `permissions` are absent |
-| `missing-trigger` | `push`, `pull_request` or `workflow_dispatch` is missing |
+| `missing-trigger`, `push-scope`, `missing-pr-activity-type`, `pull-request-target` | A branch push is restricted, or PR target/activity coverage differs from policy |
+| `unsafe-pr-trigger` | `pull_request_target` is used to run untrusted PR code |
+| `exploration-report-missing` / `exploration-report-mismatch` | Acceptance does not validate the correct current-run exploration bundles |
 | `action-not-pinned` | An action reference is a tag, branch or `docker://` image |
 | `missing-job` | A required, advisory or acceptance job is absent |
 | `unregistered-job` | A job exists that is neither required nor advisory |
@@ -154,7 +200,7 @@ rules:
 | `evidence-artifact-missing` / `evidence-artifact-mismatch` | A job does not upload `ci-evidence-<job>` from `ci-evidence/` |
 | `acceptance-download-mismatch` | `ci-acceptance` does not download `ci-evidence-*` or a required report |
 | `report-producer-mismatch` | A required report is not produced by its declared job, or acceptance validates another file |
-| `acceptance-report-missing` | Acceptance has no `--coverage` or `--sbom` argument |
+| `acceptance-report-missing` | Acceptance has no `--coverage` or `--sbom` argument; exploration lanes have the dedicated `exploration-report-missing` rule |
 | `acceptance-not-always` | `ci-acceptance` does not use `if: always()` |
 | `acceptance-missing-dependency` / `acceptance-unknown-dependency` | `needs` omits a required job, or names an undeclared one |
 | `missing-timeout` | A job has no positive `timeout-minutes` |

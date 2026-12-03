@@ -30,6 +30,7 @@ PRIMARY_WORKFLOW = "quality-gate.yml"
 ACCEPTANCE_JOB = "ci-acceptance"
 MATRIX_JOB = "tests"
 REQUIRED_TRIGGERS = ("push", "pull_request", "workflow_dispatch")
+REQUIRED_PULL_REQUEST_TYPES = ("opened", "synchronize", "reopened", "ready_for_review")
 MATRIX_JOB_PLACEHOLDER = "tests-${{ matrix.category }}"
 MATRIX_EVIDENCE_ARGUMENT = f'--job "{MATRIX_JOB_PLACEHOLDER}"'
 EVIDENCE_ARTIFACT_PREFIX = "ci-evidence-"
@@ -39,9 +40,14 @@ COVERAGE_ARTIFACT = "coverage-report"
 COVERAGE_PRODUCER = "coverage-gate"
 SUPPLY_CHAIN_ARTIFACT = "supply-chain-evidence"
 SUPPLY_CHAIN_PRODUCER = "supply-chain-evidence"
+EXPLORATION_REPORTS = (
+    ("exploration-changed-code", "exploration-changed-code", "--exploration-changed"),
+    ("exploration-repository", "exploration-repository", "--exploration-repository"),
+)
 REQUIRED_REPORTS = (
     (COVERAGE_ARTIFACT, COVERAGE_PRODUCER),
     (SUPPLY_CHAIN_ARTIFACT, SUPPLY_CHAIN_PRODUCER),
+    *((artifact, producer) for artifact, producer, _flag in EXPLORATION_REPORTS),
 )
 ALWAYS = "always()"
 UPLOAD_ARTIFACT_ACTION = "actions/upload-artifact"
@@ -53,6 +59,9 @@ RECORD_COMMAND = re.compile(
 )
 COVERAGE_ARGUMENT = re.compile(r"--coverage\s+(?P<path>[^\s\"'\\]+)")
 SBOM_ARGUMENT = re.compile(r"--sbom\s+(?P<path>[^\s\"'\\]+)")
+EXPLORATION_ARGUMENT = re.compile(
+    r"(?P<flag>--exploration-(?:changed|repository))\s+(?P<path>[^\s\"'\\]+)"
+)
 
 
 @dataclass(frozen=True)
@@ -211,11 +220,46 @@ def _check_document(name: str, document: Any) -> list[AuditFinding]:
 
 def _check_triggers(name: str, document: Mapping[Any, Any]) -> list[AuditFinding]:
     triggers = _triggers(document)
-    return [
+    findings = [
         AuditFinding(name, "missing-trigger", f"required trigger '{trigger}' is not configured")
         for trigger in REQUIRED_TRIGGERS
         if trigger not in triggers
     ]
+    if "pull_request_target" in triggers:
+        findings.append(
+            AuditFinding(
+                name,
+                "unsafe-pr-trigger",
+                "do not use pull_request_target to execute untrusted pull-request code",
+            )
+        )
+    push = triggers.get("push")
+    if isinstance(push, Mapping) and ("branches" in push or "branches-ignore" in push):
+        findings.append(
+            AuditFinding(name, "push-scope", "push trigger must run on every branch, not only main")
+        )
+    pull_request = triggers.get("pull_request")
+    if isinstance(pull_request, Mapping):
+        types = set(_as_list(pull_request.get("types")))
+        for activity in REQUIRED_PULL_REQUEST_TYPES:
+            if activity not in types:
+                findings.append(
+                    AuditFinding(
+                        name,
+                        "missing-pr-activity-type",
+                        f"pull_request trigger does not include '{activity}'",
+                    )
+                )
+        branches = set(_as_list(pull_request.get("branches")))
+        if "main" not in branches:
+            findings.append(
+                AuditFinding(
+                    name,
+                    "pull-request-target",
+                    "pull_request must target the canonical 'main' branch",
+                )
+            )
+    return findings
 
 
 def _check_required_jobs(name: str, job_map: Mapping[str, Any]) -> list[AuditFinding]:
@@ -420,6 +464,46 @@ def _check_report_wiring(name: str, job_map: Mapping[str, Any]) -> list[AuditFin
                 f"'{SUPPLY_CHAIN_PRODUCER}' and downloaded as '{SUPPLY_CHAIN_ARTIFACT}'",
             )
         )
+
+    exploration_arguments = {
+        match.group("flag"): match.group("path") for match in EXPLORATION_ARGUMENT.finditer(text)
+    }
+    for artifact, producer_id, flag in EXPLORATION_REPORTS:
+        destination = _normalise(downloads.get(artifact, ""))
+        expected_argument = f"{destination}/envelope.json" if destination else ""
+        actual_argument = exploration_arguments.get(flag)
+        producer = job_map.get(producer_id)
+        uploaded = _uploads(producer) if isinstance(producer, Mapping) else {}
+        if actual_argument is None:
+            findings.append(
+                AuditFinding(
+                    name, "exploration-report-missing", f"acceptance does not validate {flag}"
+                )
+            )
+        elif actual_argument != expected_argument:
+            findings.append(
+                AuditFinding(
+                    name,
+                    "exploration-report-mismatch",
+                    f"{flag} does not point into downloaded artifact '{artifact}'",
+                )
+            )
+        if artifact not in uploaded:
+            findings.append(
+                AuditFinding(
+                    name,
+                    "report-producer-mismatch",
+                    f"exploration report '{artifact}' is not uploaded by '{producer_id}'",
+                )
+            )
+        elif _normalise(uploaded[artifact]) != f"${{{{ runner.temp }}}}/{artifact}":
+            findings.append(
+                AuditFinding(
+                    name,
+                    "exploration-report-mismatch",
+                    f"exploration report '{artifact}' is uploaded from an unexpected directory",
+                )
+            )
     return findings
 
 

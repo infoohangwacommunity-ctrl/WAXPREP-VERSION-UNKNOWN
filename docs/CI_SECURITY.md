@@ -55,9 +55,21 @@ ecosystem entries.
   `uv sync --extra dev --frozen` before any check, so the environment is always
   rebuilt from the lockfile and its hashes.
 - The cache stores package downloads, never the project's virtual environment
-  or build output, and is written only by trusted triggers (push to `main` and
-  pull requests from the same repository). Forks get a read-only cache and
-  cannot upload into the key used by `main`.
+  or build output. Feature-branch pushes and same-repository PRs may populate
+  branch-scoped caches; fork PRs cannot write the default-branch cache. Cache
+  contents are never treated as evidence: all jobs run `uv sync --frozen`,
+  package hashes are checked, and the lockfile is audited. Exploration jobs run
+  with no secrets, no write token and `persist-credentials: false`.
+- Exploration artifacts and PR-produced inputs are untrusted data. Acceptance
+  parses JSON and validates schema, commit/run identity, target, budget, tool
+  version, paths, file counts, size bounds and SHA-256; it never executes those
+  artifacts. A hash establishes byte identity, not correctness of the engine's
+  measurement.
+- Atheris's runner proves its seccomp network-syscall denial and resource bounds
+  in its isolated child. Mutmut uses its existing reviewed target/test adapter
+  and isolated commit checkout; the CI token is read-only and no credentials are
+  passed to the child. This does not claim a complete filesystem/network sandbox
+  for the mutmut process.
 - `uv lock --check` runs in `quality-gate` and `supply-chain-evidence`, so the
   lockfile cannot drift from `pyproject.toml` unnoticed.
 

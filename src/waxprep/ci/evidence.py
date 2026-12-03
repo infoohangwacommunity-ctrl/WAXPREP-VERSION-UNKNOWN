@@ -12,12 +12,14 @@ assessment instead of being read as a pass.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
+import subprocess
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from xml.etree import ElementTree
 
@@ -393,3 +395,788 @@ def validate_sbom_json(path: Path) -> None:
         raise EvidenceError(
             f"SBOM {path} has {len(unidentified)} component(s) without a purl identifier"
         )
+
+
+EXPLORATION_SCHEMA_VERSION = 1
+EXPLORATION_POLICY_VERSION = 1
+EXPLORATION_MAX_ENVELOPE_BYTES = 16 * 1024 * 1024
+EXPLORATION_MAX_FILE_BYTES = 16 * 1024 * 1024
+EXPLORATION_MAX_TOTAL_BYTES = 64 * 1024 * 1024
+EXPLORATION_MAX_FILES = 4096
+EXPLORATION_SUPPORTED_PAIRS = (
+    ("mutmut", "core-pure"),
+    ("atheris-libfuzzer", "contract-validation"),
+    ("atheris-libfuzzer", "cron-parser"),
+)
+EXPLORATION_VERSIONS = {"mutmut": "3.10.0", "atheris-libfuzzer": "3.1.0"}
+EXPLORATION_BUDGETS = {
+    "changed-code": {"mutmut": 180, "atheris-libfuzzer": 15},
+    "repository-wide": {"mutmut": 180, "atheris-libfuzzer": 30},
+}
+_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _exploration_sha(value: object, label: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}", value):
+        raise EvidenceError(f"exploration evidence has an invalid {label} commit SHA")
+    return value
+
+
+def _exploration_timestamp(value: object, label: str) -> datetime:
+    if not isinstance(value, str):
+        raise EvidenceError(f"exploration evidence has an invalid {label} timestamp")
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise EvidenceError(f"exploration evidence has an invalid {label} timestamp") from exc
+    if moment.tzinfo is None:
+        raise EvidenceError(f"exploration evidence {label} timestamp has no timezone")
+    return moment
+
+
+def _exploration_int(value: object, label: str, *, minimum: int = 0) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise EvidenceError(f"exploration evidence has an invalid {label}")
+    return value
+
+
+def _exploration_digest(path: Path, *, max_bytes: int) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with path.open("rb") as handle:
+            while chunk := handle.read(64 * 1024):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise EvidenceError(
+                        f"exploration artifact {path.name!r} exceeds its size limit"
+                    )
+                digest.update(chunk)
+    except OSError as exc:
+        raise EvidenceError(f"cannot read exploration artifact {path}: {exc}") from exc
+    return size, digest.hexdigest()
+
+
+def _safe_artifact_path(root: Path, raw_path: object) -> Path:
+    if not isinstance(raw_path, str) or not raw_path or "\\" in raw_path:
+        raise EvidenceError("exploration artifact reference is not a safe relative path")
+    relative_posix = PurePosixPath(raw_path)
+    if relative_posix.is_absolute() or any(part in {"", ".", ".."} for part in raw_path.split("/")):
+        raise EvidenceError(f"exploration artifact reference escapes its root: {raw_path!r}")
+    relative = Path(*relative_posix.parts)
+    candidate = root / relative
+    cursor = root
+    for part in relative.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise EvidenceError(f"exploration artifact path contains a symlink: {raw_path!r}")
+    try:
+        candidate.resolve(strict=True).relative_to(root.resolve(strict=True))
+    except (OSError, ValueError) as exc:
+        raise EvidenceError(f"exploration artifact path is outside its root: {raw_path!r}") from exc
+    if not candidate.is_file():
+        raise EvidenceError(f"exploration artifact is not a regular file: {raw_path!r}")
+    return candidate
+
+
+def _load_exploration_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise EvidenceError(f"cannot read exploration evidence {path}: {exc}") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise EvidenceError(f"exploration evidence {path} is not valid UTF-8 JSON: {exc}") from exc
+    if not isinstance(value, dict):
+        raise EvidenceError(f"exploration evidence {path} must be a JSON object")
+    return value
+
+
+def _expected_exploration_pairs(lane: str, impact: object) -> set[tuple[str, str]]:
+    if lane == "repository-wide":
+        if impact is not None:
+            raise EvidenceError(
+                "repository-wide evidence must not carry a changed-code impact report"
+            )
+        return set(EXPLORATION_SUPPORTED_PAIRS)
+    if lane != "changed-code" or not isinstance(impact, dict):
+        raise EvidenceError("changed-code evidence requires a changed-code impact report")
+    if impact.get("analysis_complete") is not True:
+        raise EvidenceError("changed-code impact analysis is incomplete")
+    if impact.get("changed_line_coverage_is_sufficient") is not False:
+        raise EvidenceError(
+            "changed-code report falsely treats changed-line coverage as sufficient"
+        )
+    if impact.get("unclassified_paths") != []:
+        raise EvidenceError("changed-code report contains unclassified paths")
+    modules: set[str] = set()
+    for field_name in ("changed_python_modules", "affected_python_modules"):
+        values = impact.get(field_name)
+        if not isinstance(values, list) or any(not isinstance(item, str) for item in values):
+            raise EvidenceError(f"changed-code impact has invalid {field_name}")
+        modules.update(values)
+    selected = {("mutmut", "core-pure")}
+    if "waxprep.scheduling.recurrence" in modules:
+        selected.add(("atheris-libfuzzer", "cron-parser"))
+    if modules.intersection({"waxprep.contracts.validation", "waxprep.contracts.models.result"}):
+        selected.add(("atheris-libfuzzer", "contract-validation"))
+    return selected
+
+
+def _validate_native_exploration_result(
+    run: Mapping[str, Any], *, expected_commit: str, lane: str
+) -> dict[str, Any]:
+    engine = run.get("engine")
+    target = run.get("target")
+    if (engine, target) not in EXPLORATION_SUPPORTED_PAIRS:
+        raise EvidenceError("exploration result names an unregistered engine/target pair")
+    engine_name = str(engine)
+    expected_version = EXPLORATION_VERSIONS[engine_name]
+    budget = EXPLORATION_BUDGETS[lane][engine_name]
+    if _exploration_int(run.get("budget_seconds"), "run budget", minimum=1) != budget:
+        raise EvidenceError(
+            f"exploration {engine_name}/{target} has a budget different from policy"
+        )
+    orchestration = run.get("orchestration")
+    if (
+        not isinstance(orchestration, dict)
+        or type(orchestration.get("schema_version")) is not int
+        or orchestration.get("schema_version") != 1
+    ):
+        raise EvidenceError("exploration result is missing its version-1 orchestration report")
+    if orchestration.get("source_commit") != expected_commit:
+        raise EvidenceError("exploration orchestration report is bound to another source commit")
+    orchestration_status = orchestration.get("status")
+    if orchestration_status not in {"completed", "findings", "failed", "timed_out"}:
+        raise EvidenceError("exploration orchestration has an unrecognized or unsupported status")
+    plan = orchestration.get("plan")
+    if not isinstance(plan, list) or len(plan) != 1:
+        raise EvidenceError("each exploration report must contain exactly one explicit plan row")
+    plan_item = plan[0]
+    if (
+        not isinstance(plan_item, dict)
+        or plan_item.get("engine") != engine_name
+        or plan_item.get("target") != target
+        or plan_item.get("supported") is not True
+    ):
+        raise EvidenceError("exploration plan does not match its registered target")
+    results = orchestration.get("results")
+    if not isinstance(results, list) or len(results) != 1 or not isinstance(results[0], dict):
+        raise EvidenceError("each exploration report must contain exactly one result")
+    result = results[0]
+    if result.get("status") != orchestration_status:
+        raise EvidenceError("exploration orchestration and target result statuses conflict")
+    if (
+        type(result.get("schema_version")) is not int
+        or result.get("schema_version") != 1
+        or result.get("status") not in {"completed", "findings", "failed", "timed_out"}
+    ):
+        raise EvidenceError(f"exploration {engine_name}/{target} did not complete successfully")
+    result_engine = result.get("engine")
+    if (
+        not isinstance(result_engine, dict)
+        or result_engine.get("name") != engine_name
+        or result_engine.get("version") != expected_version
+    ):
+        raise EvidenceError(
+            "exploration common envelope has an unregistered engine identity/version"
+        )
+    if result.get("target") != target or result.get("source_commit") != expected_commit:
+        raise EvidenceError("exploration common envelope is bound to another target or commit")
+    result_status = result["status"]
+    if result_status == "completed":
+        if result.get("process_exit_code") != 0 or result.get("error") is not None:
+            raise EvidenceError("exploration result contradicts its successful status")
+    elif result_status in {"findings", "failed", "timed_out"}:
+        if not isinstance(result.get("error"), str) or not result["error"].strip():
+            raise EvidenceError("non-success exploration result omits its reason")
+    result_started = _exploration_timestamp(result.get("started_at"), "engine start")
+    result_finished = _exploration_timestamp(result.get("finished_at"), "engine finish")
+    if result_finished < result_started:
+        raise EvidenceError("exploration engine result finishes before it starts")
+    duration = result.get("duration_seconds")
+    if (
+        isinstance(duration, bool)
+        or not isinstance(duration, (int, float))
+        or not math.isfinite(duration)
+        or duration < 0
+    ):
+        raise EvidenceError("exploration result has an invalid duration")
+    wall_duration = (result_finished - result_started).total_seconds()
+    if not math.isclose(duration, wall_duration, rel_tol=0.05, abs_tol=1.0):
+        raise EvidenceError("exploration duration contradicts its recorded timestamps")
+    summary = result.get("summary")
+    evidence = result.get("engine_evidence")
+    native = evidence.get("report") if isinstance(evidence, dict) else None
+    if not isinstance(summary, dict):
+        raise EvidenceError("exploration result is missing its common summary")
+    if result_status not in {"completed", "findings"}:
+        if result_status != orchestration_status:
+            raise EvidenceError("exploration orchestration and engine failure statuses conflict")
+        return {
+            "engine": engine_name,
+            "target": target,
+            "budget_seconds": budget,
+            "status": result_status,
+            "summary": summary,
+        }
+    if not isinstance(native, dict):
+        raise EvidenceError(
+            "completed or findings exploration result is missing native engine evidence"
+        )
+    if engine_name == "mutmut":
+        tool = native.get("tool")
+        outcomes = native.get("outcomes")
+        mutants = native.get("mutants")
+        if not isinstance(tool, dict) or tool.get("version") != expected_version:
+            raise EvidenceError("mutmut report does not identify the pinned engine version")
+        if (
+            native.get("campaign_status") != "complete"
+            or native.get("campaign_timed_out") is not False
+        ):
+            raise EvidenceError("mutmut report is not a completed campaign")
+        if (
+            not isinstance(native.get("source"), dict)
+            or native["source"].get("commit") != expected_commit
+            or native["source"].get("target") != "src/waxprep/core/pure.py"
+        ):
+            raise EvidenceError("mutmut native report is bound to another commit or source target")
+        if not isinstance(outcomes, dict) or not isinstance(mutants, list):
+            raise EvidenceError("mutmut report has malformed outcome evidence")
+        categories = ("killed", "survived", "timeout", "invalid", "undetermined")
+        counts: dict[str, int] = {}
+        for category in categories:
+            counts[category] = _exploration_int(outcomes.get(category), f"mutmut {category} count")
+        if sum(counts.values()) != len(mutants) or not sum(counts.values()):
+            raise EvidenceError("mutmut report has a zero or inconsistent mutant denominator")
+        observed: dict[str, int] = {category: 0 for category in categories}
+        for mutant in mutants:
+            if (
+                not isinstance(mutant, dict)
+                or not isinstance(mutant.get("id"), str)
+                or not mutant["id"]
+            ):
+                raise EvidenceError("mutmut report contains an invalid mutant identity")
+            outcome = mutant.get("outcome")
+            exit_code = mutant.get("exit_code")
+            if outcome not in categories or (
+                exit_code is not None
+                and (isinstance(exit_code, bool) or not isinstance(exit_code, int))
+            ):
+                raise EvidenceError("mutmut report contains an invalid mutant outcome")
+            if exit_code == 1:
+                expected_outcome = "killed"
+            elif exit_code == 0:
+                expected_outcome = "survived"
+            elif exit_code in {-24, 24, 36, 152, 255}:
+                expected_outcome = "timeout"
+            elif exit_code == 3:
+                expected_outcome = "invalid"
+            else:
+                expected_outcome = "undetermined"
+            if outcome != expected_outcome:
+                raise EvidenceError("mutmut mutant outcome contradicts its raw exit code")
+            observed[outcome] += 1
+        if observed != counts:
+            raise EvidenceError("mutmut outcome totals contradict the per-mutant report")
+        expected_status = "findings" if counts["survived"] else "completed"
+        if result_status != expected_status:
+            raise EvidenceError("mutmut campaign status contradicts its survivor count")
+        limits = native.get("limits")
+        if not isinstance(limits, dict) or limits.get("timeout_seconds") != budget:
+            raise EvidenceError("mutmut report did not execute the configured mutation budget")
+        if summary != counts:
+            raise EvidenceError("mutmut summary contradicts native outcome counts")
+    else:
+        source = native.get("source")
+        engine_info = native.get("engine")
+        limits = native.get("limits")
+        progress = native.get("coverage_progress")
+        findings = native.get("findings")
+        if (
+            not isinstance(source, dict)
+            or source.get("commit") != expected_commit
+            or source.get("target") != target
+        ):
+            raise EvidenceError("Atheris report is bound to another target or commit")
+        if (
+            not isinstance(engine_info, dict)
+            or engine_info.get("version") != expected_version
+            or engine_info.get("name") != "Atheris/libFuzzer"
+        ):
+            raise EvidenceError("Atheris report does not identify the pinned engine version")
+        campaign_status = native.get("campaign_status")
+        if not isinstance(limits, dict) or limits.get("campaign_seconds") != budget:
+            raise EvidenceError("Atheris report did not execute the configured fuzz budget")
+        if not isinstance(progress, dict) or not isinstance(findings, list):
+            raise EvidenceError("Atheris report is missing progress or finding evidence")
+        runs = _exploration_int(
+            progress.get("total_runs_reported"), "Atheris execution count", minimum=1
+        )
+        expected_summary = {
+            "runs": runs,
+            "max_edge_coverage_events": _exploration_int(
+                progress.get("max_edge_coverage_events"), "Atheris edge count"
+            ),
+            "max_feature_count": _exploration_int(
+                progress.get("max_feature_count"), "Atheris feature count"
+            ),
+            "finding_count": len(findings),
+        }
+        if summary != expected_summary:
+            raise EvidenceError("Atheris summary contradicts native progress evidence")
+        if findings:
+            if campaign_status != "findings" or result_status != "findings":
+                raise EvidenceError(
+                    "Atheris findings are not consistently reported as blocking findings"
+                )
+            for finding in findings:
+                if not isinstance(finding, dict) or not isinstance(finding.get("name"), str):
+                    raise EvidenceError("Atheris report contains a malformed finding record")
+                if finding.get("kind") not in {"crash", "timeout", "leak"}:
+                    raise EvidenceError("Atheris finding has an unknown artifact kind")
+                _exploration_int(finding.get("size_bytes"), "Atheris finding size", minimum=1)
+                digest = finding.get("sha256")
+                if not isinstance(digest, str) or not _SHA256_PATTERN.fullmatch(digest):
+                    raise EvidenceError("Atheris finding has an invalid artifact hash")
+        elif (
+            campaign_status != "completed_no_findings"
+            or native.get("timed_out") is not False
+            or result_status != "completed"
+        ):
+            raise EvidenceError(
+                "Atheris report is incomplete, timed out, or has contradictory status"
+            )
+    return {
+        "engine": engine_name,
+        "target": target,
+        "budget_seconds": budget,
+        "status": result_status,
+        "summary": summary,
+    }
+
+
+def validate_exploration_envelope(
+    path: Path,
+    *,
+    expected_commit: str,
+    expected_workflow_run_id: str,
+    expected_lane: str,
+    expected_base_commit: str | None = None,
+    repository_root: Path | None = None,
+) -> dict[str, Any]:
+    """Validate exact-run exploration evidence and every referenced artifact by content.
+
+    Artifact hashes establish byte identity, not truth. Engine status, budget,
+    commit, target, version and denominators are independently checked below.
+    """
+    if expected_lane not in EXPLORATION_BUDGETS:
+        raise EvidenceError(f"unknown required exploration lane {expected_lane!r}")
+    if not re.fullmatch(r"[0-9a-f]{40}", expected_commit):
+        raise EvidenceError("acceptance requires a full lowercase commit SHA")
+    _validate_run_id(expected_workflow_run_id, "acceptance")
+    if path.is_symlink():
+        raise EvidenceError("exploration evidence envelope must not be a symlink")
+    try:
+        envelope_bytes = path.read_bytes()
+    except OSError as exc:
+        raise EvidenceError(f"required exploration report {path} is missing: {exc}") from exc
+    if len(envelope_bytes) > EXPLORATION_MAX_ENVELOPE_BYTES:
+        raise EvidenceError("exploration evidence envelope exceeds 16 MiB")
+    try:
+        envelope = json.loads(envelope_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise EvidenceError(f"exploration evidence {path} is not valid UTF-8 JSON: {exc}") from exc
+    if not isinstance(envelope, dict):
+        raise EvidenceError("exploration evidence envelope must be a JSON object")
+    if (
+        envelope.get("schema_version") != EXPLORATION_SCHEMA_VERSION
+        or type(envelope.get("schema_version")) is not int
+    ):
+        raise EvidenceError("exploration evidence has an unsupported schema version")
+    if (
+        envelope.get("policy_version") != EXPLORATION_POLICY_VERSION
+        or type(envelope.get("policy_version")) is not int
+    ):
+        raise EvidenceError("exploration evidence has an unsupported policy version")
+    if envelope.get("lane") != expected_lane:
+        raise EvidenceError("exploration evidence belongs to another lane")
+    if envelope.get("commit") != expected_commit:
+        raise EvidenceError("exploration evidence belongs to another commit")
+    if envelope.get("workflow_run_id") != expected_workflow_run_id:
+        raise EvidenceError("exploration evidence belongs to another workflow run or attempt")
+    base_commit = _exploration_sha(envelope.get("base_commit"), "base")
+    normalized_expected_base = expected_base_commit or expected_commit
+    if set(normalized_expected_base) == {"0"} or normalized_expected_base == expected_commit:
+        if repository_root is not None:
+            try:
+                parent = subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        str(repository_root.resolve(strict=True)),
+                        "rev-parse",
+                        f"{expected_commit}^1",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                ).stdout.strip()
+            except OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired:
+                parent = expected_commit
+            normalized_expected_base = (
+                parent if re.fullmatch(r"[0-9a-f]{40}", parent) else expected_commit
+            )
+        else:
+            normalized_expected_base = expected_commit
+    _exploration_sha(normalized_expected_base, "expected base")
+    if base_commit != normalized_expected_base:
+        raise EvidenceError("exploration evidence compares a different base commit")
+    if not isinstance(envelope.get("event_name"), str) or envelope["event_name"] not in {
+        "push",
+        "pull_request",
+        "workflow_dispatch",
+    }:
+        raise EvidenceError("exploration evidence has an unsupported event identity")
+    started = _exploration_timestamp(envelope.get("started_at"), "start")
+    finished = _exploration_timestamp(envelope.get("finished_at"), "finish")
+    if finished < started:
+        raise EvidenceError("exploration evidence finishes before it starts")
+    duration = envelope.get("duration_seconds")
+    if (
+        isinstance(duration, bool)
+        or not isinstance(duration, (int, float))
+        or not math.isfinite(duration)
+        or duration < 0
+    ):
+        raise EvidenceError("exploration evidence has an invalid elapsed duration")
+    inventory = envelope.get("inventory")
+    if (
+        not isinstance(inventory, dict)
+        or _exploration_int(
+            inventory.get("tracked_files"), "inventory tracked-file count", minimum=1
+        )
+        < 1
+    ):
+        raise EvidenceError("exploration evidence has an empty source inventory")
+    if not isinstance(inventory.get("sha256"), str) or not _SHA256_PATTERN.fullmatch(
+        inventory["sha256"]
+    ):
+        raise EvidenceError("exploration evidence has an invalid source inventory digest")
+    if not isinstance(
+        envelope.get("target_inventory_sha256"), str
+    ) or not _SHA256_PATTERN.fullmatch(envelope["target_inventory_sha256"]):
+        raise EvidenceError("exploration evidence has an invalid target inventory digest")
+    if repository_root is not None:
+        try:
+            resolved_root = repository_root.resolve(strict=True)
+            actual_commit = subprocess.run(
+                ["git", "-C", str(resolved_root), "rev-parse", "--verify", "HEAD^{commit}"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            ).stdout.strip()
+            tracked_index = subprocess.run(
+                ["git", "-C", str(resolved_root), "ls-files", "--stage", "-z"],
+                check=True,
+                capture_output=True,
+                timeout=30,
+            ).stdout
+        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            raise EvidenceError(f"cannot verify exploration source inventory: {exc}") from exc
+        entries = tuple(sorted(part for part in tracked_index.split(b"\\0") if part))
+        actual_inventory_digest = hashlib.sha256(b"\\0".join(entries)).hexdigest()
+        if (
+            actual_commit != expected_commit
+            or actual_inventory_digest != inventory["sha256"]
+            or len(entries) != inventory["tracked_files"]
+        ):
+            raise EvidenceError(
+                "exploration source inventory does not match the checked-out commit"
+            )
+    catalog = envelope.get("target_inventory")
+    if (
+        not isinstance(catalog, dict)
+        or not isinstance(catalog.get("engines"), list)
+        or not isinstance(catalog.get("targets"), list)
+    ):
+        raise EvidenceError("exploration evidence is missing the registered target inventory")
+    catalog_bytes = json.dumps(catalog, sort_keys=True, separators=(",", ":")).encode()
+    if hashlib.sha256(catalog_bytes).hexdigest() != envelope["target_inventory_sha256"]:
+        raise EvidenceError("exploration target inventory digest does not match its contents")
+    engine_catalog = {
+        (item.get("name"), item.get("version"), item.get("type"))
+        for item in catalog["engines"]
+        if isinstance(item, dict)
+    }
+    if engine_catalog != {
+        ("mutmut", "3.10.0", "mutation-testing"),
+        ("atheris-libfuzzer", "3.1.0", "coverage-guided-fuzzing"),
+    }:
+        raise EvidenceError(
+            "exploration target inventory does not match registered engine identities"
+        )
+    target_catalog = {
+        item.get("name"): item for item in catalog["targets"] if isinstance(item, dict)
+    }
+    if len(target_catalog) != 3 or set(target_catalog) != {
+        "core-pure",
+        "cron-parser",
+        "contract-validation",
+    }:
+        raise EvidenceError(
+            "exploration target inventory does not match the reviewed target catalog"
+        )
+    target_contracts = {
+        "core-pure": (
+            "mutation-testing",
+            {
+                "mutation_target": "src/waxprep/core/pure.py",
+                "tests": ["tests/unit/test_core_pure.py"],
+            },
+        ),
+        "cron-parser": ("coverage-guided-fuzzing", {"atheris_target": "cron-parser"}),
+        "contract-validation": (
+            "coverage-guided-fuzzing",
+            {"atheris_target": "contract-validation"},
+        ),
+    }
+    for name, (capability, options) in target_contracts.items():
+        target_record = target_catalog[name]
+        if (
+            not isinstance(target_record.get("description"), str)
+            or not target_record["description"].strip()
+            or target_record.get("capability_tags") != [capability]
+            or target_record.get("options") != options
+        ):
+            raise EvidenceError(f"exploration target {name!r} differs from its reviewed contract")
+    runtime = envelope.get("runtime")
+    if (
+        not isinstance(runtime, dict)
+        or not isinstance(runtime.get("python"), str)
+        or not runtime["python"].startswith("3.14.")
+    ):
+        raise EvidenceError("exploration evidence has an unsupported runtime identity")
+    distributions = runtime.get("distributions")
+    if not isinstance(distributions, dict):
+        raise EvidenceError("exploration evidence has no engine distribution inventory")
+    for selected_engine in EXPLORATION_VERSIONS:
+        distribution = "atheris" if selected_engine == "atheris-libfuzzer" else "mutmut"
+        if distributions.get(distribution) != EXPLORATION_VERSIONS[selected_engine]:
+            raise EvidenceError(f"exploration runtime does not contain pinned {distribution}")
+    impact = envelope.get("impact")
+    if expected_lane == "changed-code":
+        if (
+            not isinstance(impact, dict)
+            or impact.get("head_commit") != expected_commit
+            or impact.get("base_commit") != envelope["base_commit"]
+        ):
+            raise EvidenceError("changed-code impact report is bound to another source range")
+    elif impact is not None:
+        raise EvidenceError("repository-wide campaign must not claim a changed-code impact range")
+    expected_pairs = _expected_exploration_pairs(expected_lane, impact)
+    decisions = envelope.get("target_decisions")
+    if not isinstance(decisions, list) or len(decisions) != len(EXPLORATION_SUPPORTED_PAIRS):
+        raise EvidenceError("exploration target inventory is missing registered pair decisions")
+    selected_pairs: set[tuple[str, str]] = set()
+    decision_pairs: set[tuple[str, str]] = set()
+    for decision in decisions:
+        if not isinstance(decision, dict):
+            raise EvidenceError("exploration target decision is malformed")
+        pair = (decision.get("engine"), decision.get("target"))
+        if pair not in EXPLORATION_SUPPORTED_PAIRS or pair in decision_pairs:
+            raise EvidenceError(
+                "exploration target inventory contains an unknown or duplicate pair"
+            )
+        decision_pairs.add(pair)
+        if (
+            type(decision.get("selected")) is not bool
+            or not isinstance(decision.get("reason"), str)
+            or not decision["reason"].strip()
+        ):
+            raise EvidenceError("exploration selection decision is missing its explicit rationale")
+        expected_budget = EXPLORATION_BUDGETS[expected_lane][str(pair[0])]
+        if (
+            _exploration_int(decision.get("budget_seconds"), "planned target budget", minimum=1)
+            != expected_budget
+        ):
+            raise EvidenceError("exploration selection decision uses a budget outside policy")
+        if decision["selected"]:
+            selected_pairs.add(pair)
+    if decision_pairs != set(EXPLORATION_SUPPORTED_PAIRS) or selected_pairs != expected_pairs:
+        raise EvidenceError("exploration target selection does not match the declared lane policy")
+    runs = envelope.get("runs")
+    if not isinstance(runs, list) or len(runs) != len(expected_pairs):
+        raise EvidenceError("exploration evidence omits a required selected engine/target run")
+    summaries: list[dict[str, Any]] = []
+    seen_runs: set[tuple[str, str]] = set()
+    for run in runs:
+        if not isinstance(run, dict):
+            raise EvidenceError("exploration engine run is malformed")
+        summary = _validate_native_exploration_result(
+            run, expected_commit=expected_commit, lane=expected_lane
+        )
+        pair = (summary["engine"], summary["target"])
+        if pair in seen_runs or pair not in expected_pairs:
+            raise EvidenceError(
+                "exploration report has a duplicate or unselected engine/target result"
+            )
+        seen_runs.add(pair)
+        summaries.append(summary)
+    if seen_runs != expected_pairs:
+        raise EvidenceError("exploration report is missing a selected engine/target result")
+    artifact_entries = envelope.get("artifacts")
+    if (
+        not isinstance(artifact_entries, list)
+        or not artifact_entries
+        or len(artifact_entries) > EXPLORATION_MAX_FILES
+    ):
+        raise EvidenceError(
+            "exploration artifact manifest is empty or exceeds the file-count limit"
+        )
+    root = path.parent.resolve(strict=True)
+    manifest: dict[str, tuple[int, str]] = {}
+    total = 0
+    for item in artifact_entries:
+        if not isinstance(item, dict):
+            raise EvidenceError("exploration artifact manifest entry is malformed")
+        reference = item.get("path")
+        if not isinstance(reference, str) or reference in manifest:
+            raise EvidenceError(
+                "exploration artifact manifest contains a duplicate or invalid path"
+            )
+        artifact_path = _safe_artifact_path(root, reference)
+        size, digest = _exploration_digest(artifact_path, max_bytes=EXPLORATION_MAX_FILE_BYTES)
+        declared_size = _exploration_int(item.get("size_bytes"), "artifact byte size")
+        declared_hash = item.get("sha256")
+        if (
+            size != declared_size
+            or not isinstance(declared_hash, str)
+            or not _SHA256_PATTERN.fullmatch(declared_hash)
+            or digest != declared_hash
+        ):
+            raise EvidenceError(f"exploration artifact digest/size mismatch for {reference!r}")
+        total += size
+        if total > EXPLORATION_MAX_TOTAL_BYTES:
+            raise EvidenceError("exploration artifacts exceed the 64 MiB total size limit")
+        manifest[reference] = (size, digest)
+    for run in runs:
+        result = run["orchestration"]["results"][0]
+        evidence = result.get("engine_evidence")
+        native = evidence.get("report") if isinstance(evidence, dict) else None
+        if not isinstance(native, dict) or run.get("engine") != "atheris-libfuzzer":
+            continue
+        native_run_id = native.get("run_id")
+        if not isinstance(native_run_id, str) or not native_run_id:
+            raise EvidenceError("Atheris report has no stable artifact run identifier")
+        for corpus_item in native.get("corpus", []):
+            if not isinstance(corpus_item, dict):
+                raise EvidenceError("Atheris corpus manifest is malformed")
+            corpus_name = corpus_item.get("name")
+            corpus_digest = corpus_item.get("sha256")
+            corpus_size = corpus_item.get("size_bytes")
+            suffix = f"/{native_run_id}/corpus/{corpus_name}"
+            matches = [record for record in manifest if record.endswith(suffix)]
+            if len(matches) != 1 or manifest[matches[0]] != (corpus_size, corpus_digest):
+                raise EvidenceError(
+                    "Atheris corpus artifact is absent or mismatches its native manifest"
+                )
+        for finding in native.get("findings", []):
+            if not isinstance(finding, dict):
+                raise EvidenceError("Atheris finding manifest is malformed")
+            finding_name = finding.get("name")
+            suffix = f"/{native_run_id}/artifacts/{finding_name}"
+            matches = [record for record in manifest if record.endswith(suffix)]
+            if len(matches) != 1 or manifest[matches[0]][1] != finding.get("sha256"):
+                raise EvidenceError(
+                    "Atheris finding artifact is absent or mismatches its native hash"
+                )
+            minimized = finding.get("minimized_case")
+            if minimized is not None:
+                if not isinstance(minimized, dict):
+                    raise EvidenceError("Atheris minimized case manifest is malformed")
+                mini_suffix = f"/{native_run_id}/artifacts/{minimized.get('name')}"
+                mini_matches = [record for record in manifest if record.endswith(mini_suffix)]
+                if len(mini_matches) != 1 or manifest[mini_matches[0]] != (
+                    minimized.get("size_bytes"),
+                    minimized.get("sha256"),
+                ):
+                    raise EvidenceError("Atheris minimized replay artifact is absent or mismatched")
+    actual_files: set[str] = set()
+    for candidate in root.rglob("*"):
+        if candidate.is_symlink():
+            raise EvidenceError("exploration artifact bundle contains a symlink")
+        if candidate.is_file() and candidate != path:
+            actual_files.add(candidate.relative_to(root).as_posix())
+    if actual_files != set(manifest):
+        raise EvidenceError("exploration artifact bundle has missing or unmanifested files")
+    for run in runs:
+        orchestration_path = run.get("orchestration_artifact")
+        native_path = run.get("native_artifact")
+        if not isinstance(orchestration_path, str):
+            raise EvidenceError("exploration run is missing its orchestration artifact reference")
+        if orchestration_path not in manifest:
+            raise EvidenceError(
+                "exploration run references an orchestration artifact absent from the manifest"
+            )
+        orchestration_doc = _load_exploration_json(_safe_artifact_path(root, orchestration_path))
+        result = run["orchestration"]["results"][0]
+        evidence = result.get("engine_evidence")
+        native_embedded = evidence.get("report") if isinstance(evidence, dict) else None
+        if orchestration_doc != run["orchestration"]:
+            raise EvidenceError("orchestration report bytes differ from the embedded evidence")
+        if native_path is None:
+            if isinstance(native_embedded, dict):
+                raise EvidenceError(
+                    "native report is embedded but its artifact reference is missing"
+                )
+            if result.get("status") in {"completed", "findings"}:
+                raise EvidenceError("completed or findings exploration omitted its native artifact")
+        else:
+            if (
+                not isinstance(native_path, str)
+                or native_path not in manifest
+                or not isinstance(native_embedded, dict)
+            ):
+                raise EvidenceError(
+                    "exploration run references a missing or unmanifested native artifact"
+                )
+            native_doc = _load_exploration_json(_safe_artifact_path(root, native_path))
+            if native_doc != native_embedded:
+                raise EvidenceError("native report bytes differ from the embedded engine report")
+    return {
+        "schema_version": envelope["schema_version"],
+        "policy_version": envelope["policy_version"],
+        "lane": expected_lane,
+        "commit": expected_commit,
+        "workflow_run_id": expected_workflow_run_id,
+        "base_commit": envelope["base_commit"],
+        "inventory": inventory,
+        "selected_targets": [
+            {
+                "engine": summary["engine"],
+                "target": summary["target"],
+                "budget_seconds": summary["budget_seconds"],
+                "status": summary["status"],
+                "summary": summary["summary"],
+            }
+            for summary in summaries
+        ],
+        "unexamined_modules": (
+            sorted(
+                set(impact.get("affected_python_modules", []))
+                - {
+                    "waxprep.core.pure",
+                    "waxprep.scheduling.recurrence",
+                    "waxprep.contracts.validation",
+                    "waxprep.contracts.models.result",
+                }
+            )
+            if isinstance(impact, dict)
+            else []
+        ),
+        "limitations": envelope.get("limitations", []),
+        "artifact_count": len(manifest),
+        "artifact_bytes": total,
+    }

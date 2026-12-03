@@ -170,6 +170,36 @@ def test_missing_trigger_is_reported(tmp_path: Path) -> None:
     assert "missing-trigger" in {finding.rule for finding in audit_mutation(tmp_path, mutate)}
 
 
+def test_push_trigger_runs_on_all_branches(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        document[on_key(document)]["push"] = {"branches": ["main"]}
+
+    assert "push-scope" in {finding.rule for finding in audit_mutation(tmp_path, mutate)}
+
+
+def test_pull_request_activity_set_is_explicit_and_complete(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        document[on_key(document)]["pull_request"]["types"] = ["opened", "synchronize"]
+
+    assert "missing-pr-activity-type" in {
+        finding.rule for finding in audit_mutation(tmp_path, mutate)
+    }
+
+
+def test_pull_request_target_must_be_canonical_branch(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        document[on_key(document)]["pull_request"]["branches"] = ["release"]
+
+    assert "pull-request-target" in {finding.rule for finding in audit_mutation(tmp_path, mutate)}
+
+
+def test_pull_request_target_trigger_is_rejected(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        document[on_key(document)]["pull_request_target"] = {"types": ["opened"]}
+
+    assert "unsafe-pr-trigger" in {finding.rule for finding in audit_mutation(tmp_path, mutate)}
+
+
 def test_missing_required_job_is_reported(tmp_path: Path) -> None:
     def mutate(document: dict[str, Any]) -> None:
         del document["jobs"]["coverage-gate"]
@@ -389,6 +419,29 @@ def test_acceptance_validating_an_unrelated_sbom_is_reported(tmp_path: Path) -> 
         finding.rule == "report-producer-mismatch" and "SBOM" in finding.message
         for finding in findings
     )
+
+
+def test_acceptance_without_changed_exploration_report_is_reported(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        replace_run(document, "ci-acceptance", "--exploration-changed", "")
+
+    assert "exploration-report-missing" in {
+        finding.rule for finding in audit_mutation(tmp_path, mutate)
+    }
+
+
+def test_acceptance_exploration_path_must_match_downloaded_artifact(tmp_path: Path) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        replace_run(
+            document,
+            "ci-acceptance",
+            "--exploration-repository reports/exploration-repository/envelope.json",
+            "--exploration-repository other/envelope.json",
+        )
+
+    assert "exploration-report-mismatch" in {
+        finding.rule for finding in audit_mutation(tmp_path, mutate)
+    }
 
 
 def test_acceptance_job_not_running_always_is_reported(tmp_path: Path) -> None:
