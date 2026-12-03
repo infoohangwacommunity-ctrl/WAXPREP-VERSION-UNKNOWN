@@ -9,7 +9,8 @@ scope for this connection adapter.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 
 from waxprep.config import Settings
@@ -56,6 +57,18 @@ class PostgresDatabase:
         if self._sessions is None or not self._active:
             raise DatabaseConnectionError("The database runtime has not started")
         return self._sessions
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncGenerator[Any]:
+        """Yield a fresh session in one all-or-nothing transaction.
+
+        A normal context exit commits. An exception or cancellation rolls back;
+        SQLAlchemy's sessionmaker context also closes the task-local session.
+        Retry policy is intentionally left to the caller because repeating a
+        transaction is safe only when its operation is known to be repeatable.
+        """
+        async with self.sessions.begin() as session:
+            yield session
 
     async def start(self) -> None:
         """Create the async engine, verify ``SELECT 1`` and prepare sessions.

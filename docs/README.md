@@ -45,7 +45,8 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/SCHEDULING.md`](SCHEDULING.md) | Recurrence, occurrence identity, claims, leases, dispatch, delivery guarantee | Authoritative |
 | [`docs/DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md) | PostgreSQL technology decision, async connection runtime, lifecycle/composition boundary and data-stage boundaries | Authoritative |
 | [`docs/DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md) | Stage 22 schema ownership, Alembic migration/versioning procedure, transactional behavior and rollback/recovery limits | Authoritative |
-| [`docs/DATA_ACCESS.md`](DATA_ACCESS.md) | Stage 23 consumer-owned persistence contracts, database adapter mapping, async session isolation and enforced provider boundary | Authoritative |
+| [`docs/DATA_ACCESS.md`](DATA_ACCESS.md) | Stage 23–24 consumer-owned persistence contracts, database adapters, async session isolation and provider transaction scope | Authoritative |
+| [`docs/DATA_TRANSACTIONS.md`](DATA_TRANSACTIONS.md) | Stage 24 transaction scope, isolation limits, ACID guarantees and integrity testing | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling and security controls | Authoritative |
@@ -66,7 +67,8 @@ sequence. The current construction roadmap has begun **Phase 3 (Data
 Foundation)**: Stage 21's PostgreSQL decision and connection foundation are
 owned by `DATABASE_ARCHITECTURE.md`; Stage 22's schema and migration contract is
 owned by `DATABASE_MIGRATIONS.md`; Stage 23's provider-neutral access boundary is
-owned by `DATA_ACCESS.md`. These foundations do not imply that product schemas,
+owned by `DATA_ACCESS.md`; Stage 24 transaction behavior is owned by
+`DATA_TRANSACTIONS.md`. These foundations do not imply that product schemas,
 repositories or durable product persistence are implemented. **Phases 1–10** are the separate behavioral-assurance
 and CI programme: they add verification techniques and acceptance evidence, and
 are not construction Stages 21–28. Phase plans and designs are indexed below as
@@ -93,6 +95,7 @@ what currently runs.
 | [`docs/STAGE_21_IMPLEMENTATION_REPORT.md`](STAGE_21_IMPLEMENTATION_REPORT.md) | Stage 21 PostgreSQL connection foundation: shipped scope, verification, and explicit limits | Historical |
 | [`docs/STAGE_22_IMPLEMENTATION_REPORT.md`](STAGE_22_IMPLEMENTATION_REPORT.md) | Stage 22 migration management implementation, verification, and deferred data capabilities | Historical |
 | [`docs/STAGE_23_IMPLEMENTATION_REPORT.md`](STAGE_23_IMPLEMENTATION_REPORT.md) | Stage 23 data-access boundary decisions, enforced architecture, verification and deferred product persistence | Historical |
+| [`docs/STAGE_24_IMPLEMENTATION_REPORT.md`](STAGE_24_IMPLEMENTATION_REPORT.md) | Stage 24 transaction-scope implementation, verification and explicit limits | Historical |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_9_EXPLORATION_ORCHESTRATION.md`](PHASE_9_EXPLORATION_ORCHESTRATION.md) | Shared exploration contract, reviewed target capabilities, engine registry and commands; CI acceptance is defined in the Phase 10 policy | Procedural |
