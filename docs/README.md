@@ -48,6 +48,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/DATA_ACCESS.md`](DATA_ACCESS.md) | Stage 23–24 consumer-owned persistence contracts, database adapters, async session isolation and provider transaction scope | Authoritative |
 | [`docs/DATA_TRANSACTIONS.md`](DATA_TRANSACTIONS.md) | Stage 24 transaction scope, isolation limits, ACID guarantees and integrity testing | Authoritative |
 | [`docs/IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) | Stage 25 WAX IDs, principal/external identity, tenant ownership and membership authorization | Authoritative |
+| [`docs/DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md) | Stage 26 data inventory, authorization scope, PostgreSQL/RLS boundaries and privacy engineering | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling and security controls | Authoritative |
@@ -98,6 +99,7 @@ what currently runs.
 | [`docs/STAGE_23_IMPLEMENTATION_REPORT.md`](STAGE_23_IMPLEMENTATION_REPORT.md) | Stage 23 data-access boundary decisions, enforced architecture, verification and deferred product persistence | Historical |
 | [`docs/STAGE_24_IMPLEMENTATION_REPORT.md`](STAGE_24_IMPLEMENTATION_REPORT.md) | Stage 24 transaction-scope implementation, verification and explicit limits | Historical |
 | [`docs/STAGE_25_IMPLEMENTATION_REPORT.md`](STAGE_25_IMPLEMENTATION_REPORT.md) | Stage 25 identity and tenant ownership implementation, verification and limits | Historical |
+| [`docs/STAGE_26_IMPLEMENTATION_REPORT.md`](STAGE_26_IMPLEMENTATION_REPORT.md) | Stage 26 security/privacy scope, code, tests and explicit limits | Historical |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_9_EXPLORATION_ORCHESTRATION.md`](PHASE_9_EXPLORATION_ORCHESTRATION.md) | Shared exploration contract, reviewed target capabilities, engine registry and commands; CI acceptance is defined in the Phase 10 policy | Procedural |

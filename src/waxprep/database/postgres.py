@@ -15,6 +15,8 @@ from typing import Any
 
 from waxprep.config import Settings
 from waxprep.database.errors import DatabaseConfigurationError, DatabaseConnectionError
+from waxprep.identity import MembershipStatus, PrincipalStatus, TenantAccessDeniedError
+from waxprep.security import SecurityContext
 
 
 class PostgresDatabase:
@@ -60,15 +62,72 @@ class PostgresDatabase:
 
     @asynccontextmanager
     async def transaction(self) -> AsyncGenerator[Any]:
-        """Yield a fresh session in one all-or-nothing transaction.
+        """Yield a fresh unscoped session in one all-or-nothing transaction.
 
-        A normal context exit commits. An exception or cancellation rolls back;
-        SQLAlchemy's sessionmaker context also closes the task-local session.
-        Retry policy is intentionally left to the caller because repeating a
-        transaction is safe only when its operation is known to be repeatable.
+        WaxPrep security settings are cleared transaction-locally before any
+        query, so a pooled connection cannot carry a prior request's scope into
+        this unit of work. This context is for infrastructure work that does
+        not access protected tenant-owned rows; use ``authorized_transaction``
+        for such work. A normal exit commits and an exception/cancellation rolls
+        back. Retry policy belongs to the operation's caller.
         """
         async with self.sessions.begin() as session:
+            await self._clear_security_settings(session)
             yield session
+
+    @asynccontextmanager
+    async def authorized_transaction(self, context: SecurityContext) -> AsyncGenerator[Any]:
+        """Recheck active membership, set transaction-local scope, then yield.
+
+        The active-membership decision is made at transaction entry. The caller
+        must still derive ``context.principal_id`` from a
+        verified authentication boundary; this adapter cannot authenticate a
+        person or make a client-supplied UUID trustworthy.
+        """
+        from sqlalchemy import select
+
+        from waxprep.database.identity_schema import principals, tenant_memberships
+
+        async with self.sessions.begin() as session:
+            await self._clear_security_settings(session)
+            authorized_principal = await session.scalar(
+                select(tenant_memberships.c.principal_id)
+                .join(principals, principals.c.id == tenant_memberships.c.principal_id)
+                .where(
+                    tenant_memberships.c.principal_id == context.principal_id,
+                    tenant_memberships.c.tenant_id == context.tenant_id,
+                    tenant_memberships.c.status == MembershipStatus.ACTIVE,
+                    principals.c.status == PrincipalStatus.ACTIVE,
+                )
+            )
+            if authorized_principal is None:
+                raise TenantAccessDeniedError("active tenant membership is required")
+            await self._set_security_settings(session, context)
+            yield session
+
+    @staticmethod
+    async def _clear_security_settings(session: Any) -> None:
+        """Override any session-level values with empty transaction-local scope."""
+        from sqlalchemy import func, select
+
+        await session.execute(
+            select(
+                func.set_config("waxprep.principal_id", "", True),
+                func.set_config("waxprep.tenant_id", "", True),
+            )
+        )
+
+    @staticmethod
+    async def _set_security_settings(session: Any, context: SecurityContext) -> None:
+        """Install the already-authorized scope only for this transaction."""
+        from sqlalchemy import func, select
+
+        await session.execute(
+            select(
+                func.set_config("waxprep.principal_id", str(context.principal_id), True),
+                func.set_config("waxprep.tenant_id", str(context.tenant_id), True),
+            )
+        )
 
     async def start(self) -> None:
         """Create the async engine, verify ``SELECT 1`` and prepare sessions.

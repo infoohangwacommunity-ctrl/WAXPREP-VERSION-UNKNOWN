@@ -6,6 +6,7 @@ import asyncio
 import builtins
 from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -13,6 +14,8 @@ from waxprep.config import Settings
 from waxprep.database.errors import DatabaseConfigurationError, DatabaseConnectionError
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.database.runtime import DatabaseRuntime
+from waxprep.identity import TenantAccessDeniedError
+from waxprep.security import SecurityContext
 
 
 def test_application_database_runtime_contract_exposes_lifecycle_only() -> None:
@@ -72,9 +75,18 @@ class FailingDisposeEngine(FakeEngine):
 
 
 class FakeTransactionSession:
-    def __init__(self) -> None:
+    def __init__(self, scalar_result: object = None) -> None:
         self.commits = 0
         self.rollbacks = 0
+        self.scalar_result = scalar_result
+        self.statements: list[object] = []
+
+    async def execute(self, statement: object) -> None:
+        self.statements.append(statement)
+
+    async def scalar(self, statement: object) -> object:
+        self.statements.append(statement)
+        return self.scalar_result
 
 
 class FakeTransactionContext:
@@ -93,11 +105,13 @@ class FakeTransactionContext:
 
 
 class FakeTransactionalSessionFactory:
-    def __init__(self) -> None:
+    def __init__(self, scalar_results: list[object] | None = None) -> None:
         self.sessions: list[FakeTransactionSession] = []
+        self.scalar_results = list(scalar_results or [])
 
     def begin(self) -> FakeTransactionContext:
-        session = FakeTransactionSession()
+        scalar_result = self.scalar_results.pop(0) if self.scalar_results else None
+        session = FakeTransactionSession(scalar_result)
         self.sessions.append(session)
         return FakeTransactionContext(session)
 
@@ -419,3 +433,82 @@ def test_transaction_requires_started_database_runtime() -> None:
                 pytest.fail("transaction body must not run")
 
     asyncio.run(scenario())
+
+
+@pytest.mark.unit
+def test_authorized_transaction_rechecks_membership_then_sets_scope() -> None:
+    sessions = FakeTransactionalSessionFactory(scalar_results=[uuid4()])
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: FakeEngine(FakeConnection()),
+        session_factory_builder=lambda *_args, **_kwargs: sessions,
+    )
+    context = SecurityContext(uuid4(), uuid4())
+
+    async def scenario() -> None:
+        await runtime.start()
+        async with runtime.authorized_transaction(context) as session:
+            assert session is sessions.sessions[0]
+        await runtime.stop()
+
+    asyncio.run(scenario())
+    assert len(sessions.sessions) == 1
+    assert sessions.sessions[0].commits == 1
+    assert sessions.sessions[0].rollbacks == 0
+    assert len(sessions.sessions[0].statements) == 3
+    assert "set_config" in str(sessions.sessions[0].statements[0])
+    assert "FOR UPDATE" not in str(sessions.sessions[0].statements[1])
+    assert "set_config" in str(sessions.sessions[0].statements[2])
+
+
+@pytest.mark.unit
+def test_authorized_transaction_denies_missing_membership_and_rolls_back() -> None:
+    sessions = FakeTransactionalSessionFactory(scalar_results=[None])
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: FakeEngine(FakeConnection()),
+        session_factory_builder=lambda *_args, **_kwargs: sessions,
+    )
+    context = SecurityContext(uuid4(), uuid4())
+
+    async def scenario() -> None:
+        await runtime.start()
+        with pytest.raises(TenantAccessDeniedError, match="active tenant membership"):
+            async with runtime.authorized_transaction(context):
+                pytest.fail("unauthorized transaction body must not run")
+        await runtime.stop()
+
+    asyncio.run(scenario())
+    assert sessions.sessions[0].commits == 0
+    assert sessions.sessions[0].rollbacks == 1
+    assert len(sessions.sessions[0].statements) == 2
+
+
+@pytest.mark.unit
+def test_authorized_transaction_propagates_failure_and_rolls_back() -> None:
+    sessions = FakeTransactionalSessionFactory(scalar_results=[uuid4()])
+    runtime = PostgresDatabase(
+        make_settings(),
+        engine_factory=lambda *_args, **_kwargs: FakeEngine(FakeConnection()),
+        session_factory_builder=lambda *_args, **_kwargs: sessions,
+    )
+
+    async def scenario() -> None:
+        await runtime.start()
+        with pytest.raises(ValueError, match="protected operation failed"):
+            async with runtime.authorized_transaction(SecurityContext(uuid4(), uuid4())):
+                raise ValueError("protected operation failed")
+        await runtime.stop()
+
+    asyncio.run(scenario())
+    assert sessions.sessions[0].commits == 0
+    assert sessions.sessions[0].rollbacks == 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("field", ["principal_id", "tenant_id"])
+def test_security_context_rejects_non_uuid_identifier(field: str) -> None:
+    values: dict[str, object] = {"principal_id": uuid4(), "tenant_id": uuid4()}
+    values[field] = "not-a-uuid"
+    with pytest.raises(TypeError, match=field):
+        SecurityContext(**values)  # type: ignore[arg-type]

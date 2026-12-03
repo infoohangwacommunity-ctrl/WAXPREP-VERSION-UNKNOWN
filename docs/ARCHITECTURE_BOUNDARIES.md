@@ -50,8 +50,8 @@ layer diagram:
 | `waxprep.contracts` and `contracts/` | Versioned immutable DTOs, envelopes, validation, JSON Schema and compatibility checks | Boundary data and compatibility, not business orchestration |
 | `waxprep.background` and `waxprep.worker` | Open-world job registration, submission/runtime boundary, Taskiq adapter and independent worker entrypoint | Executes accepted work; does not decide schedule timing |
 | `waxprep.scheduling` and `waxprep.scheduler` | Recurrence, occurrence identity, schedule management, storage seam, claims/leases/fencing, dispatch handoff and independent scheduler entrypoint | Decides *when*; hands off through the background runtime; delivery is at-least-once, not exactly-once |
-| `waxprep.identity` | Provider-neutral principal, tenant, membership and external identity contracts | No authentication verification or database imports |
-| `waxprep.database` | PostgreSQL runtime, transaction scope and identity repository/tables | Infrastructure adapter only; domain identity contracts must not import SQLAlchemy/asyncpg; Alembic remains an explicit command |
+| `waxprep.identity` and `waxprep.security` | Provider-neutral identity contracts and immutable principal/tenant scope value | No provider imports; scope values do not authenticate callers |
+| `waxprep.database` | PostgreSQL runtime, transaction scope, membership recheck and identity repository/tables | Infrastructure adapter only; trusted auth is external; protected data must use `authorized_transaction`; Alembic remains explicit |
 | `waxprep.config`, `waxprep.main`, `waxprep.middleware` | Validated settings and secrets, ASGI application entrypoint, request middleware | HTTP/application edge; composition owns assembly and middleware does not own domain work |
 | `waxprep.errors`, `waxprep.observability`, `waxprep.secrets` | Shared error taxonomy/retry classification, telemetry/logging, secret handling and redaction | Cross-cutting primitives; use their subsystem contracts rather than duplicating policy |
 | `waxprep.supplychain`, `waxprep.detector` | Dependency trust/security checks and source hardcoding detector | Engineering-time tooling, not tutoring runtime features |
@@ -113,9 +113,9 @@ configuration is the source of truth for the exact forbidden-import lists.
 | 9 | Background package cannot import composition or the ASGI entrypoint |
 | 10–11 | Scheduling isolation from listed outer packages; scheduler entrypoint cannot import the ASGI application |
 | 12 | CI acceptance tooling cannot import application layers |
-| 13 | Application/domain capabilities (including `waxprep.identity`) cannot import database providers |
+| 13 | Application/domain capabilities (including `waxprep.identity` and `waxprep.security`) cannot import database providers |
 
-Contract 13 includes `waxprep.identity`, keeping the identity contracts provider-neutral. Some architectural statements are also covered by focused tests or review rather
+Contract 13 includes `waxprep.identity` and `waxprep.security`, keeping identity and request-scope values provider-neutral. Some architectural statements are also covered by focused tests or review rather
 than Import Linter. Do not infer that an unlisted edge has been mechanically
 prohibited. When a package boundary changes, update this document, `.importlinter`,
 the relevant architecture tests and the documentation index together.

@@ -10,7 +10,7 @@ WaxPrep selects **PostgreSQL as its primary relational source of truth**, access
 
 The Python driver is selected by the SQLAlchemy URL scheme `postgresql+asyncpg://`. The configuration layer also accepts `postgresql://` and the legacy `postgres://` spelling and normalizes them to asyncpg. The optional install extra is `waxprep[database]`. The database remains disabled unless `WAXPREP_DATABASE_ENABLED=true` is set.
 
-Stages 21–25 establish connection, migrations and bounded identity storage. The current schema has principal, external identity, tenant and membership records, but no student profile or learning-content tables; production DB provisioning is not included. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). No database server is provisioned for production by these stages.
+Stages 21–25 establish connection, migrations and bounded identity storage; Stage 26 adds an authorization-scope transaction boundary and a disposable live-RLS test. The current schema has principal, external identity, tenant and membership records, but no student profile or learning-content tables; production DB provisioning is not included. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). No database server is provisioned for production by these stages.
 
 ## Why PostgreSQL
 
@@ -62,7 +62,7 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 ## Security and operations
 
 - Store `WAXPREP_DATABASE_URL` only in a hosting secret manager or a protected local environment. It is a `SecretStr`; do not print it, add it to traces/metrics, or persist it in repository examples. SQLAlchemy masks passwords in normal URL rendering, but callers must still treat the URL and driver errors as sensitive.
-- Use a dedicated least-privilege application role, TLS with certificate/hostname verification where the deployment supports it, and a separate migration role. These are deployment requirements to finalize in Stage 26; this code does not provision roles, enforce TLS mode, rotate credentials or encrypt database volumes.
+- Use a least-privilege non-owner runtime role, no `SUPERUSER`/`BYPASSRLS`, TLS certificate/hostname verification and a separate migration identity. Stage 26 documents the role model and tests a disposable restricted role against a live RLS fixture; it does not provision production roles, separate production URLs, rotate credentials or encrypt database volumes. See [`DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md).
 - Never put credentials in SQL statement parameters, logs, exception messages or metric labels. Do not enable SQLAlchemy `echo` in deployed environments.
 - The database connection is not the Taskiq broker. The broker owns asynchronous job transport; PostgreSQL is the primary relational persistence target. Do not use database rows to imply broker durability, or Taskiq's in-memory broker to imply database persistence.
 - No data backup, restore, point-in-time recovery, replication, pooling proxy or high-availability service is provisioned here. Operational RPO/RTO and restore tests must precede production data.
@@ -74,10 +74,10 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 | 22 | Implemented in [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md): central Alembic revision stream, empty `waxprep` namespace, version tracking, explicit migration execution and documented downgrade/recovery boundaries |
 | 23 | Implemented in [`DATA_ACCESS.md`](DATA_ACCESS.md): application/provider separation, consumer-owned persistence contracts, async session isolation and import enforcement; no product repositories or tables |
 | 24 | Infrastructure transaction context and database-backed commit/rollback/unique-key race tests are implemented. Product-specific constraints, isolation policy, retries/idempotency and recovery guarantees remain operation-specific and are not implemented without a product consumer; see [`DATA_TRANSACTIONS.md`](DATA_TRANSACTIONS.md) |
-| 25 | Implemented minimal principal, external identity, tenant and membership operations; provider authentication, profiles, content RLS and deployment role controls are deferred to [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) |
-| 26 | Data classification, retention/deletion, encryption, access controls and privacy operations |
+| 25 | Implemented minimal principal, external identity, tenant and membership operations; provider authentication, profiles and production resource RLS are deferred to [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) |
+| 26 | Data security and privacy engineering; request-scoped authorization scope and PostgreSQL security test foundation, not production content RLS or data-lifecycle machinery |
 | 27 | Object/blob storage; attachments are not stored in PostgreSQL by this decision |
-| 28 | Backup, restore, retention and disaster-recovery verification |
+| 28 | Data lifecycle: retention, correction, expiration, deletion, recovery and archival; not implemented here |
 
 The Stage 20 `ScheduleStore` protocol already requires atomic claim/fence/CAS operations, but no PostgreSQL implementation ships. The Stage 24 transaction helper is a building block only; it does not implement that store or imply durable scheduling. A later adapter needs operation-specific concurrency tests against real PostgreSQL. Do not claim durable scheduling merely because the connection engine exists.
 

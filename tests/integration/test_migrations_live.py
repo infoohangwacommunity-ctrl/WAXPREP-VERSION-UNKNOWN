@@ -16,6 +16,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from tests.integration.security_boundary import exercise_live_security_boundary
 from waxprep.database.identity import PostgresIdentityRepository
 from waxprep.database.migration_lock import MIGRATION_LOCK_KEY
 from waxprep.database.postgres import PostgresDatabase
@@ -215,6 +216,7 @@ asyncio.run(main())
             await database.stop()
 
     asyncio.run(exercise_identity_operations())
+    asyncio.run(exercise_live_security_boundary(url))
     _run_alembic(environment, "downgrade", "base")
 
     async def inspect_downgrade() -> None:

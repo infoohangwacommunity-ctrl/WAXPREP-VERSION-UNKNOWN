@@ -3,12 +3,13 @@
 WaxPrep is a Python engineering foundation for an AI tutoring product. Stages
 01–20 provide lifecycle, composition, contracts, background execution and
 scheduling. Stages 21–24 add PostgreSQL connectivity, migrations, provider-neutral
-data access and bounded transactions. Stage 25 adds minimal principal, external
-identity, tenant and membership records. Student profiles, provider authentication,
-student-facing channel handlers and durable schedule storage remain unimplemented.
+data access and bounded transactions. Stage 25 adds minimal identity/tenant records;
+Stage 26 adds an authorization-scoped database transaction foundation and security
+requirements. Student profiles, provider authentication, student-facing channels,
+learning data and durable schedule storage remain unimplemented.
 
 **Status:** The original engineering-foundation implementation sequence is
-Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration, data-access, transaction and identity foundations in Stages 21–25.
+Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration, data-access, transaction, identity and security foundations in Stages 21–26.
 The separate behavioral-assurance programme is numbered Phases 1–10; those
 phases strengthen verification and are not construction Stages 21–28. See
 [Current implementation status](#current-implementation-status) for what exists
@@ -127,8 +128,8 @@ Verified against the code at this commit. Labels follow
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | PostgreSQL connection runtime (async SQLAlchemy/asyncpg) | Implemented in Stage 21, **optional** and disabled by default | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
 | Schema/migration management | One reviewed Alembic history; Stage 22 namespace plus Stage 25 identity tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
-| Data-access boundary, session isolation and provider-neutral identity persistence | Stages 23–25; bounded identity repository only, no learning-data repositories | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `.importlinter` |
-| Durable schedule adapter and learning/product repositories | **Not implemented**; Stage 25 identity repository covers identity records only | — |
+| Data-access boundary, session isolation, identity persistence and scoped authorization | Stages 23–26; no authenticated student data repositories or product-table RLS | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md` |
+| Durable schedule adapter and learning-data repositories | **Not implemented**; Stage 25 identity records and Stage 26 scope helper do not implement student learning data | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
@@ -147,7 +148,7 @@ map, not the authority.
 | `contracts/` | Versioned message and model contracts at subsystem boundaries | A place for business logic |
 | `background/` | Job execution: registry, submission, Taskiq adapter, worker entrypoint | A scheduler |
 | `scheduling/` | *When* to run: recurrence, occurrence identity, store seam, dispatch handoff | A job executor |
-| `identity.py`, `database/` and root `migrations/` | Provider-neutral identity contracts; PostgreSQL identity adapter/tables and separately invoked Alembic stream; lifecycle never runs migrations | Application/domain SQL, learning-data tables or startup-time schema mutation |
+| `identity.py`, `security.py`, `database/` and root `migrations/` | Provider-neutral identity and request-scope values; PostgreSQL identity adapter/tables and scoped transaction; explicit Alembic stream | Scope values do not authenticate; no learning-data tables or product RLS; lifecycle never runs migrations |
 | `registries/` | Lookup of selected adapters | The decision of which adapter to use |
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |
@@ -173,7 +174,7 @@ Listing these is part of the documentation contract — a reader must be able to
 tell what does not exist:
 
 - ❌ WhatsApp and Telegram handlers
-- ✅ Database migration framework, namespace and minimal Stage 25 identity tables; ❌ learning-content repositories and production database provisioning
+- ✅ Database migration framework, namespace, minimal Stage 25 identity tables and Stage 26 scoped-authorization foundation; ❌ authenticated student workflows, product data/RLS policies and production security-role provisioning
 - ❌ A durable PostgreSQL-backed schedule store; Stage 20's only shipped store remains volatile/in-memory
 - ❌ Tutor logic and the intelligence layer
 - ❌ Model orchestrator and tool executor
@@ -243,9 +244,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 22 schema ownership, Alembic migration/versioning, execution and rollback policy | [`docs/DATABASE_MIGRATIONS.md`](docs/DATABASE_MIGRATIONS.md) |
 | Stage 24 transaction scope, isolation limits and integrity testing | [`docs/DATA_TRANSACTIONS.md`](docs/DATA_TRANSACTIONS.md) |
 | Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
-| Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
-| Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
-| Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
+| Stage 26 request authorization scope, RLS/security test limits and privacy engineering | [`docs/DATA_SECURITY_AND_PRIVACY.md`](docs/DATA_SECURITY_AND_PRIVACY.md) |
 | Scheduling contract | [`docs/SCHEDULING.md`](docs/SCHEDULING.md) |
 | Background execution | [`docs/BACKGROUND_EXECUTION.md`](docs/BACKGROUND_EXECUTION.md) |
 | Lifecycle | [`docs/LIFECYCLE_OPERATIONS.md`](docs/LIFECYCLE_OPERATIONS.md) |
