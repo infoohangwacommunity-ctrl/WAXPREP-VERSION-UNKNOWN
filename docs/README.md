@@ -70,6 +70,7 @@ current guidance.
 | [`docs/STAGE_19_IMPLEMENTATION_REPORT.md`](STAGE_19_IMPLEMENTATION_REPORT.md) | Stage 19 background execution evidence | Historical |
 | [`docs/STAGE_20_IMPLEMENTATION_REPORT.md`](STAGE_20_IMPLEMENTATION_REPORT.md) | Stage 20 scheduling implementation evidence | Historical |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Local-only Phase 6 mutmut pilot command, evidence format, measured outcomes, and limits | Active (experimental; non-blocking) |
+| [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Opt-in Atheris targets, bounded runner, sandbox, seed corpora, replay and findings | Active (experimental; non-blocking) |
 
 Implementation reports record what shipped and what was corrected. They are not
 current design authority; for current behaviour link to the subsystem document

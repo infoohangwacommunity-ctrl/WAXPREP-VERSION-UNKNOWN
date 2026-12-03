@@ -34,7 +34,7 @@ Exit status is `0` when analysis completed with all changed paths classified and
 
 ## File classification
 
-Impact analysis shares the `ClassifierRegistry`, verification methods, and `InventoryPolicy` from `waxprep.ci.inventory`; there is no second path-pattern inventory. The inventory report now exposes semantic categories as well as verification methods. Its serialized version and classifier version are both `2`; the impact report has its own version.
+Impact analysis shares the `ClassifierRegistry`, verification methods, and `InventoryPolicy` from `waxprep.ci.inventory`; there is no second path-pattern inventory. The inventory report now exposes semantic categories as well as verification methods. Its serialized version, classifier version and inventory-policy version are all `2`; the impact report has its own version.
 
 Categories include Python production, Python tests, contracts, schemas, configuration, workflows, documentation, and explicit generated/reviewed/unclassified and binary/submodule categories. A rename retains both paths and classifies the old path from the base tree and the new path from the head tree. A deletion is classified using the base tree. Generated paths remain visible. A path without a rule or reviewed disposition is `unclassified` and makes the impact analysis incomplete.
 

@@ -48,8 +48,10 @@ type-check and focused tests; they are not production-coverage targets.
 
 Two files under `tests/integration/` (`test_exception_handler_pattern.py`, `test_final_coverage.py`) cover pattern documentation and final coverage assertions respectively.
 
-The repository inventory JSON format and classifier versions are both `2`;
-the changed-code impact report has independent format version `1`.
+The repository inventory JSON format, classifier, and inventory policy versions
+are all `2`; the changed-code impact report has independent format version `1`.
+Reviewed fuzz seed corpora have an explicit inventory disposition and do not
+silently fall through as unclassified files.
 
 ## Running Tests
 
@@ -307,3 +309,19 @@ Install the opt-in tool only for this work with `uv run --extra dev --extra muta
 It is not in the normal dev extra or CI acceptance path, and repository-wide
 tests and coverage remain unchanged. A raw surviving mutant requires review; it
 is not automatically classified as equivalent.
+
+## Experimental coverage-guided fuzzing pilot
+
+Phase 8's `scripts/fuzz_pilot.py` is an opt-in, Linux-only Atheris 3.1.0 pilot.
+It fuzzes only the fixed `cron-parser` and `contract-validation` targets with
+tracked seed corpora under `fuzz/corpus/`. Install explicitly with
+`uv sync --extra dev --extra fuzzing --frozen`; use `--seconds`, `--seed`, and an
+output path outside the checkout. The runner archives a clean commit, tests its
+seccomp/network and resource controls, keeps generated corpora/artifacts
+external, and reports/replays/minimizes findings. Atheris and fuzz runs are not
+part of normal CI or the deterministic coverage gate. See
+[`docs/PHASE_8_FUZZING_PILOT.md`](../docs/PHASE_8_FUZZING_PILOT.md) for target
+selection, boundaries, sandbox limits, commands, results and known limitations.
+`tests/unit/test_fuzz_pilot.py` checks allowlisting, corpus bounds, environment
+stripping and the Linux sandbox self-test; the parser regression is separately
+replayed by `tests/scheduling/test_recurrence.py`.
