@@ -323,6 +323,24 @@ def _refresh_artifact_manifest(
     envelope_path.write_text(json.dumps(envelope), encoding="utf-8")
 
 
+def _sync_run_artifact_bytes(
+    envelope_path: Path,
+    envelope: dict[str, Any],
+    run: dict[str, Any],
+) -> None:
+    orchestration_path = envelope_path.parent / run["orchestration_artifact"]
+    orchestration_path.write_text(
+        json.dumps(run["orchestration"], sort_keys=True), encoding="utf-8"
+    )
+    _refresh_artifact_manifest(envelope_path, envelope, orchestration_path)
+    native_path = run.get("native_artifact")
+    if native_path is not None:
+        native = run["orchestration"]["results"][0]["engine_evidence"]["report"]
+        artifact = envelope_path.parent / native_path
+        artifact.write_text(json.dumps(native, sort_keys=True), encoding="utf-8")
+        _refresh_artifact_manifest(envelope_path, envelope, artifact)
+
+
 def _validate(
     path: Path,
     *,
@@ -380,6 +398,24 @@ def test_exploration_digest_enforces_size_and_reports_missing_files(tmp_path: Pa
 def test_safe_artifact_path_rejects_unsafe_references(tmp_path: Path, reference: object) -> None:
     with pytest.raises(EvidenceError, match="safe relative path|escapes its root"):
         evidence_module._safe_artifact_path(tmp_path, reference)
+
+
+def test_safe_artifact_path_rejects_resolved_escape(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    artifact = tmp_path / "file.txt"
+    artifact.write_text("inside", encoding="utf-8")
+    original_resolve = Path.resolve
+
+    def escape(self: Path, *, strict: bool = False) -> Path:
+        if self == artifact:
+            raise ValueError("simulated escape")
+        return original_resolve(self, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", escape)
+    with pytest.raises(EvidenceError, match="outside its root"):
+        evidence_module._safe_artifact_path(tmp_path, "file.txt")
 
 
 def test_safe_artifact_path_rejects_non_files_and_symlink_escape(tmp_path: Path) -> None:
@@ -613,6 +649,32 @@ def test_source_inventory_rejects_inventory_read_failure(
         _validate(bundle, repository_root=source)
 
 
+def test_acceptance_derives_root_commit_base_when_parent_is_absent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = _make_source_repo(tmp_path / "root-commit")
+    commit = current_commit(source)
+    monkeypatch.setitem(globals(), "COMMIT", commit)
+    envelope_path = _build_envelope(tmp_path / "root-bundle")
+    envelope = json.loads(envelope_path.read_text(encoding="utf-8"))
+    count, tree = commit_tree_identity(source, commit)
+    envelope["base_commit"] = commit
+    envelope["inventory"] = {"tracked_files": count, "tree_sha": tree}
+    envelope_path.write_text(json.dumps(envelope), encoding="utf-8")
+
+    result = validate_exploration_envelope(
+        envelope_path,
+        expected_commit=commit,
+        expected_workflow_run_id=RUN_ID,
+        expected_lane="repository-wide",
+        expected_base_commit=commit,
+        repository_root=source,
+    )
+
+    assert result["base_commit"] == commit
+
+
 def test_source_inventory_rejects_wrong_tree_sha_even_with_correct_head(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -712,7 +774,17 @@ def _tamper_result(
     orchestration = run["orchestration"]
     result = orchestration["results"][0]
     native = result["engine_evidence"]["report"]
-    if change == "plan-engine":
+    if change == "orchestration-schema":
+        orchestration["schema_version"] = 2
+    elif change == "orchestration-commit":
+        orchestration["source_commit"] = "d" * 40
+    elif change == "orchestration-status":
+        orchestration["status"] = "partial"
+    elif change == "plan-rows":
+        orchestration["plan"] = []
+    elif change == "result-rows":
+        orchestration["results"] = []
+    elif change == "plan-engine":
         orchestration["plan"][0]["engine"] = "unknown-engine"
     elif change == "plan-unsupported":
         orchestration["plan"][0]["supported"] = False
@@ -720,6 +792,8 @@ def _tamper_result(
         orchestration["status"] = "failed"
     elif change == "result-schema":
         result["schema_version"] = 2
+    elif change == "result-status":
+        result["status"] = orchestration["status"] = "partial"
     elif change == "result-engine":
         result["engine"]["version"] = "0.0.0"
     elif change == "result-commit":
@@ -730,8 +804,31 @@ def _tamper_result(
         result.pop("summary")
     elif change == "missing-native":
         result.pop("engine_evidence")
+    elif change == "error-missing":
+        result["status"] = orchestration["status"] = "failed"
+        result.pop("error")
+    elif change == "start-time":
+        result["started_at"] = "not-a-timestamp"
+    elif change == "finish-order":
+        result["finished_at"] = "2020-01-01T00:00:00+00:00"
+    elif change == "duration-type":
+        result["duration_seconds"] = True
+    elif change == "duration-mismatch":
+        result["duration_seconds"] = 100.0
     elif change == "mutmut-version":
         native["tool"]["version"] = "0.0.0"
+    elif change == "mutmut-tool-shape":
+        native["tool"] = None
+    elif change == "mutmut-source-shape":
+        native["source"] = None
+    elif change == "mutmut-outcomes-shape":
+        native["outcomes"] = []
+    elif change == "mutmut-zero-denominator":
+        native["mutants"] = []
+        native["outcomes"] = {key: 0 for key in native["outcomes"]}
+        result["summary"] = dict(native["outcomes"])
+    elif change == "mutmut-missing-count":
+        native["outcomes"].pop("killed")
     elif change == "mutmut-incomplete":
         native["campaign_status"] = "interrupted"
     elif change == "mutmut-source":
@@ -755,6 +852,16 @@ def _tamper_result(
         native["campaign_timed_out"] = True
     elif change == "atheris-version":
         native["engine"]["version"] = "0.0.0"
+    elif change == "atheris-source-shape":
+        native["source"] = None
+    elif change == "atheris-engine-shape":
+        native["engine"] = None
+    elif change == "atheris-limits-shape":
+        native["limits"] = None
+    elif change == "atheris-progress-shape":
+        native["coverage_progress"] = None
+    elif change == "atheris-finding-list-shape":
+        native["findings"] = None
     elif change == "atheris-source":
         native["source"]["target"] = "another-target"
     elif change == "atheris-name":
@@ -808,16 +915,37 @@ def test_native_engine_evidence_rejects_inconsistent_reports(
     tmp_path: Path,
 ) -> None:
     cases = [
+        ("mutmut", "core-pure", "orchestration-schema", "version-1 orchestration report"),
+        ("mutmut", "core-pure", "orchestration-commit", "another source commit"),
+        ("mutmut", "core-pure", "orchestration-status", "unrecognized or unsupported status"),
+        ("mutmut", "core-pure", "plan-rows", "exactly one explicit plan row"),
+        ("mutmut", "core-pure", "result-rows", "exactly one result"),
         ("mutmut", "core-pure", "plan-engine", "plan does not match"),
         ("mutmut", "core-pure", "plan-unsupported", "plan does not match"),
         ("mutmut", "core-pure", "status-mismatch", "statuses conflict"),
         ("mutmut", "core-pure", "result-schema", "did not complete successfully"),
+        ("mutmut", "core-pure", "result-status", "unrecognized or unsupported status"),
         ("mutmut", "core-pure", "result-engine", "identity/version"),
         ("mutmut", "core-pure", "result-commit", "another target or commit"),
         ("mutmut", "core-pure", "success-exit", "contradicts its successful status"),
         ("mutmut", "core-pure", "missing-summary", "common summary"),
         ("mutmut", "core-pure", "missing-native", "missing native engine evidence"),
+        ("mutmut", "core-pure", "error-missing", "omits its reason"),
+        ("mutmut", "core-pure", "start-time", "invalid engine start timestamp"),
+        ("mutmut", "core-pure", "finish-order", "finishes before it starts"),
+        ("mutmut", "core-pure", "duration-type", "invalid duration"),
+        ("mutmut", "core-pure", "duration-mismatch", "contradicts its recorded timestamps"),
         ("mutmut", "core-pure", "mutmut-version", "pinned engine version"),
+        ("mutmut", "core-pure", "mutmut-tool-shape", "pinned engine version"),
+        ("mutmut", "core-pure", "mutmut-source-shape", "another commit or source target"),
+        ("mutmut", "core-pure", "mutmut-outcomes-shape", "malformed outcome evidence"),
+        (
+            "mutmut",
+            "core-pure",
+            "mutmut-zero-denominator",
+            "zero or inconsistent mutant denominator",
+        ),
+        ("mutmut", "core-pure", "mutmut-missing-count", "invalid mutmut killed count"),
         ("mutmut", "core-pure", "mutmut-incomplete", "not a completed campaign"),
         ("mutmut", "core-pure", "mutmut-source", "another commit or source target"),
         ("mutmut", "core-pure", "mutmut-denominator", "inconsistent mutant denominator"),
@@ -829,6 +957,21 @@ def test_native_engine_evidence_rejects_inconsistent_reports(
         ("mutmut", "core-pure", "mutmut-summary", "summary contradicts native outcome counts"),
         ("mutmut", "core-pure", "mutmut-invalid-status", "not a completed campaign"),
         ("atheris-libfuzzer", "cron-parser", "atheris-version", "pinned engine version"),
+        ("atheris-libfuzzer", "cron-parser", "atheris-source-shape", "another target or commit"),
+        ("atheris-libfuzzer", "cron-parser", "atheris-engine-shape", "pinned engine version"),
+        ("atheris-libfuzzer", "cron-parser", "atheris-limits-shape", "configured fuzz budget"),
+        (
+            "atheris-libfuzzer",
+            "cron-parser",
+            "atheris-progress-shape",
+            "missing progress or finding evidence",
+        ),
+        (
+            "atheris-libfuzzer",
+            "cron-parser",
+            "atheris-finding-list-shape",
+            "missing progress or finding evidence",
+        ),
         ("atheris-libfuzzer", "cron-parser", "atheris-source", "another target or commit"),
         ("atheris-libfuzzer", "cron-parser", "atheris-name", "pinned engine version"),
         (
@@ -953,6 +1096,70 @@ def test_native_exploration_rejects_failure_without_reason_and_bad_timing(
         )
 
 
+def test_exploration_envelope_rejects_policy_and_matrix_mismatches(tmp_path: Path) -> None:
+    def digest_catalog(envelope: dict[str, Any]) -> None:
+        envelope["target_inventory_sha256"] = hashlib.sha256(
+            json.dumps(envelope["target_inventory"], sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+
+    cases = [
+        (lambda payload: payload.update(policy_version=99), "policy version"),
+        (lambda payload: payload.update(commit="d" * 40), "another commit"),
+        (lambda payload: payload.update(workflow_run_id="123456-1"), "another workflow run"),
+        (
+            lambda payload: payload.update(inventory={"tracked_files": 0, "tree_sha": "c" * 40}),
+            "invalid inventory tracked-file count",
+        ),
+        (lambda payload: payload.update(impact={}), "repository-wide campaign must not claim"),
+        (
+            lambda payload: payload.update(target_inventory={"engines": "bad", "targets": []}),
+            "missing the registered target inventory",
+        ),
+        (
+            lambda payload: payload.update(target_decisions=[None]),
+            "missing registered pair decisions",
+        ),
+        (
+            lambda payload: payload["target_decisions"][0].update(budget_seconds=1),
+            "budget outside policy",
+        ),
+        (lambda payload: payload.update(runs=[]), "omits a required selected"),
+        (lambda payload: payload["runs"].append(payload["runs"][0]), "omits a required selected"),
+        (lambda payload: payload.update(artifacts=[None]), "entry is malformed"),
+    ]
+    for index, (mutate, message) in enumerate(cases):
+        envelope_path = _build_envelope(tmp_path / f"matrix-{index}")
+        payload = json.loads(envelope_path.read_text(encoding="utf-8"))
+        mutate(payload)
+        envelope_path.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(EvidenceError, match=message):
+            _validate(envelope_path)
+
+    catalog_cases = [
+        (
+            lambda catalog: catalog["engines"].append({
+                "name": "other",
+                "type": "x",
+                "version": "1",
+            }),
+            "registered engine identities",
+        ),
+        (lambda catalog: catalog["targets"].pop(), "reviewed target catalog"),
+        (
+            lambda catalog: catalog["targets"][0].update(options={"unexpected": True}),
+            "reviewed contract",
+        ),
+    ]
+    for index, (mutate, message) in enumerate(catalog_cases):
+        envelope_path = _build_envelope(tmp_path / f"catalog-{index}")
+        payload = json.loads(envelope_path.read_text(encoding="utf-8"))
+        mutate(payload["target_inventory"])
+        digest_catalog(payload)
+        envelope_path.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(EvidenceError, match=message):
+            _validate(envelope_path)
+
+
 def test_exploration_envelope_rejects_invalid_header_fields(tmp_path: Path) -> None:
     cases = [
         (lambda value: value.update(schema_version=99), "schema version"),
@@ -1020,6 +1227,295 @@ def test_changed_code_report_accounts_for_unmapped_modules(tmp_path: Path) -> No
     assert _validate(path, lane="changed-code")["unexamined_modules"] == [
         "waxprep.unmapped.feature"
     ]
+
+
+def test_remaining_native_rejection_branches(tmp_path: Path) -> None:
+    cases = [
+        ("unknown-pair", "unregistered engine/target pair"),
+        ("bad-budget", "budget different from policy"),
+    ]
+    for index, (change, message) in enumerate(cases):
+        path = _build_envelope(tmp_path / f"native-edge-{index}")
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+        run = next(item for item in envelope["runs"] if item["engine"] == "mutmut")
+        if change == "unknown-pair":
+            run["engine"] = "unknown"
+            run["target"] = "unknown"
+        else:
+            run["budget_seconds"] = 1
+        with pytest.raises(EvidenceError, match=message):
+            evidence_module._validate_native_exploration_result(
+                run, expected_commit=COMMIT, lane="repository-wide"
+            )
+
+
+def test_remaining_envelope_policy_edges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cases = [
+        (
+            "missing-distributions",
+            lambda payload: payload.update(runtime={"python": "3.14.3", "distributions": None}),
+            "no engine distribution inventory",
+        ),
+        (
+            "bad-runtime",
+            lambda payload: payload.update(runtime={"python": "3.14.3", "distributions": {}}),
+            "pinned",
+        ),
+        ("bad-impact", lambda payload: payload.update(impact={}), "must not claim"),
+        (
+            "bad-decisions-type",
+            lambda payload: payload["target_decisions"].__setitem__(0, None),
+            "decision is malformed",
+        ),
+        (
+            "bad-pair",
+            lambda payload: payload["target_decisions"][0].update(engine="unknown"),
+            "unknown or duplicate pair",
+        ),
+        (
+            "bad-selection",
+            lambda payload: payload["target_decisions"][0].update(selected=False),
+            "selection does not match",
+        ),
+        (
+            "bad-run-type",
+            lambda payload: payload["runs"].__setitem__(0, None),
+            "engine run is malformed",
+        ),
+        (
+            "duplicate-run",
+            lambda payload: payload["runs"].__setitem__(1, payload["runs"][0]),
+            "duplicate or unselected engine/target result",
+        ),
+        (
+            "bad-rationale",
+            lambda payload: payload["target_decisions"][0].update(reason=" "),
+            "explicit rationale",
+        ),
+        (
+            "unselected-run",
+            lambda payload: payload["runs"][0].update(target="other"),
+            "unregistered engine/target pair",
+        ),
+    ]
+    for index, (name, mutate, message) in enumerate(cases):
+        path = _build_envelope(tmp_path / f"envelope-edge-{index}")
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        mutate(payload)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(EvidenceError, match=message):
+            _validate(path)
+
+    invalid_lane = _build_envelope(tmp_path / "invalid-lane")
+    with pytest.raises(EvidenceError, match="unknown required exploration lane"):
+        validate_exploration_envelope(
+            invalid_lane,
+            expected_commit=COMMIT,
+            expected_workflow_run_id=RUN_ID,
+            expected_lane="unknown",
+        )
+    invalid_commit = _build_envelope(tmp_path / "invalid-commit")
+    with pytest.raises(EvidenceError, match="full lowercase commit SHA"):
+        validate_exploration_envelope(
+            invalid_commit,
+            expected_commit="bad",
+            expected_workflow_run_id=RUN_ID,
+            expected_lane="repository-wide",
+        )
+
+    invalid_run = _build_envelope(tmp_path / "invalid-run")
+    with pytest.raises(EvidenceError, match="unusable workflow_run_id"):
+        validate_exploration_envelope(
+            invalid_run,
+            expected_commit=COMMIT,
+            expected_workflow_run_id="not-numeric",
+            expected_lane="repository-wide",
+        )
+
+    base_is_head = _build_envelope(tmp_path / "base-is-head")
+    payload = json.loads(base_is_head.read_text(encoding="utf-8"))
+    payload["base_commit"] = COMMIT
+    base_is_head.write_text(json.dumps(payload), encoding="utf-8")
+    result = validate_exploration_envelope(
+        base_is_head,
+        expected_commit=COMMIT,
+        expected_workflow_run_id=RUN_ID,
+        expected_lane="repository-wide",
+        expected_base_commit=COMMIT,
+    )
+    assert result["base_commit"] == COMMIT
+
+    invalid_finish = _build_envelope(tmp_path / "invalid-finish")
+    payload = json.loads(invalid_finish.read_text(encoding="utf-8"))
+    payload["finished_at"] = "2020-01-01T00:00:00+00:00"
+    invalid_finish.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(EvidenceError, match="finishes before it starts"):
+        _validate(invalid_finish)
+
+    count_invalid = _build_envelope(tmp_path / "count-invalid")
+    payload = json.loads(count_invalid.read_text(encoding="utf-8"))
+    payload["inventory"] = None
+    count_invalid.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(EvidenceError, match="empty source inventory"):
+        _validate(count_invalid)
+
+    changed_impact = _build_envelope(tmp_path / "changed-impact", lane="changed-code")
+    payload = json.loads(changed_impact.read_text(encoding="utf-8"))
+    payload["impact"]["head_commit"] = "d" * 40
+    changed_impact.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(EvidenceError, match="another source range"):
+        _validate(changed_impact, lane="changed-code")
+
+    too_large = _build_envelope(tmp_path / "total-size")
+    monkeypatch.setattr(evidence_module, "EXPLORATION_MAX_TOTAL_BYTES", 1)
+    with pytest.raises(EvidenceError, match="exceed the 128 MiB total size limit"):
+        _validate(too_large)
+
+
+def test_remaining_atheris_artifact_branches(tmp_path: Path) -> None:
+    for index, change in enumerate(("missing-run-id", "missing-finding-artifact")):
+        path = _build_envelope(
+            tmp_path / f"atheris-edge-{index}",
+            finding_pair=("atheris-libfuzzer", "cron-parser")
+            if change != "missing-run-id"
+            else None,
+        )
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        run = next(
+            item
+            for item in payload["runs"]
+            if item["engine"] == "atheris-libfuzzer" and item["target"] == "cron-parser"
+        )
+        native = run["orchestration"]["results"][0]["engine_evidence"]["report"]
+        if change == "missing-run-id":
+            native.pop("run_id")
+            message = "no stable artifact run identifier"
+        else:
+            native["findings"][0]["name"] = "missing-crash"
+            message = "finding artifact is absent"
+        _sync_run_artifact_bytes(path, payload, run)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(EvidenceError, match=message):
+            _validate(path)
+
+
+def test_valid_minimized_atheris_artifact_is_accepted(tmp_path: Path) -> None:
+    path = _build_envelope(
+        tmp_path / "valid-minimized",
+        finding_pair=("atheris-libfuzzer", "cron-parser"),
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    run = next(
+        item
+        for item in payload["runs"]
+        if item["engine"] == "atheris-libfuzzer" and item["target"] == "cron-parser"
+    )
+    native = run["orchestration"]["results"][0]["engine_evidence"]["report"]
+    minimized = b"minimized-case"
+    mini_name = "crash-test.minimized"
+    native["findings"][0]["minimized_case"] = {
+        "name": mini_name,
+        "size_bytes": len(minimized),
+        "sha256": hashlib.sha256(minimized).hexdigest(),
+    }
+    run_dir = (
+        path.parent / "runs" / f"{payload['runs'].index(run):02d}-{run['engine']}-{run['target']}"
+    )
+    native_run_id = native["run_id"]
+    mini_path = run_dir / native_run_id / "artifacts" / mini_name
+    mini_path.parent.mkdir(parents=True, exist_ok=True)
+    mini_path.write_bytes(minimized)
+    payload["artifacts"].append({
+        "path": mini_path.relative_to(path.parent).as_posix(),
+        "size_bytes": len(minimized),
+        "sha256": hashlib.sha256(minimized).hexdigest(),
+    })
+    _sync_run_artifact_bytes(path, payload, run)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    result = _validate(path)
+
+    assert result["artifact_count"] == 10
+
+
+@pytest.mark.parametrize(
+    ("result_status", "expected_message"),
+    [
+        ("failed", None),
+        ("completed", "completed or findings exploration omitted its native artifact"),
+    ],
+)
+def test_failed_result_can_omit_native_report_but_success_cannot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    result_status: str,
+    expected_message: str | None,
+) -> None:
+    path = _build_envelope(tmp_path / result_status)
+    envelope = json.loads(path.read_text(encoding="utf-8"))
+    run = next(item for item in envelope["runs"] if item["engine"] == "mutmut")
+    result = run["orchestration"]["results"][0]
+    result["status"] = run["orchestration"]["status"] = result_status
+    if result_status == "failed":
+        result["error"] = "engine failed"
+        result["process_exit_code"] = 2
+    else:
+        # Drive the envelope layer directly; a successful native result normally
+        # requires a native report in _validate_native_exploration_result.
+        original_validate = evidence_module._validate_native_exploration_result
+
+        def validate_one_without_native(
+            selected_run: dict[str, Any], *, expected_commit: str, lane: str
+        ) -> dict[str, Any]:
+            if selected_run.get("engine") == "mutmut" and selected_run.get("target") == "core-pure":
+                return {
+                    "engine": "mutmut",
+                    "target": "core-pure",
+                    "budget_seconds": 180,
+                    "status": "completed",
+                    "summary": result["summary"],
+                }
+            return original_validate(selected_run, expected_commit=expected_commit, lane=lane)
+
+        monkeypatch.setattr(
+            evidence_module, "_validate_native_exploration_result", validate_one_without_native
+        )
+    native_path = path.parent / run["native_artifact"]
+    native_path.unlink()
+    envelope["artifacts"] = [
+        item for item in envelope["artifacts"] if item["path"] != run["native_artifact"]
+    ]
+    run["native_artifact"] = None
+    result.pop("engine_evidence")
+    _sync_run_artifact_bytes(path, envelope, run)
+    path.write_text(json.dumps(envelope), encoding="utf-8")
+
+    if expected_message is None:
+        assert _validate(path)["lane"] == "repository-wide"
+    else:
+        with pytest.raises(EvidenceError, match=expected_message):
+            _validate(path)
+
+
+def test_relative_envelope_path_excludes_the_envelope_from_artifact_inventory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    envelope_path = _build_envelope(tmp_path / "relative-bundle")
+    relative_path = envelope_path.relative_to(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    result = validate_exploration_envelope(
+        relative_path,
+        expected_commit=COMMIT,
+        expected_workflow_run_id=RUN_ID,
+        expected_lane="repository-wide",
+        expected_base_commit=BASE,
+    )
+
+    assert result["artifact_count"] == len(
+        json.loads(envelope_path.read_text(encoding="utf-8"))["artifacts"]
+    )
 
 
 def test_artifact_manifest_rejects_malformed_and_tampered_entries(tmp_path: Path) -> None:

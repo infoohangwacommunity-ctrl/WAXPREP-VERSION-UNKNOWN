@@ -217,7 +217,21 @@ def test_accept_accepts_when_evidence_and_reports_are_valid(
         "waxprep.ci.cli.validate_exploration_envelope",
         lambda path, **kwargs: {
             "lane": kwargs["expected_lane"],
-            "selected_targets": [],
+            "selected_targets": [
+                {
+                    "engine": "mutmut",
+                    "target": "core-pure",
+                    "status": "completed",
+                    "budget_seconds": 180,
+                    "summary": {
+                        "killed": 1,
+                        "survived": 0,
+                        "timeout": 0,
+                        "invalid": 0,
+                        "undetermined": 0,
+                    },
+                }
+            ],
             "unexamined_modules": [],
             "limitations": [],
         },
@@ -304,6 +318,13 @@ def test_render_exploration_summary_covers_native_metrics_and_limitations() -> N
                     },
                 },
                 "not-a-mapping",
+                {
+                    "engine": "mutmut",
+                    "target": "without-summary",
+                    "status": "failed",
+                    "budget_seconds": 180,
+                    "summary": None,
+                },
             ],
             "unexamined_modules": [],
             "limitations": None,
@@ -316,6 +337,7 @@ def test_render_exploration_summary_covers_native_metrics_and_limitations() -> N
     assert "Unexamined affected modules (changed-code):** waxprep.unmapped" in summary
     assert "bounded campaign" in summary
     assert "(no validated target)" in summary
+    assert "failed | 180 | completed" in summary
 
 
 def test_accept_rejects_missing_required_reports(
