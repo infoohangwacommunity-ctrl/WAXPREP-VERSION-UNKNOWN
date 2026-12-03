@@ -182,11 +182,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "==> ruff lint"
-          uv run ruff check src/ tests/
+          uv run ruff check src/ tests/ migrations/
           echo "==> ruff format check"
-          uv run ruff format --check src/ tests/
+          uv run ruff format --check src/ tests/ migrations/
           echo "==> mypy (strict)"
-          uv run mypy src/
+          uv run mypy src/ migrations/
           echo "==> import-linter (architecture contracts)"
           uv run import-linter lint --no-logo
           echo "==> communication contract schemas (Stage 17)"
@@ -794,7 +794,7 @@ jobs:
   # PostgreSQL integration — exercise the actual async driver against supported majors
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   postgres-integration:
-    name: PostgreSQL Integration — 18 and 19
+    name: PostgreSQL and Migration Integration — 18 and 19
     needs: [quality-setup]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -826,6 +826,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     env:
+      WAXPREP_DATABASE_ENABLED: "true"
       WAXPREP_TEST_POSTGRES_18_URL: postgresql+asyncpg://postgres:waxprep-ci-only@127.0.0.1:5432/waxprep
       WAXPREP_TEST_POSTGRES_19_URL: postgresql+asyncpg://postgres:waxprep-ci-only@127.0.0.1:5433/waxprep
     steps:
@@ -852,10 +853,10 @@ jobs:
             waxprep-uv-${{ runner.os }}-
 
       - name: Verify database integration environment
-        run: uv sync --extra dev --extra database --frozen
+        run: uv sync --extra dev --extra database --extra migrations --frozen
 
-      - name: Run live PostgreSQL 18 and 19 adapter checks
-        run: uv run pytest tests/integration/test_postgres_live.py -m integration -q -o addopts=''
+      - name: Run live PostgreSQL 18/19 adapter and migration checks
+        run: uv run pytest tests/integration/test_postgres_live.py tests/integration/test_migrations_live.py -m integration -q -o addopts=''
 
       - name: Record CI evidence
         if: always()

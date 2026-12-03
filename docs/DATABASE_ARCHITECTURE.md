@@ -6,11 +6,11 @@
 
 ## Decision
 
-WaxPrep selects **PostgreSQL as its primary relational source of truth**, accessed asynchronously through **SQLAlchemy 2.x** and **asyncpg**. PostgreSQL 19 is the preferred target for new deployments; PostgreSQL 18 remains a supported compatibility target while infrastructure providers and CI images catch up. Keep PostgreSQL 18 and 19 in the database integration matrix before selecting a single required server major. The current connection runtime intentionally uses only a basic `SELECT 1` probe and does not claim that either server major has been integration-tested in this repository.
+WaxPrep selects **PostgreSQL as its primary relational source of truth**, accessed asynchronously through **SQLAlchemy 2.x** and **asyncpg**. PostgreSQL 19 is the preferred target for new deployments; PostgreSQL 18 remains a supported compatibility target while infrastructure providers and CI images catch up. Keep PostgreSQL 18 and 19 in the database integration matrix before selecting a single required server major. The connection runtime's startup probe remains a basic `SELECT 1`; the required CI job now verifies asyncpg/SQLAlchemy connectivity against PostgreSQL 18 and 19 service images. Stage 22 adds migration-level compatibility checks against those same CI images; neither result is a production-provider certification.
 
 The Python driver is selected by the SQLAlchemy URL scheme `postgresql+asyncpg://`. The configuration layer also accepts `postgresql://` and the legacy `postgres://` spelling and normalizes them to asyncpg. The optional install extra is `waxprep[database]`. The database remains disabled unless `WAXPREP_DATABASE_ENABLED=true` is set.
 
-This is an architecture decision and a connection-lifecycle implementation. It is **not** approval to add product tables, student records, migrations, or a production deployment. No database server is provisioned by this change.
+Stage 21 established connection infrastructure without product tables. Stage 22 now adds a reviewed Alembic migration stream and an empty `waxprep` schema namespace; it still does not define product tables, student records, repositories, or production provisioning. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). No database server is provisioned for production by these stages.
 
 ## Why PostgreSQL
 
@@ -24,7 +24,7 @@ SQLite remains useful for isolated unit tests where its semantics are sufficient
 
 - **SQLAlchemy 2.x async engine/session factory**: connection pooling, async database API, portable SQL construction and a later ORM option. An engine is created by composition and owned by one application lifecycle. Do not create engines per request or at module import.
 - **asyncpg**: PostgreSQL driver built for asyncio with a dedicated SQLAlchemy dialect. Upstream publishes asyncpg 0.32.0 under Apache-2.0, lists Python 3.14 support, and publishes CPython 3.14 Linux x86_64/aarch64 wheels. This satisfies WaxPrep's dependency license policy, unlike Psycopg 3's LGPL-3.0-only license, which the blocking dependency-review gate rejects. Linux manylinux wheels do not imply Android/Termux Bionic compatibility. The default application does not require the extra; Termux users can use the app without a local database, or connect from a supported glibc environment. Native Termux installation is not claimed.
-- **Alembic is reserved for Stage 22**. The Stage 21 runtime never creates tables, runs DDL, applies migrations, or calls ORM `create_all`. Alembic autogeneration produces candidate revisions that require human review; it is not a proof of migration correctness.
+- **Alembic is the Stage 22 migration tool** and is installed as separate `waxprep[migrations]` operator tooling. The Stage 21 application runtime never creates tables, runs DDL, applies migrations, or calls ORM `create_all`. Migration commands are explicit deployment/operator actions; autogeneration produces candidate revisions that require human review and is not proof of migration correctness.
 
 SQLAlchemy is optional at package base level. This preserves the existing database-free foundation and keeps deployment choices explicit. If configured but the optional extra/driver is missing, startup fails clearly instead of silently pretending that persistence is active.
 
@@ -67,11 +67,11 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 - The database connection is not the Taskiq broker. The broker owns asynchronous job transport; PostgreSQL is the primary relational persistence target. Do not use database rows to imply broker durability, or Taskiq's in-memory broker to imply database persistence.
 - No data backup, restore, point-in-time recovery, replication, pooling proxy or high-availability service is provisioned here. Operational RPO/RTO and restore tests must precede production data.
 
-## Deferred stage boundaries
+## Stage boundary
 
 | Stage | Responsibility intentionally not implemented here |
 |---|---|
-| 22 | Schema ownership, Alembic layout, migration authoring/review and deployment/rollback policy |
+| 22 | Implemented in [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md): central Alembic revision stream, empty `waxprep` namespace, version tracking, explicit migration execution and documented downgrade/recovery boundaries |
 | 23 | Domain repositories/data access contracts and their concrete SQL implementations |
 | 24 | Transaction boundaries, concurrency/uniqueness contracts and retry/recovery proof |
 | 25 | Student identity, tenant/account ownership and authorization boundaries |
@@ -91,8 +91,8 @@ Facts below were checked on 2026-12-03; revisit them when changing dependency bo
 - The official [PostgreSQL JSON types documentation](https://www.postgresql.org/docs/19/datatype-json.html) describes `jsonb` processing/indexing trade-offs and recommends reasonably fixed document structures even when using JSON. JSONB is therefore selective, not the default shape of every record.
 - SQLAlchemy's [asyncio documentation](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html) and [PostgreSQL dialect documentation](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html) document async engines and the asyncpg dialect.
 - asyncpg's [installation and supported systems documentation](https://magicstack.github.io/asyncpg/current/installation.html) reports Python 3.10–3.15 and PostgreSQL 10–19 for the current docs, and explains the separate binary, C-extension and pure-Python install choices. The [PyPI release metadata for asyncpg](https://pypi.org/project/asyncpg/) reports asyncpg 0.32.0 with Apache-2.0 licensing, Python 3.14 support and CPython 3.14 Linux x86_64/aarch64 wheels. This does not imply an Android/Termux wheel.
-- Alembic's [autogeneration documentation](https://alembic.sqlalchemy.org/en/latest/autogenerate.html) explicitly describes generated revisions as candidates and says they always need manual review. Alembic itself remains Stage 22.
+- Alembic's [autogeneration documentation](https://alembic.sqlalchemy.org/en/latest/autogenerate.html) explicitly describes generated revisions as candidates and says they always need manual review. Stage 22's selected Alembic environment and limitations are documented in [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md).
 
 ## Verification and current limits
 
-Automated unit tests validate URL normalization/redaction, pool bounds, startup probe, failure cleanup, cancellation cleanup, shutdown idempotence, optional-disabled behavior, and composition/lifecycle wiring using a fake engine. These tests verify WaxPrep's adapter contract. A separate blocking GitHub Actions job also exercises the real asyncpg/SQLAlchemy runtime and session factory against PostgreSQL 18 and 19 service containers using read-only `SELECT` statements; the tests do not create schema or exercise application repositories. This is evidence of live driver/server connectivity for those CI images, not a production deployment certification, TLS-enabled hosted-service test, migration verification, persistence contract, or guarantee for every PostgreSQL provider/configuration. The service matrix should be kept current as PostgreSQL majors change.
+Automated unit tests validate URL normalization/redaction, pool bounds, startup probe, failure cleanup, cancellation cleanup, shutdown idempotence, optional-disabled behavior, and composition/lifecycle wiring using a fake engine. These tests verify WaxPrep's connection adapter contract. The blocking GitHub Actions PostgreSQL job exercises the real asyncpg/SQLAlchemy runtime against PostgreSQL 18 and 19 service containers using read-only connection/session `SELECT` statements, and Stage 22 extends that job with real Alembic upgrade/version/check/downgrade tests against the same service majors. This is evidence for those CI images, not a production deployment certification, TLS-enabled hosted-service test, application persistence contract, backup/recovery proof, or guarantee for every PostgreSQL provider/configuration. The service matrix should be kept current as PostgreSQL majors change.

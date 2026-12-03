@@ -14,13 +14,13 @@ default: check
 check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit docs-check inventory test coverage
 
 lint: ## Run ruff linting
-	uv run ruff check src/ tests/
+	uv run ruff check src/ tests/ migrations/
 
 format: ## Run ruff format check
-	uv run ruff format --check src/ tests/
+	uv run ruff format --check src/ tests/ migrations/
 
 type: ## Run mypy strict type checker
-	uv run mypy src/
+	uv run mypy src/ migrations/
 
 import-linter: ## Run import-linter architecture contracts
 	uv run import-linter lint

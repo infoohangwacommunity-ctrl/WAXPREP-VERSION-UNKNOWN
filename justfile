@@ -12,15 +12,15 @@ check: lint format type import-linter contracts semgrep lockfile-check supply-ch
 
 # Run ruff linting (expanded rules)
 lint:
-	uv run ruff check src/ tests/
+	uv run ruff check src/ tests/ migrations/
 
 # Run ruff format check
 format:
-	uv run ruff format --check src/ tests/
+	uv run ruff format --check src/ tests/ migrations/
 
 # Run mypy strict type checker
 type:
-	uv run mypy src/
+	uv run mypy src/ migrations/
 
 # Run import linter (architecture contracts)
 import-linter:
