@@ -4,12 +4,12 @@ WaxPrep is a Python engineering foundation for an AI tutoring product. Stages
 01–20 provide lifecycle, composition, contracts, background execution and
 scheduling. Stage 21 adds an **opt-in PostgreSQL connection runtime**; Stage 22
 adds explicit Alembic migration management and an empty `waxprep` schema
-namespace. There are still no product tables, repositories or durable schedule
-store. Tutor behaviour, model orchestration and student-facing channel handlers
+namespace; Stage 23 defines and enforces the data-access boundary. There are still
+no product tables, domain repositories or durable schedule store. Tutor behaviour, model orchestration and student-facing channel handlers
 remain unimplemented.
 
 **Status:** The original engineering-foundation implementation sequence is
-Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection and migration foundations in Stages 21–22.
+Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration and data-access-boundary foundations in Stages 21–23.
 The separate behavioral-assurance programme is numbered Phases 1–10; those
 phases strengthen verification and are not construction Stages 21–28. See
 [Current implementation status](#current-implementation-status) for what exists
@@ -128,7 +128,8 @@ Verified against the code at this commit. Labels follow
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | PostgreSQL connection runtime (async SQLAlchemy/asyncpg) | Implemented in Stage 21, **optional** and disabled by default | `database/`, `docs/DATABASE_ARCHITECTURE.md` |
 | Schema/migration management | Implemented in Stage 22 with Alembic, one reviewed history, an empty `waxprep` schema namespace and explicit operator commands; no product tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
-| Domain repositories and durable schedule adapter | **Not implemented**; deferred to Stages 23–24 | — |
+| Data-access boundary, session isolation and persistence-provider import policy | Implemented in Stage 23; no product data operations or domain repositories | `docs/DATA_ACCESS.md`, `.importlinter`, `database/runtime.py` |
+| Domain repositories and durable schedule adapter | **Not implemented**; require approved domain operations and Stage 24 integrity guarantees | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
@@ -137,7 +138,7 @@ Verified against the code at this commit. Labels follow
 Each subject has one authoritative document. This section is a summary and a
 map, not the authority.
 
-**Verified boundaries** (enforced by Import Linter — 11 active contracts in
+**Verified boundaries** (enforced by Import Linter — 12 active contracts in
 `.importlinter`):
 
 | Package | Owns | Must not become |
@@ -147,7 +148,7 @@ map, not the authority.
 | `contracts/` | Versioned message and model contracts at subsystem boundaries | A place for business logic |
 | `background/` | Job execution: registry, submission, Taskiq adapter, worker entrypoint | A scheduler |
 | `scheduling/` | *When* to run: recurrence, occurrence identity, store seam, dispatch handoff | A job executor |
-| `database/` and root `migrations/` | PostgreSQL connection runtime and separately invoked Alembic schema migration stream; lifecycle never runs migrations | Product tables beyond the empty namespace, repositories, or startup-time schema mutation |
+| `database/` and root `migrations/` | PostgreSQL connection/runtime, migration metadata and separately invoked Alembic stream; lifecycle never runs migrations; raw SQLAlchemy session access stays infrastructure-side | Application/domain queries, product tables beyond the empty namespace, or startup-time schema mutation |
 | `registries/` | Lookup of selected adapters | The decision of which adapter to use |
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |

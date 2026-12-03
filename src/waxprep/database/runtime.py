@@ -1,15 +1,15 @@
-"""Application-facing database connection and session boundary.
+"""Lifecycle-only database runtime contract used by composition.
 
-The runtime owns one SQLAlchemy async engine and its session factory for one
-application lifecycle. It deliberately does not define tables, repositories,
-transactions for business operations, migrations, tenancy or student data; those
-are later-stage responsibilities. The Protocol lets composition inject a
-compatible runtime without making application code construct engines itself.
+The concrete PostgreSQL adapter owns its engine and session factory internally.
+This protocol intentionally exposes only lifecycle state and start/stop methods;
+application intelligence receives no SQLAlchemy engine, session or query API.
+Future data-access adapters may use infrastructure-owned capabilities, while
+application/domain consumers depend on their own narrow persistence contracts.
 """
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Protocol
 
 
 class DatabaseRuntime(Protocol):
@@ -17,12 +17,6 @@ class DatabaseRuntime(Protocol):
 
     @property
     def active(self) -> bool: ...
-
-    @property
-    def engine(self) -> Any: ...
-
-    @property
-    def sessions(self) -> Any: ...
 
     async def start(self) -> None: ...
 

@@ -37,7 +37,7 @@ SQLAlchemy is optional at package base level. This preserves the existing databa
 3. sets bounded pool defaults (`pool_size=5`, `max_overflow=5`, `pool_timeout=10s`, `pool_recycle=1800s`, asyncpg `timeout=5s`, `ssl=verify-full`, `pool_pre_ping=True`). TLS hostname and CA verification is on by default; local development can explicitly configure `disable` where appropriate. This setting is not a substitute for testing the server certificate/CA chain and should not be disabled in deployed environments.
 4. verifies the configured server with `SELECT 1` before declaring startup successful;
 5. disposes the engine during lifecycle shutdown, including cleanup after a failed or cancelled startup;
-6. exposes the engine/session factory to later infrastructure through the composed application bundle, without defining any product query or repository.
+6. keeps the engine and session factory inside the concrete infrastructure adapter; the application-facing `DatabaseRuntime` type exposes lifecycle only. Future data-access adapters must receive the session capability through the composition boundary, not through application intelligence.
 
 A configured database is a **mandatory lifecycle component**: connection failure fails application startup. When the feature is disabled (the default), no SQLAlchemy import, engine, connection attempt, database probe or PostgreSQL service is required. The optional connection is not yet included in readiness probes for runtime failures; a future feature that depends on persistence must define its request-time failure/readiness semantics before depending on it.
 
@@ -72,7 +72,7 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 | Stage | Responsibility intentionally not implemented here |
 |---|---|
 | 22 | Implemented in [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md): central Alembic revision stream, empty `waxprep` namespace, version tracking, explicit migration execution and documented downgrade/recovery boundaries |
-| 23 | Domain repositories/data access contracts and their concrete SQL implementations |
+| 23 | Implemented in [`DATA_ACCESS.md`](DATA_ACCESS.md): application/provider separation, consumer-owned persistence contracts, async session isolation and import enforcement; no product repositories or tables |
 | 24 | Transaction boundaries, concurrency/uniqueness contracts and retry/recovery proof |
 | 25 | Student identity, tenant/account ownership and authorization boundaries |
 | 26 | Data classification, retention/deletion, encryption, access controls and privacy operations |
