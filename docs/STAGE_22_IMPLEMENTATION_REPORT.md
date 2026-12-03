@@ -32,9 +32,13 @@ The full evidence and operating procedure are maintained in [`DATABASE_MIGRATION
 - Alembic revision graph inspection reports exactly one head, `22a000000000`.
 - Alembic offline SQL generation emitted only `public.alembic_version`, `CREATE SCHEMA waxprep`, and the base revision record; no product tables.
 - Workflow audit passed; dependency trust gate passed with zero vulnerabilities, blocking findings and review findings; Import Linter passed (11 kept, 0 broken).
-- Documentation check initially caught the new report missing from the index; the report is now indexed. Re-run the checker before submission.
+- Documentation integrity passed for 65 Markdown files; workflow audit passed; dependency trust gate passed with zero vulnerabilities, blocking findings and review findings; Import Linter passed (11 kept, 0 broken).
 
-The sandbox snapshot is an extracted GitHub tree without repository Git metadata and cannot provide PostgreSQL services. Therefore local full inventory/coverage evidence and live migration behavior are not claimed. The final acceptance evidence must be GitHub CI on the exact final PR head, including its PostgreSQL 18/19 integration job and independent CI acceptance.
+The full local repository coverage/inventory suite was not run: this execution environment does not include the `git` executable and does not provide PostgreSQL services. Therefore local full inventory/coverage evidence and live migration behavior are not claimed.
+
+Hosted CI initially caught three defects in successive attempts: a job-wide DB-enabled flag conflicted with WaxPrep's global settings import; the independent asyncpg lock-holder needed the standard PostgreSQL DSN rather than SQLAlchemy's dialect URL; and the migration test disposed async engines on a different event loop than the one that opened them, leaving sockets that pytest reports as unraisable. These were corrected respectively by keeping enablement scoped to child migration commands, normalizing the lock-holder DSN only, and creating/using/disposing each test engine within one loop.
+
+After those fixes, GitHub Actions run [47137019903](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/47137019903) passed all **19 jobs** at exact head `77148807573aef64616f3023e741d60cb5411835`, including the PostgreSQL 18/19 migration service job, the 100% coverage gate, and independent CI acceptance. This proves only the bounded CI-image migration checks described here, not production readiness or later product migrations. A final exact-head run remains required if this report changes.
 
 ## Explicit exclusions and operational limits
 
