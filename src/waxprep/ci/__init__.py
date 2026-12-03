@@ -44,6 +44,7 @@ from waxprep.ci.inventory import (
     build_report,
     classify,
     collect_tracked_files,
+    commit_tree_identity,
     current_commit,
     default_policy,
     default_registry,
@@ -91,6 +92,7 @@ __all__ = [
     "default_registry",
     "default_policy",
     "collect_tracked_files",
+    "commit_tree_identity",
     "current_commit",
     "detect_kind",
 ]

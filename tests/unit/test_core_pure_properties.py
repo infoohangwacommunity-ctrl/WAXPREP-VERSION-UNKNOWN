@@ -48,7 +48,7 @@ def test_keywords_are_lowercase_unique_and_meet_the_minimum_length(text: str, mi
 
 @given(TEXT, st.integers(min_value=1, max_value=10))
 def test_keywords_are_a_subset_of_the_alphanumeric_tokens(text: str, minimum: int) -> None:
-    tokens = {token.lower() for token in re.findall(r"[a-zA-Z0-9]+", text)}
+    tokens = set(re.findall(r"[a-z0-9]+", text.lower()))
     assert set(extract_keywords(text, min_length=minimum)) <= tokens
 
 

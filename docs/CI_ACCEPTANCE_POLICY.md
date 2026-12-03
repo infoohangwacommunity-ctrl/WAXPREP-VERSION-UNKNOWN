@@ -83,8 +83,10 @@ XML, SBOM and two exploration bundles, validated by content. Exploration records
 bind to the full source commit, exact workflow run/attempt, lane/policy version,
 registered engine and version, target inventory, runtime, configured budget and
 seed. Each run retains both the orchestration report and engine-native report;
-referenced corpora/finding inputs are copied into bounded artifacts and verified
-by path, size and SHA-256. Hashes prove byte identity, not truth of the underlying
+referenced corpora/finding inputs are copied once into bounded artifacts and
+verified by path, size and SHA-256. The source inventory identity is the
+immutable Git tree object ID and tracked-entry count for that commit, not the
+mutable checkout index. Hashes prove byte identity, not truth of the underlying
 measurement.
 
 The changed-code lane records the impact report, selected and non-selected
@@ -103,7 +105,9 @@ impact report's unexamined-module section; unknown paths or incomplete impact
 analysis reject acceptance.
 
 "Uploaded" is not "valid". The acceptance engine parses the XML and the SBOM and
-rejects empty, truncated or structurally wrong files.
+rejects empty, truncated or structurally wrong files. Coverage XML uploads use
+`if: always()` so a below-threshold pytest run still leaves its generated report
+available for diagnosis; this preserves evidence and does not pass the gate.
 
 ## 4a. Repository inventory (Phase 2)
 

@@ -487,6 +487,36 @@ def detect_kind(root: Path, relpath: str, mode: str) -> FileKind:
     return detect_kind_from_bytes(mode, prefix)
 
 
+def commit_tree_identity(root: Path, commit: str) -> tuple[int, str]:
+    """Return a commit's tracked-file count and immutable Git tree object ID.
+
+    Both values are read from the named commit, never the mutable index or
+    worktree, so separate CI checkouts of the same commit get identical identity.
+    """
+    try:
+        if len(commit) != 40 or any(char not in "0123456789abcdef" for char in commit):
+            raise ValueError("commit must be a full lowercase Git SHA-1")
+        tree = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", f"{commit}^{{tree}}"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=_GIT_TIMEOUT_SECONDS,
+        ).stdout.strip()
+        paths = subprocess.run(
+            ["git", "-C", str(root), "ls-tree", "-r", "--name-only", "-z", commit],
+            capture_output=True,
+            check=True,
+            timeout=_GIT_TIMEOUT_SECONDS,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError) as exc:
+        raise InventoryError(f"cannot determine committed tree identity: {exc}") from exc
+    if len(tree) != 40 or any(char not in "0123456789abcdef" for char in tree):
+        raise InventoryError("Git returned an invalid commit tree SHA")
+    entries = tuple(path for path in paths.split(b"\0") if path)
+    return len(entries), tree
+
+
 def collect_tracked_files(root: Path) -> tuple[tuple[str, str], ...]:
     """Return ``(relpath, git-mode)`` for every file tracked by Git.
 

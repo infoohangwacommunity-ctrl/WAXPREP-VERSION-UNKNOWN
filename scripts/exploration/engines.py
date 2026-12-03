@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from waxprep.ci.exploration_policy import ENGINE_VERSIONS, TARGET_CONTRACTS
+
 from .contract import (
     Capability,
     EngineSpec,
@@ -20,8 +22,8 @@ MUTATION_TAG = "mutation-testing"
 FUZZING_TAG = "coverage-guided-fuzzing"
 MUTMUT_NAME = "mutmut"
 ATHERIS_NAME = "atheris-libfuzzer"
-MUTMUT_VERSION = "3.10.0"
-ATHERIS_VERSION = "3.1.0"
+MUTMUT_VERSION = ENGINE_VERSIONS[MUTMUT_NAME]
+ATHERIS_VERSION = ENGINE_VERSIONS[ATHERIS_NAME]
 
 
 def _required_text(options: Mapping[str, object], name: str) -> str:
@@ -287,28 +289,14 @@ class AtherisEngine:
 
 def builtin_targets() -> tuple[ExplorationTarget, ...]:
     """The reviewed Phase 6/8 pilot targets, and no arbitrary application entrypoints."""
-    return (
+    return tuple(
         ExplorationTarget(
-            name="core-pure",
-            description="Focused mutation pilot for the pure core utilities module.",
-            capability_tags=frozenset({MUTATION_TAG}),
-            options={
-                "mutation_target": "src/waxprep/core/pure.py",
-                "tests": ["tests/unit/test_core_pure.py"],
-            },
-        ),
-        ExplorationTarget(
-            name="cron-parser",
-            description="Bounded Atheris exploration of the cron expression parser.",
-            capability_tags=frozenset({FUZZING_TAG}),
-            options={"atheris_target": "cron-parser"},
-        ),
-        ExplorationTarget(
-            name="contract-validation",
-            description="Bounded Atheris exploration of OperationResult JSON validation.",
-            capability_tags=frozenset({FUZZING_TAG}),
-            options={"atheris_target": "contract-validation"},
-        ),
+            name=name,
+            description=contract.description,
+            capability_tags=frozenset({contract.capability_tag}),
+            options=dict(contract.options),
+        )
+        for name, contract in TARGET_CONTRACTS.items()
     )
 
 

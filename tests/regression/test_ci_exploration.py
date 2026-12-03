@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,8 +12,20 @@ from typing import Any
 
 import pytest
 
-from scripts.exploration_ci import SUPPORTED_PAIRS, select_pairs
+from scripts.exploration_ci import SUPPORTED_PAIRS, _copy_campaign_files, select_pairs
 from waxprep.ci.evidence import EvidenceError, validate_exploration_envelope
+from waxprep.ci.exploration_policy import (
+    BUDGETS,
+    ENGINE_DISTRIBUTIONS,
+    ENGINE_TYPES,
+    ENGINE_VERSIONS,
+    TARGET_CONTRACTS,
+    expected_pairs,
+)
+from waxprep.ci.exploration_policy import (
+    SUPPORTED_PAIRS as POLICY_PAIRS,
+)
+from waxprep.ci.inventory import commit_tree_identity, current_commit
 
 pytestmark = pytest.mark.regression
 COMMIT = "a" * 40
@@ -29,7 +42,7 @@ def _catalog() -> dict[str, Any]:
         "targets": [
             {
                 "name": "core-pure",
-                "description": "Focused mutation target.",
+                "description": "Focused mutation pilot for the pure core utilities module.",
                 "capability_tags": ["mutation-testing"],
                 "options": {
                     "mutation_target": "src/waxprep/core/pure.py",
@@ -38,13 +51,13 @@ def _catalog() -> dict[str, Any]:
             },
             {
                 "name": "cron-parser",
-                "description": "Bounded cron parser fuzz target.",
+                "description": "Bounded Atheris exploration of the cron expression parser.",
                 "capability_tags": ["coverage-guided-fuzzing"],
                 "options": {"atheris_target": "cron-parser"},
             },
             {
                 "name": "contract-validation",
-                "description": "Bounded contract validation fuzz target.",
+                "description": "Bounded Atheris exploration of OperationResult JSON validation.",
                 "capability_tags": ["coverage-guided-fuzzing"],
                 "options": {"atheris_target": "contract-validation"},
             },
@@ -82,7 +95,7 @@ def _native(
             "campaign_timed_out": False,
         }
         return payload, outcomes
-    run_id = "waxprep-atheris-test-run"
+    run_id = f"waxprep-atheris-test-{target}"
     findings: list[dict[str, Any]] = []
     if finding:
         artifact = b"reproducible crash input"
@@ -93,6 +106,14 @@ def _native(
             "sha256": hashlib.sha256(artifact).hexdigest(),
             "artifact_bytes": artifact,
         })
+    corpus_bytes = b"seed corpus entry"
+    corpus = [
+        {
+            "name": "seed-test",
+            "size_bytes": len(corpus_bytes),
+            "sha256": hashlib.sha256(corpus_bytes).hexdigest(),
+        }
+    ]
     payload = {
         "schema_version": 1,
         "run_id": run_id,
@@ -107,7 +128,7 @@ def _native(
             "max_feature_count": 99,
         },
         "findings": [{k: v for k, v in row.items() if k != "artifact_bytes"} for row in findings],
-        "corpus": [],
+        "corpus": corpus,
     }
     summary = {
         "runs": 1234,
@@ -115,6 +136,7 @@ def _native(
         "max_feature_count": 99,
         "finding_count": len(findings),
     }
+    payload["_test_corpus_artifact"] = corpus_bytes.decode()
     if findings:
         payload["_test_artifact"] = findings[0]["artifact_bytes"].decode()
     return payload, summary
@@ -168,7 +190,9 @@ def _build_envelope(
         )
         status = "findings" if finding else "completed"
         now = datetime.now(UTC).isoformat()
-        native_value = {k: v for k, v in native.items() if k != "_test_artifact"}
+        native_value = {
+            k: v for k, v in native.items() if k not in {"_test_artifact", "_test_corpus_artifact"}
+        }
         engine_version = "3.10.0" if engine == "mutmut" else "3.1.0"
         process_code = 1 if (finding and engine == "atheris-libfuzzer") else 0
         engine_error = "reproducible finding requires review" if finding else None
@@ -220,17 +244,27 @@ def _build_envelope(
                 "size_bytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
             })
-        if engine == "atheris-libfuzzer" and finding:
+        if engine == "atheris-libfuzzer":
             native_run_id = str(native_value["run_id"])
-            finding_path = run_dir / native_run_id / "artifacts" / "crash-test"
-            finding_path.parent.mkdir(parents=True)
-            finding_path.write_text(native["_test_artifact"], encoding="utf-8")
-            data = finding_path.read_bytes()
+            corpus_path = run_dir / native_run_id / "corpus" / "seed-test"
+            corpus_path.parent.mkdir(parents=True)
+            corpus_path.write_text(native["_test_corpus_artifact"], encoding="utf-8")
+            data = corpus_path.read_bytes()
             artifacts.append({
-                "path": finding_path.relative_to(root).as_posix(),
+                "path": corpus_path.relative_to(root).as_posix(),
                 "size_bytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
             })
+            if finding:
+                finding_path = run_dir / native_run_id / "artifacts" / "crash-test"
+                finding_path.parent.mkdir(parents=True)
+                finding_path.write_text(native["_test_artifact"], encoding="utf-8")
+                data = finding_path.read_bytes()
+                artifacts.append({
+                    "path": finding_path.relative_to(root).as_posix(),
+                    "size_bytes": len(data),
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                })
         runs.append({
             "engine": engine,
             "target": target,
@@ -243,7 +277,7 @@ def _build_envelope(
         })
     catalog = _catalog()
     envelope = {
-        "schema_version": 1,
+        "schema_version": 2,
         "policy_version": 1,
         "lane": lane,
         "event_name": "pull_request",
@@ -253,7 +287,7 @@ def _build_envelope(
         "started_at": datetime.now(UTC).isoformat(),
         "finished_at": datetime.now(UTC).isoformat(),
         "duration_seconds": 0.0,
-        "inventory": {"tracked_files": 319, "sha256": "c" * 64},
+        "inventory": {"tracked_files": 319, "tree_sha": "c" * 40},
         "target_inventory": catalog,
         "target_inventory_sha256": hashlib.sha256(
             json.dumps(catalog, sort_keys=True, separators=(",", ":")).encode()
@@ -275,14 +309,64 @@ def _build_envelope(
     return envelope_path
 
 
-def _validate(path: Path, *, lane: str = "repository-wide") -> dict[str, Any]:
+def _validate(
+    path: Path,
+    *,
+    lane: str = "repository-wide",
+    repository_root: Path | None = None,
+) -> dict[str, Any]:
     return validate_exploration_envelope(
         path,
         expected_commit=COMMIT,
         expected_workflow_run_id=RUN_ID,
         expected_lane=lane,
         expected_base_commit=BASE,
+        repository_root=repository_root,
     )
+
+
+def test_versioned_policy_is_the_single_source_for_the_runner_catalog() -> None:
+    from pathlib import Path
+
+    from scripts.exploration_ci import make_builtin_registry
+
+    registry = make_builtin_registry(Path.cwd())
+    assert {
+        (engine.spec.name, engine.spec.version, engine.spec.engine_type)
+        for engine in registry.engines
+    } == {(name, ENGINE_VERSIONS[name], ENGINE_TYPES[name]) for name in ENGINE_VERSIONS}
+    assert {
+        target.name: {
+            "description": target.description,
+            "capability_tag": next(iter(target.capability_tags)),
+            "options": dict(target.options),
+        }
+        for target in registry.targets
+    } == {
+        name: {
+            "description": contract.description,
+            "capability_tag": contract.capability_tag,
+            "options": dict(contract.options),
+        }
+        for name, contract in TARGET_CONTRACTS.items()
+    }
+    assert set(POLICY_PAIRS) == set(SUPPORTED_PAIRS)
+    assert BUDGETS["changed-code"]["atheris-libfuzzer"] == 15
+    assert ENGINE_DISTRIBUTIONS == {"mutmut": "mutmut", "atheris-libfuzzer": "atheris"}
+
+
+def test_shared_policy_selects_expected_pairs_for_each_lane() -> None:
+    assert expected_pairs("repository-wide") == set(SUPPORTED_PAIRS)
+    assert expected_pairs("changed-code") == {("mutmut", "core-pure")}
+    assert expected_pairs(
+        "changed-code", {"waxprep.scheduling.recurrence", "waxprep.contracts.validation"}
+    ) == {
+        ("mutmut", "core-pure"),
+        ("atheris-libfuzzer", "cron-parser"),
+        ("atheris-libfuzzer", "contract-validation"),
+    }
+    with pytest.raises(ValueError, match="unknown exploration lane"):
+        expected_pairs("future-lane")
 
 
 def test_lane_selector_explicitly_accounts_for_each_registered_pair() -> None:
@@ -311,6 +395,89 @@ def test_complete_exploration_bundle_passes_independent_validation(
     assert result["artifact_count"] >= 4
 
 
+def _git(root: Path, *arguments: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(root), *arguments],
+        check=True,
+        capture_output=True,
+    )
+
+
+def _make_source_repo(root: Path) -> Path:
+    root.mkdir()
+    _git(root, "init", "-q")
+    _git(root, "config", "user.email", "ci@example.invalid")
+    _git(root, "config", "user.name", "CI test")
+    (root / "source.txt").write_text("committed content\\n", encoding="utf-8")
+    _git(root, "add", "source.txt")
+    _git(root, "commit", "-q", "-m", "source")
+    return root
+
+
+def test_source_inventory_validates_same_commit_in_independent_checkout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = _make_source_repo(tmp_path / "source")
+    commit = current_commit(source)
+    monkeypatch.setitem(globals(), "COMMIT", commit)
+    bundle = _build_envelope(tmp_path / "bundle")
+    inventory = json.loads(bundle.read_text(encoding="utf-8"))["inventory"]
+    count, tree_sha = commit_tree_identity(source, commit)
+    inventory.update(tracked_files=count, tree_sha=tree_sha)
+    envelope = json.loads(bundle.read_text(encoding="utf-8"))
+    envelope["inventory"] = inventory
+    bundle.write_text(json.dumps(envelope), encoding="utf-8")
+
+    clone = tmp_path / "clone"
+    subprocess.run(
+        ["git", "clone", "--quiet", "--no-hardlinks", str(source), str(clone)],
+        check=True,
+        capture_output=True,
+    )
+
+    assert _validate(bundle, repository_root=clone)["inventory"] == inventory
+
+
+def test_source_inventory_rejects_tree_mismatch_for_the_same_commit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = _make_source_repo(tmp_path / "source")
+    commit = current_commit(source)
+    monkeypatch.setitem(globals(), "COMMIT", commit)
+    bundle = _build_envelope(tmp_path / "bundle")
+    envelope = json.loads(bundle.read_text(encoding="utf-8"))
+    count, tree_sha = commit_tree_identity(source, commit)
+    envelope["inventory"] = {"tracked_files": count, "tree_sha": tree_sha}
+    bundle.write_text(json.dumps(envelope), encoding="utf-8")
+
+    (source / "extra.txt").write_text("an uncommitted addition\\n", encoding="utf-8")
+    _git(source, "add", "extra.txt")
+    _git(source, "commit", "-q", "-m", "add tracked file")
+    with pytest.raises(EvidenceError, match="different commit"):
+        _validate(bundle, repository_root=source)
+
+
+def test_source_inventory_rejects_wrong_tree_sha_even_with_correct_head(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = _make_source_repo(tmp_path / "source")
+    commit = current_commit(source)
+    monkeypatch.setitem(globals(), "COMMIT", commit)
+    bundle = _build_envelope(tmp_path / "bundle")
+    envelope = json.loads(bundle.read_text(encoding="utf-8"))
+    count, tree_sha = commit_tree_identity(source, commit)
+    envelope["inventory"] = {"tracked_files": count, "tree_sha": tree_sha}
+    bundle.write_text(json.dumps(envelope), encoding="utf-8")
+
+    envelope["inventory"]["tree_sha"] = "0" * 40
+    bundle.write_text(json.dumps(envelope), encoding="utf-8")
+    with pytest.raises(EvidenceError, match="does not match the assessed commit tree"):
+        _validate(bundle, repository_root=source)
+
+
 def test_mutation_survivor_is_valid_evidence_but_is_reported_as_finding(tmp_path: Path) -> None:
     envelope = _build_envelope(
         tmp_path / "finding", lane="repository-wide", finding_pair=("mutmut", "core-pure")
@@ -334,7 +501,7 @@ def test_fuzz_crash_is_preserved_and_verified_as_a_finding(tmp_path: Path) -> No
         if item["engine"] == "atheris-libfuzzer" and item["target"] == "cron-parser"
     )
     assert fuzz["status"] == "findings"
-    assert result["artifact_count"] == 7
+    assert result["artifact_count"] == 9
 
 
 @pytest.mark.parametrize(
@@ -345,7 +512,7 @@ def test_fuzz_crash_is_preserved_and_verified_as_a_finding(tmp_path: Path) -> No
         (lambda payload: payload.update(policy_version=99), "policy version"),
         (lambda payload: payload.update(target_decisions=[]), "pair decisions"),
         (
-            lambda payload: payload.update(inventory={"tracked_files": 0, "sha256": "c" * 64}),
+            lambda payload: payload.update(inventory={"tracked_files": 0, "tree_sha": "c" * 40}),
             "inventory",
         ),
     ],
@@ -357,6 +524,141 @@ def test_rejects_stale_or_malformed_envelope(tmp_path: Path, mutation: Any, mess
     envelope_path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(EvidenceError, match=message):
         _validate(envelope_path)
+
+
+def test_recursive_campaign_copy_preserves_corpus_once_with_integrity_metadata(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "campaign"
+    corpus = source / "native-run" / "corpus" / "input-0001"
+    corpus.parent.mkdir(parents=True)
+    corpus.write_bytes(b"seed-corpus-entry")
+    destination = tmp_path / "bundle" / "run"
+    destination.mkdir(parents=True)
+
+    records = _copy_campaign_files(source, destination, artifact_root=tmp_path / "bundle")
+
+    matching = [item for item in records if item["path"].endswith("/corpus/input-0001")]
+    assert len(matching) == 1
+    assert matching[0]["size_bytes"] == len(b"seed-corpus-entry")
+    assert matching[0]["sha256"] == hashlib.sha256(b"seed-corpus-entry").hexdigest()
+    assert (destination / "native-run/corpus/input-0001").read_bytes() == b"seed-corpus-entry"
+
+
+def _tamper_result(
+    envelope: dict[str, Any],
+    *,
+    engine: str,
+    target: str,
+    change: str,
+) -> None:
+    run = next(
+        item for item in envelope["runs"] if item["engine"] == engine and item["target"] == target
+    )
+    orchestration = run["orchestration"]
+    result = orchestration["results"][0]
+    native = result["engine_evidence"]["report"]
+    if change == "plan-engine":
+        orchestration["plan"][0]["engine"] = "unknown-engine"
+    elif change == "plan-unsupported":
+        orchestration["plan"][0]["supported"] = False
+    elif change == "status-mismatch":
+        orchestration["status"] = "failed"
+    elif change == "result-schema":
+        result["schema_version"] = 2
+    elif change == "result-engine":
+        result["engine"]["version"] = "0.0.0"
+    elif change == "result-commit":
+        result["source_commit"] = "d" * 40
+    elif change == "success-exit":
+        result["process_exit_code"] = 1
+    elif change == "missing-summary":
+        result.pop("summary")
+    elif change == "missing-native":
+        result.pop("engine_evidence")
+    elif change == "mutmut-version":
+        native["tool"]["version"] = "0.0.0"
+    elif change == "mutmut-incomplete":
+        native["campaign_status"] = "interrupted"
+    elif change == "mutmut-source":
+        native["source"]["commit"] = "d" * 40
+    elif change == "mutmut-denominator":
+        native["outcomes"]["killed"] += 1
+    elif change == "mutmut-outcome":
+        native["mutants"][0]["outcome"] = "survived"
+    elif change == "mutmut-survivor-status":
+        native["outcomes"]["survived"] = 1
+        native["mutants"].append({"id": "mutant-survived", "exit_code": 0, "outcome": "survived"})
+    elif change == "mutmut-budget":
+        native["limits"]["timeout_seconds"] = 30
+    elif change == "atheris-version":
+        native["engine"]["version"] = "0.0.0"
+    elif change == "atheris-budget":
+        native["limits"]["campaign_seconds"] = 1
+    elif change == "atheris-runs":
+        native["coverage_progress"]["total_runs_reported"] = 0
+    elif change == "atheris-summary":
+        result["summary"]["runs"] += 1
+    elif change == "atheris-finding-kind":
+        finding = {"name": "bad-input", "kind": "unknown", "size_bytes": 1, "sha256": "a" * 64}
+        native["findings"] = [finding]
+        native["campaign_status"] = "findings"
+        result["status"] = orchestration["status"] = "findings"
+        result["error"] = "reproducible finding requires review"
+        result["process_exit_code"] = 1
+        result["summary"]["finding_count"] = 1
+    elif change == "atheris-finding-hash":
+        native["findings"] = [
+            {"name": "bad-input", "kind": "crash", "size_bytes": 1, "sha256": "not-a-hash"}
+        ]
+        native["campaign_status"] = "findings"
+        result["status"] = orchestration["status"] = "findings"
+        result["error"] = "reproducible finding requires review"
+        result["process_exit_code"] = 1
+        result["summary"]["finding_count"] = 1
+    else:
+        raise AssertionError(f"unhandled tamper case: {change}")
+
+
+def test_native_engine_evidence_rejects_inconsistent_reports(
+    tmp_path: Path,
+) -> None:
+    cases = [
+        ("mutmut", "core-pure", "plan-engine", "plan does not match"),
+        ("mutmut", "core-pure", "plan-unsupported", "plan does not match"),
+        ("mutmut", "core-pure", "status-mismatch", "statuses conflict"),
+        ("mutmut", "core-pure", "result-schema", "did not complete successfully"),
+        ("mutmut", "core-pure", "result-engine", "identity/version"),
+        ("mutmut", "core-pure", "result-commit", "another target or commit"),
+        ("mutmut", "core-pure", "success-exit", "contradicts its successful status"),
+        ("mutmut", "core-pure", "missing-summary", "common summary"),
+        ("mutmut", "core-pure", "missing-native", "missing native engine evidence"),
+        ("mutmut", "core-pure", "mutmut-version", "pinned engine version"),
+        ("mutmut", "core-pure", "mutmut-incomplete", "not a completed campaign"),
+        ("mutmut", "core-pure", "mutmut-source", "another commit or source target"),
+        ("mutmut", "core-pure", "mutmut-denominator", "inconsistent mutant denominator"),
+        ("mutmut", "core-pure", "mutmut-outcome", "contradicts its raw exit code"),
+        ("mutmut", "core-pure", "mutmut-survivor-status", "contradicts its survivor count"),
+        ("mutmut", "core-pure", "mutmut-budget", "configured mutation budget"),
+        ("atheris-libfuzzer", "cron-parser", "atheris-version", "pinned engine version"),
+        ("atheris-libfuzzer", "cron-parser", "atheris-budget", "configured fuzz budget"),
+        ("atheris-libfuzzer", "cron-parser", "atheris-runs", "invalid Atheris execution count"),
+        (
+            "atheris-libfuzzer",
+            "cron-parser",
+            "atheris-summary",
+            "summary contradicts native progress",
+        ),
+        ("atheris-libfuzzer", "cron-parser", "atheris-finding-kind", "unknown artifact kind"),
+        ("atheris-libfuzzer", "cron-parser", "atheris-finding-hash", "invalid artifact hash"),
+    ]
+    for engine, target, change, expected_message in cases:
+        envelope_path = _build_envelope(tmp_path / change / f"{engine}-{target}")
+        envelope = json.loads(envelope_path.read_text(encoding="utf-8"))
+        _tamper_result(envelope, engine=engine, target=target, change=change)
+        envelope_path.write_text(json.dumps(envelope), encoding="utf-8")
+        with pytest.raises(EvidenceError, match=expected_message):
+            _validate(envelope_path)
 
 
 def test_rejects_artifact_path_traversal_before_reading(tmp_path: Path) -> None:

@@ -23,16 +23,15 @@ from scripts.exploration.orchestrator import (
     current_commit,
     make_builtin_registry,
 )
+from waxprep.ci.exploration_policy import (
+    BUDGETS,
+    EXPLORATION_POLICY_VERSION,
+    SUPPORTED_PAIRS,
+    expected_pairs,
+)
 from waxprep.ci.impact import ImpactReport, build_impact_report
 
-POLICY_VERSION = 1
-SUPPORTED_PAIRS = (
-    ("mutmut", "core-pure"),
-    ("atheris-libfuzzer", "contract-validation"),
-    ("atheris-libfuzzer", "cron-parser"),
-)
-REPOSITORY_BUDGETS = {"mutmut": 180, "atheris-libfuzzer": 30}
-CHANGED_BUDGETS = {"mutmut": 180, "atheris-libfuzzer": 15}
+POLICY_VERSION = EXPLORATION_POLICY_VERSION
 MAX_TOTAL_ARTIFACT_BYTES = 64 * 1024 * 1024
 
 
@@ -50,11 +49,11 @@ def _git(root: Path, *arguments: str) -> bytes:
     return completed.stdout
 
 
-def _source_inventory(root: Path) -> tuple[int, str]:
-    """Hash Git's staged tree inventory after the orchestrator requires a clean tree."""
-    raw = _git(root, "ls-files", "--stage", "-z")
-    entries = tuple(sorted(part for part in raw.split(b"\0") if part))
-    return len(entries), hashlib.sha256(b"\0".join(entries)).hexdigest()
+def _source_inventory(root: Path, commit: str) -> tuple[int, str]:
+    """Return the committed tree's file count and immutable Git tree object ID."""
+    from waxprep.ci.inventory import commit_tree_identity
+
+    return commit_tree_identity(root, commit)
 
 
 def _target_inventory(registry: Any) -> tuple[dict[str, Any], str]:
@@ -89,40 +88,35 @@ def select_pairs(lane: str, impact: ImpactReport | None) -> tuple[dict[str, Any]
     """Select registered engine/target pairs and explain every selection decision."""
     if lane not in {"changed-code", "repository-wide"}:
         raise ValueError(f"unknown exploration lane {lane!r}")
-    selected: dict[tuple[str, str], str] = {}
-    if lane == "repository-wide":
-        selected = {pair: "required repository-wide baseline campaign" for pair in SUPPORTED_PAIRS}
-    else:
+    modules: set[str] = set()
+    if lane == "changed-code":
         if impact is None:
             raise ValueError("changed-code lane requires a complete impact report")
         modules = _module_set(impact)
-        # A required, stable mutation sentinel ensures the lane never becomes a
-        # zero-target pass when the diff contains only docs or unsupported areas.
-        selected[("mutmut", "core-pure")] = (
-            "affected core.pure module"
-            if "waxprep.core.pure" in modules
-            else "required baseline sentinel; no other registered target matches this diff"
-        )
-        if "waxprep.scheduling.recurrence" in modules:
-            selected[("atheris-libfuzzer", "cron-parser")] = (
-                "changed or reverse-dependent module waxprep.scheduling.recurrence"
+    selected_pairs = expected_pairs(lane, modules)
+    selected: dict[tuple[str, str], str] = {}
+    for pair in selected_pairs:
+        engine, target = pair
+        if lane == "repository-wide":
+            reason = "required repository-wide baseline campaign"
+        elif target == "core-pure":
+            reason = (
+                "affected core.pure module"
+                if "waxprep.core.pure" in modules
+                else "required baseline sentinel; no other registered target matches this diff"
             )
-        if modules.intersection({
-            "waxprep.contracts.validation",
-            "waxprep.contracts.models.result",
-        }):
-            selected[("atheris-libfuzzer", "contract-validation")] = (
-                "changed or reverse-dependent contract validation boundary"
-            )
+        elif target == "cron-parser":
+            reason = "changed or reverse-dependent module waxprep.scheduling.recurrence"
+        else:
+            reason = "changed or reverse-dependent contract validation boundary"
+        selected[pair] = reason
     return tuple(
         {
             "engine": engine,
             "target": target,
             "selected": (engine, target) in selected,
             "reason": selected.get((engine, target), "not selected by the declared lane policy"),
-            "budget_seconds": (
-                REPOSITORY_BUDGETS if lane == "repository-wide" else CHANGED_BUDGETS
-            )[engine],
+            "budget_seconds": BUDGETS[lane][engine],
         }
         for engine, target in SUPPORTED_PAIRS
     )
@@ -206,7 +200,7 @@ def run_lane(
     if not selected:
         raise ValueError("policy selected zero targets; refusing to create a false-complete report")
     orchestrator = ExplorationOrchestrator(repository=root, registry=registry)
-    inventory_count, inventory_digest = _source_inventory(root)
+    inventory_count, inventory_tree = _source_inventory(root, commit)
     if inventory_count < 1:
         raise ValueError("source inventory is empty")
     files: list[dict[str, Any]] = []
@@ -232,13 +226,11 @@ def run_lane(
             raise ValueError("single-pair orchestration returned an unexpected result count")
         result = report_dict["results"][0]
         raw_report_path = result.get("report_path")
-        native_payload: dict[str, Any] | None = None
         if isinstance(raw_report_path, str):
             raw_path = Path(raw_report_path).resolve(strict=True)
             native_payload_value = json.loads(raw_path.read_text(encoding="utf-8"))
             if not isinstance(native_payload_value, dict):
                 raise ValueError(f"{engine}/{target} native report is not a JSON object")
-            native_payload = native_payload_value
             raw_destination = temporary_directory / "native.json"
             raw_destination.write_bytes(raw_path.read_bytes())
         else:
@@ -254,21 +246,8 @@ def run_lane(
         copied_files = _copy_campaign_files(
             temporary_directory, artifact_run_path, artifact_root=destination
         )
-        native_run_id = native_payload.get("run_id") if native_payload is not None else None
-        if (
-            isinstance(native_run_id, str)
-            and engine == "atheris-libfuzzer"
-            and raw_path is not None
-        ):
-            auxiliary = raw_path.parent / native_run_id
-            if auxiliary.is_dir():
-                copied_files.extend(
-                    _copy_campaign_files(
-                        auxiliary,
-                        artifact_run_path / native_run_id,
-                        artifact_root=destination,
-                    )
-                )
+        # The campaign directory already contains Atheris's run-id corpus and
+        # finding artifacts, so the recursive copy above is their single copy.
         for record in copied_files:
             if record["path"] in {entry["path"] for entry in files}:
                 raise ValueError(f"duplicate artifact path {record['path']!r}")
@@ -295,7 +274,7 @@ def run_lane(
     finished_at = datetime.now(UTC).isoformat()
     target_catalog, target_catalog_digest = _target_inventory(registry)
     envelope: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "policy_version": POLICY_VERSION,
         "lane": lane,
         "event_name": event_name,
@@ -307,7 +286,7 @@ def run_lane(
         "duration_seconds": round(
             (_parse_timestamp(finished_at) - _parse_timestamp(started_at)).total_seconds(), 3
         ),
-        "inventory": {"tracked_files": inventory_count, "sha256": inventory_digest},
+        "inventory": {"tracked_files": inventory_count, "tree_sha": inventory_tree},
         "target_inventory": target_catalog,
         "target_inventory_sha256": target_catalog_digest,
         "runtime": {

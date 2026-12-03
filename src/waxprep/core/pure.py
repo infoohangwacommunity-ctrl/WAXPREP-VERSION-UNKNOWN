@@ -52,7 +52,7 @@ def extract_keywords(text: str, min_length: int = 3) -> list[str]:
     Returns unique alphanumeric tokens that might be meaningful.
 
     LIMITATIONS:
-    - ASCII-only regex ([a-zA-Z0-9]+) excludes many non-Latin scripts
+    - ASCII-only regex ([a-z0-9]+) excludes many non-Latin scripts
     - Includes numeric-only tokens (e.g., "123")
     - Not suitable as a universal student-language understanding mechanism
     """
@@ -60,7 +60,7 @@ def extract_keywords(text: str, min_length: int = 3) -> list[str]:
         return []
 
     # Split on non-alphanumeric
-    words = re.findall(r"[a-zA-Z0-9]+", text.lower())
+    words = re.findall(r"[a-z0-9]+", text.lower())
 
     # Filter by length and return unique
     keywords: set[str] = set()

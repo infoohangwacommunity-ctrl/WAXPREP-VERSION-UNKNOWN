@@ -24,6 +24,20 @@ from typing import Any
 from xml.etree import ElementTree
 
 from waxprep.ci.acceptance import CheckClass, ExecutionPhase, JobRecord, Status
+from waxprep.ci.exploration_policy import (
+    BUDGETS,
+    ENGINE_DISTRIBUTIONS,
+    ENGINE_TYPES,
+    ENGINE_VERSIONS,
+    EXPLORATION_POLICY_VERSION,
+    EXPLORATION_SCHEMA_VERSION,
+    SUPPORTED_PAIRS,
+    TARGET_CONTRACTS,
+)
+from waxprep.ci.exploration_policy import (
+    expected_pairs as policy_expected_pairs,
+)
+from waxprep.ci.inventory import InventoryError, commit_tree_identity
 
 EVIDENCE_SUFFIX = ".json"
 COVERAGE_ROOT_TAG = "coverage"
@@ -397,23 +411,15 @@ def validate_sbom_json(path: Path) -> None:
         )
 
 
-EXPLORATION_SCHEMA_VERSION = 1
-EXPLORATION_POLICY_VERSION = 1
 EXPLORATION_MAX_ENVELOPE_BYTES = 16 * 1024 * 1024
 EXPLORATION_MAX_FILE_BYTES = 16 * 1024 * 1024
 EXPLORATION_MAX_TOTAL_BYTES = 128 * 1024 * 1024
 EXPLORATION_MAX_FILES = 8192
-EXPLORATION_SUPPORTED_PAIRS = (
-    ("mutmut", "core-pure"),
-    ("atheris-libfuzzer", "contract-validation"),
-    ("atheris-libfuzzer", "cron-parser"),
-)
-EXPLORATION_VERSIONS = {"mutmut": "3.10.0", "atheris-libfuzzer": "3.1.0"}
-EXPLORATION_BUDGETS = {
-    "changed-code": {"mutmut": 180, "atheris-libfuzzer": 15},
-    "repository-wide": {"mutmut": 180, "atheris-libfuzzer": 30},
-}
+EXPLORATION_SUPPORTED_PAIRS = SUPPORTED_PAIRS
+EXPLORATION_VERSIONS = ENGINE_VERSIONS
+EXPLORATION_BUDGETS = BUDGETS
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+_GIT_TREE_SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 
 
 def _exploration_sha(value: object, label: str) -> str:
@@ -514,12 +520,7 @@ def _expected_exploration_pairs(lane: str, impact: object) -> set[tuple[str, str
         if not isinstance(values, list) or any(not isinstance(item, str) for item in values):
             raise EvidenceError(f"changed-code impact has invalid {field_name}")
         modules.update(values)
-    selected = {("mutmut", "core-pure")}
-    if "waxprep.scheduling.recurrence" in modules:
-        selected.add(("atheris-libfuzzer", "cron-parser"))
-    if modules.intersection({"waxprep.contracts.validation", "waxprep.contracts.models.result"}):
-        selected.add(("atheris-libfuzzer", "contract-validation"))
-    return selected
+    return policy_expected_pairs(lane, modules)
 
 
 def _validate_native_exploration_result(
@@ -859,10 +860,10 @@ def validate_exploration_envelope(
         < 1
     ):
         raise EvidenceError("exploration evidence has an empty source inventory")
-    if not isinstance(inventory.get("sha256"), str) or not _SHA256_PATTERN.fullmatch(
-        inventory["sha256"]
+    if not isinstance(inventory.get("tree_sha"), str) or not _GIT_TREE_SHA_PATTERN.fullmatch(
+        inventory["tree_sha"]
     ):
-        raise EvidenceError("exploration evidence has an invalid source inventory digest")
+        raise EvidenceError("exploration evidence has an invalid source inventory tree SHA")
     if not isinstance(
         envelope.get("target_inventory_sha256"), str
     ) or not _SHA256_PATTERN.fullmatch(envelope["target_inventory_sha256"]):
@@ -877,23 +878,21 @@ def validate_exploration_envelope(
                 text=True,
                 timeout=30,
             ).stdout.strip()
-            tracked_index = subprocess.run(
-                ["git", "-C", str(resolved_root), "ls-files", "--stage", "-z"],
-                check=True,
-                capture_output=True,
-                timeout=30,
-            ).stdout
-        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            actual_count, actual_tree = commit_tree_identity(resolved_root, expected_commit)
+        except (
+            OSError,
+            subprocess.CalledProcessError,
+            subprocess.TimeoutExpired,
+            InventoryError,
+        ) as exc:
             raise EvidenceError(f"cannot verify exploration source inventory: {exc}") from exc
-        entries = tuple(sorted(part for part in tracked_index.split(b"\\0") if part))
-        actual_inventory_digest = hashlib.sha256(b"\\0".join(entries)).hexdigest()
-        if (
-            actual_commit != expected_commit
-            or actual_inventory_digest != inventory["sha256"]
-            or len(entries) != inventory["tracked_files"]
-        ):
+        if actual_commit != expected_commit:
+            raise EvidenceError("exploration source inventory checkout has a different commit")
+        if actual_tree != inventory["tree_sha"] or actual_count != inventory["tracked_files"]:
             raise EvidenceError(
-                "exploration source inventory does not match the checked-out commit"
+                "exploration source inventory does not match the assessed commit tree "
+                f"(expected tree {inventory['tree_sha']} with {inventory['tracked_files']} files; "
+                f"checked-out tree is {actual_tree} with {actual_count} files)"
             )
     catalog = envelope.get("target_inventory")
     if (
@@ -911,8 +910,7 @@ def validate_exploration_envelope(
         if isinstance(item, dict)
     }
     if engine_catalog != {
-        ("mutmut", "3.10.0", "mutation-testing"),
-        ("atheris-libfuzzer", "3.1.0", "coverage-guided-fuzzing"),
+        (name, version, ENGINE_TYPES[name]) for name, version in ENGINE_VERSIONS.items()
     }:
         raise EvidenceError(
             "exploration target inventory does not match registered engine identities"
@@ -920,35 +918,18 @@ def validate_exploration_envelope(
     target_catalog = {
         item.get("name"): item for item in catalog["targets"] if isinstance(item, dict)
     }
-    if len(target_catalog) != 3 or set(target_catalog) != {
-        "core-pure",
-        "cron-parser",
-        "contract-validation",
-    }:
+    if len(target_catalog) != len(TARGET_CONTRACTS) or set(target_catalog) != set(TARGET_CONTRACTS):
         raise EvidenceError(
             "exploration target inventory does not match the reviewed target catalog"
         )
-    target_contracts = {
-        "core-pure": (
-            "mutation-testing",
-            {
-                "mutation_target": "src/waxprep/core/pure.py",
-                "tests": ["tests/unit/test_core_pure.py"],
-            },
-        ),
-        "cron-parser": ("coverage-guided-fuzzing", {"atheris_target": "cron-parser"}),
-        "contract-validation": (
-            "coverage-guided-fuzzing",
-            {"atheris_target": "contract-validation"},
-        ),
-    }
-    for name, (capability, options) in target_contracts.items():
+    for name, contract in TARGET_CONTRACTS.items():
         target_record = target_catalog[name]
         if (
             not isinstance(target_record.get("description"), str)
             or not target_record["description"].strip()
-            or target_record.get("capability_tags") != [capability]
-            or target_record.get("options") != options
+            or target_record.get("capability_tags") != [contract.capability_tag]
+            or target_record.get("description") != contract.description
+            or target_record.get("options") != dict(contract.options)
         ):
             raise EvidenceError(f"exploration target {name!r} differs from its reviewed contract")
     runtime = envelope.get("runtime")
@@ -962,7 +943,7 @@ def validate_exploration_envelope(
     if not isinstance(distributions, dict):
         raise EvidenceError("exploration evidence has no engine distribution inventory")
     for selected_engine in EXPLORATION_VERSIONS:
-        distribution = "atheris" if selected_engine == "atheris-libfuzzer" else "mutmut"
+        distribution = ENGINE_DISTRIBUTIONS[selected_engine]
         if distributions.get(distribution) != EXPLORATION_VERSIONS[selected_engine]:
             raise EvidenceError(f"exploration runtime does not contain pinned {distribution}")
     impact = envelope.get("impact")

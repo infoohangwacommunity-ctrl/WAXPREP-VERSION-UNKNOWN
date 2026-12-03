@@ -107,7 +107,9 @@ ran is never described as a tool that passed.
 2. Open that job's log. Blocking static checks abort on the first failing
    command because they run under `set -euo pipefail`.
 3. For coverage, read the `coverage-report` artifact and the
-   `--cov-report=term-missing` output. The measured scope is `waxprep` minus
+   `--cov-report=term-missing` output. The artifact upload runs even when the
+   threshold command fails, so diagnosis should not lose the generated XML. The
+   measured scope is `waxprep` minus
    `waxprep/detector/quality_gate.py` (documented exclusion); 100% means 100% of
    that scope, not of every file in the repository.
 4. For supply-chain, read the `supply-chain-evidence` artifact. A policy failure

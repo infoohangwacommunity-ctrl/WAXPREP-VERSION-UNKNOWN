@@ -358,6 +358,12 @@ def test_report_artifact_from_an_unexpected_job_is_reported(tmp_path: Path) -> N
     )
 
 
+def test_coverage_report_upload_runs_even_when_the_coverage_gate_fails() -> None:
+    step = step_containing(workflow_document(), "coverage-gate", "coverage-report")
+
+    assert step.get("if") == "always()"
+
+
 def test_acceptance_without_a_coverage_argument_is_reported(tmp_path: Path) -> None:
     def mutate(document: dict[str, Any]) -> None:
         replace_run(document, "ci-acceptance", "--coverage reports/coverage.xml", "")

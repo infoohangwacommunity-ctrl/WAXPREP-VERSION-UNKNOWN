@@ -22,6 +22,7 @@ from waxprep.ci.inventory import (
     build_report,
     classify,
     collect_tracked_files,
+    commit_tree_identity,
     current_commit,
     default_policy,
     default_registry,
@@ -210,6 +211,53 @@ def test_collect_tracked_files_and_commit(tmp_path: Path) -> None:
     assert len(commit) == 40
 
 
+def test_commit_tree_identity_is_stable_across_checkouts_and_ignores_staging(
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path, {"a.py": "x = 1\\n", "docs/b.md": "# b\\n"})
+    commit = current_commit(root)
+    count, tree = commit_tree_identity(root, commit)
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", str(root), str(clone))
+
+    assert commit_tree_identity(clone, commit) == (count, tree)
+
+    (root / "staged.py").write_text("y = 2\\n", encoding="utf-8")
+    _git(root, "add", "staged.py")
+    assert commit_tree_identity(root, commit) == (count, tree)
+
+
+def test_commit_tree_identity_changes_for_committed_additions_and_deletions(
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path, {"a.py": "x = 1\\n"})
+    initial_commit = current_commit(root)
+    initial = commit_tree_identity(root, initial_commit)
+
+    (root / "b.py").write_text("y = 2\\n", encoding="utf-8")
+    _git(root, "add", "b.py")
+    _git(root, "commit", "-q", "-m", "add tracked file")
+    added_commit = current_commit(root)
+    added = commit_tree_identity(root, added_commit)
+    assert added[0] == initial[0] + 1
+    assert added[1] != initial[1]
+
+    _git(root, "rm", "-q", "a.py")
+    _git(root, "commit", "-q", "-m", "remove tracked file")
+    removed = commit_tree_identity(root, current_commit(root))
+    assert removed[0] == initial[0]
+    assert removed[1] != added[1]
+
+
+def test_commit_tree_identity_rejects_invalid_commit_and_missing_repository(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(InventoryError, match="full lowercase Git SHA-1"):
+        commit_tree_identity(tmp_path, "not-a-sha")
+    with pytest.raises(InventoryError, match="cannot determine committed tree identity"):
+        commit_tree_identity(tmp_path, "a" * 40)
+
+
 def test_collect_tracked_files_outside_a_repo_raises(tmp_path: Path) -> None:
     with pytest.raises(InventoryError, match="cannot enumerate"):
         collect_tracked_files(tmp_path)
@@ -381,7 +429,7 @@ def test_git_calls_are_given_an_explicit_timeout() -> None:
     # (index lock, network filesystem, hook) blocks acceptance indefinitely.
     source = inspect.getsource(inventory_module)
     calls = [chunk for chunk in source.split("subprocess.run(") if chunk.strip()]
-    assert len(calls) == 3  # module docstring, collect_tracked_files, current_commit
+    assert len(calls) == 5  # committed tree identity, tracked files and current commit
     for chunk in calls[1:]:
         assert "timeout=_GIT_TIMEOUT_SECONDS" in chunk, "a git subprocess call has no timeout"
 
