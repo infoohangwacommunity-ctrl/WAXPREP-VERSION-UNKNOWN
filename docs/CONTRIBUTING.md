@@ -73,7 +73,8 @@ make check
 
 `make check` runs: ruff lint, ruff format check, mypy (strict), Import Linter,
 contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit,
-tests, and coverage with `fail_under = 100` for both line and branch coverage.
+local Markdown-link and documentation-index check, repository inventory, tests,
+and coverage with `fail_under = 100` for both line and branch coverage.
 
 Individual targets, if you want to iterate faster:
 
@@ -83,11 +84,12 @@ make format        # ruff format --check
 make type          # mypy src/
 make import-linter # architecture contracts
 make contracts     # schema + compatibility
+make docs-check    # Markdown links + complete docs index
 make test          # full suite
 make coverage      # suite with coverage gate
 ```
 
-`just check` runs the same things as `make check`.
+`just check` and `make check` include the same blocking checks, including `docs-check`.
 
 **`make check` is not identical to CI.** CI additionally runs a smoke test,
 generates evidence artefacts and makes an acceptance decision bound to the exact
@@ -142,7 +144,7 @@ so a change to it is reviewable. `CI Acceptance — Independent Evidence
 Verification` is a required check; force-pushes and deletion are blocked; there
 is no required reviewer (solo maintainer) and `enforce_admins` is off (escape
 hatch). The full explanation, including how to push if you are blocked, is in
-the [README](../README.md#branch-protection-on-main).
+[`docs/CI_OPERATIONS.md`](CI_OPERATIONS.md#9-required-checks-in-branch-protection).
 
 ```bash
 # Does live GitHub match the committed policy? Exits 1 and prints DRIFT lines.

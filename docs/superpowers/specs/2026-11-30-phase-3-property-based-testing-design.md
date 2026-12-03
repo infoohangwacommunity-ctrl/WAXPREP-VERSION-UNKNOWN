@@ -1,8 +1,8 @@
 # Phase 3 — Property-Based Testing Expansion (design)
 
 **Date:** 2026-11-30
-**Status:** Draft — awaiting approval
-**Scope:** `the task` §7.1 / §16 Phase 3. Narrow by intent: improve the
+**Status:** Historical design — Phase 3 was implemented and merged in PR #22.
+**Scope:** Phase 3 property-based testing expansion. This design records the approved implementation intent; the test suite and current CI policy describe what is actually enforced. Narrow by intent: improve the
 Hypothesis foundation that already exists; add no new framework.
 
 ## Intent and why

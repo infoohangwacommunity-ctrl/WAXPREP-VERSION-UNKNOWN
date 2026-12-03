@@ -1,5 +1,5 @@
 """
-Adapters - Stage 02
+Adapter implementations (currently test-oriented fakes)
 FAKE adapters only to prove registry architecture works.
 NO real implementations. NO WhatsApp. NO Telegram. NO AI providers.
 """

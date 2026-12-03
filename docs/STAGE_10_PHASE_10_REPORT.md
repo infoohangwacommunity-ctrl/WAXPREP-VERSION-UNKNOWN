@@ -1,6 +1,9 @@
 # Stage 10 / Phase 10.1 — Continuous Exploration CI Report
 
-**Status:** Implementation under review. This report describes the current PR change; exact-head GitHub acceptance and post-merge verification must be added only after they actually occur.
+**Status:** Implemented, merged and accepted on `main`. This is the historical implementation and evidence record; current acceptance requirements are in [`CI_ACCEPTANCE_POLICY.md`](CI_ACCEPTANCE_POLICY.md).  
+**PR:** [#38](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/38)  
+**Merged commit:** `bb3ef1408c064d8c5fe504614a18e622a9cf9b75`  
+**Post-merge workflow:** [run 47072468306](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/47072468306), completed successfully for the merge commit.
 
 ## Research and design decisions
 
@@ -78,7 +81,12 @@ The local suites overlap (the 350 targeted cases are included in the category ru
 
 ### Exact-commit CI and merge record
 
-**Not yet available.** Fill this section only with the final PR head SHA, PR URL, the full blocking and independent acceptance check results, and—if merged—the post-merge commit and all post-merge checks. Do not claim Phase 10 accepted or merge it while any required status is missing, pending or failing.
+- PR #38 head at merge: `ef4f8a83afbf368ffb6bb3508544a346c03401c5`.
+- Merge commit on `main`: `bb3ef1408c064d8c5fe504614a18e622a9cf9b75`.
+- Post-merge run: [47072468306](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/47072468306), event `push`, exact head `bb3ef1408c064d8c5fe504614a18e622a9cf9b75`, conclusion `success`.
+- All jobs in that workflow run reported success, including the 100% coverage gate, changed-code exploration, repository-wide exploration, integration tests, supply-chain evidence, and independent CI Acceptance.
+
+This confirms acceptance for that exact merge commit. It is historical evidence, not a substitute for the CI run on a future change.
 
 ## Documentation impact
 

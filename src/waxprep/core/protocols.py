@@ -1,5 +1,5 @@
 """
-Core Protocols - Stage 03
+Core capability protocols
 Abstract interfaces for messaging and context systems.
 
 These protocols define WHAT components must do, not HOW they do it.

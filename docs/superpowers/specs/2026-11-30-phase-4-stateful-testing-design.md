@@ -1,8 +1,8 @@
 # Phase 4 — Stateful Testing (design)
 
 **Date:** 2026-11-30
-**Status:** Draft — awaiting approval
-**Scope:** `the task` §7.2 / §16 Phase 4, plus the team review's Part 2 fixes.
+**Status:** Historical design — the three state machines are implemented in the current test suite.
+**Scope:** Phase 4 stateful testing and the targeted Phase 3 follow-up fixes reviewed by the team. This design records intent; [`tests/README.md`](../../../tests/README.md) and the current tests describe implemented behavior.
 **Delivery:** one PR, but **three independent state machines** (a condition the
 team review insists on: never one giant machine).
 

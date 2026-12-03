@@ -187,7 +187,24 @@ Unacceptable: an unticked checklist with no explanation.
 
 ---
 
-## J. Conflict resolution
+## J. Automated mechanical integrity check
+
+`python scripts/check_documentation.py` is the repository's mechanical
+Markdown integrity check. It runs as part of `make check` and the blocking GitHub
+quality gate. It verifies that local Markdown link targets exist and that every
+Markdown document under `docs/` (including archived and review records, except
+the index itself) is registered in `docs/README.md` with a recognized role.
+The repository inventory may therefore report `doc-link-check` for Markdown.
+
+The check is intentionally bounded: it does not fetch external URLs, validate
+heading fragments, prove that prose agrees with implementation, or evaluate
+whether a role is substantively correct. Human review remains responsible for
+truthful architecture, status and guarantee claims. Do not describe this check
+as semantic documentation verification.
+
+---
+
+## K. Conflict resolution
 
 When two sources disagree, use the precedence order in `AGENTS.md` §B and
 `docs/ARCHITECTURE_BOUNDARIES.md`, and resolve as follows:

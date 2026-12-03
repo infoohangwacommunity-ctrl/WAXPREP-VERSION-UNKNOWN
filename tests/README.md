@@ -218,7 +218,7 @@ It asserts the real **at-least-once** guarantee: an occurrence is not dispatched
 twice within one schedule *incarnation*; a delete-then-recreate legitimately
 reuses identity and may re-dispatch.
 
-## Fault & concurrency tests (§7.7)
+## Fault & concurrency tests
 
 `tests/scheduling/test_dispatch_fault_tolerance.py` pins the two-scheduler race
 deferred from Phase 4. Every case is deterministic — two real `SchedulingRuntime`
@@ -253,7 +253,7 @@ Two further cases cover §7.8's "cancellation at different await points" and
 | Guarantee | Test |
 |---|---|
 | A tick cancelled at the submit await leaves a `CLAIMED` claim that is later reclaimed; cancellation is not recorded as a dispatch failure | `test_cancelling_during_submit_leaves_a_reclaimable_claim` |
-| A process killed at the finalise await (after Stage 19 accepted the message, before `DISPATCHED`) is redelivered after the lease | `test_a_crash_at_the_finalise_await_does_not_lose_the_occurrence` |
+| A process killed at the finalise await (after the background boundary accepted the message, before `DISPATCHED`) is redelivered after the lease | `test_a_crash_at_the_finalise_await_does_not_lose_the_occurrence` |
 
 Lifecycle fault behavior is covered at resource release too: the registered
 failure is reported, cleanup continues for remaining resources, and the lifecycle
@@ -265,9 +265,9 @@ cancellation is propagated.
 
 ### The fault seam (`tests/support/faults.py`)
 
-`the task` §7.7 asks for fault behaviour at *existing* dependency boundaries, an
-open set of fault models, and no production fault switch. `tests/support/faults.py`
-is the test-only implementation:
+Fault behaviour is injected only at *existing* dependency boundaries, through
+an open set of test-only fault models; production code has no fault switch.
+`tests/support/faults.py` is the test-only implementation:
 
 - `FaultBehaviour` is a protocol: `Unavailable`, `Timeout`,
   `ConnectionInterrupted`, `DelayedResponse`, `Raises`, `DuplicateDelivery`,
@@ -282,8 +282,8 @@ is the test-only implementation:
 - `ProcessTerminated` derives from `BaseException` on purpose, so a component
   whose cleanup catches `Exception` cannot absorb a crashed-process fault.
 
-The seam deliberately does not retry: §7.7 says retry is a contract of the
-component, so the caller under test decides. `tests/unit/test_fault_seam.py`
+The seam deliberately does not retry: retry is a contract of the component, so
+the caller under test decides. `tests/unit/test_fault_seam.py`
 tests the machinery itself so it cannot quietly stop modelling what it claims.
 
 **Why this is an in-process pilot:** established chaos practice frames failures
@@ -308,45 +308,44 @@ References: [Principles of Chaos Engineering](https://principlesofchaos.org/),
 4. **Marked** — Every test has a category marker. The CI splits categories into separate jobs so a slow integration test can't hide behind a fast unit test.
 5. **Contract-first** — Interfaces are tested independently of implementations, so refactors catch surprises early.
 
-## Experimental mutation-testing pilot
+## Mutation-testing pilot and CI exploration
 
-A bounded Phase 6 evaluation of mutmut 3.10.0 ran against one pure production
-module and its focused tests. The repeatable command is `scripts/mutation_pilot.py`;
-its clean-checkout requirements, invocation and evidence format are documented
-in [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](../docs/PHASE_6_MUTATION_TESTING_PILOT.md).
-Install the opt-in tool only for this work with `uv run --extra dev --extra mutation`.
-It is not in the normal dev extra or CI acceptance path, and repository-wide
-tests and coverage remain unchanged. A raw surviving mutant requires review; it
-is not automatically classified as equivalent.
+The historical Phase 6 evaluation of mutmut 3.10.0 ran against one pure
+production module and its focused tests. The repeatable pilot command and its
+evidence are documented in
+[`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](../docs/PHASE_6_MUTATION_TESTING_PILOT.md).
+The `mutation` extra is opt-in for normal development; the dedicated Phase 10 CI
+lane explicitly installs it and runs the reviewed `core-pure` target. A raw
+surviving mutant requires review; it is not automatically classified as
+equivalent. CI acceptance validates bounded completion and outcomes, not a
+numeric mutation-score threshold.
 
-## Experimental coverage-guided fuzzing pilot
+## Coverage-guided fuzzing pilot and CI exploration
 
-Phase 8's `scripts/fuzz_pilot.py` is an opt-in, Linux-only Atheris 3.1.0 pilot.
-It fuzzes only the fixed `cron-parser` and `contract-validation` targets with
-tracked seed corpora under `fuzz/corpus/`. Install explicitly with
-`uv sync --extra dev --extra fuzzing --frozen`; use `--seconds`, `--seed`, and an
-output path outside the checkout. The runner archives a clean commit, tests its
-seccomp/network and resource controls, keeps generated corpora/artifacts
-external, and reports/replays/minimizes findings. Atheris and fuzz runs are not
-part of normal CI or the deterministic coverage gate. See
+The historical Phase 8 `scripts/fuzz_pilot.py` evaluation is a Linux-only
+Atheris 3.1.0 pilot over the fixed `cron-parser` and `contract-validation`
+targets with tracked seed corpora under `fuzz/corpus/`. Install the `fuzzing`
+extra explicitly for local pilot work with
+`uv sync --extra dev --extra fuzzing --frozen`; dedicated Phase 10 CI exploration
+jobs also install it and execute bounded campaigns over the reviewed targets.
+Fuzzing is not part of the deterministic pytest matrix, but valid campaign
+evidence is required by CI acceptance. The runner archives a clean commit,
+tests its seccomp/network and resource controls, keeps generated corpora and
+artifacts external, and reports/replays/minimizes findings. See
 [`docs/PHASE_8_FUZZING_PILOT.md`](../docs/PHASE_8_FUZZING_PILOT.md) for target
-selection, boundaries, sandbox limits, commands, results and known limitations.
-`tests/unit/test_fuzz_pilot.py` checks allowlisting, corpus bounds, environment
-stripping and the Linux sandbox self-test; the parser regression is separately
-replayed by `tests/scheduling/test_recurrence.py`.
+selection, limits, commands and historical results. Unit tests cover
+allowlisting, corpus bounds, environment stripping and the sandbox self-test;
+the parser regression is also covered deterministically.
 
-## Experimental exploration registry and orchestration
+## Exploration registry and orchestration
 
-Phase 9 adds a shared, dependency-free structural contract and explicit registry
-for the existing mutmut and Atheris pilots. See
+Phase 9 provides a shared, dependency-free structural contract and explicit
+registry for the Mutmut and Atheris adapters. See
 [`docs/PHASE_9_EXPLORATION_ORCHESTRATION.md`](../docs/PHASE_9_EXPLORATION_ORCHESTRATION.md)
-for the researched design, capability matrix, status semantics and commands.
-Run `python scripts/exploration_pilot.py plan --target all --engine all` to see
-supported and unsupported pairs. A campaign requires both opt-in extras:
-`uv sync --extra dev --extra mutation --extra fuzzing --frozen`; regular tests and
-CI do not require either tool. `tests/unit/test_exploration_registry.py` uses a
-third fake engine to test extension without adding an engine-specific branch to
-the registry, and verifies that unsupported, failed, timed-out or incomplete
-engine outcomes cannot be reported as completed. The engine-native reports
-remain nested in the common versioned envelope; their scores are not compared.
-This is local and advisory only; CI acceptance and Phase 10 remain unchanged.
+for the capability matrix, status semantics and commands. The campaign jobs
+explicitly install both extras, while the ordinary test suite can import and
+unit-test the registry without either engine. The registry does not auto-load
+third-party packages, run engines concurrently or compare engine-native
+metrics. Phase 10 supplies the required event-driven CI lanes, bounded artifact
+transport and independent evidence validation. Unsupported, failed, timed-out
+or incomplete outcomes cannot be reported as completed.

@@ -9,7 +9,7 @@ should be added.
 
 Roles: **Authoritative** — owns the subject. **Procedural** — how to do
 something. **Historical** — records a past state. **Archived** — superseded, not
-current guidance.
+current guidance. **Review** — independent assessment or discussion, not authority.
 
 ---
 
@@ -70,9 +70,9 @@ current guidance.
 | [`docs/STAGE_18_IMPLEMENTATION_REPORT.md`](STAGE_18_IMPLEMENTATION_REPORT.md) | Stage 18 composition implementation evidence | Historical |
 | [`docs/STAGE_19_IMPLEMENTATION_REPORT.md`](STAGE_19_IMPLEMENTATION_REPORT.md) | Stage 19 background execution evidence | Historical |
 | [`docs/STAGE_20_IMPLEMENTATION_REPORT.md`](STAGE_20_IMPLEMENTATION_REPORT.md) | Stage 20 scheduling implementation evidence | Historical |
-| [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Local-only Phase 6 mutmut pilot command, evidence format, measured outcomes, and limits | Active (experimental; non-blocking) |
-| [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Opt-in Atheris targets, bounded runner, sandbox, seed corpora, replay and findings | Active (experimental; non-blocking) |
-| [`docs/PHASE_9_EXPLORATION_ORCHESTRATION.md`](PHASE_9_EXPLORATION_ORCHESTRATION.md) | Shared contract, target capabilities, explicit engine registry, status semantics and commands | Active (experimental; non-blocking) |
+| [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
+| [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |
+| [`docs/PHASE_9_EXPLORATION_ORCHESTRATION.md`](PHASE_9_EXPLORATION_ORCHESTRATION.md) | Shared exploration contract, reviewed target capabilities, engine registry and commands; CI acceptance is defined in the Phase 10 policy | Procedural |
 
 Implementation reports record what shipped and what was corrected. They are not
 current design authority; for current behaviour link to the subsystem document
@@ -117,7 +117,30 @@ in section 3.
 Correction reports (Stage 10, 11, 12–15) are listed with the stage reports in
 section 5. They are historical evidence of defects found and their resolution.
 
-## 11. Historical archive
+## 11. Reviews and research
+
+These records preserve independent assessments and discussion. They are
+non-authoritative: confirm claims against accepted code, tests and executable
+configuration before treating them as requirements.
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/reviews/2026-12-03-documentation-integrity-audit.md`](reviews/2026-12-03-documentation-integrity-audit.md) | Initial documentation-integrity audit and recommendations; findings are validated and addressed in the current documentation work | Review (non-authoritative) |
+| [`docs/reviews/2026-11-30-phase-3-and-phase-4-review.md`](reviews/2026-11-30-phase-3-and-phase-4-review.md) | Historical independent review of property-based and stateful testing | Review (non-authoritative) |
+
+## 12. Plans and design records
+
+The plans and designs below record work that is already implemented; they are
+kept for traceability and are not pending instructions.
+
+| Document | Purpose | Role |
+|---|---|---|
+| [`docs/superpowers/plans/2026-11-30-phase-3-property-based-testing.md`](superpowers/plans/2026-11-30-phase-3-property-based-testing.md) | Completed Phase 3 implementation plan | Historical |
+| [`docs/superpowers/plans/2026-11-30-phase-4-stateful-testing.md`](superpowers/plans/2026-11-30-phase-4-stateful-testing.md) | Completed Phase 4 implementation plan | Historical |
+| [`docs/superpowers/specs/2026-11-30-phase-3-property-based-testing-design.md`](superpowers/specs/2026-11-30-phase-3-property-based-testing-design.md) | Phase 3 design record; implementation is complete | Historical |
+| [`docs/superpowers/specs/2026-11-30-phase-4-stateful-testing-design.md`](superpowers/specs/2026-11-30-phase-4-stateful-testing-design.md) | Phase 4 design record; implementation is complete | Historical |
+
+## 13. Historical archive
 
 Nothing in `docs/archive/` is current guidance.
 

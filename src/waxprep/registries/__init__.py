@@ -1,5 +1,5 @@
 """
-Registry System - Stage 02
+Generic registration and lookup interfaces for selected adapters.
 Empty registries with fake adapters to prove architecture works.
 NO real adapters. NO channel implementations. NO model implementations.
 """

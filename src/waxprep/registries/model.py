@@ -1,5 +1,5 @@
 """
-Model Registry - Stage 02
+Model registry
 Registry for model adapters. NO import-time side effects.
 
 Fake adapter source of truth: src/waxprep/adapters/fake_model.py

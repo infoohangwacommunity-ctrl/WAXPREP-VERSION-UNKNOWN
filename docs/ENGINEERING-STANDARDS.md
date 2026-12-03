@@ -174,7 +174,7 @@ no product implementation.
 The rules above are summarised from the Import Linter contracts. The
 authoritative map, the contract names and the diagram are in
 [`docs/ARCHITECTURE_BOUNDARIES.md`](ARCHITECTURE_BOUNDARIES.md); the contracts
-themselves are executable in `.importlinter` (10 contracts, numbered 1–11 with a gap).
+themselves are executable in `.importlinter` (11 active contracts, IDs 1 and 3–12; ID 2 is explicitly disabled).
 
 A conceptual layer diagram such as `interfaces → infrastructure → application →
 domain` is **not** the actual package layout and must never be presented as if it

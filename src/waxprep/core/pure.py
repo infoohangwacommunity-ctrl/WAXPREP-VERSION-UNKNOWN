@@ -1,12 +1,13 @@
 """
-Pure Functions - Stage 03
-Algorithms and transformations with no I/O, no infrastructure.
+Pure functions
+Generic algorithms and transformations with no I/O or infrastructure dependencies.
 
 These functions are purely computational. They take inputs and return outputs
 without touching databases, external APIs, files, or any I/O.
 
-Use these as building blocks that can be tested in isolation and combined
-in different ways by services or adapters.
+These generic utilities are independently testable. They do not depend on
+services, registries or adapters; outer components may call them without making
+core depend on those layers.
 """
 
 import re

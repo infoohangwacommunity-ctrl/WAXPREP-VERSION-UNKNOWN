@@ -1,11 +1,10 @@
-"""Registry-driven fault injection for tests (``the task`` §7.7).
+"""Registry-driven fault injection for tests at existing dependency boundaries.
 
-§7.7 asks for three things, and this module is the smallest seam that satisfies
-all three:
+This module keeps fault models in test code and satisfies three constraints:
 
 * **Faults live at existing dependency boundaries.** A fault is applied by
-  wrapping a *callable* or a *protocol implementation* — the Stage 19
-  ``BackgroundRuntime``, a lifecycle ``release`` callable, a store method.
+  wrapping a *callable* or a *protocol implementation* — the background
+  runtime boundary, a lifecycle ``release`` callable, or a store method.
   Nothing in ``src/`` knows this module exists, so no production code can
   acquire a "fault mode" switch.
 * **New fault models must not require rewriting the core.** Behaviours are
@@ -17,9 +16,8 @@ all three:
 
 What this module deliberately does *not* do:
 
-* It does not retry. Retry is a contract of the component under test (§7.7:
-  "Do not assume every failure should be retried"), so a fault that raises
-  raises precisely once per invocation and the caller decides.
+* It does not retry. Retry is a contract of the component under test, so a fault
+  that raises does so once per invocation and the caller decides what to do.
 * It does not choose *which* operation to fail. Cleanup, cancellation and
   shutdown faults are modelled by wrapping the callable that implements that
   operation — one behaviour vocabulary, many call sites.

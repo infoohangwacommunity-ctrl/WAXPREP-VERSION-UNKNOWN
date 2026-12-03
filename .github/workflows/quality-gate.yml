@@ -210,6 +210,8 @@ jobs:
           # active docs, README, tests/README and pyproject.toml. Not a blind
           # whole-repository scan, so dependency trees are never inspected.
           uv run python -m waxprep.detector.cli --format summary
+          echo "==> documentation links and index integrity"
+          uv run python scripts/check_documentation.py
           echo "==> repository inventory and verification classification (Phase 2)"
           # Every Git-tracked file must be classified by a rule or an explicit
           # reviewed disposition; an unknown category fails rather than passing
