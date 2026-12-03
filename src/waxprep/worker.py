@@ -161,7 +161,7 @@ async def _run_until_signal() -> None:
 
 
 def run() -> None:
-    """Console entrypoint: ``python -m waxprep.background.worker``."""
+    """Console entrypoint: ``python -m waxprep.worker`` / ``waxprep-worker``."""
     asyncio.run(_run_until_signal())
 
 

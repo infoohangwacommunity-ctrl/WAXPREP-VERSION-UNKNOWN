@@ -5,8 +5,8 @@ Responsibilities:
 * schedule definitions, policies and stable occurrence identity (``models``);
 * time-zone-aware, DST-correct recurrence calculation (``recurrence``);
 * open-world schedule contribution and runtime management (``registry``);
-* a durable persistence seam and its in-memory development adapter
-  (``store``, ``memory``);
+* a persistence protocol that durable adapters may implement, plus the current
+  volatile in-memory development adapter (``store``, ``memory``);
 * the due-occurrence dispatch handoff into background execution (``dispatch``);
 * the scheduling runtime that evaluates due occurrences (``runtime``);
 * an injected clock (``clock``) and typed failures (``errors``).

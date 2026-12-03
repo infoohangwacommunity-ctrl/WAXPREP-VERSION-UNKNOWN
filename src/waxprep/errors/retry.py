@@ -6,8 +6,10 @@ A single, bounded, cancellation-aware retry policy.
 Design rules enforced here:
 - Only errors marked ``RETRYABLE`` are ever retried. Invalid input, invalid
   credentials, permission denial, and programming defects are never retried.
-- Every retry has a hard attempt ceiling AND a total deadline. There is no
-  unbounded loop.
+- Every retry has a hard attempt ceiling and a total timeout budget. At expiry,
+  the active operation is cancelled. Since cancellation is cooperative, an
+  operation that suppresses it may finish late (and ``asyncio.wait_for`` may
+  return that late result rather than a timeout).
 - Backoff is exponential with jitter, so parallel callers do not synchronise.
 - Cancellation always propagates; it is never swallowed or retried.
 
@@ -39,7 +41,9 @@ class RetryPolicy:
         max_attempts: Total attempts including the first call. Must be >= 1.
         base_delay: Delay before the first retry, in seconds.
         max_delay: Cap for a single backoff sleep, in seconds.
-        total_budget: Wall-clock ceiling for the whole operation, in seconds.
+        total_budget: Timeout budget for attempts and retry delays, in seconds.
+            It requests cancellation at expiry; an operation that suppresses
+            cancellation can delay return and may provide a late result.
         jitter: Fraction of each delay randomised, in [0, 1].
     """
 
@@ -122,8 +126,10 @@ async def run_with_retry[T](
         try:
             return await asyncio.wait_for(operation(), timeout=remaining)
         except TimeoutError as error:
-            # The operation itself outlived the wall-clock budget. Waiting for
-            # it to return, however long it hangs, would violate the contract.
+            # The operation exceeded the timeout budget. ``wait_for`` requests
+            # cancellation, then waits for the coroutine to finish cancelling; an
+            # operation that suppresses cancellation can delay return (or return
+            # a late value instead of raising this timeout).
             raise DependencyTimeoutError() from error
         except Exception as error:
             last_error = error

@@ -138,7 +138,7 @@ configuration before treating them as requirements.
 | Document | Purpose | Role |
 |---|---|---|
 | [`docs/reviews/2026-12-03-documentation-integrity-audit.md`](reviews/2026-12-03-documentation-integrity-audit.md) | Initial documentation-integrity audit and recommendations; findings are validated and addressed in the current documentation work | Review (non-authoritative) |
-| [`docs/reviews/2026-12-03-source-documentation-audit.md`](reviews/2026-12-03-source-documentation-audit.md) | Inventory of the 105 production module openings reviewed, high-risk wording corrected, and scope limitations | Review (non-authoritative) |
+| [`docs/reviews/2026-12-03-source-documentation-audit.md`](reviews/2026-12-03-source-documentation-audit.md) | Line-by-line review of 1,104 source docstrings/comments across 105 production modules, with per-file counts and corrections | Review (non-authoritative) |
 | [`docs/reviews/2026-11-30-phase-3-and-phase-4-review.md`](reviews/2026-11-30-phase-3-and-phase-4-review.md) | Historical independent review of property-based and stateful testing | Review (non-authoritative) |
 
 ## 12. Plans and design records

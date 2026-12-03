@@ -32,9 +32,9 @@ If we recorded ``DISPATCHED`` before submitting, a crash would permanently drop
 the occurrence. If we submitted before claiming, two schedulers could both submit
 the same occurrence.
 
-The unavoidable residual risk is a crash *after* Stage 19 accepted the message but
-*before* the ``DISPATCHED`` write. That window can produce a second submission
-once the lease expires. This is why:
+The unavoidable residual risk is a crash *after* background execution accepts the
+message but *before* the ``DISPATCHED`` write. That window can produce a second
+submission once the lease expires. This is why:
 
 * the occurrence identity is stable and deterministic (schedule name + intended
   instant), so the *same* message identity is reused on redelivery;
@@ -83,7 +83,7 @@ def _envelope_ids(occurrence: ScheduleOccurrence) -> tuple[UUID, UUID]:
 
 
 class DueOccurrenceDispatcher:
-    """Materialise a claimed occurrence into a Stage 17 envelope and submit it.
+    """Materialise a claimed occurrence into a validated envelope and submit it.
 
     The dispatcher holds only the background submission boundary. It knows nothing
     about the concrete job work, the broker or partitioning; the background subsystem owns all of

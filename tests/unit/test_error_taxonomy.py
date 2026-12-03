@@ -256,6 +256,26 @@ class TestRunWithRetry:
             )
         assert time.monotonic() - started < 2.0
 
+    async def test_cancellation_suppressing_operation_can_return_after_budget(self):
+        """Document asyncio.wait_for's cooperative cancellation boundary."""
+        import asyncio
+        import time
+
+        async def ignores_timeout() -> str:
+            try:
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                return "late result"
+
+        started = time.monotonic()
+        result = await run_with_retry(
+            ignores_timeout,
+            policy=RetryPolicy(max_attempts=1, total_budget=0.01, base_delay=0.0),
+        )
+
+        assert result == "late result"
+        assert time.monotonic() - started >= 0.01
+
     async def test_overshooting_sleep_surfaces_the_original_failure(self):
         """If a delay overruns the deadline, the real failure is re-raised."""
 

@@ -1,8 +1,8 @@
 """Schedule definitions, state and occurrence contract models.
 
-These are frozen, strict, self-validating value objects — strict immutable value objects for scheduling infrastructure, but kept inside the scheduling
-package because they describe infrastructure state rather than a wire message
-payload. They are independent of any scheduling provider, storage engine or
+These are frozen, strict, self-validating value objects kept inside the
+scheduling package because they describe infrastructure state rather than a wire
+message payload. They are independent of any scheduling provider, storage engine or
 broker:
 
 * ``ScheduleDefinition``  — *when* an operation becomes due;

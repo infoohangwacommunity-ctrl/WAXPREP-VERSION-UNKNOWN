@@ -6,11 +6,14 @@ Usage:
     python -m waxprep.ci.cli accept --evidence-dir ci-evidence --commit <sha> \
         --coverage coverage.xml --sbom sbom.json --report acceptance.json
     python -m waxprep.ci.cli audit [--root .]
+    python -m waxprep.ci.cli inventory [--root .] [--output inventory.json]
+    python -m waxprep.ci.cli impact --base <sha> --head <sha> [--root .]
 
 ``record`` writes one job's evidence. ``accept`` validates evidence and
 required reports, writes a machine-readable decision and fails the job unless
-the commit is accepted. ``audit`` checks the workflow definitions themselves.
-No subcommand installs, upgrades or deploys anything.
+the commit is accepted. ``audit`` checks workflow definitions; ``inventory``
+classifies tracked files; ``impact`` analyses committed changes. No subcommand
+installs, upgrades or deploys anything.
 """
 
 from __future__ import annotations

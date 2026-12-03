@@ -17,10 +17,13 @@ Per schedule, one :meth:`SchedulingRuntime.tick` performs:
 6. advance ``next_due_at`` to the next occurrence after the last instant consumed,
    or mark the schedule ``COMPLETED`` when recurrence has ended.
 
-Every step is a separate await against a seam, so an interrupted tick is safe:
-the claim is durable, the cursor advances only after the outcome is recorded, and
-a crash leaves a reclaimable claim rather than a lost occurrence. See
-:mod:`waxprep.scheduling.dispatch` for the handoff argument.
+Every step is a separate await against a seam. With a durable
+``ScheduleStore``, an interrupted tick is recoverable: the claim persists, the
+cursor advances only after the outcome is recorded, and a crash leaves a
+reclaimable claim rather than a lost occurrence. The shipped in-memory store does
+not survive process restart, so this recovery guarantee requires a durable adapter
+selected by composition. See :mod:`waxprep.scheduling.dispatch` for the handoff
+argument.
 """
 
 from __future__ import annotations

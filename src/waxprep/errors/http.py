@@ -4,14 +4,17 @@ HTTP error translation boundary
 The only place internal error meaning becomes an HTTP response. Business logic
 stays out of exception handlers; they translate and report, nothing more.
 
-Public error response contract for clients:
+Public error response shape:
 
     4xx/5xx  {"detail": "<safe summary>", ...}
     500      {"detail": "Internal server error",
               "message": "An unexpected error occurred"}
 
-Every response carries the effective correlation ID via X-Request-ID, and no
-response ever contains a traceback, file path, exception class, or secret.
+Responses carry the effective correlation ID via X-Request-ID. Server-side
+categories use a generic body; client-facing categories may expose
+``error.safe_message``. That field is not sanitized here, so callers must supply
+a static, reviewed safe message and must never forward raw user/provider data,
+credentials, tracebacks or file paths into it.
 """
 
 from __future__ import annotations

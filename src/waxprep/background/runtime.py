@@ -36,7 +36,13 @@ class WorkerBackgroundRuntime(BackgroundRuntime, Protocol):
 
 
 class UnavailableBackgroundRuntime:
-    """Fail-open stand-in used when the optional Taskiq extra is absent."""
+    """Inactive adapter used when the optional Taskiq extra is absent.
+
+    Startup and shutdown are harmless no-ops so optional background support does
+    not prevent the application from starting. Submission and worker consumption
+    fail explicitly with ``BackgroundUnavailableError``; work is never silently
+    accepted or discarded by this stand-in.
+    """
 
     @property
     def active(self) -> bool:

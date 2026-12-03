@@ -320,6 +320,90 @@ class TestObservabilityMiddleware:
         assert bound == [{"trace_id": "abc", "span_id": "def"}]
         assert unbound == [("trace_id", "span_id")]
 
+    @pytest.mark.parametrize("failure", ["extract", "span_start", "bind", "span_cleanup", "unbind"])
+    def test_telemetry_failures_never_skip_request_handler(self, monkeypatch, failure):
+        """Provider/propagation errors are isolated from HTTP request handling."""
+        import asyncio
+        from contextlib import AbstractContextManager
+
+        from starlette.responses import Response
+
+        from waxprep.middleware.observability import ObservabilityMiddleware
+
+        class FakeRequest:
+            method = "GET"
+            url = type("U", (), {"path": "/health"})()
+            app = type("A", (), {"routes": []})()
+            headers: ClassVar[dict[str, str]] = {}
+            scope: ClassVar[dict[str, object]] = {}
+
+        class BrokenExit(AbstractContextManager):
+            def __enter__(self):
+                return object()
+
+            def __exit__(self, *_args):
+                raise RuntimeError("telemetry shutdown failed")
+
+        if failure == "extract":
+
+            def broken_extract(_headers):
+                raise RuntimeError("trace extraction failed")
+
+            monkeypatch.setattr(
+                "waxprep.middleware.observability.telemetry.extract_context",
+                broken_extract,
+            )
+        elif failure == "span_start":
+            monkeypatch.setattr(
+                "waxprep.middleware.observability.telemetry.extract_context",
+                lambda _headers: None,
+            )
+
+            def broken_span(*_args, **_kwargs):
+                raise RuntimeError("span creation failed")
+
+            monkeypatch.setattr("waxprep.middleware.observability.telemetry.span", broken_span)
+        else:
+            monkeypatch.setattr(
+                "waxprep.middleware.observability.telemetry.extract_context",
+                lambda _headers: None,
+            )
+            monkeypatch.setattr(
+                "waxprep.middleware.observability.telemetry.span",
+                lambda *_args, **_kwargs: BrokenExit(),
+            )
+            if failure in {"span_cleanup", "unbind"}:
+                monkeypatch.setattr(
+                    "waxprep.middleware.observability.telemetry.current_ids",
+                    lambda: {"trace_id": "test"},
+                )
+            if failure == "unbind":
+                monkeypatch.setattr(
+                    "structlog.contextvars.unbind_contextvars",
+                    lambda *_args: (_ for _ in ()).throw(RuntimeError("unbind failed")),
+                )
+            if failure == "bind":
+                monkeypatch.setattr(
+                    "waxprep.middleware.observability.telemetry.current_ids",
+                    lambda: {"trace_id": "test"},
+                )
+                monkeypatch.setattr(
+                    "structlog.contextvars.bind_contextvars",
+                    lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("bind failed")),
+                )
+
+        called = False
+
+        async def call_next(_request):  # noqa: RUF029
+            nonlocal called
+            called = True
+            return Response(status_code=204)
+
+        response = asyncio.run(ObservabilityMiddleware(app=None).dispatch(FakeRequest(), call_next))
+
+        assert called is True
+        assert response.status_code == 204
+
     def test_metric_failure_never_breaks_the_request(self, monkeypatch):
         """An observability outage must not surface as a request error."""
         from waxprep.middleware.observability import ObservabilityMiddleware
