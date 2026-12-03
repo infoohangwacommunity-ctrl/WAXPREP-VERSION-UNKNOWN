@@ -1,5 +1,5 @@
 """
-Channel Registry - Stage 02
+Channel registry
 Registry for channel adapters. NO import-time side effects.
 
 Fake adapter source of truth: src/waxprep/adapters/fake_channel.py

@@ -1,6 +1,6 @@
 # Phase 8 — Coverage-Guided Fuzzing Pilot
 
-**Status:** Experimental, opt-in, local pilot; no CI campaign or acceptance gate  
+**Status:** Historical pilot record; Atheris now runs in required Phase 10 CI exploration lanes.  
 **Engine:** Atheris 3.1.0 / libFuzzer, CPython 3.14, Linux x86_64  
 **Scope:** Two allowlisted input boundaries; no arbitrary application entrypoints
 
@@ -40,7 +40,7 @@ uv run --extra dev --extra fuzzing --frozen python scripts/fuzz_pilot.py \
   --output /tmp/waxprep-replay.json
 ```
 
-The runner requires Git, Linux, a clean commit, Atheris 3.1.0 and an output path outside the checkout. The extra is explicitly opt-in; `uv sync --extra dev --frozen`, normal runtime installations, and CI do not install Atheris or run fuzz campaigns. It is not in the regular blocking test matrix.
+The runner requires Git, Linux, a clean commit, Atheris 3.1.0 and an output path outside the checkout. The `fuzzing` extra remains opt-in for normal developer and runtime installations; dedicated Phase 10 CI exploration jobs explicitly install it and execute bounded reviewed campaigns. Fuzzing is separate from the deterministic pytest matrix, but successful bounded campaign evidence is required by CI acceptance.
 
 ## Isolation, resource limits, and corpus policy
 
@@ -75,4 +75,4 @@ The run reports were saved outside the checkout for this work; they are not sour
 
 ## Limits and decision
 
-This pilot demonstrates one engine and two targets; it is not exhaustive, does not establish all repository parsers are fuzz-safe, and does not justify a blocking CI policy. Phase 9's multi-engine registry/orchestration and Phase 10 CI integration remain out of scope. Any finding, timeout, infrastructure failure, unsupported platform, or missing report remains explicit and cannot be converted into a pass.
+This historical pilot demonstrates one engine and two targets; it is not exhaustive and does not establish that all repository parsers are fuzz-safe. Phase 9 orchestration and Phase 10 CI integration are now implemented; the dedicated CI lanes run only the reviewed target matrix under bounded budgets. CI acceptance requires valid completion evidence and rejects findings, timeouts, infrastructure failures, unsupported results or missing reports. No result is a claim of exhaustive exploration.

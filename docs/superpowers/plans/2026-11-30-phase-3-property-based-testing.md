@@ -1,5 +1,7 @@
 # Phase 3 — Property-Based Testing Expansion: Implementation Plan
 
+**Status:** Completed — historical implementation plan. Do not execute it as an unstarted task.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace 15 ad-hoc Hypothesis settings with one governed deep profile, then add contract-derived properties to four architectural mechanisms (contract serialization, registries, retry bounds, schedule occurrence identity).

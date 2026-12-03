@@ -1,5 +1,5 @@
 """
-Configuration Management - Stage 11
+Configuration management
 
 Centralised, validated application configuration via Pydantic Settings.
 All operational values are configured through WAXPREP_ environment variables.

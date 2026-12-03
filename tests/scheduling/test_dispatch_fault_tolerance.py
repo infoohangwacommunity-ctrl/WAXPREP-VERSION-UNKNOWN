@@ -469,7 +469,7 @@ def test_rejected_submission_is_recorded_as_failed_and_stays_claimable() -> None
     """A broker that connects and then refuses is not the same as one that is down.
 
     Same boundary, different fault model, chosen by name from the registry — the
-    extension point §7.7 asks for. The occurrence must be recorded ``FAILED``
+    extension seam requires. The occurrence must be recorded ``FAILED``
     (with the cause chained) and remain reclaimable, not silently dropped.
     """
 

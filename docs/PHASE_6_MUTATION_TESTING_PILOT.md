@@ -1,7 +1,7 @@
 # Phase 6 — Mutation Testing Pilot
 
-**Status:** Experimental — local-only pilot; no CI or acceptance policy
-**Role:** Current run instructions and evidence record for Phase 6 of [`the task`](../the%20task)
+**Status:** Historical pilot record; Mutmut now runs in required Phase 10 CI exploration lanes.
+**Role:** Pilot evidence and run instructions. Current CI acceptance is authoritative in [`CI_ACCEPTANCE_POLICY.md`](CI_ACCEPTANCE_POLICY.md) and [`STAGE_10_CI_SPECIFICATION.md`](STAGE_10_CI_SPECIFICATION.md).
 **Initial manual-pilot commit:** `8aa4569b54351c5a70e198956c0c03684950dfb5`
 **Initial manual run:** `waxprep-phase6-mutmut-core-pure-8aa4569-01`
 **Runner-validation commit:** `3ec5b9679d3708fe269f0c9da4267a80afd03c99`
@@ -11,7 +11,7 @@
 
 A bounded trial of **mutmut 3.10.0** completed on one pure production module and its focused unit tests. The implementation is a repeatable command in `scripts/mutation_pilot.py`; it builds a temporary archive of a clean commit, installs the explicit `mutation` extra in a temporary environment, runs focused tests, and writes a JSON report outside the checkout. The pilot was first exercised manually, then the committed runner was validated separately against the same target. Both use the repository's Python 3.14 / pytest 9.2 stack; test selection is restricted to the target's tests and the project's global coverage options are overridden for the mutation invocation only.
 
-This is a bounded, advisory capability, not evidence that every project package, test type, or CI environment is compatible. The tool is in an opt-in extra and is not installed by the normal dev extra or CI. No workflow, gate, score threshold, or acceptance rule was added. Do not treat a mutation score as a correctness claim.
+This original pilot was bounded evidence for one pure module, not proof that every package or test type is compatible. The `mutation` extra remains opt-in for normal developer and runtime environments; the dedicated Phase 10 exploration jobs explicitly install it and run the reviewed target. Those bounded campaign outcomes are required CI evidence, but there is no numeric mutation-score threshold. A mutation score is not a correctness claim.
 
 ## Repeatable command
 
@@ -26,7 +26,7 @@ uv run --extra dev --extra mutation python scripts/mutation_pilot.py \\
 
 The command requires `git` and `uv` on `PATH`; the output location must be outside the checkout. It refuses dirty trees, untracked targets/tests, paths outside `src/` and `tests/`, invalid time/worker limits, or a mutmut version other than the lock-pinned 3.10.0. It archives `HEAD`, creates a temporary environment with the frozen lock, uses a temporary isolated home and strips the inherited environment down to a small non-secret allowlist before running test code, copies the full `src/` tree for package imports, and mutates only the requested target. It uses `forkserver`, disables pytest coverage **only inside this focused mutation run**, enforces a wall-clock campaign timeout, and terminates the process group before removing temporary files. The output JSON records source commit and target SHA-256, tool/runtime versions, limits, duration, raw mutant IDs/exit codes, source spans, category totals, bounded tool output and campaign status. It also saves each survivor's `mutmut show` diff before the temporary mutant workspace is removed, so the surviving change can be reviewed from the report. `campaign_status: complete` means only that mutmut completed with interpretable outcomes; a surviving mutant still sets `review_required: true`. Unknown, skipped, interrupted, timeout, internal-error, no-test and incomplete outcomes are not treated as kills. A timed-out process group is terminated before temporary files are removed.
 
-The optional extra is explicit: `uv sync --extra dev --extra mutation --frozen`; normal `uv sync --extra dev --frozen` and CI do not install mutmut. `uv.lock` records the exact tool version and supporting packages.
+The optional extra is explicit: `uv sync --extra dev --extra mutation --frozen`. A normal `uv sync --extra dev --frozen` does not install mutmut; the dedicated CI exploration lanes explicitly sync with `--extra mutation`. `uv.lock` records the exact tool version and supporting packages.
 
 ## Research and tool selection
 
@@ -38,7 +38,7 @@ The optional extra is explicit: `uv sync --extra dev --extra mutation --frozen`;
 | Incremental behavior | Documents cached per-function results and test-change invalidation; a no-source-change rerun reused the pilot's mutant outcomes. | Not evaluated in this pilot. |
 | Result semantics | Distinguishes killed, survived, timeout, no-tests, skipped, suspicious, segfault, interrupted, not-checked, and type-check-caught outcomes. Equivalence still requires human review. | Not evaluated in this pilot. |
 | License / provenance | BSD-3-Clause. The 3.10.0 PyPI files had no provenance attestation at inspection time. The isolated `pip-audit` run found no known vulnerabilities. | MIT. PyPI reported full provenance for both 8.9.0 artifacts. |
-| Maturity / cost | PyPI labels the project Beta. Version 3.10.0 was uploaded on 2026-12-02, so it is a very recent release. It is pinned in an opt-in extra; its five additional supporting packages are in `uv.lock` but are not installed by the normal dev extra or CI. | Also labelled Beta; version 8.9.0 was released 2026-11-10. Its actual dependency/runtime cost was not measured here. |
+| Maturity / cost | PyPI labels the project Beta. Version 3.10.0 was uploaded on 2026-12-02, so it is a very recent release. It is pinned in an opt-in extra; its supporting packages are not installed by the normal dev extra, but dedicated CI exploration jobs install the extra. | Also labelled Beta; version 8.9.0 was released 2026-11-10. Its actual dependency/runtime cost was not measured here. |
 
 **Selection:** mutmut was chosen for the small experiment because it explicitly declares Python 3.14 support, has a documented pytest runner, isolated process modes, resumable per-function caching, and an inspectable result set. Cosmic Ray remains a candidate for later comparison, especially if PyPI provenance or mutmut's fresh Beta release becomes a blocker; it was not represented as Python-3.14-compatible without a direct test.
 
@@ -113,8 +113,8 @@ The pilot does **not** claim a 100% mutation score, exhaustive defect detection,
 - The first setup attempt intentionally revealed two configuration hazards: selecting a single file as `source_paths` copied too little of the package for the root `conftest.py`, and inherited pytest coverage options caused a focused stats run to fail its repository-wide threshold. Copying the whole source tree while limiting `only_mutate`, and using mutmut's `--no-cov` argument for this isolated run, resolved both without altering project coverage policy.
 - mutmut's result model has no dedicated per-mutant `invalid` or `equivalent` status. Generation failure is a campaign failure; suspicious, segfault, skipped, no-tests, interrupted, and not-checked results must remain undetermined. Equivalence is a separate manual review disposition.
 - Only a small pure module was tested. This does not establish safety for async tests, subprocess-dependent tests, stateful code, the full repository, other operating systems, or GitHub-hosted runners. Timeout behavior and failed mutant-generation behavior were not deliberately injected in this pilot.
-- The isolated dependency audit reported no known vulnerabilities. The package's own license is BSD-3-Clause; the transitive LibCST Python-2.0 license is explicitly accepted for this optional toolchain through 2027-06-30 as recorded above. The mutmut release lacked PyPI provenance at inspection time. Mutmut is pinned in an explicit `mutation` extra and `uv.lock`; it is not installed by the normal dev extra or CI. Any broader adoption needs validation on the actual CI runner, explicit invalid/undetermined handling, and a bounded runtime policy.
-- No mutation score threshold or blocking policy is proposed. The task file calls for a measured pilot before any such policy.
+- The isolated dependency audit reported no known vulnerabilities. The package's own license is BSD-3-Clause; the transitive LibCST Python-2.0 license is explicitly accepted for this optional toolchain through 2027-06-30 as recorded above. The mutmut release lacked PyPI provenance at inspection time. Mutmut is pinned in an explicit `mutation` extra and `uv.lock`; it is not installed by the normal dev extra, while dedicated CI exploration jobs install it explicitly. Current CI uses bounded runs and explicit outcome handling; limits remain documented in [`CI_ACCEPTANCE_POLICY.md`](CI_ACCEPTANCE_POLICY.md).
+- The initial pilot proposed no mutation-score threshold. The current Phase 10 policy requires bounded, valid exploration evidence but does not set a numeric mutation-score threshold.
 
 ## Sources
 

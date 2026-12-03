@@ -1,5 +1,7 @@
 # Phase 4 — Stateful Testing: Implementation Plan
 
+**Status:** Completed — historical implementation plan. Do not execute it as an unstarted task.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add three independent Hypothesis state machines (lifecycle, job registry, scheduler) with independent reference models, plus the team review's three Phase 3 fixes.

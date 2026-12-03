@@ -94,12 +94,13 @@ make check
 The suite deliberately feeds structurally invalid variants and asserts rejection,
 and `test_stage17_static.py` includes synthetic snippets that must be detected.
 These remain targeted adversarial checks, not a mutation-testing framework.
-A separate, bounded mutmut evaluation is recorded in
-[`PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md); it is
-experimental and is available only through the explicit `mutation` extra; it
-is not installed by the normal dev extra and is not a CI job, mutation-score
-gate, or contract acceptance rule. Any future expansion needs its own
-compatibility, supply-chain, resource, and evidence review.
+A historical, bounded mutmut evaluation is recorded in
+[`PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md). The
+`mutation` extra remains opt-in for normal development, while dedicated Phase
+10 CI exploration jobs explicitly install it and run the reviewed target. CI
+requires valid bounded exploration evidence, not a numeric mutation-score
+threshold. Contract-test acceptance remains governed by the contract and CI
+policies.
 
 ## 8. Coverage is not proof
 

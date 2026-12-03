@@ -1,3 +1,13 @@
+# Documentation Integrity Audit — Initial Findings
+
+**Status:** Independent review record; non-authoritative.
+**Date:** 2026-12-03
+**Authority:** This report records observations and proposed work only. Validate each claim against accepted code, tests and executable configuration; it does not supersede repository policy or subsystem design documents.
+
+The original root-level filename was `the task`. It is preserved below as received, except for this classification note.
+
+---
+
 Worked for 8m 2s
 
 Guy, I understand exactly what you're trying to achieve now. And honestly, I think this is an important point in WaxPrep's development.

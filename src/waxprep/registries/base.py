@@ -1,5 +1,5 @@
 """
-Base Registry - Stage 02
+Base registry
 Abstract base class for all registries.
 """
 

@@ -384,7 +384,7 @@ def test_write_report_round_trips(tmp_path: Path) -> None:
     out = write_report(build_report(root), tmp_path / "out" / "inventory.json")
     payload = json.loads(out.read_text(encoding="utf-8"))
     assert payload["inventory_version"] == "2"
-    assert payload["classifier_version"] == "3"
+    assert payload["classifier_version"] == "4"
     assert payload["files"][0]["path"] == "src/a.py"
     assert payload["files"][0]["categories"] == ["python"]
 
@@ -399,10 +399,7 @@ def test_file_record_verified_property() -> None:
 # ── Honesty: a method must name a check that actually exists ─────────────────
 
 
-def test_markdown_is_reviewed_not_verified_by_a_nonexistent_tool() -> None:
-    # The repository has no markdown link checker, so claiming markdown is
-    # "verified" would report a false method. It is an explicit reviewed
-    # disposition instead, and the reason says so.
+def test_markdown_is_verified_by_the_repository_documentation_checker() -> None:
     record = classify(
         "docs/GUIDE.md",
         FileKind.TEXT,
@@ -410,30 +407,37 @@ def test_markdown_is_reviewed_not_verified_by_a_nonexistent_tool() -> None:
         policy=default_policy(),
     )
 
-    assert record.verified is False
-    assert record.disposition is Disposition.REVIEWED
-    assert "link" in record.reason.lower()
+    assert record.verified is True
+    assert record.disposition is Disposition.VERIFIED
+    assert VerificationMethod.DOC_LINK_CHECK in record.methods
 
 
-def test_no_verification_method_names_a_tool_the_repository_lacks() -> None:
-    # Guard against inventing a method that no command in the repository ever
-    # executes. The repository has no markdown link checker, so ``DOC_LINK_CHECK``
-    # must never be reachable from the default rules; if one is ever added, this
-    # test forces the corresponding command to exist first.
+def test_documentation_verification_method_has_a_real_gate_command() -> None:
+    # The inventory method is truthful only because the exact checker is run by
+    # both the local blocking target and the GitHub quality gate.
     root = Path(__file__).resolve().parents[2]
     haystack = "\n".join(
         path.read_text(encoding="utf-8")
         for path in (
             root / "Makefile",
-            root / "justfile",
             root / ".github" / "workflows" / "quality-gate.yml",
         )
     )
-    assert "doc-link-check" not in haystack, (
-        "a doc-link-check method was wired up but no link-check command exists"
-    )
-    for entry in build_report(root).entries:
-        assert VerificationMethod.DOC_LINK_CHECK not in entry.methods
+    assert "scripts/check_documentation.py" in haystack
+    for markdown_path in ("README.md", "docs/README.md", "docs/GUIDE.md"):
+        record = classify(
+            markdown_path,
+            FileKind.TEXT,
+            registry=default_registry(),
+            policy=default_policy(),
+        )
+        assert VerificationMethod.DOC_LINK_CHECK in record.methods
+
+    repository_markdown = [
+        entry for entry in build_report(root).entries if entry.path.endswith(".md")
+    ]
+    assert repository_markdown
+    assert all(VerificationMethod.DOC_LINK_CHECK in entry.methods for entry in repository_markdown)
 
 
 # ── Robustness: a hung git must not block the gate forever ──────────────────

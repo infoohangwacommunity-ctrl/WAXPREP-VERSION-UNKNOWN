@@ -1,5 +1,5 @@
 """
-Tool Registry - Stage 02
+Tool registry
 Registry for tools. NO import-time side effects.
 
 Fake tool source of truth: src/waxprep/adapters/fake_tool.py

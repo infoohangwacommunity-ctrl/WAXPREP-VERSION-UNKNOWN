@@ -6,7 +6,7 @@ This package is OPEN LAND for learner understanding:
 - Learning context and session state
 - Progress tracking
 
-Stage 03: Intentionally minimal. Do NOT pre-define internal shape.
+Intentionally minimal package boundary. Do not predefine a learner-context shape before a product requirement exists.
 
 The context package's internal structure will be defined when we understand
 what "understanding the learner" means for WaxPrep.

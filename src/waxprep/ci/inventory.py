@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 INVENTORY_VERSION = "2"
-CLASSIFIER_VERSION = "3"
+CLASSIFIER_VERSION = "4"
 POLICY_VERSION = "2"
 
 #: Seconds to wait for a git query before failing the inventory. A wedged git
@@ -415,13 +415,9 @@ def default_registry() -> ClassifierRegistry:
         ClassificationRule(
             name="documentation",
             patterns=("*.md",),
-            methods=(),
+            methods=(VerificationMethod.DOC_LINK_CHECK,),
             categories=(FileCategory.DOCUMENTATION,),
         ),
-        # Markdown is deliberately *not* given a verification method: this
-        # repository has no markdown/link checker to run, so claiming one would
-        # report a check that never executed. Markdown files are handled by the
-        # explicit reviewed disposition below instead.
     ))
 
 
@@ -435,15 +431,9 @@ def default_policy() -> InventoryPolicy:
             ReviewedDisposition(".gitignore", "VCS configuration"),
             ReviewedDisposition(".env.example", "configuration template; reviewed manually"),
             ReviewedDisposition(".importlinter", "consumed by import-linter at check time"),
-            ReviewedDisposition("the task", "specification document"),
-            ReviewedDisposition("review from my team", "external review notes; human review"),
             ReviewedDisposition(
                 "fuzz/corpus/*",
                 "small reviewed seed inputs for the opt-in, target-specific Phase 8 fuzz pilot",
-            ),
-            ReviewedDisposition(
-                "*.md",
-                "documentation; human review — no link checker is configured in this repository",
             ),
         ),
         generated=(

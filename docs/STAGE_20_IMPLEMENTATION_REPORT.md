@@ -120,7 +120,7 @@ Real runs, not inspection:
 ruff check src/ tests/                        All checks passed
 ruff format --check src/ tests/                clean
 mypy src/                                     Success: 101 source files
-import-linter lint                            10 contracts kept, 0 broken
+import-linter lint                            10 contracts kept, 0 broken (at the Stage 20 implementation commit; the current configuration has 11 active contracts, IDs 1 and 3–12)
 contracts check / enforce                     schemas in sync; compatibility passed
 semgrep --config .semgrep src/                13 rules, 0 findings
 supply-chain check                            PASSED, 0 vulnerabilities

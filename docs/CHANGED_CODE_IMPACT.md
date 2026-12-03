@@ -2,7 +2,7 @@
 
 **Status:** Supported — deterministic local analysis of two committed Git trees
 **Role:** Authoritative — changed-file classification, Python import impact, and report semantics
-**Scope:** Phase 5 of `the task`; this document describes the implemented CLI, not a CI acceptance lane.
+**Scope:** The behavioral-assurance programme’s changed-code impact-analysis phase. This document describes the implemented CLI and its limits; it is not the CI acceptance policy.
 
 ## Purpose and safety boundary
 

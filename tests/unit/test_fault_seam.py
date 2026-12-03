@@ -1,4 +1,4 @@
-"""Contract tests for the registry-driven fault seam (``the task`` §7.7).
+"""Contract tests for registry-driven fault injection at existing boundaries.
 
 These test the *fault machinery itself*; otherwise it would be untested support
 code that could quietly stop modelling what it claims.

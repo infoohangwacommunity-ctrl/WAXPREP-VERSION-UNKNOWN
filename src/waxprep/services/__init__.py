@@ -6,7 +6,7 @@ Services coordinate between layers without containing business logic:
 - Use case orchestration
 - Integration points
 
-Stage 03: Placeholder for orchestration patterns.
+Placeholder package boundary only; no product services are implemented.
 
 BOUNDARY RULES:
 - Depends on core/ protocols

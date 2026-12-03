@@ -52,10 +52,9 @@ finding, not a note.
       blank or "N/A".
 - [ ] Every affected document under `docs/`, the root `README.md` or
       `tests/README.md` is updated.
-- [ ] Source docstrings describe current behaviour, not the stage that created
-      the module.
+- [ ] Source docstrings describe current responsibilities; a stage number is historical context, not the module's current contract.
 - [ ] No comment describes removed behaviour or obsolete package ownership.
-- [ ] Internal links resolve; commands and config examples match the code.
+- [ ] `python scripts/check_documentation.py` passes: local Markdown links and the complete docs index are checked. Commands and config examples match the code.
 - [ ] No truth-label violation: a protocol/seam is not described as a shipped
       capability; a bounded guarantee states its scope.
 
@@ -63,7 +62,7 @@ finding, not a note.
 
 **Golden rule:** dependencies flow inward. Inner packages must not import outer
 packages. The table below is a summary — `.importlinter` is the authority and
-`make import-linter` (10 contracts) is the executable check.
+`make import-linter` (11 active contracts; IDs 1 and 3–12) is the executable check. Contract ID 2 is explicitly disabled and is not counted.
 
 | Package | May import | Must not import |
 |---|---|---|

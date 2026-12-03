@@ -6,7 +6,7 @@ This package handles natural message processing:
 - Conversation flow management
 - Handler dispatching
 
-Stage 03: Placeholder structure. Will evolve as messaging requirements arrive.
+Placeholder package boundary only; message orchestration is not implemented.
 
 BOUNDARY RULES:
 - Depends on core/ protocols (never the reverse)

@@ -2,7 +2,7 @@
 # `make check` runs the full local equivalent of the CI blocking gate.
 # One command. Deterministic. No paid APIs. Usable by humans and AI agents.
 
-.PHONY: check lint format type import-linter contracts semgrep lockfile-check supply-chain pip-audit sbom trust ci-audit inventory impact protection-check protection-apply test coverage vulture pyright help
+.PHONY: check lint format type import-linter contracts semgrep lockfile-check supply-chain pip-audit sbom trust ci-audit docs-check inventory impact protection-check protection-apply test coverage vulture pyright help
 
 # Default target
 default: check
@@ -11,7 +11,7 @@ default: check
 # Blocking gate — `make check` runs all of these (matches CI quality-gate)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit inventory test coverage
+check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit docs-check inventory test coverage
 
 lint: ## Run ruff linting
 	uv run ruff check src/ tests/
@@ -51,6 +51,9 @@ trust: ## Generate the Dependency Trust Intelligence report
 
 ci-audit: ## Audit workflow integrity (Stage 10: pinning, permissions, jobs, matrix, evidence)
 	uv run python -m waxprep.ci.cli audit
+
+docs-check: ## Verify local Markdown links and the documentation index
+	uv run python scripts/check_documentation.py
 
 inventory: ## Inventory tracked files and verification methods (Phase 2)
 	uv run python -m waxprep.ci.cli inventory --output artifacts/repository-inventory.json
