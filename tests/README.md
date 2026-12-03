@@ -7,7 +7,7 @@ Hermetic, isolated, deterministic tests.
 | Category | Marker | Directory | Purpose |
 |----------|--------|-----------|---------|
 | **Unit** | `@pytest.mark.unit` | `tests/unit/` | Isolated component tests with no external service dependency. Fast and deterministic. Includes Stage 18 dependency-graph validation/building, Stage 19 job registration/dispatch, and Stage 21 database connection-runtime/composition tests using a fake engine (not PostgreSQL integration). |
-| **Integration** | `@pytest.mark.integration` | `tests/integration/` | App + real dependencies. Tests exception handlers, registries, composition/lifecycle wiring, Taskiq background runtime/worker, and the main FastAPI app through the TestClient. |
+| **Integration** | `@pytest.mark.integration` | `tests/integration/` | App + real dependencies. Tests exception handlers, registries, composition/lifecycle wiring, Taskiq background runtime/worker, and the main FastAPI app through the TestClient. `test_postgres_live.py` additionally connects to real PostgreSQL 18/19 service containers in the required `postgres-integration` CI job; local category runs skip those cases when service URLs are absent. |
 | **Contract** | `@pytest.mark.contract` | `tests/contract/` | Stage 17 typed DTOs, envelopes, validation, versioning/compatibility, schema drift, CLI, protocols, properties and adversarial inputs. |
 | **Lifecycle** | `@pytest.mark.lifecycle` | `tests/lifecycle/` | Stage 16 state transitions, rollback, reverse cleanup, cancellation, background-task ownership, isolation and ASGI lifespan behaviour. `test_lifecycle_static.py` also runs under the architecture marker. |
 | **Architecture** | `@pytest.mark.architecture` | `tests/architecture/` | Boundary and dependency checks — ensures modules don't import across forbidden boundaries, concrete adapters stay in composition, the worker does not import FastAPI, and no global dependency graph exists. |
@@ -163,6 +163,7 @@ queue.
 | `quality-setup` | `uv sync --extra dev` + uv cache | Runs once; warms shared package cache |
 | `quality-gate` | ruff, ruff format, mypy, import-linter, semgrep, pip-audit, hardcoding detector | Blocking static analysis |
 | `tests` | `pytest tests/<category> -m <category>` | Matrix: unit, integration, contract, lifecycle, architecture, configuration, **regression** (7 categories) |
+| `postgres-integration` | `pytest tests/integration/test_postgres_live.py` against PostgreSQL service containers | Blocking; verifies real asyncpg/SQLAlchemy connectivity and session queries on PostgreSQL 18 and 19; no schema/migrations |
 | `coverage-gate` | full suite `--cov-fail-under=100` | Blocking, 100% line and branch coverage |
 | `smoke-test` | app boot + liveness/readiness health checks | Blocking |
 | `supply-chain-evidence` | CycloneDX SBOM + dependency trust report | Blocking evidence producer |

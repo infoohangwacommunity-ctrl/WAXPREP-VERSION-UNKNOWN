@@ -1,6 +1,6 @@
 # Stage 21 Implementation Report — Database Foundation
 
-**Status:** Historical — records the Stage 21 implementation in this change; not the current architecture authority.  
+**Status:** Historical — records the initial Stage 21 merge; not the current architecture authority. The live-driver verification gap noted at merge was closed in a follow-up CI change.  
 **Date:** 2026-12-03  
 **Authority for current design:** [`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md)
 
@@ -20,7 +20,7 @@ Implemented code:
 
 ## Explicitly not delivered
 
-No schema, ORM entity, Alembic setup, migration, product repository, student identity, tenant model, durable PostgreSQL `ScheduleStore`, database server/container, backup, restore, replication, high-availability service, or live PostgreSQL CI service is added. These are not hidden inside the connection runtime. They remain mapped to later data-foundation stages. Until a PostgreSQL-backed `ScheduleStore` is implemented and concurrency-tested against PostgreSQL, scheduling remains volatile/in-memory and must not be described as durable.
+At the initial Stage 21 merge, no schema, ORM entity, Alembic setup, migration, product repository, student identity, tenant model, durable PostgreSQL `ScheduleStore`, database server/container, backup, restore, replication, high-availability service, or live PostgreSQL CI service was added. The separate follow-up verification change now provisions ephemeral PostgreSQL 18 and 19 CI services only; it still adds no application schema or durable store. These capabilities remain deferred to later data-foundation stages. Until a PostgreSQL-backed `ScheduleStore` is implemented and concurrency-tested against PostgreSQL, scheduling remains volatile/in-memory and must not be described as durable.
 
 ## Verification performed
 
@@ -31,4 +31,4 @@ No schema, ORM entity, Alembic setup, migration, product repository, student ide
 - Database connection module suite reached **100% statement and branch coverage** with the fake engine; the suite checks URL secrecy/normalization, bounds, TLS options, startup probe, rollback/cancellation cleanup, missing extra, and composition wiring.
 - Latest focused Stage 21/configuration/composition suite after the asyncpg driver switch and full-suite coverage fixes: **140 passed**. The next exact-head coverage run is still required to verify the previously uncovered branches within the complete suite. Earlier full category executions passed unit (**265**), lifecycle+architecture (**153**), regression (**411**), and configuration (**118**) before later additions to the Stage 21 tests; those counts are separate runs, not additive.
 
-The full suite did not finish locally within the sandbox's per-command budget. Two integration tests that require a child process to communicate over localhost (the Uvicorn socket test and the ZeroMQ worker test) also did not complete in this sandbox: the service processes logged successful startup/listening, but the parent-side socket connections were refused. These are not reported as passes. No live PostgreSQL server connection was exercised. Exact-head GitHub CI and a PostgreSQL 18/19 service matrix remain the acceptance and integration evidence required after the PR is opened.
+The full suite did not finish locally within the sandbox's per-command budget. Two unrelated integration tests that require a child process to communicate over localhost (the Uvicorn socket test and the ZeroMQ worker test) did not complete in this sandbox: the service processes logged successful startup/listening, but the parent-side socket connections were refused. They are not reported as local passes. At initial merge, no live PostgreSQL server connection was exercised. The follow-up CI verification change adds blocking real-driver/session checks against ephemeral PostgreSQL 18 and 19 services; its exact-head results are recorded in the follow-up report and GitHub CI run. These checks establish CI image connectivity only, not production service readiness or application persistence.

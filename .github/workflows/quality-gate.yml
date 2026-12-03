@@ -791,12 +791,97 @@ jobs:
           if-no-files-found: error
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # PostgreSQL integration — exercise the actual async driver against supported majors
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  postgres-integration:
+    name: PostgreSQL Integration — 18 and 19
+    needs: [quality-setup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres18:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: waxprep-ci-only
+          POSTGRES_DB: waxprep
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d waxprep"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      postgres19:
+        image: postgres:19
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: waxprep-ci-only
+          POSTGRES_DB: waxprep
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d waxprep"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      WAXPREP_TEST_POSTGRES_18_URL: postgresql+asyncpg://postgres:waxprep-ci-only@127.0.0.1:5432/waxprep
+      WAXPREP_TEST_POSTGRES_19_URL: postgresql+asyncpg://postgres:waxprep-ci-only@127.0.0.1:5433/waxprep
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          enable-cache: true
+          python-version: '3.14'
+
+      - name: Restore uv package cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/uv
+          key: waxprep-uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            waxprep-uv-${{ runner.os }}-
+
+      - name: Verify database integration environment
+        run: uv sync --extra dev --extra database --frozen
+
+      - name: Run live PostgreSQL 18 and 19 adapter checks
+        run: uv run pytest tests/integration/test_postgres_live.py -m integration -q -o addopts=''
+
+      - name: Record CI evidence
+        if: always()
+        run: >
+          uv run python -m waxprep.ci.cli record
+          --job postgres-integration --class blocking --status "${{ job.status }}"
+          --commit "${{ github.sha }}" --run-id "${{ github.run_id }}-${{ github.run_attempt }}"
+          --output ci-evidence
+
+      - name: Upload CI evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ci-evidence-postgres-integration
+          path: ci-evidence/
+          retention-days: 30
+          if-no-files-found: error
+
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # 8. Acceptance — the only job allowed to declare a commit accepted
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ci-acceptance:
     name: CI Acceptance — Independent Evidence Verification
     needs:
       - ci-audit
+      - postgres-integration
       - quality-setup
       - quality-gate
       - tests
