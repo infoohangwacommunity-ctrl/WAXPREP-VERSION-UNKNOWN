@@ -12,12 +12,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from scripts.exploration.contract import RunRequest
-from scripts.exploration.orchestrator import (
+from exploration.contract import RunRequest
+from exploration.orchestrator import (
     ExplorationOrchestrator,
     current_commit,
     make_builtin_registry,
 )
+
 from waxprep.ci.impact import ImpactReport, build_impact_report
 
 POLICY_VERSION = 1
