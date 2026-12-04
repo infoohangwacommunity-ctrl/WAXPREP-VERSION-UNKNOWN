@@ -164,9 +164,7 @@ class TestModelRegistry:
         registry = ModelRegistry()
 
         class NoNameAdapter:
-            async def generate(
-                self, request: ModelInteractionRequest
-            ) -> ModelInteractionResponse:
+            async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
                 return ModelInteractionResponse(
                     text=request.text, completion=ModelCompletion.COMPLETED
                 )
@@ -189,9 +187,7 @@ class TestModelRegistry:
         class BadAdapter:
             name = "bad"
 
-            async def generate(
-                self, request: ModelInteractionRequest
-            ) -> ModelInteractionResponse:
+            async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
                 return ModelInteractionResponse(
                     text=request.text, completion=ModelCompletion.COMPLETED
                 )

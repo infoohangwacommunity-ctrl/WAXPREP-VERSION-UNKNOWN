@@ -16,9 +16,7 @@ class FakeModelAdapter:
 
     name = "fake"
 
-    async def generate(
-        self, request: ModelInteractionRequest
-    ) -> ModelInteractionResponse:
+    async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
         """Return a deterministic completed placeholder response."""
         return ModelInteractionResponse(
             text=f"Fake response to: {request.text[:50]}...",

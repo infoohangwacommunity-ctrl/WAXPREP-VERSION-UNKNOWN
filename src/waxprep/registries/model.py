@@ -22,9 +22,7 @@ class ModelAdapter(Protocol):
 
     name: str
 
-    async def generate(
-        self, request: ModelInteractionRequest
-    ) -> ModelInteractionResponse:
+    async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
         """Generate one response for a validated request."""
         ...
 
@@ -48,7 +46,8 @@ class ModelRegistry(BaseRegistry):
             raise ValueError("Model adapter 'generate' signature must be inspectable") from error
         if (
             len(parameters) != 1
-            or parameters[0].kind not in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+            or parameters[0].kind
+            not in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
             or parameters[0].default is not Parameter.empty
         ):
             raise ValueError("Model adapter 'generate' must accept one required request argument")

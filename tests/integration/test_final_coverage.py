@@ -331,9 +331,7 @@ class TestModelRegistryMissingName:
         registry = ModelRegistry()
 
         class NoNameAdapter:
-            async def generate(
-                self, request: ModelInteractionRequest
-            ) -> ModelInteractionResponse:
+            async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
                 return ModelInteractionResponse(
                     text=request.text, completion=ModelCompletion.COMPLETED
                 )

@@ -72,12 +72,15 @@ class TestModelInteractionResponse:
     def test_rejects_non_string_output_in_strict_mode(self):
         with pytest.raises(ValidationError):
             ModelInteractionResponse(
-                text=42, completion=ModelCompletion.COMPLETED  # type: ignore[arg-type]
+                text=42,
+                completion=ModelCompletion.COMPLETED,  # type: ignore[arg-type]
             )
 
     def test_rejects_unpaired_surrogate(self):
         with pytest.raises(ValidationError, match="UTF-8 encodable"):
-            ModelInteractionResponse(text="invalid \ud800 output", completion=ModelCompletion.INCOMPLETE)
+            ModelInteractionResponse(
+                text="invalid \ud800 output", completion=ModelCompletion.INCOMPLETE
+            )
 
     def test_rejects_unknown_fields(self):
         with pytest.raises(ValidationError):

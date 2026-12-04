@@ -19,12 +19,8 @@ from waxprep.registries.model import ModelRegistry
 class ValidAdapter:
     name = "valid"
 
-    async def generate(
-        self, request: ModelInteractionRequest
-    ) -> ModelInteractionResponse:
-        return ModelInteractionResponse(
-            text=request.text, completion=ModelCompletion.COMPLETED
-        )
+    async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
+        return ModelInteractionResponse(text=request.text, completion=ModelCompletion.COMPLETED)
 
 
 def test_registers_typed_async_single_request_port():
@@ -41,9 +37,7 @@ def test_rejects_synchronous_generate_without_partial_registration():
         name = "sync"
 
         def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
-            return ModelInteractionResponse(
-                text=request.text, completion=ModelCompletion.COMPLETED
-            )
+            return ModelInteractionResponse(text=request.text, completion=ModelCompletion.COMPLETED)
 
     registry = ModelRegistry()
     with pytest.raises(ValueError, match="must be async"):
@@ -75,9 +69,7 @@ def test_rejects_uninspectable_generate_signature_without_registration(monkeypat
         name = "uninspectable"
 
         async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
-            return ModelInteractionResponse(
-                text=request.text, completion=ModelCompletion.COMPLETED
-            )
+            return ModelInteractionResponse(text=request.text, completion=ModelCompletion.COMPLETED)
 
     def fail_signature(_method):
         raise ValueError("signature unavailable")
@@ -95,12 +87,8 @@ def test_rejects_keyword_only_request_argument():
     class KeywordOnlyAdapter:
         name = "keyword-only"
 
-        async def generate(
-            self, *, request: ModelInteractionRequest
-        ) -> ModelInteractionResponse:
-            return ModelInteractionResponse(
-                text=request.text, completion=ModelCompletion.COMPLETED
-            )
+        async def generate(self, *, request: ModelInteractionRequest) -> ModelInteractionResponse:
+            return ModelInteractionResponse(text=request.text, completion=ModelCompletion.COMPLETED)
 
     with pytest.raises(ValueError, match="one required request argument"):
         ModelRegistry().register("keyword-only", KeywordOnlyAdapter())
@@ -113,9 +101,7 @@ def test_rejects_generate_with_optional_request_argument():
         async def generate(
             self, request: ModelInteractionRequest | None = None
         ) -> ModelInteractionResponse:
-            return ModelInteractionResponse(
-                text="result", completion=ModelCompletion.COMPLETED
-            )
+            return ModelInteractionResponse(text="result", completion=ModelCompletion.COMPLETED)
 
     with pytest.raises(ValueError, match="one required request argument"):
         ModelRegistry().register("optional", OptionalArgumentAdapter())
