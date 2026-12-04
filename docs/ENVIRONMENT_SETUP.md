@@ -104,9 +104,12 @@ WAXPREP_PORT=8000
 WAXPREP_LOG_LEVEL=WARNING
 ```
 
-Production secrets (API keys, database credentials, messaging credentials)
-are not part of the current configuration model. They will be introduced
-alongside their corresponding integrations in later stages.
+The optional Stage 31 model-gateway credential is represented as `SecretStr`;
+it is required only when `WAXPREP_MODEL_GATEWAY_ENABLED=true` and must come from
+a protected secret source. The adapter remains disabled by default. Do not enable
+it for real student content until the chosen gateway and each configured upstream
+provider's data processing, retention and training terms are reviewed. Other
+messaging credentials remain outside the current configuration model.
 
 ## Configuration Precedence
 

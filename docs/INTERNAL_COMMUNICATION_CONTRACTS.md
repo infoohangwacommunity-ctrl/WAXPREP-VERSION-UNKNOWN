@@ -29,6 +29,23 @@ The existing interfaces remain authoritative where they are:
   adapters. The model invocation port uses the local, immutable
   `ModelInteractionRequest` / `ModelInteractionResponse` DTOs.
 
+The Stage 31-approved request revision keeps these fields distinct:
+
+| Field | Meaning | Validation |
+|---|---|---|
+| `teacher_instructions` | Guidance from the future Teacher to the model | Required, non-empty UTF-8 text |
+| `student_message` | Current student message | Required, non-empty UTF-8 text |
+| `ci_context` | CI-selected supporting context | Optional; `None` means no selected context; if supplied, UTF-8 text, including empty text |
+
+The request does not yet carry a separate confidence/uncertainty score for CI;
+that representation belongs to the CI contract when it is specified. The current
+Stage 31 gateway adapter keeps instructions in a `system` message and serializes
+`student_message` plus `ci_context` as separately named JSON fields in the `user`
+message. That gateway wire mapping is adapter-owned, is not a published WaxPrep
+wire contract, and does not claim identical model behavior across upstreams.
+The response remains one non-empty UTF-8 text value plus the explicit
+`completed`/`incomplete` state.
+
 The model interaction DTOs define an in-process call contract only. They do not
 create a published JSON Schema, message envelope, serialized wire contract or
 compatibility-baseline entry; those require a separately approved serialized

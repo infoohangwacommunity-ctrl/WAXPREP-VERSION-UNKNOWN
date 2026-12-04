@@ -1,8 +1,8 @@
 """Typed local request and response values for one model interaction.
 
-These immutable contracts describe only WaxPrep-owned one-shot text semantics.
-They do not identify an external service, model, route, tool, modality, token
-budget, or serialized schema boundary.
+These immutable contracts describe WaxPrep-owned one-shot text semantics. They
+keep Teacher instructions, the student message, and CI-selected context distinct
+without exposing an external API payload or provider identity.
 """
 
 from __future__ import annotations
@@ -21,26 +21,39 @@ class ModelCompletion(StrEnum):
     INCOMPLETE = "incomplete"
 
 
-def _require_nonempty_utf8(value: str) -> str:
-    """Reject empty text and strings that cannot be represented as UTF-8."""
-    if not value:
-        raise ValueError("text must not be empty")
+def _require_utf8(value: str, *, field_name: str, nonempty: bool) -> str:
+    """Reject forbidden empty values and text that cannot be represented as UTF-8."""
+    if nonempty and not value:
+        raise ValueError(f"{field_name} must not be empty")
     try:
         value.encode("utf-8")
     except UnicodeEncodeError as error:
-        raise ValueError("text must be UTF-8 encodable") from error
+        raise ValueError(f"{field_name} must be UTF-8 encodable") from error
     return value
 
 
+def _require_nonempty_utf8(value: str) -> str:
+    return _require_utf8(value, field_name="text", nonempty=True)
+
+
 class ModelInteractionRequest(ContractModel):
-    """One opaque, non-empty text input to the model invocation port."""
+    """One organized Teacher request with distinct instructions and student data."""
 
-    text: str
+    teacher_instructions: str
+    student_message: str
+    ci_context: str | None = None
 
-    @field_validator("text")
+    @field_validator("teacher_instructions", "student_message")
     @classmethod
-    def text_must_be_utf8(cls, value: str) -> str:
-        return _require_nonempty_utf8(value)
+    def required_text_must_be_utf8(cls, value: str) -> str:
+        return _require_utf8(value, field_name="text", nonempty=True)
+
+    @field_validator("ci_context")
+    @classmethod
+    def optional_context_must_be_utf8(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _require_utf8(value, field_name="ci_context", nonempty=False)
 
 
 class ModelInteractionResponse(ContractModel):

@@ -17,6 +17,19 @@ from waxprep.registries.base import BaseRegistry
 
 
 @runtime_checkable
+class LifecycleManagedModelAdapter(Protocol):
+    """Optional resource lifecycle for model adapters that own transport clients."""
+
+    async def start(self) -> None:
+        """Acquire application-scoped resources without contacting the model service."""
+        ...
+
+    async def stop(self) -> None:
+        """Release application-scoped resources."""
+        ...
+
+
+@runtime_checkable
 class ModelAdapter(Protocol):
     """Provider-neutral application port for one-shot text interactions."""
 

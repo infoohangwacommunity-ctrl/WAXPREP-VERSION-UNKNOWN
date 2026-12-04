@@ -27,6 +27,7 @@ from waxprep.lifecycle import (
 )
 from waxprep.observability.metrics import metrics
 from waxprep.observability.telemetry import TelemetryConfig, telemetry
+from waxprep.registries.model import LifecycleManagedModelAdapter
 
 logger = structlog.get_logger()
 
@@ -80,6 +81,25 @@ def _initialize_registries(app_state: AppState) -> None:
         models=app_state.model_registry.list_all(),
         tools=app_state.tool_registry.list_all(),
     )
+
+
+async def _start_model_adapter(app_state: AppState) -> None:
+    """Start a selected adapter's application-scoped resources when it owns any."""
+    dependencies = app_state.dependencies
+    if dependencies is None:
+        raise CompositionError("Model adapter cannot start without composed dependencies")
+    adapter = dependencies.adapters.model
+    if isinstance(adapter, LifecycleManagedModelAdapter):
+        await adapter.start()
+
+
+async def _stop_model_adapter(app_state: AppState) -> None:
+    """Release resources owned by the selected lifecycle-managed model adapter."""
+    dependencies = app_state.dependencies
+    if dependencies is not None:
+        adapter = dependencies.adapters.model
+        if isinstance(adapter, LifecycleManagedModelAdapter):
+            await adapter.stop()
 
 
 async def _start_background(app_state: AppState) -> None:
@@ -196,6 +216,21 @@ def register_application_components(
             release=lambda: _release_composition(app_state),
             depends_on=("configuration",),
             description="Builds the typed application dependency bundle",
+        )
+    )
+    lifecycle.register(
+        LifecycleComponent(
+            name="model-adapter",
+            initialize=lambda: _start_model_adapter(app_state),
+            release=lambda: _stop_model_adapter(app_state),
+            mandatory=bool(
+                getattr(getattr(root, "settings", None), "model_gateway_enabled", False)
+            ),
+            depends_on=("composition",),
+            description=(
+                "Optional model adapter transport; client initialization is local and "
+                "does not contact the gateway"
+            ),
         )
     )
     lifecycle.register(

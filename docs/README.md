@@ -37,7 +37,7 @@ role; the blocking documentation check verifies this mechanically.
 |---|---|---|
 | [`docs/ARCHITECTURE_BOUNDARIES.md`](ARCHITECTURE_BOUNDARIES.md) | Package ownership, dependency direction, enforced Import Linter contracts | Authoritative |
 | [`docs/DEPENDENCY_INJECTION_AND_COMPOSITION.md`](DEPENDENCY_INJECTION_AND_COMPOSITION.md) | Composition root, dependency graph and lifetime design | Authoritative |
-| [`docs/MODEL_ADAPTER_ARCHITECTURE.md`](MODEL_ADAPTER_ARCHITECTURE.md) | Current model-adapter composition boundary; decision not to build a model catalogue or routing subsystem | Authoritative |
+| [`docs/MODEL_ADAPTER_ARCHITECTURE.md`](MODEL_ADAPTER_ARCHITECTURE.md) | Model-adapter composition boundary, optional Stage 31 gateway adapter, and exclusions from model catalogues/routing | Authoritative |
 | [`docs/APPLICATION_LIFECYCLE.md`](APPLICATION_LIFECYCLE.md) | Lifecycle state machine and component orchestration design | Authoritative |
 | [`docs/LIFECYCLE_OPERATIONS.md`](LIFECYCLE_OPERATIONS.md) | Runtime startup/shutdown behaviour and readiness transitions | Authoritative |
 | [`docs/INTERNAL_COMMUNICATION_CONTRACTS.md`](INTERNAL_COMMUNICATION_CONTRACTS.md) | Typed contracts at subsystem boundaries | Authoritative |
@@ -53,7 +53,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) | Stage 28 lifecycle terminology, decision authority and future integration boundaries; no lifecycle policy or mechanism | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
-| [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling and security controls | Authoritative |
+| [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |
 | [`contracts/README.md`](../contracts/README.md) | Contract schemas and generated artefacts | Authoritative |
 
 ## 4. Engineering standards and contributor workflow
@@ -71,12 +71,13 @@ sequence. The construction roadmap's **Phase 3 (Data Foundation)** covers
 Stages 21–28: PostgreSQL connection and migrations, provider-neutral data access,
 transaction behavior, identity, security, object metadata and data-lifecycle
 architecture. Those foundations do not imply product schemas, repositories or
-durable product persistence are implemented. **Phase 4 (Intelligence
-Infrastructure) has begun with completed Stage 29**, which establishes a typed,
-provider-neutral, local text model-interaction boundary. The default adapter is
-still a deterministic fake: there is no production caller, real model inference
-or external model communication. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md) for its
-scope and limits. **Phases 1–10** are the separate behavioral-assurance and CI
+durable product persistence are implemented. **Phase 4 (Intelligence Infrastructure) has begun with completed Stage 29**,
+which establishes a typed, provider-neutral, local text model-interaction
+boundary. The default adapter is still a deterministic fake. Stage 31 adds an
+opt-in gateway adapter, but there is no production caller, configured service,
+or demonstrated live inference. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md)
+and [Stage 31 implementation report](STAGE_31_IMPLEMENTATION_REPORT.md) for scope
+and limits. **Phases 1–10** are the separate behavioral-assurance and CI
 programme: they add verification techniques and acceptance evidence, and are
 not construction stages. Phase plans and designs are indexed below as historical
 records, while `tests/README.md` and the CI policy documents describe what
@@ -108,6 +109,7 @@ currently runs.
 | [`docs/STAGE_27_IMPLEMENTATION_REPORT.md`](STAGE_27_IMPLEMENTATION_REPORT.md) | Stage 27 object-metadata control-plane slice, verification and deferred provider implementation | Historical |
 | [`STAGE_29_MODEL_GATEWAY_SPECIFICATION.md`](STAGE_29_MODEL_GATEWAY_SPECIFICATION.md) | Approved Stage 29 implementation specification; Stage 29 scope only, with successor-stage assumptions superseded by the model-adapter decision | Authoritative |
 | [`STAGE_29_IMPLEMENTATION_REPORT.md`](STAGE_29_IMPLEMENTATION_REPORT.md) | Stage 29 typed model invocation boundary implementation evidence, verification and explicit limitations | Historical |
+| [`STAGE_31_IMPLEMENTATION_REPORT.md`](STAGE_31_IMPLEMENTATION_REPORT.md) | Stage 31 optional provider-neutral gateway adapter scope, verification, configuration, and remaining deployment/privacy gates | Review |
 | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |
@@ -142,7 +144,7 @@ in section 3.
 
 | Document | Purpose | Role |
 |---|---|---|
-| [`docs/CONFIGURATION_REFERENCE.md`](CONFIGURATION_REFERENCE.md) | Canonical catalogue of settings, defaults, types and secret classification | Authoritative |
+| [`docs/CONFIGURATION_REFERENCE.md`](CONFIGURATION_REFERENCE.md) | Canonical catalogue of settings, defaults, types, secret classification and optional gateway settings | Authoritative |
 | [`docs/ENVIRONMENT_SETUP.md`](ENVIRONMENT_SETUP.md) | How to supply values locally and in supported deployments | Procedural |
 
 ## 9. Operations and runbooks

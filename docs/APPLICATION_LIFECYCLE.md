@@ -78,8 +78,18 @@ Current component order (default app):
 | Order | Component | Mandatory | Depends on | Owns |
 |---|---|---|---|---|
 | 1 | `configuration` | yes | — | no runtime resource |
-| 2 | `registries` | yes | configuration | channel/model/tool registries |
-| 3 | `telemetry` | no | configuration | OTel tracer/meter providers |
+| 2 | `composition` | yes | configuration | application dependency bundle |
+| 3 | `model-adapter` | normally optional; mandatory when the gateway adapter is explicitly enabled | composition | application-scoped model transport, if the selected adapter owns one |
+| 4 | `database` | normally optional; mandatory when configured | composition | optional database runtime |
+| 5 | `registries` | yes | composition | channel/model/tool registries |
+| 6 | `background` | no | composition | optional background runtime |
+| 7 | `telemetry` | no | composition | OTel tracer/meter providers |
+
+The model-adapter lifecycle component calls only local `start()`/`stop()` methods
+when the selected adapter structurally implements the lifecycle protocol. The
+Stage 31 gateway adapter constructs and closes one reusable HTTP client per app
+instance. Startup does not call the external gateway; readiness remains a local
+composition/registration check and makes no inference request.
 
 Telemetry intentionally has **no** stack callback: its flush/exporters are the
 final observability cleanup, executed after application resources. A telemetry
@@ -253,7 +263,9 @@ Pure components need no placeholder `start()`/`stop()` methods; omit `release`.
 
 ## 12. Deliberately deferred
 
-Real database, Redis, messaging-worker, tutor, context, notebook, judge and
-model-provider lifecycles are not implemented. They will register components
-against this mechanism when they exist. No artificial services were added to
-demonstrate startup/shutdown.
+Real Redis, messaging-worker, tutor, context, notebook, and judge lifecycles are
+not implemented. A generic model-adapter lifecycle hook now supports selected
+adapters that own application resources; the Stage 31 optional gateway adapter
+uses it for an HTTP client, but no endpoint or credential is currently configured
+and there is no application caller. No gateway health check or external call is
+performed during startup or readiness.

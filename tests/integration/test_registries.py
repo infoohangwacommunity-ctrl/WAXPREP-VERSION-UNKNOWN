@@ -166,7 +166,7 @@ class TestModelRegistry:
         class NoNameAdapter:
             async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
                 return ModelInteractionResponse(
-                    text=request.text, completion=ModelCompletion.COMPLETED
+                    text=request.student_message, completion=ModelCompletion.COMPLETED
                 )
 
         with pytest.raises(ValueError, match="must have a 'name' attribute"):
@@ -189,7 +189,7 @@ class TestModelRegistry:
 
             async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
                 return ModelInteractionResponse(
-                    text=request.text, completion=ModelCompletion.COMPLETED
+                    text=request.student_message, completion=ModelCompletion.COMPLETED
                 )
 
         # This should pass - generate is callable
@@ -208,7 +208,13 @@ class TestModelRegistry:
         import asyncio
 
         adapter = FakeModelAdapter()
-        response = asyncio.run(adapter.generate(ModelInteractionRequest(text="test prompt")))
+        response = asyncio.run(
+            adapter.generate(
+                ModelInteractionRequest(
+                    teacher_instructions="Explain simply.", student_message="test prompt"
+                )
+            )
+        )
         assert response.text == "Fake response to: test prompt..."
         assert response.completion is ModelCompletion.COMPLETED
 
@@ -361,7 +367,11 @@ class TestFakeModelGenerateViaRegistry:
         registry = get_model_registry()
         registry.register_defaults()
         adapter = registry.get("fake")
-        result = await adapter.generate(ModelInteractionRequest(text="Hello world"))
+        result = await adapter.generate(
+            ModelInteractionRequest(
+                teacher_instructions="Explain simply.", student_message="Hello world"
+            )
+        )
         assert result.text == "Fake response to: Hello world..."
         assert result.completion is ModelCompletion.COMPLETED
 
@@ -373,6 +383,10 @@ class TestFakeModelGenerateViaRegistry:
         registry.register_defaults()
         adapter = registry.get("fake")
         long_prompt = "A" * 100
-        result = await adapter.generate(ModelInteractionRequest(text=long_prompt))
+        result = await adapter.generate(
+            ModelInteractionRequest(
+                teacher_instructions="Explain simply.", student_message=long_prompt
+            )
+        )
         assert result.text == "Fake response to: " + "A" * 50 + "..."
         assert result.completion is ModelCompletion.COMPLETED

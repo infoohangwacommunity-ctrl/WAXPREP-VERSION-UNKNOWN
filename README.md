@@ -7,10 +7,12 @@ scheduling. The construction roadmap's Phase 3 (Data Foundation) covers Stages
 transactions; identity and security; owner-scoped object metadata; and a data-lifecycle
 architecture boundary. Stage 28 sets no data-specific retention, correction or deletion
 policy and implements no lifecycle mechanism. Phase 4 (Intelligence Infrastructure)
-has begun with completed Stage 29, which adds a provider-neutral, typed, local
-model-interaction boundary. This is a foundation only: the default implementation
-remains a deterministic fake, with no production caller, real model inference or external
-model communication. Student profiles, provider authentication, student-facing channels,
+has begun with completed Stage 29, which adds a provider-neutral, typed model-interaction
+boundary. A Stage 31 gateway adapter now implements an opt-in OpenAI-compatible
+chat-completions protocol using separate Teacher-instructions, student-message, and
+CI-context fields. The default remains a deterministic fake; no gateway credentials or
+endpoint are configured, no production consumer calls the adapter, and no tutoring or
+live inference capability is claimed. Student profiles, student-facing channels,
 learning data and durable schedule storage remain unimplemented.
 
 **Construction roadmap disposition — Stage 30:** Keep Stage 30's number for historical
@@ -25,11 +27,10 @@ their numbers and scopes unchanged. See
 Stages 01–20. Phase 3 (Data Foundation) covers Stages 21–28, including
 connection, migration, data access, transactions, identity, security, object
 metadata and data-lifecycle architecture. Phase 4 (Intelligence Infrastructure)
-has begun with Stage 29's completed provider-neutral model-interaction boundary:
-WaxPrep has typed local text request/response contracts and a deterministic fake,
-but no production caller, real model inference or external model communication.
-Stage 28 remains documentation-only and adds no data policies or execution
-mechanisms. The separate behavioral-assurance programme is numbered Phases
+has begun with Stage 29's completed provider-neutral model-interaction boundary and
+Stage 31's optional gateway adapter. The adapter requires explicit operator configuration
+and has no production caller in the repository; the default remains a deterministic fake.
+Stage 28 remains documentation-only and adds no data policies or execution mechanisms. The separate behavioral-assurance programme is numbered Phases
 1–10; those phases strengthen verification and are not construction stages. See
 [Current implementation status](#current-implementation-status) for what exists
 and what deliberately does not, and [`tests/README.md`](tests/README.md) for the
@@ -131,7 +132,7 @@ Verified against the code at this commit. Labels follow
 | `TimingMiddleware` / `HeaderSanitizationMiddleware` in `middleware/base.py` | Pass-through prototypes only; not installed and do not measure or sanitize | `middleware/base.py` |
 | Opaque WAX ID generation | Implemented with standard-library UUIDv7; parser remains backward-compatible with previous UUID versions | `id.py`, `docs/IDENTITY_AND_TENANCY.md` |
 | Registry pattern with fake adapters | Implemented | `registries/`, `adapters/` |
-| Model interaction boundary | Stage 29 typed, provider-neutral local text request/response contract; deterministic fake only, no production caller or real inference | `registries/model.py`, `contracts/models/model_interaction.py`, `adapters/fake_model.py`, `docs/STAGE_29_IMPLEMENTATION_REPORT.md` |
+| Model interaction boundary | Stage 29 typed, provider-neutral request/response port; Stage 31 adds an opt-in OpenAI-compatible gateway adapter; fake remains default; no production caller or configured live inference | `registries/model.py`, `contracts/models/model_interaction.py`, `adapters/fake_model.py`, `adapters/gateway_model.py`, `docs/STAGE_31_IMPLEMENTATION_REPORT.md` |
 | Typed errors, category→HTTP mapping, bounded retry | Implemented | `errors/` |
 | Structured JSON logging with pre-output redaction | Implemented | `observability/`, `docs/OBSERVABILITY_AND_LOGGING.md` |
 | Secrets: provider-neutral boundary, metadata-only inventory, redaction | Implemented | `secrets/`, `docs/SECURITY_AND_SECRETS.md` |
@@ -198,7 +199,7 @@ tell what does not exist:
 - ✅ Database migration framework, Stage 25 identity, Stage 26 scoped authorization and Stage 27 object metadata/RLS control plane; ❌ selected object-byte provider, signed transfers, authenticated student upload flow and production role provisioning
 - ❌ A durable PostgreSQL-backed schedule store; Stage 20's only shipped store remains volatile/in-memory
 - ❌ Tutor logic and the intelligence layer
-- ❌ Real model inference, external model communication, and a production model caller; Stage 29 supplies only the typed local boundary and deterministic fake
+- ❌ A production model caller, configured gateway account/endpoint, or working student-facing inference flow; Stage 31 supplies an opt-in adapter implementation but the default remains fake and no live gateway has been verified
 - ❌ Model orchestrator and tool executor
 - ❌ Message router and student context manager
 - ❌ Scheduler dashboard, HTTP administration API, workflow engine
