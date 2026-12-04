@@ -1,605 +1,601 @@
-Worked for 2m 25s
+Worked for 1m 32s
 
-Guy, I agree with your concern. 😂 Stage 28 is one of those stages where doing less can actually be the better engineering decision.
+Guy! 😂 First of all, congratulations. We've officially entered Phase 4.
 
-I've gone through the uploaded WaxPrep Construction Roadmap, the current canonical repository, the latest Stage 25–27 documentation and implementation, and additional research on data lifecycle architecture and the Nigerian data protection framework.
+And I want us to approach this one differently. I agree with you: the Model Gateway is one of those foundations that can quietly introduce architectural problems if we get the boundary wrong.
 
-My main recommendation is this:
+I've gone through the Construction Roadmap you uploaded, checked the current canonical repository, inspected the existing model infrastructure, examined the implementation reports from the preceding stages, and researched the different model interaction architectures.
 
-Stage 28 should establish WaxPrep's data lifecycle architecture and decision boundaries. It should not attempt to implement a complete data lifecycle management system yet.
+I'm not proposing implementation yet. This is our research and architectural assessment.
 
-We need to establish how WaxPrep will manage the life of information without prematurely deciding what information students will have, how long it should live, or how the future AI should maintain it.
+### PHASE 4 — INTELLIGENCE INFRASTRUCTURE
 
-Let me explain why.
+Phase 4 enteredStage 29Research first
 
-### 1\. First, what actually exists in WaxPrep?
+Current repository: [WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
 
-I checked the canonical repository:
+Verified main commit: `d32669f39a875747c747bfa54d2faa6c69f005ce`
 
-[WAXPREP-VERSION-UNKNOWN — main branch](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
+The latest main commit records Stage 28, Data Lifecycle Architecture, on December 4, 2026.
 
-The latest merged work I found is Stage 27, merged through PR #50 on December 3, 2026.
+Our next construction assignment is Stage 29.
 
-There is an important distinction between having database infrastructure and having actual student data.
+### 1\. First, what exactly are we building?
 
-WaxPrep currently has some foundational persistence, but it does not have the student information system we eventually intend to build.
+Let's establish the meaning before discussing technologies.
 
-Stage 25 — Identity and student ownership
+A Model Gateway is the controlled interface through which WaxPrep communicates with artificial intelligence models.
 
-The repository currently has four basic identity concepts:
+Imagine WaxPrep needs an AI response.
 
-* Principal: an internal account-bearing identity.
+WaxPrep sends a request to the gateway.
 
-* External identity: a mapping between an external provider identity and an internal principal.
+The gateway handles the invocation through the appropriate model interaction interface and returns the result.
 
-* Tenant: an independent ownership boundary.
+That's its fundamental responsibility.
 
-* Membership: the relationship between a principal and a tenant.
+However, there is an important distinction.
 
-These are identity and ownership records. They are not student profiles.
+The Model Gateway is not supposed to become the intelligence system itself.
 
-The Stage 25 documentation explicitly excludes student profiles, conversation history, learning records, account authentication and several other product capabilities.
+It shouldn't know:
 
-See [IDENTITY_AND_TENANCY.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/ada59edd418c854f99aa862c9dd689bd525d4a07/docs/IDENTITY_AND_TENANCY.md?utm_source=chatgpt.com).
+* Who the student is.
 
-Stage 26 — Security and privacy
+* What subject the student is studying.
 
-Stage 26 added the security-context and authorized-transaction foundations.
+* What the student's learning history contains.
 
-However, there is no complete authentication path, student-content authorization system, durable audit system or real student-data processing workflow.
+* Whether the student is confused.
 
-The repository explicitly states that it has no student profiles, conversations, messages, notebooks, learning history or real AI-provider integration.
+* Whether the response is educationally correct.
 
-See [DATA_SECURITY_AND_PRIVACY.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/ada59edd418c854f99aa862c9dd689bd525d4a07/docs/DATA_SECURITY_AND_PRIVACY.md?utm_source=chatgpt.com).
+* Which teaching strategy should be used.
 
-Stage 27 — Object and file storage
+* How Context Intelligence investigates information.
 
-This one is particularly important for our discussion.
+Those responsibilities belong to other components.
 
-The merged implementation has introduced a `stored_objects` metadata table.
+The gateway is infrastructure.
 
-It records things such as ownership, tenant association, storage key, object state, checksum information and timestamps.
+It provides a reliable, controlled way for the application to communicate with models without making the application dependent on the technical identity of the underlying service.
 
-The current object states are only:
+And this is where your previous repository mistake becomes particularly important.
 
-* Pending.
+### 2\. What I discovered in the existing repository
 
-* Available.
+I inspected the actual source code, not just the documentation.
 
-But there is no completed provider implementation, actual cloud storage integration, upload/download endpoint or provider-specific byte-management capability yet.
+There are already some model-related foundations.
 
-The Stage 27 implementation report explicitly describes this as a partial control-plane implementation. Provider selection and the actual byte-storage implementation remain gated.
+First: ModelAdapter.
 
-See [STAGE_27_IMPLEMENTATION_REPORT.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/ada59edd418c854f99aa862c9dd689bd525d4a07/docs/STAGE_27_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com).
+Located in:
 
-There is another interesting detail.
+`src/waxprep/registries/model.py`
 
-The principal database constraint allows a status called `deleted`. But that does not mean WaxPrep has implemented deletion. There is no complete deletion workflow behind that value. The identity relationships also use restrictive foreign keys rather than automatic cascading deletion.
+The current interface defines a very small operation:
 
-Similarly, the Stage 27 object model has no completed-object expiration, retention, deletion or archival mechanism.
+* Accept a prompt as a string.
 
-We must not confuse an available status value with an implemented lifecycle capability.
+* Generate a response.
 
-My conclusion from the repository: Your understanding is correct. WaxPrep has foundational identity and object metadata, but it does not yet have the student-information and learning-data systems whose lifecycles will eventually require the more sophisticated mechanisms you're describing.
+* Return a string.
 
-That gives us a good reason not to rush.
+In other words, the existing interface is essentially a simple prompt-to-response abstraction.
 
-### 2\. What should Stage 28 actually accomplish?
+That is useful as an initial placeholder, but it is insufficient as the long-term model interaction boundary.
 
-I want us to distinguish two things.
+Why?
 
-Data lifecycle policy answers questions about how information should be treated during its existence.
+Because real model interactions are not necessarily just a string going in and another string coming out.
 
-Data lifecycle execution is the actual mechanism that performs the required action.
+They can involve structured messages, multiple content types, tool requests, completion information, usage information and other response metadata.
 
-They are related, but they are not the same responsibility.
+We shouldn't build the future gateway around an interface that assumes all interactions are simple text generation.
 
-For example, consider a future student notebook.
+Second: FakeModelAdapter.
 
-A student previously tells WaxPrep that they are preparing for an examination. Later, they explain that the examination has changed.
+Located in:
 
-The system eventually needs to determine:
+`src/waxprep/adapters/fake_model.py`
 
-* Is the old information still accurate?
+This is a deterministic fake implementation.
 
-* Is it still relevant?
+It returns placeholder responses for development and testing.
 
-* Has new information replaced it?
+It is not an actual AI integration.
 
-* Should the old information remain available as historical context?
+Third: ModelRegistry.
 
-* Should it stop being used by the Tutor?
+The repository already has a model registry.
 
-* Is there any reason to retain the underlying record?
+It registers and retrieves model adapters.
 
-* Does anything need to be removed?
+Fourth: CompositionRoot.
 
-Those are lifecycle questions.
+The composition infrastructure already selects concrete adapters and supplies them to the application.
 
-However, deciding what the answers should be and implementing the database operations are separate activities.
+The current default composition selects the fake model adapter.
 
-Stage 28 should establish the architecture that allows those responsibilities to work together without making the database responsible for intelligence.
+This is important because we must reuse the architecture that already exists instead of creating a second dependency-injection mechanism.
 
-And it should not attempt to answer questions for data structures that have not been designed.
+The relevant documentation is `docs/DEPENDENCY_INJECTION_AND_COMPOSITION.md`.
 
-### 3\. The most important architectural decision: AI must not be confused with data lifecycle policy
+Repository finding
 
-This is where I want us to be especially careful.
+There is currently no completed Model Gateway, no real model inference integration and no concrete model-provider adapter implementation.
 
-I understand what you're saying about CI, the Judge and future AI intelligence deciding when information is no longer useful or when one piece of information should supersede another.
+The existing model registry and fake adapter are foundations, not evidence that Stage 29 has already been implemented.
 
-I agree with the direction, but I would make one important distinction.
+### 3\. Your provider-independence requirement
 
-The AI should be able to propose and evaluate information lifecycle decisions. It should not have unrestricted authority over persistence and deletion.
+This is the most important architectural decision we need to protect.
 
-Consider the future architecture.
+I want to distinguish three things.
 
-Context Intelligence (Stage 34) investigates student information, checks relevance and gathers supporting evidence.
+A. The application-facing interface
 
-Memory and Student Notebook (Stage 35) maintains the system's useful, persistent understanding of the student.
+This is what WaxPrep uses to request model interactions.
 
-Quality Judge (Stage 40) evaluates the quality and reliability of the relevant AI decisions.
+It must not depend on a particular vendor's SDK, endpoint, request schema or response schema.
 
-These components will eventually need to cooperate.
+B. The native communication format
 
-For instance, CI may discover that an existing student fact conflicts with newer information. The Notebook system may propose updating its current understanding. The Judge may examine the evidence and determine whether the proposed change is justified.
+Different model services expose different communication formats.
 
-But something still needs to enforce the authorized operation.
+For example, there are message-oriented interfaces, response-oriented interfaces and other generation interfaces.
 
-That responsibility belongs to the application's persistence and lifecycle boundaries.
+Their request structures and response structures are not necessarily interchangeable.
 
-I would separate the responsibilities like this:
+C. The implementation that communicates with the external service
 
-* AI intelligence evaluates the information.
+That is where the translation and communication details belong.
 
-* The relevant AI component proposes the appropriate change.
+These three responsibilities must not become one giant class.
 
-* The Judge evaluates the quality of the proposed decision where its evaluation is applicable.
+### The architecture I recommend researching
 
-* An authorized application-level policy determines whether that action is permitted.
+WaxPrep application
 
-* The appropriate persistence mechanism performs the operation.
+Requests a model interaction without knowing the external implementation
 
-This prevents a model from independently deciding to delete database records, changing retention periods or removing another student's information.
+Model Gateway
 
-There is also an important distinction between two types of decisions.
+Stage 29Provider-independent interaction boundary
 
-An AI decision that information is no longer useful is not the same as a legal or system decision that information must be deleted.
+Model selection and routing
 
-Suppose CI decides that an old learning preference is no longer useful for the current tutoring session.
+Stage 30Determines which configured model implementation should receive the request
 
-That may justify excluding it from the next context.
+Communication adapters
 
-It does not automatically justify deleting the original record.
+Stage 31Handle the appropriate external communication protocol and native format
 
-Likewise, if a student requests erasure of their personal data, that process must not depend on whether the AI considers the information educationally useful.
+External model service
 
-AI intelligence and data protection responsibilities must remain separate.
+Outside WaxPrep's architectural ownership
 
-### 4\. Let's examine the six areas in the roadmap
+This is a conceptual responsibility breakdown, not a final implementation diagram.
 
-The roadmap lists retention, correction, expiration, deletion, recovery and archival.
+Notice something?
 
-I don't believe all six need independent implementations in Stage 28.
+The Model Gateway doesn't need to know the provider's identity.
 
-We should understand what each means and decide how much of it belongs in the current stage.
+The model registry and routing stage has its own responsibility.
 
-### A. Retention — how long should information remain?
+The adapter has its own responsibility.
 
-Retention is not simply deciding how many days a database record should exist.
+And the external service has its own communication format.
 
-It begins with understanding why that information exists.
+That separation is consistent with the existing Stage 18 composition architecture, where registries register implementations but the composition root selects them.
 
-Consider the different information WaxPrep may eventually hold:
+### One important distinction
 
-A student's identity information, conversation history, notebook memories, learning assessments and uploaded documents do not necessarily have the same purpose.
+We should not make the gateway a universal HTTP proxy either.
 
-Consequently, they should not automatically share one retention period.
+There are existing gateway projects that combine request translation, authentication, model selection, routing, retries, fallback policies and usage accounting.
 
-For example, the usefulness of an old conversation may be different from the usefulness of a verified student identity record.
+For example, LiteLLM documents an architecture combining unified model calls, routing, retries and fallbacks. That's useful research, but we should not blindly copy its entire responsibility model because WaxPrep deliberately separates these construction stages. LiteLLM +1
 
-A derived memory may need to be reviewed or updated independently of the conversation from which it originated.
+Our boundaries should remain independent.
 
-A file may have its own lifecycle that differs from the message through which it was submitted.
+### 4\. The biggest technical problem: different native formats
 
-This is why I do not recommend a universal retention period.
+I researched the official API documentation for different model interaction systems.
 
-Instead, I recommend that future lifecycle policies be associated with the relevant data family and its owning component.
+There is a reason I don't want us to rush into defining a request and response structure.
 
-When we eventually have real student-data flows, a policy decision should have a justifiable basis, including:
+Different systems behave differently.
 
-* What information is being retained.
+Consider streaming alone.
 
-* Which component owns it.
+* One interface uses named response events, including response creation, output text deltas and completion events.
 
-* Why it is required.
+* Another uses message-start, content-block and message-delta events.
 
-* What event or condition triggers a review.
+* Another uses step-start, step-delta and step-stop events, with different step types for text, images and function calls.
 
-* What conditions allow continued retention.
+These are fundamentally different event structures.
 
-* What happens when its purpose ends.
+OpenAI API Reference +2
 
-* Whether legal or operational obligations affect its treatment.
+Tool interactions also have different representations.
 
-This does not mean implementing all these fields today.
+Structured output capabilities differ.
 
-It means establishing that future retention decisions must be justified and must not be arbitrary.
+Usage information differs.
 
-There is a useful architectural example in GitLab's 2026 data-retention framework. It associates lifecycle decisions with individual database tables, their owners, documented justifications and enforcement responsibilities. It also separates declaring a policy from actually implementing its enforcement. That is a useful principle to study, although we should not copy GitLab's fixed options, defaults or implementation wholesale. The GitLab Handbook +1
+Error representations differ.
 
-My recommendation: Stage 28 defines the retention-policy architecture but introduces no retention periods or automated retention mechanisms.
+Even the way an interaction is considered complete can differ.
 
-### B. Correction — what happens when information is wrong?
+This establishes something important:
 
-This is especially important for WaxPrep because we intend to maintain an evolving understanding of each student.
+WaxPrep must not assume that every external model behaves like one particular API.
 
-We need to distinguish correction from ordinary replacement.
+That would simply recreate your previous mistake in a more sophisticated form.
 
-Imagine the future Notebook has stored an incorrect academic detail.
+### My recommendation: separate internal meaning from external representation
 
-The student corrects it.
+There is one architectural question I want us to research carefully.
 
-WaxPrep should not continue treating the incorrect value as the student's current information.
+Should WaxPrep have a small provider-independent internal interaction contract while allowing each adapter to communicate using its own native format?
 
-But should we permanently destroy the old value?
+My preliminary recommendation is yes.
 
-Not necessarily.
+But we must avoid turning that into an oversized universal model schema.
 
-There may be a reason to preserve limited correction history or evidence of how the current understanding was established. Equally, retaining unnecessary historical personal information indefinitely would be undesirable.
+For example:
 
-I would establish three conceptual principles:
+WaxPrep should not have to construct a vendor-specific request object just to ask a model a question.
 
-First, the corrected information must become authoritative for the relevant purpose.
+Equally, we should not force every external model response into an artificially simplified format that destroys information.
 
-Second, the previous information must no longer be presented as the current truth.
+The adapter must translate what can be represented faithfully.
 
-Third, any historical information that remains must have a justified purpose and an appropriate lifecycle.
+Where a capability cannot be represented, the system must not silently pretend it succeeded.
 
-This also raises an important distinction between information sources.
+This balance is critical.
 
-A student's original message, a fact extracted from that message and a Notebook representation derived from several messages are three different things.
+### 5\. What should the Model Gateway actually own?
 
-Correcting the derived memory does not necessarily mean changing the original conversation record.
+Let's examine its responsibilities before approving a specification.
 
-However, deleting personal data may eventually require examining all three.
+I recommend investigating the following areas.
 
-We must not make them one interchangeable database object.
+### A. Model invocation
 
-My recommendation: Specify correction, provenance and supersession principles now. Do not create versioning tables or a universal correction system before the relevant product data exists.
+The central operation.
 
-### C. Expiration — when does information cease to be valid?
+The gateway should provide a controlled way to submit an interaction request and receive a completed response.
 
-I want us to be particularly careful with expiration.
+It should not decide what the model should teach or investigate.
 
-There are different meanings.
+### B. Request and response contracts
 
-A temporary authorization capability can expire. A temporary operation can expire. A particular piece of information may become outdated.
+We need to establish how requests and responses are represented internally.
 
-Those are not necessarily the same event.
+The contract should be:
 
-Stage 27 already defines an `expires_at` value on its transfer-capability contract.
+* Typed.
 
-That refers to the validity of a temporary transfer capability. It does not mean the underlying completed object must expire.
+* Validated.
 
-The Stage 27 specification also separates incomplete-upload cleanup from the retention and expiration policy of completed objects.
+* Extensible.
 
-We should preserve that distinction.
+* Independent of external SDK objects.
 
-For student information, we will eventually encounter facts that are no longer current.
+* Compatible with the existing Stage 17 contract architecture.
 
-But that does not mean every fact needs a database expiration timestamp.
+We already have strict, frozen contract models, schema versioning and compatibility checks.
 
-Some information may be relevant until a meaningful event happens. Some may require periodic review. Other information may be temporary by its nature.
+We should reuse those principles rather than introduce another contract system.
 
-There is no reason to establish one universal expiration mechanism now.
+See `docs/INTERNAL_COMMUNICATION_CONTRACTS.md`.
 
-My recommendation: Define the distinction between temporary operational expiration and information lifecycle expiration. Leave actual rules to the relevant future data owner.
+### C. Error propagation
 
-### D. Deletion — this is much bigger than removing a database row
+This is particularly important.
 
-I don't want us to implement a delete button or generic delete operation and conclude that Stage 28 is complete.
+What happens when an external interaction fails?
 
-Consider a future student's data.
+Possible situations include:
 
-The information may eventually exist in:
+* Invalid request.
 
-* The primary database.
+* Authentication failure.
 
-* Conversation history.
+* Rate limiting.
 
-* Student Notebook memories.
+* Temporary unavailability.
 
-* Search indexes and embeddings.
+* Connection failure.
 
-* Cached personalized information.
+* Request timeout.
 
-* Uploaded documents and object storage.
+* Unsupported capability.
 
-* Other dependent records or external services.
+* Malformed response.
 
-Deleting one database record may leave copies elsewhere.
+* Interrupted communication.
 
-Likewise, a database record disappearing from normal queries does not necessarily mean the underlying information has been permanently erased.
+These are examples of failure conditions, not a proposed closed list of permitted errors.
 
-PostgreSQL uses multiversion concurrency control. An `UPDATE` or `DELETE` does not immediately remove the old row version; PostgreSQL reclaims obsolete row versions through vacuuming when they are no longer visible to active transactions. postgresql.org
+The gateway must integrate with the existing error architecture rather than inventing an unrelated error system.
 
-We therefore need to distinguish:
+There is also an important retry question.
 
-Logical deletion: The information is no longer treated as an active or accessible record through the relevant application interface.
+A failed request should not automatically mean that repeating it is safe.
 
-Physical deletion: The underlying stored data and applicable copies are actually removed through the relevant storage mechanisms.
+An external service may have processed the request even though WaxPrep never received the response.
 
-Derived-data deletion: Information derived from the original record, such as future embeddings, cached representations or generated memories, is also addressed.
+Blindly retrying could create duplicate requests and additional usage.
 
-Deletion verification: The system has evidence that the authorized operation was completed or knows which parts remain outstanding.
+Research from the official API documentation also demonstrates that retry instructions differ. Some services expose `Retry-After`; others provide additional retry guidance, and billing-related failures must not be treated as temporary failures. OpenAI API +2
 
-These are future requirements, not features I want us to implement now.
+My preliminary recommendation is that Stage 29 establishes reliable error propagation and cancellation boundaries without introducing an independent retry engine.
 
-We should also avoid assuming that every deletion can be handled through cascading database operations. A record can have relationships to other students or shared resources, and deleting one person's information must not accidentally destroy another person's information.
+### D. Timeouts and cancellation
 
-Furthermore, the future application must distinguish an AI recommendation to stop using information from an authorized request to erase it.
+We must investigate:
 
-The Nigerian Data Protection Act and the NDPC's 2025 implementation directive make this distinction important. The framework addresses retention, accuracy, rectification and erasure rights, but erasure is subject to applicable grounds and exceptions; it is not a universal instruction to remove everything regardless of circumstances. ndpc.gov.ng +3
+* Request deadlines.
 
-My recommendation: Establish deletion authority, scope, propagation and verification as architectural requirements. Do not implement deletion workflows yet.
+* Connection timeouts.
 
-### E. Recovery — what exactly are we recovering?
+* Response timeouts.
 
-This word can create confusion because we already have recovery responsibilities in other stages.
+* Cancellation propagation.
 
-I see three separate areas.
+* Cleanup after interrupted requests.
 
-The first is operational recovery.
+* Behaviour when the external connection disappears.
 
-For example, Stage 27 must eventually deal with incomplete uploads, interrupted transfers and failed finalization.
+These are essential for asynchronous application infrastructure.
 
-That belongs to the object-storage operation.
+### E. Response integrity
 
-The second is logical recovery.
+The gateway should not assume that receiving an HTTP success response means that a valid model response was received.
 
-Imagine that an authorized application operation accidentally replaces or removes information that should not have been changed.
+It must distinguish successful completion from malformed, incomplete or unsuccessful responses.
 
-Whether the information can be restored depends on the guarantees deliberately established for that data type.
+The exact validation responsibilities need to be agreed with the adapter boundary.
 
-We must not automatically promise that every deletion can be reversed.
+### F. Observability integration
 
-The third is disaster recovery.
+Stage 14 already established logging and observability infrastructure.
 
-This concerns database backups, restoration, point-in-time recovery and rebuilding services after serious infrastructure failure.
+We shouldn't introduce a second telemetry system.
 
-That is a different engineering responsibility.
+The gateway should provide sufficient operational context for the existing infrastructure to observe its operations without logging secrets or unnecessarily exposing student prompts.
 
-The roadmap already has Stage 69, Recovery and Disaster Management. The current database architecture documentation also explicitly states that production backups, restore procedures and point-in-time recovery have not been implemented.
+### 6\. What we must deliberately leave for later stages
 
-Therefore, I would not allow Stage 28 to quietly become a backup infrastructure project.
+I want to protect the separation of Phase 4 from the beginning.
 
-What Stage 28 should define is how lifecycle actions interact with future recovery capabilities.
+Here is how I understand the boundaries.
 
-One particularly important future requirement is that restoring a backup must not accidentally resurrect information that was legitimately erased after that backup was created.
+29
 
-That will require coordination between lifecycle records, backups and recovery procedures.
+Model Gateway
 
-My recommendation: Define logical recoverability and its boundaries now. Leave backup, restoration and disaster-recovery implementation to Stage 69.
+Establish the independent model-interaction boundary.
 
-### F. Archival — should old information be moved somewhere else?
+30
 
-Archival is not the same as deletion.
+Model Registry and Routing
 
-Moving information into cheaper or less frequently accessed storage does not automatically remove its personal-data obligations.
+Model identities, capabilities, selection, role assignment and routing.
 
-Archived information may still need ownership controls, access restrictions, integrity checks, retention limits and eventual deletion.
+31
 
-More importantly, we don't yet know which WaxPrep data will genuinely need archival.
+AI Provider Adapters
 
-We have no established student-data volume, no actual long-term data-growth measurements and no selected object-storage provider.
+External communication implementations and native-format translation.
 
-Why would we choose an archival architecture before we understand what needs to be archived?
+32
 
-My recommendation: Document when archival might become necessary and the requirements it would have to satisfy. Do not implement an archival subsystem or select storage tiers now.
+Token and Context-Budget Management
 
-### 5\. What does Nigerian data protection research tell us?
+Token estimation, context limits, allocation and overflow.
 
-I also checked the Nigerian regulatory material referenced by the repository.
+33
 
-This is relevant because WaxPrep's eventual users may include students, including younger students.
+Conversation History
 
-Section 24 of the Nigeria Data Protection Act establishes principles that include purpose limitation, data minimisation, storage limitation and accuracy.
+Persistent conversation records and retrieval.
 
-The NDPC's GAID 2025 further discusses having a clear retention policy, retaining only the necessary information for record purposes and establishing effective data-rectification arrangements. ndpc.gov.ng +1
+34
 
-Section 34 addresses data-subject rights, including information about storage periods or the criteria used to determine them, together with rights concerning rectification, erasure and restriction. ndpc.gov.ng +1
+Context Intelligence
 
-The architectural implication is important:
+Investigating relevant information and constructing evidence-backed context.
 
-We cannot simply tell WaxPrep to retain everything forever because the AI might find it useful later.
+35
 
-Nor should we arbitrarily delete information because the AI considers it old.
+Memory and Student Notebook
 
-The lifecycle needs to take account of the purpose for which information was collected, applicable obligations and the actual data-processing arrangement.
+Persistent student understanding and derived information.
 
-This is why I would not specify retention durations in Stage 28. We need actual data categories, purposes, processing workflows and qualified privacy review before those decisions can be responsibly made.
+39
 
-### 6\. The architecture I recommend for WaxPrep
+Tutoring and Teacher Engine
 
-There is one principle I would like us to carry into every future stage.
+Actual teaching intelligence.
 
-The component that understands information should not automatically own the infrastructure that stores or deletes it.
+49
 
-For WaxPrep, that means:
+Streaming and Response Handling
 
-CI should not become the database deletion engine.
+Independent streaming and incremental response delivery.
 
-The Judge should not become a retention-policy engine.
+This distinction matters because a gateway can easily become overloaded with responsibilities that belong elsewhere.
 
-The Notebook should not acquire unrestricted control over student accounts.
+For example, we should not build token-budget allocation inside Stage 29 just because model requests eventually need token limits.
 
-The database should not independently decide when a learning memory is no longer useful.
+Likewise, we should not implement conversation history just because a model interaction can contain multiple messages.
 
-Instead, future components should communicate their decisions through appropriately bounded application contracts.
+Understanding future requirements is good.
 
-This also fits the open-world construction rule we established for WaxPrep.
+Implementing future stages prematurely is not.
 
-I don't want Stage 28 to introduce fixed categories such as:
+### 7\. Advanced research findings worth considering
 
-* Profile data.
+There are several techniques I believe deserve proper investigation before we approve the Stage 29 design.
 
-* Learning data.
+1\. Capability-aware interfaces
 
-* Academic data.
+We should research how to represent model capabilities without maintaining a hardcoded list of every capability WaxPrep might ever encounter.
 
-* Conversation data.
+The interface must accommodate extension without requiring modifications to the gateway every time a new capability appears.
 
-* Memory data.
+However, the full capability registry belongs to Stage 30.
 
-And then build a closed lifecycle implementation around those categories.
+2\. Adapter conformance testing
 
-Those may be useful examples, but the architecture must accommodate additional information types that we have not anticipated.
+This is particularly important.
 
-I also don't want us to introduce a universal set of lifecycle states simply because we can imagine them today.
+We should eventually have reusable tests that verify whether any implementation genuinely satisfies the gateway's interaction contract.
 
-A future object-storage component may require different states from a student-memory component. A corrected profile value may require different semantics from an expired temporary authorization.
+For example:
 
-We should not force them into one state machine.
+* Does it accept a valid request?
 
-The future design should support independently owned lifecycle policies and composable mechanisms. But we should not build a generic policy engine, registry or plugin framework just to demonstrate extensibility before we have a real consumer.
+* Does it return a valid response?
 
-That would violate the principle of implementing only what the current stage needs.
+* Does it propagate cancellation?
 
-### 7\. Exactly what I would approve for Stage 28
+* Does it handle malformed responses correctly?
 
-This is where I would draw the boundary.
+* Does it preserve response metadata?
 
-I recommend that the Stage 28 deliverable be a dedicated authoritative architecture document, probably `docs/DATA_LIFECYCLE_MANAGEMENT.md`.
+* Does it report failures consistently?
 
-It would have six responsibilities.
+This allows different implementations to be tested against the same expectations.
 
-First: document the current data inventory.
+3\. Contract evolution
 
-Record what actually exists in the current repository, what is stored, who owns it and which lifecycle capabilities are missing.
+We already have Stage 17's versioning and compatibility foundation.
 
-This prevents future developers from assuming that student profiles or AI memories already exist.
+The gateway should not introduce an incompatible interface every time an external communication format evolves.
 
-Second: establish lifecycle terminology.
+4\. Asynchronous resource ownership
 
-Define retention, correction, supersession, expiration, deletion, recovery and archival so future stages don't interpret them interchangeably.
+We already have Stage 16 lifecycle management and Stage 18 dependency injection.
 
-Third: establish lifecycle decision authority.
+Any HTTP connections, clients or other resources eventually introduced by the communication adapters must have clear ownership and cleanup.
 
-Document the difference between AI recommendations, Judge evaluation, application authorization, policy enforcement and actual persistence operations.
+The gateway must not create uncontrolled clients for every request.
 
-Fourth: establish policy principles.
+5\. Retry and failure semantics
 
-Future lifecycle policies must be justified by the purpose and nature of the data, not by arbitrary hardcoded durations.
+Research must establish where retry responsibility belongs, how duplicate attempts are prevented or understood, and how ambiguous outcomes are represented.
 
-The document should also establish that lifecycle policies belong to the relevant data-owning component rather than assuming one identical rule for every record.
+This is especially important because external generation requests can incur usage even when the application fails to receive the completed response.
 
-Fifth: establish future integration boundaries.
+6\. Future streaming compatibility
 
-Document the relationships with Stage 27 object storage, Stage 33 conversation history, Stage 34 CI, Stage 35 Student Notebook, Stage 40 Quality Judge and Stage 69 disaster recovery.
+Although streaming belongs to Stage 49, Stage 29 should not make architectural decisions that make streaming impossible later.
 
-These components must be able to integrate without forcing their internal responsibilities into Stage 28.
+That does not mean implementing streaming now.
 
-Sixth: document deferred decisions.
+Official documentation already demonstrates why this deserves attention: the event structures and interruption semantics differ significantly across model interfaces. OpenAI API Reference +2
 
-Anything requiring actual student profiles, real data flows, an AI decision process, production storage, provider selection, legal review or operational evidence must remain explicitly deferred.
+### 8\. My preliminary architectural decisions
 
-That way, the next coding agent cannot interpret the existence of a lifecycle document as permission to implement everything described in it.
+I want to make these explicit so we don't lose sight of your requirements.
 
-### 8\. What I specifically do NOT want the team to build
+### Stage 29 research guardrails
 
-I would explicitly exclude the following from this stage:
+Provider independence
 
-* No student profile tables.
+Required
 
-* No Notebook or AI-memory tables.
+The gateway must not depend on a named external vendor.
 
-* No lifecycle database migration.
+No hardcoded provider catalogue
 
-* No universal `expires_at`, `deleted_at` or `retention_days` columns.
+Required
 
-* No predefined retention periods.
+No fixed universe of providers, model names or external services.
 
-* No automatic expiration worker.
+One authoritative gateway
 
-* No scheduled deletion system.
+Required
 
-* No generic deletion API.
+Reuse the existing composition and dependency-injection architecture.
 
-* No soft-delete framework.
+Independent routing
 
-* No archival provider or storage tier.
+Required
 
-* No backup or disaster-recovery implementation.
+Stage 29 must not absorb Stage 30.
 
-* No AI lifecycle decision engine.
+Native-format isolation
 
-* No new lifecycle status catalogue.
+Required
 
-* No generic lifecycle manager or policy engine without an actual consumer.
+External wire-format details must not leak into the application-facing contract.
 
-One more important repository consideration: Stage 20's scheduling infrastructure currently has an in-memory `ScheduleStore`, not a durable production scheduler. We should not build a retention scheduler on top of that and mistakenly treat scheduled execution as durable.
+Open-world extensibility
 
-The Stage 27 provider is also not yet selected. That means there is no reason to introduce provider-specific completed-object deletion or archival logic now.
+Required
 
-These are not things we are abandoning. We are sequencing them correctly.
+New implementations must not require rewriting the gateway's core.
 
-### 9\. When should the deferred work actually happen?
+No premature intelligence
 
-I would use the following ownership boundaries as the project develops.
+Required
 
-When student profiles are introduced: Define their actual information, ownership and correction requirements before introducing lifecycle operations.
+No Tutor, CI, Judge, Notebook or conversation intelligence.
 
-When conversation history is introduced: Establish its own retention and deletion requirements. Do not assume it has the same lifecycle as Notebook memories.
+No premature streaming implementation
 
-When CI and Student Notebook are developed: Introduce evidence-backed memory updates, supersession and the distinction between information that is no longer useful and information that must be erased.
+Required
 
-When the Judge is developed: Establish how it evaluates the reliability of proposed memory changes. Do not assign it legal or unrestricted database authority.
+Preserve future compatibility; leave Stage 49 independent.
 
-When real object storage is selected: Introduce completed-object deletion, provider-specific cleanup and any justified archival mechanism.
+One additional recommendation: the gateway should be an internal application boundary, not automatically a new public HTTP API or standalone microservice. There is no current requirement justifying either.
 
-When production operations are established: Implement the appropriate backup, restore, point-in-time recovery and disaster-recovery procedures.
+### 9\. What I think we should investigate next
 
-This is how we avoid building infrastructure now that will have to be redesigned when its actual consumer arrives.
+I don't want to jump straight into writing the implementation specification.
 
-### 10\. My final recommendation
+There are still architectural questions that need proper answers.
 
-I want to make one distinction about Stage 28.
+In particular:
 
-The roadmap says:
+* What should the actual gateway request contract contain?
 
-Define retention, correction, expiration, deletion, recovery and archival.
+* What should its response contract preserve?
 
-It does not say:
+* Should the gateway invoke an already-selected adapter directly, or should there be another interaction boundary between them?
 
-Implement all six capabilities immediately.
+* How should native communication formats be isolated without imposing a lowest-common-denominator interface?
 
-I would interpret Stage 28 as establishing the rules, ownership boundaries, responsibilities and future integration requirements for managing data throughout its existence.
+* How should unknown capabilities and unsupported operations be represented?
 
-Recommended Stage 28 direction
+* How should request cancellation, timeouts and ambiguous failures work?
 
-Recommended
+* How should the gateway integrate with existing registries, composition, lifecycle and error infrastructure?
 
-Architecture and policy specification only
+* What tests can prove that the gateway is genuinely independent of external implementations?
 
-Establish how future data lifecycle decisions will be made, who can authorize them, which components own them and how the mechanisms will eventually integrate.
+These questions need research, not assumptions.
 
-No student-data features or lifecycle execution mechanisms yet.
+### My final assessment
 
-The stage can be accepted through a reviewed specification, repository consistency checks and evidence that the boundaries are respected.
+There is one thing I particularly want you to take away from this research.
 
-There are three principles I particularly want protected:
+The gateway should know how to request an interaction. It should not need to know who provides the intelligence.
 
-* No arbitrary expiration: WaxPrep must not invent retention periods for data whose purposes and actual lifecycles have not been established.
+The existing repository already gives us useful foundations: typed contracts, registries, composition, lifecycle management, error handling and observability.
 
-* No AI-controlled deletion: CI and the Judge may participate in evaluating information, but actual deletion and retention enforcement must remain within authorized application and policy boundaries.
+We should build on those foundations, not replace them.
 
-* No premature infrastructure: We should not build lifecycle workers, registries, state machines or archival systems without a real data consumer.
+And I would rather spend several research sessions getting the gateway boundary right than approve an implementation that takes us back to the same provider-coupling problem you experienced previously.
 
-The research strongly supports separating lifecycle policy from enforcement and keeping decisions tied to the purpose and nature of the actual data. The GitLab Handbook +2
+We have not approved Stage 29 for implementation yet.
 
-My position is that we should finish Phase 3 with a strong data-lifecycle contract, not a collection of premature data-management features.
-
-That gives Phase 4 the freedom to develop CI, Notebook and the intelligence infrastructure properly, without the data foundation having already made assumptions about how the AI must behave.
-
-I would not give the implementation team a coding assignment for Stage 28 yet. First, we should settle this architectural direction and then produce the authoritative Stage 28 specification.
+My next step would be a deeper technical investigation of the gateway's request/response contract, interaction boundaries and adapter-independent architecture. Once we have evidence for those decisions, we can produce the formal Stage 29 specification and acceptance criteria.
