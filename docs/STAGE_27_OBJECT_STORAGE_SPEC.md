@@ -7,7 +7,7 @@
 
 ## 1. Purpose and decision requested
 
-This specification proposes the scope and acceptance criteria for construction Stage 27. It follows the roadmap sequence and Stage 26's handoff: Stage 27 owns object bytes, ownership metadata, access decisions, short-lived transfer capabilities, integrity, finalization, and recovery of incomplete **upload operations**. Stage 28 retains lifecycle policy for completed objects (retention, correction, expiration, deletion, recovery, archival) and production backup/disaster recovery decisions.
+This specification defines Stage 27's intended boundary following Stage 26: object bytes, ownership metadata, access decisions, short-lived transfer capabilities, integrity, finalization, and recovery of incomplete **upload operations**. Stage 28 defines only lifecycle terminology, decision authority and future integration boundaries; it sets no completed-object retention, correction, expiration, deletion, recovery or archival policy and implements no workflow. Production backup/disaster recovery is a separate Stage 69 / operations concern per the roadmap.
 
 **Review outcome:** the user approved proceeding from the specification to implementation on 2026-12-03. The approved scope is the provider-neutral object contract, private owner-first access model, PostgreSQL control plane/external object data plane, and the transfer-integrity/recovery acceptance rules below. The user has not yet selected a provider account, region, hosting environment, or transfer profile; those remain implementation gates, not assumptions to fill in from a provider comparison.
 
@@ -70,7 +70,7 @@ Required conceptual operations:
 - finalize a pending intent idempotently after observing and verifying the actual stored object;
 - issue a short-lived download capability or return a bounded stream after object-level authorization;
 - abort/reconcile an incomplete upload and remove an orphaned **staging** object/part set where safe;
-- expose a narrowly authorized provider delete-by-exact-generation primitive only where needed for failed-upload cleanup or a later authorized lifecycle consumer. Stage 27 does not supply user-facing completed-object deletion policy; Stage 28 owns that workflow;
+- expose a narrowly authorized provider delete-by-exact-generation primitive only where needed for failed-upload cleanup or a later authorized consumer. Stage 27 does not supply user-facing completed-object deletion policy; Stage 28 defines architecture boundaries only, and a later data-owning stage must approve any actual workflow;
 - retrieve/check metadata for the exact finalized provider generation and report a classified dependency failure without exposing credentials.
 
 ### State transition proposal
@@ -153,7 +153,7 @@ Metadata tables containing tenant-owned object rows must apply resource-level ow
 - Student-facing upload/download routes, auth provider, UI, messaging integration, identity verification, quota/billing service, generic admin console, or access-sharing/teacher roles.
 - Closed object type catalogues, required MIME/extension lists as storage semantics, parsers, malware engines, CDR, model/AI processing or document interpretation.
 - Storing arbitrary bytes in PostgreSQL; a filesystem provider as production durability; a new microservice, broker or provider registry.
-- Completed-object retention, deletion/erasure policy, archival, lifecycle expiration, backup/restore/DR workflow (Stage 28/operations). Stage 27 may abort incomplete multipart uploads and clean temporary staging left by failed intents as bounded operational recovery only.
+- Completed-object retention, deletion/erasure policy, archival, and lifecycle expiration remain undecided by Stage 28's architecture-only deliverable; a later approved data-owning stage must define actual rules. Backup/restore/DR is Stage 69 / operations. Stage 27 may abort incomplete multipart uploads and clean temporary staging left by failed intents as bounded operational recovery only.
 - Public download links or immediate revocation claims for already-issued bearer URLs.
 
 ## 10. Acceptance criteria for the remaining Stage 27 implementation
@@ -180,7 +180,7 @@ Implementation must stop for explicit review on each decision that cannot be der
 3. Direct signed transfer versus application-proxied streaming; reusable capability threat, available immutable-generation/promotion semantics, user network constraints and acceptable TTL.
 4. Supported object size, streaming and resumable/multipart thresholds; no universal limits invented here.
 5. Checksum algorithm/encoding and provider-validated whole-object semantics.
-6. Pending-intent/reconciliation command or service cadence; no Stage 28 policy for completed data.
+6. Pending-intent/reconciliation command or service cadence; no completed-data policy or lifecycle mechanism is implied by Stage 28.
 7. Privacy professional review of region, controller/processor relationship, child-data processing, vendor contracts and transfer basis before real student bytes are accepted.
 
 The specification is approved as the provider-neutral Stage 27 design. The unresolved items in this section still gate the provider-specific adapter and any real bucket/account provisioning. This approval is not an implementation, provider commitment, production design certification, DPIA or legal opinion.

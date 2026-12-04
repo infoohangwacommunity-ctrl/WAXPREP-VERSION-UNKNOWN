@@ -68,7 +68,7 @@ Application, worker and scheduler are independent entrypoints. Each process owns
 - Exercise SQLAlchemy/PostgreSQL behavior against PostgreSQL 18 and 19 for a real persistence adapter, including correct result conversion and clean async resource disposal. A test that skips without service URLs is not live-database evidence.
 - Keep contract semantics and integration behavior distinct: a fake can show an application depends only on the port, while a live database test proves the adapter actually honors it.
 
-Stage 25 adds one bounded identity repository using the transaction support. Stage 26 adds an authorization-scoped transaction boundary, not generic CRUD or a learning-data repository. Stage 27 adds a bounded object-metadata repository for pending intents/finalization and owner-authorized reads; the byte provider and consumer endpoint are not selected/implemented. The schedule in-memory store remains volatile; don't describe it as database-backed. See [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md).
+Stage 25 adds one bounded identity repository using the transaction support. Stage 26 adds an authorization-scoped transaction boundary, not generic CRUD or a learning-data repository. Stage 27 adds a bounded object-metadata repository for pending intents/finalization and owner-authorized reads; the byte provider and consumer endpoint are not selected/implemented. Stage 28 documents lifecycle terminology and authority boundaries only; it adds no lifecycle code, schema, data classes, policy values, or decisions about future records. The schedule in-memory store remains volatile; don't describe it as database-backed. See [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) and [`DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md).
 
 ## Explicit deferrals
 
@@ -77,9 +77,10 @@ Stage 25 adds one bounded identity repository using the transaction support. Sta
 | Product-specific entities, repositories and table definitions | The stage that authorizes each actual data domain and schema |
 | Product-specific transaction boundaries, invariants, isolation choices and safe retry/idempotency policy | The stage that authorizes each operation; Stage 24 supplies a transaction scope but no product policy |
 | Student profiles, authentication verification, content RLS and deployment roles | Later stages requiring those capabilities |
-| Classification, encryption, privacy and access-control policy | Stage 26; see [`DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md) |
+| Classification, encryption, privacy and access-control policy | Stage 26; see [`DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md). Stage 28 adds no new classification scheme |
 | Object bytes/provider adapter and client-facing upload/download flow | Stage 27 provider/deployment decision; control-plane metadata is the current implementation slice |
-| Retention, deletion, backup, restore and disaster recovery | Stage 28 |
+| Data-lifecycle architecture and decision boundaries | Stage 28; [`DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) defines no policy values or execution mechanisms |
+| Backup, restore, point-in-time recovery and disaster recovery | Stage 69 / operations per the roadmap; not implemented by Stage 28 |
 | Conversation history and Student Notebook | Stages 33 and 35 |
 | CI Context Intelligence and Teacher behavior | Stages 34 and 39 |
 
