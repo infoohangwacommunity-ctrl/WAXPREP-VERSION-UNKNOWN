@@ -105,6 +105,46 @@ The optional PostgreSQL connection runtime is disabled by default. Enabling it
 requires a URL and adds a mandatory database startup probe; it does not create
 schema or run migrations. See [`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md).
 
+## Stage 31 — Optional model gateway settings
+
+The gateway adapter is disabled by default and does not make requests during
+startup or readiness. When enabled, it uses the OpenAI-compatible Chat
+Completions API surface at `/v1/chat/completions`; WaxPrep does not install a
+gateway or select an upstream model provider.
+
+| Variable | Type | Default | Required when enabled | Secret | Validation / effect |
+|---|---|---:|---|---|---|
+| `WAXPREP_MODEL_GATEWAY_ENABLED` | bool | `false` | no | no | Explicitly selects the optional gateway adapter; otherwise the fake remains selected. |
+| `WAXPREP_MODEL_GATEWAY_BASE_URL` | `str` | — | yes | no | Origin-only HTTP(S) URL; HTTPS required except localhost/loopback in development/test. No user-controlled destination. |
+| `WAXPREP_MODEL_GATEWAY_ROUTE` | `str` | — | yes | no | Operator-configured gateway alias/route; one configured route, no WaxPrep routing policy. |
+| `WAXPREP_MODEL_GATEWAY_API_KEY` | `SecretStr` | — | yes | **yes** | Gateway credential, required only when enabled; keep in protected secret storage. |
+| `WAXPREP_MODEL_GATEWAY_TIMEOUT_SECONDS` | `float` | `60.0` | no | no | Positive, at most 300 seconds; applies to HTTP connect/read/write/pool timeout configuration. No automatic retry. |
+
+When disabled, a supplied URL, route or API key is rejected instead of silently
+ignored. The gateway credential is WaxPrep-to-gateway authentication; the
+separately operated gateway may hold upstream provider credentials. No API key,
+route or endpoint is supplied by this repository. Consult
+[`STAGE_31_IMPLEMENTATION_REPORT.md`](STAGE_31_IMPLEMENTATION_REPORT.md) and
+[`SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) before enabling it. Do not
+send real student content until the gateway and every configured upstream's
+retention, training, regional processing and logging behavior are reviewed.
+The gateway may retry or route upstream according to its own configuration;
+WaxPrep's adapter does neither and does not make those gateway policies safe by
+itself.
+
+Example (local development only; values are placeholders):
+
+```dotenv
+WAXPREP_MODEL_GATEWAY_ENABLED=true
+WAXPREP_MODEL_GATEWAY_BASE_URL=http://127.0.0.1:4000
+WAXPREP_MODEL_GATEWAY_ROUTE=teacher-route
+WAXPREP_MODEL_GATEWAY_API_KEY=replace-with-a-local-test-secret
+WAXPREP_MODEL_GATEWAY_TIMEOUT_SECONDS=60
+```
+
+Do not commit real values. The local HTTP exception is only for loopback in
+development/test; deployed environments require HTTPS.
+
 ## Stage 21 — PostgreSQL connection settings
 
 | Variable | Type | Default | Required | Secret | Validation / effect |

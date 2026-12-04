@@ -21,6 +21,7 @@ import sys
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -231,6 +232,36 @@ class Settings(BaseSettings):
             "Supplied by the hosting platform, never committed."
         ),
     )
+    # ── Optional model gateway integration ────────────────────────────────────
+    model_gateway_enabled: bool = Field(
+        default=False,
+        description=(
+            "Select the configured OpenAI-compatible model gateway adapter. "
+            "Disabled by default; no external model is contacted unless enabled."
+        ),
+    )
+    model_gateway_base_url: str | None = Field(
+        default=None,
+        description=(
+            "Origin-only HTTPS URL for the configured model gateway. HTTP is limited "
+            "to loopback development/test environments."
+        ),
+    )
+    model_gateway_route: str | None = Field(
+        default=None,
+        description="Operator-configured gateway route/model alias; not student-controlled.",
+    )
+    model_gateway_api_key: SecretStr | None = Field(
+        default=None,
+        description="Gateway credential. Keep in deployment secret storage; never log it.",
+    )
+    model_gateway_timeout_seconds: float = Field(
+        default=60.0,
+        gt=0,
+        le=300,
+        description="Bounded HTTP client timeout for one gateway request, in seconds.",
+    )
+
     database_enabled: bool = Field(
         default=False,
         description="Explicitly enable the optional PostgreSQL connection runtime.",
@@ -332,6 +363,64 @@ class Settings(BaseSettings):
         if not 0.0 <= value <= 1.0:
             raise ValueError(f"telemetry_sample_ratio must be between 0.0 and 1.0, got {value}")
         return value
+
+    @field_validator("model_gateway_base_url", "model_gateway_route", mode="before")
+    @classmethod
+    def normalize_optional_gateway_text(cls, value: object) -> object:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("model gateway configuration must be text")
+        value = value.strip()
+        if not value:
+            return None
+        if "\n" in value or "\r" in value:
+            raise ValueError("model gateway configuration must be a single line")
+        return value
+
+    @model_validator(mode="after")
+    def model_gateway_configuration_is_explicit(self) -> Settings:
+        """Require a complete, secure gateway configuration when the adapter is enabled."""
+        configured = (
+            self.model_gateway_base_url,
+            self.model_gateway_route,
+            self.model_gateway_api_key,
+        )
+        if not self.model_gateway_enabled:
+            if any(value is not None for value in configured):
+                raise ValueError(
+                    "Model gateway settings are present while model_gateway_enabled is false"
+                )
+            return self
+        if any(value is None for value in configured):
+            raise ValueError("model_gateway_enabled requires a base URL, route, and API key")
+        assert self.model_gateway_base_url is not None
+        assert self.model_gateway_route is not None
+        assert self.model_gateway_api_key is not None
+        if not self.model_gateway_api_key.get_secret_value().strip():
+            raise ValueError("model_gateway_api_key must not be empty")
+        try:
+            parts = urlsplit(self.model_gateway_base_url)
+            hostname = parts.hostname
+            _ = parts.port
+        except ValueError as error:
+            raise ValueError("model_gateway_base_url is invalid") from error
+        if (
+            parts.scheme not in {"http", "https"}
+            or not hostname
+            or parts.username is not None
+            or parts.password is not None
+            or parts.path not in {"", "/"}
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("model_gateway_base_url must be an origin-only HTTP(S) URL")
+        loopback = hostname.lower() in {"localhost", "127.0.0.1", "::1"}
+        if parts.scheme != "https" and not (
+            loopback and self.environment in {Environment.DEVELOPMENT, Environment.TEST}
+        ):
+            raise ValueError("model_gateway_base_url must use HTTPS outside loopback development")
+        return self
 
     @model_validator(mode="after")
     def database_url_required_when_enabled(self) -> Settings:

@@ -353,3 +353,13 @@ One more thing about your requirement concerning provider names: I haven't added
 My recommendation is that we first produce the Stage 31 research and implementation specification, with explicit decisions, exclusions, testing requirements and acceptance criteria. We should not modify the source code until that specification is approved.
 
 And I've deliberately left the repository untouched. This is you and me establishing the right architecture before anybody starts implementing it. 😂
+
+### 8. User authorization and bounded Stage 31 implementation update (2026-12-04 16:24 WAT)
+
+The user explicitly approved starting Stage 31 implementation. This updates the prior research-only hold for the bounded work below; it does not approve merging, deployment, provider credentials, or live student-data use.
+
+Approved direction: keep WaxPrep's model contract provider-neutral and target a general AI gateway, with LiteLLM as an initial candidate to investigate rather than an installed dependency or selected deployment. The intended first consumer remains Teacher (Stage 39). The user requires Teacher instructions, the student's current message, and CI-selected context to remain distinct organized inputs.
+
+Implementation boundary: one opt-in adapter for an OpenAI-compatible chat-completions gateway API, using the existing ModelAdapter port and HTTPX. It may add only the minimal typed request extension for the three distinct fields, optional operator-owned gateway configuration and the resource lifecycle needed by the HTTP client. The deterministic fake remains default. No upstream provider/model, gateway deployment, hosting, database, provider credentials, fallback, retry, streaming, routing subsystem, Teacher/CI/Notebook/Judge logic, or production caller is authorized by this approval. No live gateway call is required for blocking CI.
+
+The request's current uncertainty representation is not specified by CI yet and must not be invented here. Responses remain the existing one-text completion contract; map only reviewed successful/incomplete outcomes and fail closed for unsupported shapes. Review student-data processing, logging, retention, region and upstream terms before enabling a real deployment. Leave the PR unmerged pending team review, exact-head hosted checks and independent acceptance; do not merge without the user's explicit instruction.

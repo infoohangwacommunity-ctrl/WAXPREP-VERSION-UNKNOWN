@@ -18,6 +18,7 @@ from typing import Any, cast
 from waxprep.adapters.fake_channel import FakeChannelAdapter
 from waxprep.adapters.fake_model import FakeModelAdapter
 from waxprep.adapters.fake_tool import FakeTool
+from waxprep.adapters.gateway_model import GatewayModelAdapter
 from waxprep.background.registration import JobContributor
 from waxprep.background.registry import JobRegistry
 from waxprep.background.runtime import (
@@ -38,7 +39,7 @@ from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.registries.channel import ChannelRegistry
-from waxprep.registries.model import ModelRegistry
+from waxprep.registries.model import ModelAdapter, ModelRegistry
 from waxprep.registries.tool import ToolRegistry
 from waxprep.scheduling.dispatch import DueOccurrenceDispatcher
 from waxprep.scheduling.errors import UnsafeSchedulingConfigurationError
@@ -405,8 +406,24 @@ class CompositionRoot:
         return registry
 
     def _select_adapters(self) -> AdapterSelection:
-        return self._adapters or AdapterSelection(
+        if self._adapters is not None:
+            return self._adapters
+        model: ModelAdapter
+        if self._settings.model_gateway_enabled:
+            # Settings validation guarantees these values are present when enabled.
+            assert self._settings.model_gateway_base_url is not None
+            assert self._settings.model_gateway_route is not None
+            assert self._settings.model_gateway_api_key is not None
+            model = GatewayModelAdapter(
+                base_url=self._settings.model_gateway_base_url,
+                model=self._settings.model_gateway_route,
+                api_key=self._settings.model_gateway_api_key,
+                timeout_seconds=self._settings.model_gateway_timeout_seconds,
+            )
+        else:
+            model = FakeModelAdapter()
+        return AdapterSelection(
             channel=FakeChannelAdapter(),
-            model=FakeModelAdapter(),
+            model=model,
             tool=FakeTool(),
         )

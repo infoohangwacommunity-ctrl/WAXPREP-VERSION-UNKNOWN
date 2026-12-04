@@ -20,7 +20,7 @@ class ValidAdapter:
     name = "valid"
 
     async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
-        return ModelInteractionResponse(text=request.text, completion=ModelCompletion.COMPLETED)
+        return ModelInteractionResponse(text=request.student_message, completion=ModelCompletion.COMPLETED)
 
 
 def test_registers_typed_async_single_request_port():
@@ -37,7 +37,7 @@ def test_rejects_synchronous_generate_without_partial_registration():
         name = "sync"
 
         def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
-            return ModelInteractionResponse(text=request.text, completion=ModelCompletion.COMPLETED)
+            return ModelInteractionResponse(text=request.student_message, completion=ModelCompletion.COMPLETED)
 
     registry = ModelRegistry()
     with pytest.raises(ValueError, match="must be async"):
@@ -54,7 +54,7 @@ def test_rejects_wrong_generate_arity_without_partial_registration():
             self, request: ModelInteractionRequest, extra: str
         ) -> ModelInteractionResponse:
             return ModelInteractionResponse(
-                text=request.text + extra, completion=ModelCompletion.COMPLETED
+                text=request.student_message + extra, completion=ModelCompletion.COMPLETED
             )
 
     registry = ModelRegistry()
@@ -69,7 +69,7 @@ def test_rejects_uninspectable_generate_signature_without_registration(monkeypat
         name = "uninspectable"
 
         async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
-            return ModelInteractionResponse(text=request.text, completion=ModelCompletion.COMPLETED)
+            return ModelInteractionResponse(text=request.student_message, completion=ModelCompletion.COMPLETED)
 
     def fail_signature(_method):
         raise ValueError("signature unavailable")
@@ -88,7 +88,7 @@ def test_rejects_keyword_only_request_argument():
         name = "keyword-only"
 
         async def generate(self, *, request: ModelInteractionRequest) -> ModelInteractionResponse:
-            return ModelInteractionResponse(text=request.text, completion=ModelCompletion.COMPLETED)
+            return ModelInteractionResponse(text=request.student_message, completion=ModelCompletion.COMPLETED)
 
     with pytest.raises(ValueError, match="one required request argument"):
         ModelRegistry().register("keyword-only", KeywordOnlyAdapter())
@@ -120,7 +120,7 @@ def test_registered_adapter_cancellation_propagates_unchanged():
     adapter = registry.get("cancelled")
 
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(adapter.generate(ModelInteractionRequest(text="cancel me")))
+        asyncio.run(adapter.generate(ModelInteractionRequest(teacher_instructions="Explain simply.", student_message="cancel me")))
 
 
 def test_registration_does_not_wrap_adapter_errors():
@@ -137,6 +137,6 @@ def test_registration_does_not_wrap_adapter_errors():
     registry.register("failing", FailingAdapter())
 
     with pytest.raises(ProviderRejectedError) as captured:
-        asyncio.run(registry.get("failing").generate(ModelInteractionRequest(text="hello")))
+        asyncio.run(registry.get("failing").generate(ModelInteractionRequest(teacher_instructions="Explain simply.", student_message="hello")))
 
     assert captured.value is failure

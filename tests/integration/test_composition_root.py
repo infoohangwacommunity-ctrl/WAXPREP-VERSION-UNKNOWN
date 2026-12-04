@@ -219,6 +219,7 @@ class TestApplicationComposition:
         assert [component.name for component in lifecycle.components] == [
             "configuration",
             "composition",
+            "model-adapter",
             "database",
             "registries",
             "background",

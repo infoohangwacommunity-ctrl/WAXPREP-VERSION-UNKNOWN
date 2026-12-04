@@ -26,7 +26,7 @@ Verified against canonical `main` at `8fe01c2434329d44a0cb5eeb3cdd3ca3262b4fa0`:
 - `CompositionRoot._select_adapters()` supplies one selected `ModelAdapter` through `AdapterSelection` (currently the deterministic fake by default).
 - Application startup registers the selected adapter under its generic `.name` in `ModelRegistry`.
 - The model registry is not currently used to invoke a model: there is no production `ModelRegistry.get()` call and no call to `AdapterSelection.model.generate()` in application source. The registry is included in application state and checked by readiness; registration names are included in startup logging.
-- `ModelAdapter.generate` and the typed Stage 29 request/response values define a local invocation seam. They do not provide inference, a production caller, or external communication.
+- `ModelAdapter.generate` is the local invocation seam. Stage 31 now includes an optional gateway adapter implementation, but there is still no production caller in application code, no configured gateway, and no demonstrated live inference.
 
 Accordingly, retaining the existing registry preserves the already-approved composition shape, but it must not be described as a working runtime model-dispatch system. Readiness proves local composition/registration state only; it does not probe an external service or prove inference works.
 
@@ -34,8 +34,10 @@ Accordingly, retaining the existing registry preserves the already-approved comp
 
 - **Composition** selects and supplies the concrete adapter.
 - **`ModelRegistry`** registers and looks up internal adapter implementations. It does not select, rank, classify or route models.
-- **`ModelAdapter`** remains the provider-neutral, typed in-process invocation port established by Stage 29.
-- **An external communication adapter**, if later approved for a real consumer, owns protocol translation, external request/response validation, and translation of external failures to WaxPrep errors. Its lifecycle follows the existing lifecycle architecture.
+- **`ModelAdapter`** remains the provider-neutral, typed in-process invocation port established by Stage 29. Its request now carries separate Teacher instructions, current student message, and optional CI-selected context; this is an explicitly approved minimal contract evolution for the intended Teacher consumer.
+- **The Stage 31 gateway adapter** implements one OpenAI-compatible Chat Completions wire surface, translating the typed inputs and mapping only `stop` and `length` finish reasons. It does not select upstream providers or implement gateway routing. The gateway route is an operator-owned alias, not a WaxPrep model identity.
+- **Adapter resource lifecycle** is optional and structural: resource-owning adapters may implement async `start()`/`stop()`. The lifecycle component initializes/releases the selected adapter without making a health or inference request. The gateway client is opened/closed per application instance.
+- **The gateway protocol is not a capability guarantee.** Upstream providers may differ in support and behavior; the adapter rejects outputs it cannot represent. The implementation does not claim that every model understands or follows all fields identically.
   An external API may require a selector for a resource or deployment; its meaning and source belong to that adapter's later reviewed configuration contract. That selector is not a WaxPrep model identity and does not create a routing policy.
 - **Deployment-specific values**, if a chosen external interface actually requires them, are configuration for that adapter and must follow the existing validated configuration and secret-handling rules. They do not imply a repository-owned catalogue or a routing policy.
 
@@ -45,11 +47,13 @@ This decision does not authorize:
 
 - a model/vendor/deployment catalogue, internal model entities, capability matching, model roles, rankings, classifiers, or automatic/difficulty-based routing;
 - multiple destinations, fallback, failover, retries, or model selection policies;
-- a model-provider SDK, endpoint, credentials, deployment setting, external adapter, or live inference;
-- changing the existing registry, readiness, or composition behavior beyond the narrow terminology clarification recorded alongside this decision;
+- a model catalogue, model identity system, capability matching, roles, in-app routing or automatic upstream provider selection;
+- automatic retries, alternate-provider fallback, or multiple gateway targets;
+- a real production caller, live gateway credentials, a configured endpoint, or a claim that inference has been tested against an external service;
+- changing the existing registry or readiness semantics to treat local adapter registration as proof of gateway availability;
 - token/context budgeting, tutoring or context-intelligence behavior, tool execution, conversation persistence, or streaming.
 
-A future real product consumer and an actually selected external interface are prerequisites to designing any external adapter behavior. The adapter contract, configuration, errors, security, lifecycle, observability, testing and acceptance criteria must be specified in that later task before implementation. No provider or deployment choice is made here.
+The user has approved Stage 31 implementation for the intended Teacher (Stage 39) consumer and a provider-neutral gateway approach, with LiteLLM as an initial gateway candidate rather than an approved deployed service or upstream provider. This implementation adopts the documented OpenAI-compatible Chat Completions request/response surface as an adapter protocol; it is not tied to LiteLLM-specific routing or SDKs. There is still no real gateway endpoint, account, upstream provider, deployment, production caller, or live inference verification.
 
 ## Why this fits the current architecture
 

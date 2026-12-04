@@ -227,14 +227,26 @@ class TestFakeChannelAdapter:
 class TestFakeModelAdapter:
     def test_generate_returns_fake_response(self):
         adapter = FakeModelAdapter()
-        result = asyncio.run(adapter.generate(ModelInteractionRequest(text="Hello world")))
+        result = asyncio.run(
+            adapter.generate(
+                ModelInteractionRequest(
+                    teacher_instructions="Explain simply.", student_message="Hello world"
+                )
+            )
+        )
         assert result.text == "Fake response to: Hello world..."
         assert result.completion is ModelCompletion.COMPLETED
 
     def test_generate_truncates_long_prompt(self):
         adapter = FakeModelAdapter()
         long_prompt = "a" * 100
-        result = asyncio.run(adapter.generate(ModelInteractionRequest(text=long_prompt)))
+        result = asyncio.run(
+            adapter.generate(
+                ModelInteractionRequest(
+                    teacher_instructions="Explain simply.", student_message=long_prompt
+                )
+            )
+        )
         assert result.text == "Fake response to: " + "a" * 50 + "..."
         assert result.completion is ModelCompletion.COMPLETED
 
@@ -333,7 +345,7 @@ class TestModelRegistryMissingName:
         class NoNameAdapter:
             async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
                 return ModelInteractionResponse(
-                    text=request.text, completion=ModelCompletion.COMPLETED
+                    text=request.student_message, completion=ModelCompletion.COMPLETED
                 )
 
         with pytest.raises(ValueError, match="must have a 'name' attribute"):
