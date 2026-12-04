@@ -26,6 +26,11 @@ from waxprep import main as main_module
 from waxprep.adapters.fake_channel import FakeChannelAdapter
 from waxprep.adapters.fake_model import FakeModelAdapter
 from waxprep.adapters.fake_tool import FakeTool
+from waxprep.contracts.models.model_interaction import (
+    ModelCompletion,
+    ModelInteractionRequest,
+    ModelInteractionResponse,
+)
 from waxprep.core.protocols import (
     ContextProvider,
     HandlerResult,
@@ -222,14 +227,16 @@ class TestFakeChannelAdapter:
 class TestFakeModelAdapter:
     def test_generate_returns_fake_response(self):
         adapter = FakeModelAdapter()
-        result = asyncio.run(adapter.generate("Hello world"))
-        assert result.startswith("Fake response to: Hello world...")
+        result = asyncio.run(adapter.generate(ModelInteractionRequest(text="Hello world")))
+        assert result.text == "Fake response to: Hello world..."
+        assert result.completion is ModelCompletion.COMPLETED
 
     def test_generate_truncates_long_prompt(self):
         adapter = FakeModelAdapter()
         long_prompt = "a" * 100
-        result = asyncio.run(adapter.generate(long_prompt))
-        assert result == "Fake response to: " + "a" * 50 + "..."
+        result = asyncio.run(adapter.generate(ModelInteractionRequest(text=long_prompt)))
+        assert result.text == "Fake response to: " + "a" * 50 + "..."
+        assert result.completion is ModelCompletion.COMPLETED
 
 
 class TestFakeTool:
@@ -324,8 +331,10 @@ class TestModelRegistryMissingName:
         registry = ModelRegistry()
 
         class NoNameAdapter:
-            async def generate(self, prompt: str) -> str:
-                return prompt
+            async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
+                return ModelInteractionResponse(
+                    text=request.text, completion=ModelCompletion.COMPLETED
+                )
 
         with pytest.raises(ValueError, match="must have a 'name' attribute"):
             registry.register("test", NoNameAdapter())

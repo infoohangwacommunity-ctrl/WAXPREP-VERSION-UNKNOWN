@@ -102,6 +102,8 @@ what currently runs.
 | [`docs/STAGE_25_IMPLEMENTATION_REPORT.md`](STAGE_25_IMPLEMENTATION_REPORT.md) | Stage 25 identity and tenant ownership implementation, verification and limits | Historical |
 | [`docs/STAGE_26_IMPLEMENTATION_REPORT.md`](STAGE_26_IMPLEMENTATION_REPORT.md) | Stage 26 security/privacy scope, code, tests and explicit limits | Historical |
 | [`docs/STAGE_27_IMPLEMENTATION_REPORT.md`](STAGE_27_IMPLEMENTATION_REPORT.md) | Stage 27 object-metadata control-plane slice, verification and deferred provider implementation | Historical |
+| [`STAGE_29_MODEL_GATEWAY_SPECIFICATION.md`](STAGE_29_MODEL_GATEWAY_SPECIFICATION.md) | Approved Stage 29 implementation specification defining the typed model invocation boundary and strict scope | Authoritative |
+| [`STAGE_29_IMPLEMENTATION_REPORT.md`](STAGE_29_IMPLEMENTATION_REPORT.md) | Stage 29 typed model invocation boundary implementation evidence, verification and explicit limitations | Historical |
 | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |
@@ -161,7 +163,6 @@ configuration before treating them as requirements.
 | [`docs/reviews/2026-12-03-documentation-integrity-audit.md`](reviews/2026-12-03-documentation-integrity-audit.md) | Initial documentation-integrity audit and recommendations; findings are validated and addressed in the current documentation work | Review (non-authoritative) |
 | [`docs/reviews/2026-12-03-source-documentation-audit.md`](reviews/2026-12-03-source-documentation-audit.md) | Line-by-line review of 1,104 source docstrings/comments across 105 production modules, with per-file counts and corrections | Review (non-authoritative) |
 | [`docs/reviews/2026-12-04-stage-29-model-gateway-research.md`](reviews/2026-12-04-stage-29-model-gateway-research.md) | Stage 29 Model Gateway research, repository findings, architecture recommendations and open decisions; does not approve implementation | Review (non-authoritative) |
-| [`STAGE_29_MODEL_GATEWAY_SPECIFICATION.md`](STAGE_29_MODEL_GATEWAY_SPECIFICATION.md) | Approved Stage 29 implementation specification defining the typed model invocation boundary and strict scope | Authoritative |
 | [`docs/reviews/2026-11-30-phase-3-and-phase-4-review.md`](reviews/2026-11-30-phase-3-and-phase-4-review.md) | Historical independent review of property-based and stateful testing | Review (non-authoritative) |
 
 ## 12. Plans and design records
