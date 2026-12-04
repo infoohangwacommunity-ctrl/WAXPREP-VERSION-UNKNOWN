@@ -1,707 +1,605 @@
-Worked for 5m 15s
+Worked for 2m 25s
 
-### Stage 27 — Object and file storage
+Guy, I agree with your concern. 😂 Stage 28 is one of those stages where doing less can actually be the better engineering decision.
 
-I have gone through the complete construction roadmap, inspected the current repository and its existing data architecture, checked the engineering standards, and compared the relevant object-storage approaches and provider documentation.
+I've gone through the uploaded WaxPrep Construction Roadmap, the current canonical repository, the latest Stage 25–27 documentation and implementation, and additional research on data lifecycle architecture and the Nigerian data protection framework.
 
-There is one architectural rule I want to establish before anything else:
+My main recommendation is this:
 
-WaxPrep must store objects without needing to know what kind of object it is storing.
+Stage 28 should establish WaxPrep's data lifecycle architecture and decision boundaries. It should not attempt to implement a complete data lifecycle management system yet.
 
-The roadmap mentions attachments, documents, images and audio, but those are examples of things future parts of WaxPrep may store. They are not a list of permitted object types, and they should not become a closed catalogue in the storage implementation.
+We need to establish how WaxPrep will manage the life of information without prematurely deciding what information students will have, how long it should live, or how the future AI should maintain it.
 
-A future user might upload something that we have not anticipated. The storage system should not need a code change just because that object is unfamiliar.
+Let me explain why.
 
-### 1\. Where WaxPrep actually stands
+### 1\. First, what actually exists in WaxPrep?
 
 I checked the canonical repository:
 
-[WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
+[WAXPREP-VERSION-UNKNOWN — main branch](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
 
-The current `main` commit is `b23876a05b3c54f2e5ae073b8713e3fdf13ce81c`, which merges Stage 26 through PR #49.
+The latest merged work I found is Stage 27, merged through PR #50 on December 3, 2026.
 
-The latest push workflows for that commit show:
+There is an important distinction between having database infrastructure and having actual student data.
 
-| Check                       | Result     |
-| --------------------------- | ---------- |
-| Dependency Security, run 73 | Successful |
-| CI — Quality Gate, run 275  | Successful |
+WaxPrep currently has some foundational persistence, but it does not have the student information system we eventually intend to build.
 
-I also searched for a Stage 27 branch and pull request. Neither was present when I checked.
+Stage 25 — Identity and student ownership
 
-### What is already in the repository?
+The repository currently has four basic identity concepts:
 
-The previous stages have established important foundations:
+* Principal: an internal account-bearing identity.
 
-| Stage                      | Existing responsibility                             | What Stage 27 inherits                                                                   |
-| -------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 21 — Database architecture | PostgreSQL, SQLAlchemy and asyncpg                  | A relational system for object metadata and ownership records                            |
-| 22 — Migrations            | Central Alembic migration history                   | One managed schema and migration stream                                                  |
-| 23 — Data access           | Consumer-owned persistence contracts                | Storage must not leak SQLAlchemy into application logic                                  |
-| 24 — Transactions          | Bounded database transaction handling               | Database operations can be grouped, but external storage is not part of that transaction |
-| 25 — Identity              | Principal, external identity, tenant and membership | A foundation for identifying the owner and tenant                                        |
-| 26 — Security and privacy  | SecurityContext and authorized transactions         | A foundation for protecting access to stored objects                                     |
+* External identity: a mapping between an external provider identity and an internal principal.
 
-The existing database contains identity and tenancy records. It does not contain student profiles, learning records, documents, attachments or object-storage records.
+* Tenant: an independent ownership boundary.
 
-The repository currently has no object-storage implementation, no object-storage provider adapter and no storage SDK dependency.
+* Membership: the relationship between a principal and a tenant.
 
-That means Stage 27 is a genuine new subsystem. We are not extending an existing file-storage implementation.
+These are identity and ownership records. They are not student profiles.
 
-Sources: [Database architecture](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATABASE_ARCHITECTURE.md?utm_source=chatgpt.com), [Data access](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATA_ACCESS.md?utm_source=chatgpt.com), [Identity and tenancy](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/IDENTITY_AND_TENANCY.md?utm_source=chatgpt.com), [Data security and privacy](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATA_SECURITY_AND_PRIVACY.md?utm_source=chatgpt.com).
+The Stage 25 documentation explicitly excludes student profiles, conversation history, learning records, account authentication and several other product capabilities.
 
-### An important detail in the existing design
+See [IDENTITY_AND_TENANCY.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/ada59edd418c854f99aa862c9dd689bd525d4a07/docs/IDENTITY_AND_TENANCY.md?utm_source=chatgpt.com).
 
-Stage 21 already makes an explicit architectural distinction: PostgreSQL is the relational source of truth, but object bytes should not be stored in PostgreSQL by default.
+Stage 26 — Security and privacy
 
-Stage 26 also specifically tells Stage 27 to establish:
+Stage 26 added the security-context and authorized-transaction foundations.
 
-* Object ownership.
+However, there is no complete authentication path, student-content authorization system, durable audit system or real student-data processing workflow.
 
-* Tenant boundaries.
+The repository explicitly states that it has no student profiles, conversations, messages, notebooks, learning history or real AI-provider integration.
 
-* Read and download permissions.
+See [DATA_SECURITY_AND_PRIVACY.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/ada59edd418c854f99aa862c9dd689bd525d4a07/docs/DATA_SECURITY_AND_PRIVACY.md?utm_source=chatgpt.com).
 
-* Signed-link expiration.
+Stage 27 — Object and file storage
 
-These are requirements handed to us by the previous architecture. We shouldn't ignore them or invent a separate security system.
+This one is particularly important for our discussion.
 
-### 2\. What should an object mean to WaxPrep?
+The merged implementation has introduced a `stored_objects` metadata table.
 
-We need to distinguish the identity of stored data from the meaning of that data.
+It records things such as ownership, tenant association, storage key, object state, checksum information and timestamps.
 
-Imagine WaxPrep receives a sequence of bytes.
+The current object states are only:
 
-The storage subsystem should be capable of answering:
+* Pending.
 
-* What is the internal identifier of this stored object?
+* Available.
 
-* Who owns it?
+But there is no completed provider implementation, actual cloud storage integration, upload/download endpoint or provider-specific byte-management capability yet.
 
-* Which tenant does it belong to?
+The Stage 27 implementation report explicitly describes this as a partial control-plane implementation. Provider selection and the actual byte-storage implementation remain gated.
 
-* Where is its data stored?
+See [STAGE_27_IMPLEMENTATION_REPORT.md](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/ada59edd418c854f99aa862c9dd689bd525d4a07/docs/STAGE_27_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com).
 
-* How many bytes were received?
+There is another interesting detail.
 
-* Can its integrity be verified?
+The principal database constraint allows a status called `deleted`. But that does not mean WaxPrep has implemented deletion. There is no complete deletion workflow behind that value. The identity relationships also use restrictive foreign keys rather than automatic cascading deletion.
 
-* Is the object available for retrieval?
+Similarly, the Stage 27 object model has no completed-object expiration, retention, deletion or archival mechanism.
 
-* Is the requesting person authorized to retrieve it?
+We must not confuse an available status value with an implemented lifecycle capability.
 
-It should not need to answer:
+My conclusion from the repository: Your understanding is correct. WaxPrep has foundational identity and object metadata, but it does not yet have the student-information and learning-data systems whose lifecycles will eventually require the more sophisticated mechanisms you're describing.
 
-* Is this a document?
+That gives us a good reason not to rush.
 
-* Is this an image?
+### 2\. What should Stage 28 actually accomplish?
 
-* Is this audio?
+I want us to distinguish two things.
 
-* Is this a diagram?
+Data lifecycle policy answers questions about how information should be treated during its existence.
 
-* Does this belong to a particular learning feature?
+Data lifecycle execution is the actual mechanism that performs the required action.
 
-* Which AI model should process it?
+They are related, but they are not the same responsibility.
 
-* Which transcription or image-recognition algorithm should run?
+For example, consider a future student notebook.
 
-Those questions belong to future capabilities.
+A student previously tells WaxPrep that they are preparing for an examination. Later, they explain that the examination has changed.
 
-The storage subsystem should understand objects, ownership, bytes, integrity and access. It should not understand the educational or semantic meaning of the objects.
+The system eventually needs to determine:
 
-### What this means for the data model
+* Is the old information still accurate?
 
-I would reject a design built around a required `ObjectType` enum containing values such as `IMAGE`, `AUDIO`, `DOCUMENT` and `VIDEO`.
+* Is it still relevant?
 
-I would equally reject separate storage tables or storage services for every anticipated content category.
+* Has new information replaced it?
 
-Instead, the foundational record should describe an object in neutral terms.
+* Should the old information remain available as historical context?
 
-| Possible field          | Responsibility                                           |
-| ----------------------- | -------------------------------------------------------- |
-| object_id               | Internal identifier for the object                       |
-| tenant_id               | Ownership boundary                                       |
-| owner_principal_id      | Principal who owns the object                            |
-| created_by_principal_id | Principal who initiated its creation                     |
-| storage_location        | Internal reference to its provider location              |
-| object_generation       | Provider version or generation reference, when supported |
-| status                  | Generic availability state                               |
-| size_bytes              | Size of the stored data                                  |
-| checksum                | Integrity verification information                       |
-| created_at              | Creation timestamp                                       |
-| available_at            | When the object became available                         |
+* Should it stop being used by the Tutor?
 
-Some additional descriptive information might be useful, such as an optional display name or content-type hint.
+* Is there any reason to retain the underlying record?
 
-However, such information must remain optional metadata. It must not determine whether an object can be stored or route it to a particular processor.
+* Does anything need to be removed?
 
-The provider's storage key should be generated internally. It should not be derived from a user's filename or supplied directly by a client.
+Those are lifecycle questions.
 
-Also, a WAX ID or object ID is an identifier, not authorization. Knowing an object's identifier must never give someone permission to download it.
+However, deciding what the answers should be and implementing the database operations are separate activities.
 
-### 3\. Combining five architectural approaches
+Stage 28 should establish the architecture that allows those responsibilities to work together without making the database responsible for intelligence.
 
-I think this is where we should combine the different architectural ideas.
+And it should not attempt to answer questions for data structures that have not been designed.
 
-Not five independent applications. Not five separate storage engines. Five compatible architectural patterns working together.
+### 3\. The most important architectural decision: AI must not be confused with data lifecycle policy
 
-Architecture 1 — Hexagonal architecture / Ports and Adapters
+This is where I want us to be especially careful.
+
+I understand what you're saying about CI, the Judge and future AI intelligence deciding when information is no longer useful or when one piece of information should supersede another.
+
+I agree with the direction, but I would make one important distinction.
+
+The AI should be able to propose and evaluate information lifecycle decisions. It should not have unrestricted authority over persistence and deletion.
+
+Consider the future architecture.
+
+Context Intelligence (Stage 34) investigates student information, checks relevance and gathers supporting evidence.
+
+Memory and Student Notebook (Stage 35) maintains the system's useful, persistent understanding of the student.
+
+Quality Judge (Stage 40) evaluates the quality and reliability of the relevant AI decisions.
+
+These components will eventually need to cooperate.
+
+For instance, CI may discover that an existing student fact conflicts with newer information. The Notebook system may propose updating its current understanding. The Judge may examine the evidence and determine whether the proposed change is justified.
+
+But something still needs to enforce the authorized operation.
+
+That responsibility belongs to the application's persistence and lifecycle boundaries.
+
+I would separate the responsibilities like this:
+
+* AI intelligence evaluates the information.
+
+* The relevant AI component proposes the appropriate change.
+
+* The Judge evaluates the quality of the proposed decision where its evaluation is applicable.
+
+* An authorized application-level policy determines whether that action is permitted.
+
+* The appropriate persistence mechanism performs the operation.
+
+This prevents a model from independently deciding to delete database records, changing retention periods or removing another student's information.
+
+There is also an important distinction between two types of decisions.
+
+An AI decision that information is no longer useful is not the same as a legal or system decision that information must be deleted.
+
+Suppose CI decides that an old learning preference is no longer useful for the current tutoring session.
+
+That may justify excluding it from the next context.
+
+It does not automatically justify deleting the original record.
+
+Likewise, if a student requests erasure of their personal data, that process must not depend on whether the AI considers the information educationally useful.
+
+AI intelligence and data protection responsibilities must remain separate.
+
+### 4\. Let's examine the six areas in the roadmap
+
+The roadmap lists retention, correction, expiration, deletion, recovery and archival.
+
+I don't believe all six need independent implementations in Stage 28.
+
+We should understand what each means and decide how much of it belongs in the current stage.
+
+### A. Retention — how long should information remain?
+
+Retention is not simply deciding how many days a database record should exist.
+
+It begins with understanding why that information exists.
+
+Consider the different information WaxPrep may eventually hold:
+
+A student's identity information, conversation history, notebook memories, learning assessments and uploaded documents do not necessarily have the same purpose.
+
+Consequently, they should not automatically share one retention period.
+
+For example, the usefulness of an old conversation may be different from the usefulness of a verified student identity record.
+
+A derived memory may need to be reviewed or updated independently of the conversation from which it originated.
+
+A file may have its own lifecycle that differs from the message through which it was submitted.
+
+This is why I do not recommend a universal retention period.
+
+Instead, I recommend that future lifecycle policies be associated with the relevant data family and its owning component.
+
+When we eventually have real student-data flows, a policy decision should have a justifiable basis, including:
+
+* What information is being retained.
+
+* Which component owns it.
+
+* Why it is required.
+
+* What event or condition triggers a review.
+
+* What conditions allow continued retention.
+
+* What happens when its purpose ends.
+
+* Whether legal or operational obligations affect its treatment.
+
+This does not mean implementing all these fields today.
+
+It means establishing that future retention decisions must be justified and must not be arbitrary.
+
+There is a useful architectural example in GitLab's 2026 data-retention framework. It associates lifecycle decisions with individual database tables, their owners, documented justifications and enforcement responsibilities. It also separates declaring a policy from actually implementing its enforcement. That is a useful principle to study, although we should not copy GitLab's fixed options, defaults or implementation wholesale. The GitLab Handbook +1
+
+My recommendation: Stage 28 defines the retention-policy architecture but introduces no retention periods or automated retention mechanisms.
+
+### B. Correction — what happens when information is wrong?
+
+This is especially important for WaxPrep because we intend to maintain an evolving understanding of each student.
+
+We need to distinguish correction from ordinary replacement.
+
+Imagine the future Notebook has stored an incorrect academic detail.
+
+The student corrects it.
+
+WaxPrep should not continue treating the incorrect value as the student's current information.
+
+But should we permanently destroy the old value?
+
+Not necessarily.
+
+There may be a reason to preserve limited correction history or evidence of how the current understanding was established. Equally, retaining unnecessary historical personal information indefinitely would be undesirable.
+
+I would establish three conceptual principles:
+
+First, the corrected information must become authoritative for the relevant purpose.
+
+Second, the previous information must no longer be presented as the current truth.
+
+Third, any historical information that remains must have a justified purpose and an appropriate lifecycle.
+
+This also raises an important distinction between information sources.
+
+A student's original message, a fact extracted from that message and a Notebook representation derived from several messages are three different things.
+
+Correcting the derived memory does not necessarily mean changing the original conversation record.
+
+However, deleting personal data may eventually require examining all three.
+
+We must not make them one interchangeable database object.
+
+My recommendation: Specify correction, provenance and supersession principles now. Do not create versioning tables or a universal correction system before the relevant product data exists.
+
+### C. Expiration — when does information cease to be valid?
+
+I want us to be particularly careful with expiration.
+
+There are different meanings.
+
+A temporary authorization capability can expire. A temporary operation can expire. A particular piece of information may become outdated.
+
+Those are not necessarily the same event.
+
+Stage 27 already defines an `expires_at` value on its transfer-capability contract.
+
+That refers to the validity of a temporary transfer capability. It does not mean the underlying completed object must expire.
+
+The Stage 27 specification also separates incomplete-upload cleanup from the retention and expiration policy of completed objects.
+
+We should preserve that distinction.
+
+For student information, we will eventually encounter facts that are no longer current.
+
+But that does not mean every fact needs a database expiration timestamp.
+
+Some information may be relevant until a meaningful event happens. Some may require periodic review. Other information may be temporary by its nature.
+
+There is no reason to establish one universal expiration mechanism now.
+
+My recommendation: Define the distinction between temporary operational expiration and information lifecycle expiration. Leave actual rules to the relevant future data owner.
+
+### D. Deletion — this is much bigger than removing a database row
+
+I don't want us to implement a delete button or generic delete operation and conclude that Stage 28 is complete.
+
+Consider a future student's data.
+
+The information may eventually exist in:
+
+* The primary database.
+
+* Conversation history.
+
+* Student Notebook memories.
+
+* Search indexes and embeddings.
+
+* Cached personalized information.
+
+* Uploaded documents and object storage.
+
+* Other dependent records or external services.
+
+Deleting one database record may leave copies elsewhere.
+
+Likewise, a database record disappearing from normal queries does not necessarily mean the underlying information has been permanently erased.
+
+PostgreSQL uses multiversion concurrency control. An `UPDATE` or `DELETE` does not immediately remove the old row version; PostgreSQL reclaims obsolete row versions through vacuuming when they are no longer visible to active transactions. postgresql.org
+
+We therefore need to distinguish:
+
+Logical deletion: The information is no longer treated as an active or accessible record through the relevant application interface.
+
+Physical deletion: The underlying stored data and applicable copies are actually removed through the relevant storage mechanisms.
+
+Derived-data deletion: Information derived from the original record, such as future embeddings, cached representations or generated memories, is also addressed.
+
+Deletion verification: The system has evidence that the authorized operation was completed or knows which parts remain outstanding.
+
+These are future requirements, not features I want us to implement now.
+
+We should also avoid assuming that every deletion can be handled through cascading database operations. A record can have relationships to other students or shared resources, and deleting one person's information must not accidentally destroy another person's information.
+
+Furthermore, the future application must distinguish an AI recommendation to stop using information from an authorized request to erase it.
+
+The Nigerian Data Protection Act and the NDPC's 2025 implementation directive make this distinction important. The framework addresses retention, accuracy, rectification and erasure rights, but erasure is subject to applicable grounds and exceptions; it is not a universal instruction to remove everything regardless of circumstances. ndpc.gov.ng +3
+
+My recommendation: Establish deletion authority, scope, propagation and verification as architectural requirements. Do not implement deletion workflows yet.
+
+### E. Recovery — what exactly are we recovering?
+
+This word can create confusion because we already have recovery responsibilities in other stages.
+
+I see three separate areas.
+
+The first is operational recovery.
+
+For example, Stage 27 must eventually deal with incomplete uploads, interrupted transfers and failed finalization.
+
+That belongs to the object-storage operation.
+
+The second is logical recovery.
+
+Imagine that an authorized application operation accidentally replaces or removes information that should not have been changed.
+
+Whether the information can be restored depends on the guarantees deliberately established for that data type.
+
+We must not automatically promise that every deletion can be reversed.
+
+The third is disaster recovery.
+
+This concerns database backups, restoration, point-in-time recovery and rebuilding services after serious infrastructure failure.
+
+That is a different engineering responsibility.
+
+The roadmap already has Stage 69, Recovery and Disaster Management. The current database architecture documentation also explicitly states that production backups, restore procedures and point-in-time recovery have not been implemented.
+
+Therefore, I would not allow Stage 28 to quietly become a backup infrastructure project.
+
+What Stage 28 should define is how lifecycle actions interact with future recovery capabilities.
+
+One particularly important future requirement is that restoring a backup must not accidentally resurrect information that was legitimately erased after that backup was created.
+
+That will require coordination between lifecycle records, backups and recovery procedures.
+
+My recommendation: Define logical recoverability and its boundaries now. Leave backup, restoration and disaster-recovery implementation to Stage 69.
+
+### F. Archival — should old information be moved somewhere else?
+
+Archival is not the same as deletion.
+
+Moving information into cheaper or less frequently accessed storage does not automatically remove its personal-data obligations.
+
+Archived information may still need ownership controls, access restrictions, integrity checks, retention limits and eventual deletion.
+
+More importantly, we don't yet know which WaxPrep data will genuinely need archival.
+
+We have no established student-data volume, no actual long-term data-growth measurements and no selected object-storage provider.
+
+Why would we choose an archival architecture before we understand what needs to be archived?
+
+My recommendation: Document when archival might become necessary and the requirements it would have to satisfy. Do not implement an archival subsystem or select storage tiers now.
+
+### 5\. What does Nigerian data protection research tell us?
+
+I also checked the Nigerian regulatory material referenced by the repository.
+
+This is relevant because WaxPrep's eventual users may include students, including younger students.
+
+Section 24 of the Nigeria Data Protection Act establishes principles that include purpose limitation, data minimisation, storage limitation and accuracy.
+
+The NDPC's GAID 2025 further discusses having a clear retention policy, retaining only the necessary information for record purposes and establishing effective data-rectification arrangements. ndpc.gov.ng +1
+
+Section 34 addresses data-subject rights, including information about storage periods or the criteria used to determine them, together with rights concerning rectification, erasure and restriction. ndpc.gov.ng +1
+
+The architectural implication is important:
+
+We cannot simply tell WaxPrep to retain everything forever because the AI might find it useful later.
+
+Nor should we arbitrarily delete information because the AI considers it old.
+
+The lifecycle needs to take account of the purpose for which information was collected, applicable obligations and the actual data-processing arrangement.
+
+This is why I would not specify retention durations in Stage 28. We need actual data categories, purposes, processing workflows and qualified privacy review before those decisions can be responsibly made.
+
+### 6\. The architecture I recommend for WaxPrep
+
+There is one principle I would like us to carry into every future stage.
+
+The component that understands information should not automatically own the infrastructure that stores or deletes it.
+
+For WaxPrep, that means:
+
+CI should not become the database deletion engine.
+
+The Judge should not become a retention-policy engine.
+
+The Notebook should not acquire unrestricted control over student accounts.
+
+The database should not independently decide when a learning memory is no longer useful.
+
+Instead, future components should communicate their decisions through appropriately bounded application contracts.
+
+This also fits the open-world construction rule we established for WaxPrep.
+
+I don't want Stage 28 to introduce fixed categories such as:
+
+* Profile data.
+
+* Learning data.
+
+* Academic data.
+
+* Conversation data.
+
+* Memory data.
+
+And then build a closed lifecycle implementation around those categories.
+
+Those may be useful examples, but the architecture must accommodate additional information types that we have not anticipated.
+
+I also don't want us to introduce a universal set of lifecycle states simply because we can imagine them today.
+
+A future object-storage component may require different states from a student-memory component. A corrected profile value may require different semantics from an expired temporary authorization.
+
+We should not force them into one state machine.
+
+The future design should support independently owned lifecycle policies and composable mechanisms. But we should not build a generic policy engine, registry or plugin framework just to demonstrate extensibility before we have a real consumer.
+
+That would violate the principle of implementing only what the current stage needs.
+
+### 7\. Exactly what I would approve for Stage 28
+
+This is where I would draw the boundary.
+
+I recommend that the Stage 28 deliverable be a dedicated authoritative architecture document, probably `docs/DATA_LIFECYCLE_MANAGEMENT.md`.
+
+It would have six responsibilities.
+
+First: document the current data inventory.
+
+Record what actually exists in the current repository, what is stored, who owns it and which lifecycle capabilities are missing.
+
+This prevents future developers from assuming that student profiles or AI memories already exist.
+
+Second: establish lifecycle terminology.
+
+Define retention, correction, supersession, expiration, deletion, recovery and archival so future stages don't interpret them interchangeably.
+
+Third: establish lifecycle decision authority.
+
+Document the difference between AI recommendations, Judge evaluation, application authorization, policy enforcement and actual persistence operations.
+
+Fourth: establish policy principles.
+
+Future lifecycle policies must be justified by the purpose and nature of the data, not by arbitrary hardcoded durations.
+
+The document should also establish that lifecycle policies belong to the relevant data-owning component rather than assuming one identical rule for every record.
+
+Fifth: establish future integration boundaries.
+
+Document the relationships with Stage 27 object storage, Stage 33 conversation history, Stage 34 CI, Stage 35 Student Notebook, Stage 40 Quality Judge and Stage 69 disaster recovery.
+
+These components must be able to integrate without forcing their internal responsibilities into Stage 28.
+
+Sixth: document deferred decisions.
+
+Anything requiring actual student profiles, real data flows, an AI decision process, production storage, provider selection, legal review or operational evidence must remain explicitly deferred.
+
+That way, the next coding agent cannot interpret the existence of a lifecycle document as permission to implement everything described in it.
+
+### 8\. What I specifically do NOT want the team to build
+
+I would explicitly exclude the following from this stage:
+
+* No student profile tables.
+
+* No Notebook or AI-memory tables.
+
+* No lifecycle database migration.
+
+* No universal `expires_at`, `deleted_at` or `retention_days` columns.
+
+* No predefined retention periods.
+
+* No automatic expiration worker.
+
+* No scheduled deletion system.
+
+* No generic deletion API.
+
+* No soft-delete framework.
+
+* No archival provider or storage tier.
+
+* No backup or disaster-recovery implementation.
+
+* No AI lifecycle decision engine.
+
+* No new lifecycle status catalogue.
+
+* No generic lifecycle manager or policy engine without an actual consumer.
+
+One more important repository consideration: Stage 20's scheduling infrastructure currently has an in-memory `ScheduleStore`, not a durable production scheduler. We should not build a retention scheduler on top of that and mistakenly treat scheduled execution as durable.
+
+The Stage 27 provider is also not yet selected. That means there is no reason to introduce provider-specific completed-object deletion or archival logic now.
+
+These are not things we are abandoning. We are sequencing them correctly.
+
+### 9\. When should the deferred work actually happen?
+
+I would use the following ownership boundaries as the project develops.
+
+When student profiles are introduced: Define their actual information, ownership and correction requirements before introducing lifecycle operations.
+
+When conversation history is introduced: Establish its own retention and deletion requirements. Do not assume it has the same lifecycle as Notebook memories.
+
+When CI and Student Notebook are developed: Introduce evidence-backed memory updates, supersession and the distinction between information that is no longer useful and information that must be erased.
+
+When the Judge is developed: Establish how it evaluates the reliability of proposed memory changes. Do not assign it legal or unrestricted database authority.
+
+When real object storage is selected: Introduce completed-object deletion, provider-specific cleanup and any justified archival mechanism.
+
+When production operations are established: Implement the appropriate backup, restore, point-in-time recovery and disaster-recovery procedures.
+
+This is how we avoid building infrastructure now that will have to be redesigned when its actual consumer arrives.
+
+### 10\. My final recommendation
+
+I want to make one distinction about Stage 28.
+
+The roadmap says:
+
+Define retention, correction, expiration, deletion, recovery and archival.
+
+It does not say:
+
+Implement all six capabilities immediately.
+
+I would interpret Stage 28 as establishing the rules, ownership boundaries, responsibilities and future integration requirements for managing data throughout its existence.
+
+Recommended Stage 28 direction
 
 Recommended
 
-WaxPrep's internal storage capability defines what it needs. External providers implement that capability.
+Architecture and policy specification only
 
-Application logic should not import AWS SDKs, Cloudflare SDKs, Azure clients or provider-specific storage classes.
+Establish how future data lifecycle decisions will be made, who can authorize them, which components own them and how the mechanisms will eventually integrate.
 
-Provider selection belongs in the existing `CompositionRoot`.
+No student-data features or lifecycle execution mechanisms yet.
 
-Why: We can change the underlying provider without teaching the application how every provider works.
+The stage can be accepted through a reviewed specification, repository consistency checks and evidence that the boundaries are respected.
 
-Architecture 2 — Control plane and data plane separation
+There are three principles I particularly want protected:
 
-Recommended
+* No arbitrary expiration: WaxPrep must not invent retention periods for data whose purposes and actual lifecycles have not been established.
 
-PostgreSQL manages the records and relationships. An independent object-storage provider holds the actual bytes.
+* No AI-controlled deletion: CI and the Judge may participate in evaluating information, but actual deletion and retention enforcement must remain within authorized application and policy boundaries.
 
-The database knows where the object is and who is permitted to access it. The storage provider holds the content.
+* No premature infrastructure: We should not build lifecycle workers, registries, state machines or archival systems without a real data consumer.
 
-Why: We avoid treating large object contents as ordinary relational records and keep storage responsibilities independent from database operations.
+The research strongly supports separating lifecycle policy from enforcement and keeping decisions tied to the purpose and nature of the actual data. The GitLab Handbook +2
 
-Architecture 3 — Capability-based access
+My position is that we should finish Phase 3 with a strong data-lifecycle contract, not a collection of premature data-management features.
 
-Recommended
+That gives Phase 4 the freedom to develop CI, Notebook and the intelligence infrastructure properly, without the data foundation having already made assumptions about how the AI must behave.
 
-A client should not receive permanent storage credentials.
-
-Once WaxPrep has authenticated the actor and authorized the requested operation, it can issue a temporary capability for a specific object and operation.
-
-This may be a signed upload or download URL, depending on the provider.
-
-Why: Uploading or downloading does not require exposing the provider's permanent credentials to the client.
-
-Architecture 4 — Immutable object identity and concurrency control
-
-Recommended
-
-An uploaded object should have an identifiable physical generation or immutable storage reference.
-
-New content should not silently replace an object that another operation already finalized.
-
-Use provider-supported generation/version references and conditional writes where available.
-
-Why: Concurrent uploads, retries and clients reusing old upload links must not silently change already-accepted content.
-
-Architecture 5 — Distributed consistency and reconciliation
-
-Recommended
-
-PostgreSQL and an independent object-storage provider cannot participate in one ordinary shared transaction.
-
-We therefore need a controlled upload/finalization process, idempotent operations and a way to identify incomplete or orphaned transfers.
-
-Why: A database row must not claim an object is available when the actual object was never successfully stored.
-
-These five ideas are complementary. They do not require us to introduce CQRS frameworks, a new message broker, a separate microservice or a second dependency-injection system.
-
-They also fit the existing repository's architectural standards: small contracts, explicit composition, lifecycle-owned resources and no speculative abstractions.
-
-### 4\. The architecture I recommend
-
-Future WaxPrep components
-
-Request an object operation without depending on a provider
-
-Object storage capability
-
-Opaque object references, access decisions, upload and retrieval operations
-
-Control plane
-
-PostgreSQL
-
-Ownership, tenant, state, location reference, size and integrity metadata
-
-Data plane
-
-Object storage
-
-Raw bytes, object versions, streaming transfer and retrieval
-
-Provider adapter selected through CompositionRoot
-
-One initial implementation; other implementations only when justified
-
-### Why not another database?
-
-We already have PostgreSQL.
-
-We should not introduce MongoDB, another relational database or a separate document database just to store objects.
-
-That would create another persistence system and another set of operational responsibilities without solving a problem that PostgreSQL metadata plus object storage cannot solve.
-
-### Why not save everything on the application filesystem?
-
-A local filesystem can be useful for isolated tests and development. It is not automatically a suitable production storage foundation for an application that may have multiple instances, workers and deployment environments.
-
-A local disk also introduces shared-volume, backup, deployment and recovery concerns.
-
-The actual object bytes should therefore be held by a storage service designed for that purpose, not tied to the lifetime of one application instance.
-
-### Why not make this a separate microservice?
-
-The roadmap asks for an independent storage system. That does not automatically mean an independent deployable microservice.
-
-WaxPrep currently follows a modular-monolith architecture. The storage subsystem should be independent in responsibility and dependency direction, while remaining part of the existing application architecture.
-
-The external object-storage provider is already an independent infrastructure service.
-
-### 5\. How uploading and retrieving should work
-
-This is particularly important because the database and object storage do not share a transaction.
-
-### Upload process
-
-* Request an upload
-
-    A trusted application component requests an object upload. The request includes the authorized actor and tenant context, not a user-supplied principal ID treated as proof.
-
-* Create an upload record
-
-    WaxPrep creates a pending metadata record in PostgreSQL and generates a random internal storage key.
-
-    At this point, the object is not yet considered available.
-
-* Issue a restricted upload capability
-
-    WaxPrep gives the client temporary permission to upload to the designated location.
-
-    This may be a signed URL or a server-mediated streaming operation, depending on provider capabilities and security requirements.
-
-* Transfer the data
-
-    The bytes travel to the object-storage provider. For larger transfers, the provider may support multipart or resumable uploads.
-
-    The storage system does not need to know what the bytes represent.
-
-* Finalize and verify
-
-    WaxPrep verifies the completed object, including available size, checksum and provider generation information.
-
-    It then marks the metadata record as available.
-
-* Retrieve later
-
-    A trusted request is authorized against the object record. WaxPrep can issue a temporary download capability or stream the content through the application.
-
-### A security issue that ordinary upload designs can miss
-
-Signed URLs are bearer capabilities. Someone possessing the URL can perform the operation it authorizes until the URL expires.
-
-AWS documents that a presigned upload URL can be reused and that uploading to the same key can replace the existing object. Google also explains that a resumable-upload session URI acts as an authentication token. Amazon Simple Storage Service +2
-
-That creates a serious finalization problem.
-
-Imagine an upload finishes, WaxPrep marks the object available, and the original upload URL is still valid. The holder may be able to upload different bytes to the same location before expiration.
-
-We should not let an already-finalized object be silently changed that way.
-
-My recommendation is to use one of two approaches:
-
-* Version-pinned storage: record the exact immutable provider generation/version and ensure downloads retrieve that exact generation.
-
-* Staging and finalization: upload to a temporary, unique location, verify the uploaded generation and then commit it to a separate final location. The database references only the finalized object.
-
-When neither approach is safely available through a provider, use server-mediated uploading rather than pretending a reusable upload URL is single-use.
-
-This is a provider-adapter responsibility. The application-facing storage contract should not expose provider-specific tricks.
-
-### Download process
-
-Downloads need the same discipline.
-
-Before giving access to an object, WaxPrep must verify that the requesting actor is authorized for that particular object.
-
-A tenant membership alone is not sufficient. Stage 26 correctly warns that membership in a school tenant does not automatically grant access to every student's private data.
-
-A temporary download link should be restricted to one object and one operation, with an explicit expiration. For sensitive data requiring immediate revocation, proxying the download through WaxPrep may be necessary because an already-issued bearer link cannot always be revoked immediately.
-
-AWS and Cloudflare both describe these links as bearer capabilities. Amazon Simple Storage Service +1
-
-### 6\. Comparing the storage providers
-
-There are several credible options. They offer different strengths, and an API-compatibility label should never be treated as proof that all their features behave identically.
-
-![Amazon S3 Logo PNG Vector (SVG) Free Download](https://images.openai.com/static-rsc-4/Iyfr6V9lTiaoQlXoNeSJ-oE7jReGb2Zs552kvUjY-gXlvHRHhHYWXJYs4vt8wmIvWu0qhWhilGVuynq45UmsITGlQ6pF7_TLTtlJWKfqz4aoJ9cQg7goo3lKVzsiYJ9eVL_YphOvb7Wh8SoW8wH3IasdfPc3cDC4PnT_1lQShkSEcxuHViAIKCv09l0aADIk?purpose=fullsize)
-
-Amazon S3
-
-A strong reference implementation for object storage. It supports multipart uploads, checksums, conditional writes and versioning-related capabilities. New buckets block public access by default and disable object ACLs under the default ownership setting. Amazon Simple Storage Service +2
-
-Assessment: Excellent technical baseline. It is a strong candidate where AWS infrastructure is selected, but the repository has not committed to AWS hosting.
-
-![Exploring Cloudflare R2 Storage: A Cost-Effective Alternative to S3 - DEV Community](https://images.openai.com/static-rsc-4/ZIntVhIu1jFxCk5YPBh5hHENkxF-5jEz5scVSpXsNsru-LMMjMlUme16quEM-ibQSrpKn2EZIJfrb5ud-OFvidf1AngWLUXNsdfyg1nKHaTQ9_4su1S0kSM6QrviHMbGLxnVGyXDX9iPnnvN_UgFeUEHshgmS8Qu_oAuZv7KyHF2YNHdZY_dCEUFAY0xk48G?purpose=fullsize)
-
-Cloudflare R2
-
-Provides an S3-compatible API, and Cloudflare documents using Python's `boto3` SDK. Its presigned URLs support GET, HEAD, PUT and DELETE, with expirations from one second to seven days. HTML-form POST uploads are not supported through that mechanism. Cloudflare R2 docs +2
-
-Assessment: A credible candidate, particularly if the eventual infrastructure uses Cloudflare. Its exact feature support must be tested against the operations WaxPrep requires.
-
-![How To Make A Bucket Public In Gcp at Norma Shanks blog](https://images.openai.com/static-rsc-4/idoeo5JOiQGjhnhZuUjXbkJaeccgspz5pqPlk4smxtIg7q_rg7HtiqhueeDLBoR7ccMvkx_ni4UIkqN8NI2gTOiVwX-qVfPojx9A9fTuYGLIZWYM9ri9pdwt92SoG_K-jPcOEgfS9Rj5EvmDPL384BasNHcTdqQoshGvtAEOGctGTeSAPrYz_oCPS1HUHEiQ?purpose=fullsize)
-
-Google Cloud Storage
-
-Its generation and metageneration preconditions are particularly useful for safe updates and concurrency control. Google recommends using generation-based preconditions rather than relying only on ETags. Resumable-upload session URIs are themselves bearer tokens. docs.cloud.google.com +1
-
-Assessment: Strong native object-version semantics. It deserves consideration if Google Cloud becomes the hosting environment.
-
-![Openai azure logo Icons, Logos, Symbols – Free Download PNG, SVG](https://images.openai.com/static-rsc-4/GxfGI5EH01tbdwi8iD_8mcb4elcCw3pQjj5H96Y0pCBzUkNwa5ZgB7skBbfgYLO3Bygs3f7rBbg-A2_qaiuzFEpQlv-0I_dJpXzp1mlFx-6k_sXW5v2SXM9bXr-hfi0UU8Z6XR6LD_BvMFIigi1y5jwpF7GbfsMqjxlzvOgzM5sFIwz6ysEkaaBirrIpYXHi?purpose=fullsize)
-
-Azure Blob Storage
-
-Uses its own blob and block-upload model. Azure provides an asynchronous Python SDK through `azure.storage.blob.aio`, and its REST API supports conditional ETag headers. Microsoft Learn +1
-
-Assessment: Strong option for an Azure-centred infrastructure. Its native semantics should be handled by its own adapter rather than forced into an assumed S3 implementation.
-
-![GitHub - backblaze-b2-samples/b2-browser-upload: Demonstrates uploading files from JavaScript in the browser to Backblaze B2 using both the B2 Native and S3-Compatible APIs](https://images.openai.com/static-rsc-4/uBPWGvGiJumVKN20D0nfbedv1v-xcmoo5JOfn7PZA8wck2phCAkT7cA8-cfVywMgqVz40EU40b6VpxpBIgN0tHXhcapYP-KnyK0mimlcxR2ltLkwxqPtoHkgF_kFAgwZxCuOsvNcqEt4DCSEMcS2q_ctgjSCR0uz-6IOyCp9sGkxjc-KkjohNiGUGuMiCTgs?purpose=fullsize)
-
-Backblaze B2
-
-Offers both its native API and an S3-compatible API. Backblaze recommends its S3-compatible interface for new integrations where broad SDK support is desirable. backblaze.com +1
-
-Assessment: Worth including in the provider evaluation. Its supported operations and compatibility limitations must be checked, not assumed.
-
-![Red Hat Ceph Storage 2.0 Lab + Object Storage Configuration Guide - Keith Tenzer’s Blog](https://images.openai.com/static-rsc-4/PAcyFFVETywDDKj3U-KfV3o_SLZxaT6PnUjOUREPZFKzor2CTvcip5PlOvqpEB-RAz-G4xNLHJaLS9JqwrQxmcN3x4ZXdqEkA7HnTGkoXeRuovS-y9Td-70Olfa2AoNwb_FcYPp7l2XI-VPeWQ2-hXZGMVqUVw8lHAKLwqXKx9kc47OYATPx30TGSy9hyMk6?purpose=fullsize)
-
-Ceph Object Gateway
-
-Provides an S3-compatible object gateway and supports many core object operations, including multipart uploads and object versions. Its compatibility documentation also identifies partial or differing support for some features. Ceph Documentation +1
-
-Assessment: Interesting for organisations that need to operate their own storage infrastructure. It also introduces a substantial operational responsibility.
-
-### What should we select?
-
-I would not select a permanent provider based on a feature comparison alone.
-
-We still need actual deployment requirements: hosting environment, data location, access patterns, expected volume, transfer size, recovery expectations and provider availability.
-
-Those facts affect the correct decision.
-
-My current recommendation is:
-
-Design against a provider-neutral object-storage contract, then select and implement one real provider adapter.
-
-An S3-compatible implementation is an attractive first candidate because AWS S3, R2 and B2 offer compatible interfaces. But compatibility is not identical behaviour. Ceph's own documentation, for example, lists different levels of support across S3 features. Cloudflare R2 docs +2
-
-We should create a provider conformance test suite that checks the operations WaxPrep actually depends on, not a test that merely proves an SDK can connect.
-
-### 7\. Important technical details we must get right
-
-### Integrity is not the same as an ETag
-
-We need an explicit checksum strategy.
-
-One common mistake is treating a provider's ETag as the complete object's MD5 checksum. AWS explicitly documents that multipart-upload ETags are not necessarily the MD5 digest of the complete object. Amazon Simple Storage Service +1
-
-The storage contract should distinguish:
-
-* A content-integrity checksum.
-
-* A provider's object-generation or version reference.
-
-* An ETag or equivalent concurrency token.
-
-They have different purposes. They must not be substituted for one another.
-
-### Conditional writes
-
-Storage needs protection against overwriting existing content accidentally.
-
-AWS supports `If-None-Match` and `If-Match` conditional writes. Google provides generation-based preconditions, and Azure supports ETag conditional headers. Amazon Simple Storage Service +2
-
-The adapter should use the strongest relevant mechanism offered by its selected provider.
-
-### Generic content safety
-
-Not hardcoding object types does not mean trusting everything received from a client.
-
-OWASP warns that a supplied Content-Type can be spoofed and recommends generated filenames, authorization, size controls and layered validation. OWASP Cheat Sheet Series
-
-For WaxPrep, I would separate the requirements:
-
-* Storage accepts opaque byte streams without a fixed type catalogue.
-
-* User-provided names and MIME information remain untrusted descriptive metadata.
-
-* Object keys are generated by the server.
-
-* The bucket remains private.
-
-* Generic size and resource limits are configurable.
-
-* The system does not execute or render arbitrary stored content merely because it was uploaded.
-
-* Content-specific scanning, transformation or understanding is handled by a separate capability when justified.
-
-We can later introduce a generic security inspection mechanism if the threat model requires it. That does not mean the storage core should become a PDF parser, image classifier or audio processor.
-
-### Incomplete multipart transfers
-
-Unfinished multipart uploads can leave data behind even though no completed object exists.
-
-AWS explicitly provides a separate lifecycle action for aborting incomplete multipart uploads. Object expiration alone does not clear those incomplete parts. Amazon Simple Storage Service +1
-
-We need to account for incomplete transfers in the storage reliability design.
-
-### 8\. Object ownership and security
-
-This is one of the most important parts of Stage 27 because Stage 26 deliberately left it for us.
-
-A stored object should have an ownership relationship that can be checked independently of its content.
-
-For the foundational implementation, I would establish:
-
-| Security concept    | Required behaviour                                                |
-| ------------------- | ----------------------------------------------------------------- |
-| Principal           | The actor must come from a trusted authentication boundary        |
-| Tenant              | The object must be associated with its actual ownership tenant    |
-| Object owner        | The responsible principal must be recorded                        |
-| Creator             | The principal who initiated the upload can be recorded separately |
-| Read access         | Access must be explicitly authorized for that object              |
-| Download grant      | Limited to a specific object and operation                        |
-| Grant expiration    | Short-lived and enforced by the chosen provider mechanism         |
-| Storage credentials | Never given to ordinary clients                                   |
-| Public access       | Disabled by default                                               |
-| Object identifier   | Never treated as proof of permission                              |
-
-One issue must be highlighted.
-
-The existing `SecurityContext` is not authentication. Stage 26 explicitly says it is not a credential, nor an unforgeable capability. The current application does not yet have an end-to-end identity verification path.
-
-So Stage 27 must not create an upload endpoint that accepts arbitrary principal IDs from clients and treats them as trusted.
-
-The storage subsystem can be built around trusted internal authorization context, while actual public request authentication remains a separate requirement.
-
-Also, the initial tenant membership check must not be confused with resource authorization. A teacher or other tenant member does not automatically get access to every student's private objects.
-
-### 9\. Repository integration: where this should live
-
-The current architecture already gives us a composition root and lifecycle manager.
-
-I would extend that design rather than create a competing framework.
-
-The responsibilities should look like this:
-
-| Existing or new area                | Responsibility                                            |
-| ----------------------------------- | --------------------------------------------------------- |
-| Storage capability                  | Generic object operations and provider-neutral contracts  |
-| Storage metadata adapter            | PostgreSQL persistence of ownership, state and references |
-| Object-storage provider adapter     | Actual object upload, retrieval and provider operations   |
-| CompositionRoot                     | Selects and assembles the storage implementation          |
-| ApplicationLifecycle                | Owns initialization and cleanup of storage resources      |
-| Existing identity/security boundary | Supplies trusted actor and tenant context                 |
-| Future consumer components          | Decide what an object means to their own use case         |
-
-The implementation should not put object-storage SDKs inside `waxprep/database/`.
-
-Nor should it create a second composition root, a generic provider registry for hypothetical vendors or a new `StorageManager` that becomes another application lifecycle system.
-
-The exact package path should be checked against `docs/ARCHITECTURE_BOUNDARIES.md` and the existing Import Linter contracts before implementation.
-
-The repository's standards are explicit: open-world extensibility does not mean building registries for every conceivable future implementation. One current provider can be assembled through the existing composition mechanism.
-
-See [Engineering Standards](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/ENGINEERING-STANDARDS.md?utm_source=chatgpt.com).
-
-### 10\. What belongs to Stage 27, and what does not?
-
-We need to keep the stage boundaries very clear.
-
-| Area                                                  | Stage 27 responsibility?                                    |
-| ----------------------------------------------------- | ----------------------------------------------------------- |
-| Storing and retrieving arbitrary object bytes         | Yes                                                         |
-| Generic object identifiers                            | Yes                                                         |
-| Object ownership and tenant association               | Yes                                                         |
-| Read and download authorization                       | Yes                                                         |
-| Temporary upload and download grants                  | Yes                                                         |
-| Streaming and appropriate resumable-transfer support  | Yes, as required by the selected provider and tested limits |
-| Object integrity verification                         | Yes                                                         |
-| Safe upload finalization                              | Yes                                                         |
-| Provider abstraction and initial adapter              | Yes                                                         |
-| Recovery of incomplete upload operations              | Yes, within the upload reliability boundary                 |
-| Retention and expiration policy for completed objects | Stage 28                                                    |
-| Long-term archival policy                             | Stage 28                                                    |
-| Correction and deletion lifecycle policy              | Stage 28                                                    |
-| Full backup and disaster-recovery strategy            | Stage 28 and operations work                                |
-| Speech-to-text                                        | Stage 57                                                    |
-| Text-to-speech                                        | Stage 58                                                    |
-| Image understanding                                   | Stage 59                                                    |
-| Document understanding                                | Stage 60                                                    |
-| Artifact management                                   | Stage 61                                                    |
-| Diagram understanding                                 | Stage 62                                                    |
-| Student workspace                                     | Stage 63                                                    |
-
-This distinction matters.
-
-For example, Stage 27 must know how to retrieve stored bytes. It must not decide how to interpret a diagram.
-
-Stage 27 must know how to store an uploaded document. It must not become the document-understanding engine.
-
-Stage 27 must know how to issue a download capability. It must not decide how long a student's learning material should be retained. That belongs to Stage 28.
-
-### 11\. What tests should prove the design?
-
-The existing project has strict testing standards, including 100% line and branch coverage. Stage 27 should meet those standards without weakening the quality gate.
-
-I would organise the testing around behaviour rather than anticipated object categories.
-
-Storage contract tests
-
-Test generic upload, finalization, retrieval, deletion operations where authorized, empty objects, binary streams, larger streams, metadata absence and provider errors.
-
-No tests should depend on a fixed catalogue of permitted content types.
-
-Ownership and security tests
-
-Test that:
-
-* One tenant cannot retrieve another tenant's object.
-
-* An object ID alone grants no permission.
-
-* An unauthorized member cannot download another principal's private object.
-
-* Expired upload and download grants are rejected.
-
-* A fabricated principal ID does not become trusted authentication.
-
-* Private provider credentials never appear in responses or logs.
-
-Integrity and concurrency tests
-
-Test:
-
-* Invalid checksums.
-
-* Incomplete uploads.
-
-* Repeated finalization.
-
-* Repeated upload requests.
-
-* Conflicting writes.
-
-* Concurrent attempts to finalize the same upload.
-
-* Changes to an uploaded object after finalization.
-
-* Provider generation mismatches.
-
-Failure and recovery tests
-
-Test the two-system consistency problem:
-
-* Metadata row created, but storage upload fails.
-
-* Storage upload succeeds, but metadata finalization fails.
-
-* A process stops during an upload.
-
-* A provider becomes unavailable during retrieval.
-
-* A retry happens after an uncertain response.
-
-* An object exists in storage but has no valid metadata record.
-
-* Metadata says an object is available but its physical bytes are missing.
-
-Real provider tests
-
-A fake provider is useful, but it does not prove the selected provider behaves correctly.
-
-The actual selected adapter must be tested against a real isolated test bucket or an equivalent provider integration environment.
-
-The tests must establish the real semantics of signed requests, conditional writes, version references, checksums, multipart completion and cleanup.
-
-### 12\. Plugins and tools checked
-
-I checked the available integrations rather than assuming there was an object-storage plugin.
-
-![Railway.app | Build, deploy, manage, and scale applications.](https://images.openai.com/static-rsc-4/vt2Hq5F7f2yzSwFD-MArLteVH1cPhpQhgW1hYUBvfhAcd8i4zR_72IaAMSlv2yj4jIXQEsjhWtnXlnbRmBc1vDHMCmjS6ze5-i6B4pGDhJ5aZvC1WN-LqLZScNA-Ly91ETHhGIja3TFTO32ieBbrkfIz9w7YBBiXQJeumtP8jyLtBqUzy0bdIyYcjUaN-7Es?purpose=fullsize)
-
-Railway
-
-Available
-
-The Railway integration already available in this environment exposes bucket-management operations, including bucket creation, credential retrieval, renaming and deletion.
-
-Railway buckets use an S3-compatible interface. This could help provision a bucket if Railway becomes the selected infrastructure provider.
-
-However, the integration manages infrastructure. It is not a substitute for WaxPrep's Python storage adapter, object authorization or upload lifecycle.
-
-Other integrations found
-
-* Box and Dropbox are useful for managing end-user files, not for establishing WaxPrep's underlying object-storage architecture.
-
-* The AWS Data Analytics integration is focused on analytics and data services, not a general object-upload runtime.
-
-* Supabase and Floot expose broader application or backend capabilities, but adopting either as a storage dependency would require a separate architecture decision.
-
-I did not find a dedicated connected Cloudflare R2, Google Cloud Storage or Azure Blob runtime integration that would change the architecture recommendation.
-
-I would not install any of these simply to complete Stage 27. The existing Railway integration is the most directly relevant provisioning tool, but there is no reason to create a bucket before the provider decision is made.
-
-### 13\. Final architectural recommendation
-
-Here is the direction I would approve for the Stage 27 specification.
-
-| Decision               | Recommendation                                                     |
-| ---------------------- | ------------------------------------------------------------------ |
-| Content model          | Open-world; arbitrary opaque objects                               |
-| Object categories      | No fixed catalogue or required type enum                           |
-| Primary metadata store | Existing PostgreSQL                                                |
-| Actual object bytes    | Independent object-storage provider                                |
-| Application design     | Provider-neutral capability with an adapter                        |
-| Provider selection     | One initial provider, chosen after infrastructure evaluation       |
-| Upload                 | Controlled upload intent and verified finalization                 |
-| Download               | Authorization followed by a temporary capability or proxied stream |
-| Object identity        | Internal identifier separate from provider key                     |
-| Integrity              | Explicit checksums and provider-generation references              |
-| Concurrency            | Conditional writes and immutable finalized references              |
-| Access                 | Principal, tenant and resource-level checks                        |
-| Reliability            | Idempotent operations and reconciliation                           |
-| Lifecycle policy       | Stage 28                                                           |
-
-### What I would explicitly prohibit in the implementation
-
-* No required list of object categories.
-
-* No `IMAGE`, `AUDIO`, `PDF`, `DOCUMENT` or similar closed enum to determine storage behaviour.
-
-* No separate storage service for every future artifact category.
-
-* No storing arbitrary object bytes inside PostgreSQL as the normal storage strategy.
-
-* No client-controlled provider keys or permanent provider credentials.
-
-* No assumption that knowing an object ID means having permission.
-
-* No assumption that an S3-compatible provider supports every S3 feature identically.
-
-* No document, image, audio or diagram processing inside the storage module.
-
-* No premature implementation of Stage 28's retention and archival system.
-
-* No new provider registry or microservice without an actual requirement.
-
-### My conclusion
-
-The most important decision in this research is not whether WaxPrep uses AWS, Cloudflare, Google or Azure.
-
-It is the design of the boundary between WaxPrep and whatever stores its objects.
-
-WaxPrep should be able to receive an object it has never encountered before, store it safely, associate it with the correct owner, verify its integrity and retrieve it later without needing to understand what the object represents.
-
-That is the foundation Stage 27 should establish.
-
-I would not send the implementation team to build storage yet. The next construction document should be the Stage 27 specification: the provider-neutral contract, metadata and ownership model, upload/download protocols, security requirements, distributed-failure behaviour, provider evaluation criteria and test acceptance conditions. After that is reviewed, we select the first real provider and implement only the approved scope.
+I would not give the implementation team a coding assignment for Stage 28 yet. First, we should settle this architectural direction and then produce the authoritative Stage 28 specification.
