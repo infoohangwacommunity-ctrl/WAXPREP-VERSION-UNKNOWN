@@ -33,7 +33,8 @@ Local verification before PR submission:
 - Focused model-contract/model-registry selection: 100% statement and branch coverage for `model_interaction.py` and `registries/model.py`.
 - Ruff on all changed Python files: passed.
 - Documentation integrity: passed for 79 Markdown files; local links, index entries, and status roles verified.
-- Hosted exact-head checks: recorded on PR #54 for the implementation commit.
+- Full local suite: 2,188 passed, 7 skipped and 9 xfailed; 39 failed in this sandbox. Thirty-seven failures require the `git` executable, which is unavailable here. Two process/network integration tests could not communicate in this environment. These are unrelated repository-wide test-environment failures; hosted exact-head CI is required before acceptance.
+- Hosted exact-head checks: the required hosted CI and independent acceptance results are listed on the implementation PR.
 
 A fake and hermetic tests establish contract and boundary behavior only. They do not prove a live model service, model quality, external protocol conformance, billing behavior or deployment readiness.
 
