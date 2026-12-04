@@ -2,20 +2,27 @@
 
 WaxPrep is a Python engineering foundation for an AI tutoring product. Stages
 01–20 provide lifecycle, composition, contracts, background execution and
-scheduling. Stages 21–24 add PostgreSQL connectivity, migrations, provider-neutral
-data access and bounded transactions. Stage 25 adds minimal identity/tenant records;
-Stage 26 adds an authorization-scoped database transaction foundation and security
-requirements. Stage 27 adds owner-scoped object metadata and safe finalization foundations;
-provider byte storage and a public upload path await a later approved stage. Stage 28
-establishes a data-lifecycle architecture boundary only; it sets no data-specific retention,
-correction or deletion policy and implements no lifecycle mechanism. Student profiles,
-provider authentication, student-facing channels, learning data and durable schedule
-storage remain unimplemented.
+scheduling. The construction roadmap's Phase 3 (Data Foundation) covers Stages
+21–28: PostgreSQL connectivity, migrations, provider-neutral data access and
+transactions; identity and security; owner-scoped object metadata; and a data-lifecycle
+architecture boundary. Stage 28 sets no data-specific retention, correction or deletion
+policy and implements no lifecycle mechanism. Phase 4 (Intelligence Infrastructure)
+has begun with completed Stage 29, which adds a provider-neutral, typed, local
+model-interaction boundary. This is a foundation only: the default implementation
+remains a deterministic fake, with no production caller, real model inference or external
+model communication. Student profiles, provider authentication, student-facing channels,
+learning data and durable schedule storage remain unimplemented.
 
 **Status:** The original engineering-foundation implementation sequence is
-Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration, data-access, transaction, identity, security, object metadata and data-lifecycle architecture work in Stages 21–28. Stage 28 is documentation-only and adds no data policies or execution mechanisms.
-The separate behavioral-assurance programme is numbered Phases 1–10; those
-phases strengthen verification and are not construction Stages 21–28. See
+Stages 01–20. Phase 3 (Data Foundation) covers Stages 21–28, including
+connection, migration, data access, transactions, identity, security, object
+metadata and data-lifecycle architecture. Phase 4 (Intelligence Infrastructure)
+has begun with Stage 29's completed provider-neutral model-interaction boundary:
+WaxPrep has typed local text request/response contracts and a deterministic fake,
+but no production caller, real model inference or external model communication.
+Stage 28 remains documentation-only and adds no data policies or execution
+mechanisms. The separate behavioral-assurance programme is numbered Phases
+1–10; those phases strengthen verification and are not construction stages. See
 [Current implementation status](#current-implementation-status) for what exists
 and what deliberately does not, and [`tests/README.md`](tests/README.md) for the
 assurance programme's current test/CI evidence.
@@ -116,6 +123,7 @@ Verified against the code at this commit. Labels follow
 | `TimingMiddleware` / `HeaderSanitizationMiddleware` in `middleware/base.py` | Pass-through prototypes only; not installed and do not measure or sanitize | `middleware/base.py` |
 | Opaque WAX ID generation | Implemented with standard-library UUIDv7; parser remains backward-compatible with previous UUID versions | `id.py`, `docs/IDENTITY_AND_TENANCY.md` |
 | Registry pattern with fake adapters | Implemented | `registries/`, `adapters/` |
+| Model interaction boundary | Stage 29 typed, provider-neutral local text request/response contract; deterministic fake only, no production caller or real inference | `registries/model.py`, `contracts/models/model_interaction.py`, `adapters/fake_model.py`, `docs/STAGE_29_IMPLEMENTATION_REPORT.md` |
 | Typed errors, category→HTTP mapping, bounded retry | Implemented | `errors/` |
 | Structured JSON logging with pre-output redaction | Implemented | `observability/`, `docs/OBSERVABILITY_AND_LOGGING.md` |
 | Secrets: provider-neutral boundary, metadata-only inventory, redaction | Implemented | `secrets/`, `docs/SECURITY_AND_SECRETS.md` |
@@ -182,6 +190,7 @@ tell what does not exist:
 - ✅ Database migration framework, Stage 25 identity, Stage 26 scoped authorization and Stage 27 object metadata/RLS control plane; ❌ selected object-byte provider, signed transfers, authenticated student upload flow and production role provisioning
 - ❌ A durable PostgreSQL-backed schedule store; Stage 20's only shipped store remains volatile/in-memory
 - ❌ Tutor logic and the intelligence layer
+- ❌ Real model inference, external model communication, and a production model caller; Stage 29 supplies only the typed local boundary and deterministic fake
 - ❌ Model orchestrator and tool executor
 - ❌ Message router and student context manager
 - ❌ Scheduler dashboard, HTTP administration API, workflow engine
@@ -253,6 +262,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
 | Stage 26 request authorization scope, RLS/security test limits and privacy engineering | [`docs/DATA_SECURITY_AND_PRIVACY.md`](docs/DATA_SECURITY_AND_PRIVACY.md) |
 | Stage 28 lifecycle architecture boundaries; no policy values or execution mechanisms | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](docs/DATA_LIFECYCLE_MANAGEMENT.md) |
+| Stage 29 typed model interaction boundary and its implementation limits | [`docs/STAGE_29_IMPLEMENTATION_REPORT.md`](docs/STAGE_29_IMPLEMENTATION_REPORT.md) |
 | Approved Stage 27 object-storage specification and provider-selection gates | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](docs/STAGE_27_OBJECT_STORAGE_SPEC.md) |
 | Scheduling contract | [`docs/SCHEDULING.md`](docs/SCHEDULING.md) |
 | Background execution | [`docs/BACKGROUND_EXECUTION.md`](docs/BACKGROUND_EXECUTION.md) |
