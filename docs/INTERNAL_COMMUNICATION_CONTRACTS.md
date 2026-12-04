@@ -26,7 +26,13 @@ The existing interfaces remain authoritative where they are:
 - `core/protocols.py` — `Message`, `MessageHandler`, `ContextProvider` for the
   current foundation boundaries;
 - `registries/*.py` — `ChannelAdapter`, `ModelAdapter`, `Tool` for registered
-  adapters.
+  adapters. The model invocation port uses the local, immutable
+  `ModelInteractionRequest` / `ModelInteractionResponse` DTOs.
+
+The model interaction DTOs define an in-process call contract only. They do not
+create a published JSON Schema, message envelope, serialized wire contract or
+compatibility-baseline entry; those require a separately approved serialized
+consumer boundary.
 
 `contracts/interfaces.py` adds **generic typed capability Protocols**:
 

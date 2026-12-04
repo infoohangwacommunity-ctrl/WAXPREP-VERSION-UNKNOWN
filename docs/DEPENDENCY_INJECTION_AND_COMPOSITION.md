@@ -181,9 +181,14 @@ Example future (not implemented) component:
 ```python
 class TutorService:
     def __init__(self, models: ModelAdapter, context: ContextProvider) -> None: ...
+
+    async def ask(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
+        return await self.models.generate(request)
 ```
 
-Composition constructs `TutorService` with the selected implementations. Tutor
+The typed model interaction values are local in-process contracts; their use
+does not by itself create a published schema or serialized API. No such
+consumer exists yet. Composition constructs `TutorService` with the selected implementations. Tutor
 does not import a provider SDK or a container.
 
 ## 9. FastAPI boundary

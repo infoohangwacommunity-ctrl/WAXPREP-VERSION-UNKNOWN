@@ -1,6 +1,11 @@
 """Typed, immutable communication data models."""
 
 from waxprep.contracts.models.base import ContractModel, FrozenDict, FrozenJSON
+from waxprep.contracts.models.model_interaction import (
+    ModelCompletion,
+    ModelInteractionRequest,
+    ModelInteractionResponse,
+)
 from waxprep.contracts.models.result import (
     ErrorDetail,
     OperationDeferred,
@@ -24,4 +29,7 @@ __all__ = [
     "OperationStatus",
     "OperationSuccess",
     "ScheduledInvocation",
+    "ModelCompletion",
+    "ModelInteractionRequest",
+    "ModelInteractionResponse",
 ]

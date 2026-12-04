@@ -6,6 +6,11 @@ Prove registries work with fake adapters.
 import pytest
 
 from waxprep.adapters import FakeChannelAdapter, FakeModelAdapter, FakeTool
+from waxprep.contracts.models.model_interaction import (
+    ModelCompletion,
+    ModelInteractionRequest,
+    ModelInteractionResponse,
+)
 from waxprep.registries.base import DuplicateRegistrationError
 from waxprep.registries.channel import ChannelRegistry, get_channel_registry
 from waxprep.registries.model import ModelRegistry, get_model_registry
@@ -159,8 +164,12 @@ class TestModelRegistry:
         registry = ModelRegistry()
 
         class NoNameAdapter:
-            async def generate(self, prompt: str) -> str:
-                return prompt
+            async def generate(
+                self, request: ModelInteractionRequest
+            ) -> ModelInteractionResponse:
+                return ModelInteractionResponse(
+                    text=request.text, completion=ModelCompletion.COMPLETED
+                )
 
         with pytest.raises(ValueError, match="must have a 'name' attribute"):
             registry.register("no_name", NoNameAdapter())
@@ -180,8 +189,12 @@ class TestModelRegistry:
         class BadAdapter:
             name = "bad"
 
-            async def generate(self, prompt: str) -> str:
-                return prompt
+            async def generate(
+                self, request: ModelInteractionRequest
+            ) -> ModelInteractionResponse:
+                return ModelInteractionResponse(
+                    text=request.text, completion=ModelCompletion.COMPLETED
+                )
 
         # This should pass - generate is callable
         registry.register("good", BadAdapter())
@@ -199,10 +212,9 @@ class TestModelRegistry:
         import asyncio
 
         adapter = FakeModelAdapter()
-        response = asyncio.run(adapter.generate("test prompt"))
-        assert isinstance(response, str)
-        assert "test prompt" in response
-        assert response.startswith("[FAKE]") or response.startswith("Fake response")
+        response = asyncio.run(adapter.generate(ModelInteractionRequest(text="test prompt")))
+        assert response.text == "Fake response to: test prompt..."
+        assert response.completion is ModelCompletion.COMPLETED
 
 
 class TestToolRegistry:
@@ -353,8 +365,9 @@ class TestFakeModelGenerateViaRegistry:
         registry = get_model_registry()
         registry.register_defaults()
         adapter = registry.get("fake")
-        result = await adapter.generate("Hello world")
-        assert result.startswith("Fake response to: Hello world...")
+        result = await adapter.generate(ModelInteractionRequest(text="Hello world"))
+        assert result.text == "Fake response to: Hello world..."
+        assert result.completion is ModelCompletion.COMPLETED
 
     @pytest.mark.integration
     @pytest.mark.asyncio
@@ -364,5 +377,6 @@ class TestFakeModelGenerateViaRegistry:
         registry.register_defaults()
         adapter = registry.get("fake")
         long_prompt = "A" * 100
-        result = await adapter.generate(long_prompt)
-        assert result == "Fake response to: " + "A" * 50 + "..."
+        result = await adapter.generate(ModelInteractionRequest(text=long_prompt))
+        assert result.text == "Fake response to: " + "A" * 50 + "..."
+        assert result.completion is ModelCompletion.COMPLETED
