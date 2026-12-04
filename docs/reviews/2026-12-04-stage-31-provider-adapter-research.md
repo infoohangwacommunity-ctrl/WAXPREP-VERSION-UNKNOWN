@@ -9,7 +9,7 @@
 
 ## 1. Executive finding
 
-WaxPrep has a typed, asynchronous, provider-neutral model invocation port and a deterministic fake, but no production caller and no real inference implementation. HTTPX is already a direct runtime dependency, but a source scan found no HTTPX import, `AsyncClient`, outbound model request, or production `ModelAdapter.generate()` call in `src/waxprep`. There is no model-provider configuration or external-service secret currently declared.
+WaxPrep has a typed, asynchronous, provider-neutral model invocation port and a deterministic fake, but no production caller and no real inference implementation. HTTPX is already a direct runtime dependency, but a source scan found no HTTPX import, `AsyncClient`, outbound model request, or production `ModelAdapter.generate()` call in `src/waxprep`. There is no model-inference target configuration or inference-service credential currently declared or active; unrelated database and telemetry settings/secrets do exist.
 
 The proposed Stage 31 responsibility is technically coherent as an adapter boundary: translate the current WaxPrep request/response contract to and from **one specifically approved external protocol**, isolate transport and provider errors, and own the transport resource through existing application lifecycle/composition boundaries. It is not yet possible to write a complete wire-level implementation specification because no external service/API, deployment configuration, operational caller, latency objective, or provider-specific response/error contract has been selected.
 
