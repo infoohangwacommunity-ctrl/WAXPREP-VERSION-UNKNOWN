@@ -115,7 +115,7 @@ This is engineering guidance, **not legal advice or a compliance determination**
 
 ## Stage 27/28 reconciliation
 
-The supplied construction sequence assigns **Stage 27** object/file storage and **Stage 28** data lifecycle work (retention, correction, expiration, deletion, recovery and archival). This Stage 26 document does not implement those systems. Existing database architecture wording that assigned retention/deletion to Stage 26 or backup/restore to Stage 28 has been corrected to this sequence; production backup/recovery implementation remains an operations decision that must be explicitly planned, not implied here.
+The supplied construction sequence assigns **Stage 27** object/file storage and **Stage 28** data-lifecycle architecture (retention, correction, expiration, deletion, recovery and archival concepts). Stage 28's [`DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) sets terminology and boundaries only; it introduces no data classifications, retention values, deletion workflow or lifecycle machinery. Backup/restore and disaster-recovery implementation remain a separate Stage 69 / operations concern per the roadmap; they are not implied or implemented here.
 
 ## Verification and limits
 

@@ -49,6 +49,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/DATA_TRANSACTIONS.md`](DATA_TRANSACTIONS.md) | Stage 24 transaction scope, isolation limits, ACID guarantees and integrity testing | Authoritative |
 | [`docs/IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) | Stage 25 WAX IDs, principal/external identity, tenant ownership and membership authorization | Authoritative |
 | [`docs/DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md) | Stage 26 data inventory, authorization scope, PostgreSQL/RLS boundaries and privacy engineering | Authoritative |
+| [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) | Stage 28 lifecycle terminology, decision authority and future integration boundaries; no lifecycle policy or mechanism | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling and security controls | Authoritative |

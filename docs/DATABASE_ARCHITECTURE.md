@@ -77,7 +77,7 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 | 25 | Implemented minimal principal, external identity, tenant and membership operations; provider authentication, profiles and production resource RLS are deferred to [`IDENTITY_AND_TENANCY.md`](IDENTITY_AND_TENANCY.md) |
 | 26 | Data security and privacy engineering; request-scoped authorization scope and PostgreSQL security test foundation, not production content RLS or data-lifecycle machinery |
 | 27 | Provider-neutral object metadata, ownership/RLS and upload finalization foundations; object bytes/provider adapter remain gated on deployment/provider selection |
-| 28 | Data lifecycle: retention, correction, expiration, deletion, recovery and archival; not implemented here |
+| 28 | Lifecycle architecture boundary in [`DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md): terminology, authority and future integration; no policy values or lifecycle mechanisms |
 
 The Stage 20 `ScheduleStore` protocol already requires atomic claim/fence/CAS operations, but no PostgreSQL implementation ships. The Stage 24 transaction helper is a building block only; it does not implement that store or imply durable scheduling. A later adapter needs operation-specific concurrency tests against real PostgreSQL. Do not claim durable scheduling merely because the connection engine exists.
 

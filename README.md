@@ -6,12 +6,14 @@ scheduling. Stages 21–24 add PostgreSQL connectivity, migrations, provider-neu
 data access and bounded transactions. Stage 25 adds minimal identity/tenant records;
 Stage 26 adds an authorization-scoped database transaction foundation and security
 requirements. Stage 27 adds owner-scoped object metadata and safe finalization foundations;
-provider byte storage and a public upload path await provider selection and an authenticated
-consumer. Student profiles, provider authentication, student-facing channels, learning data
-and durable schedule storage remain unimplemented.
+provider byte storage and a public upload path await a later approved stage. Stage 28
+establishes a data-lifecycle architecture boundary only; it sets no data-specific retention,
+correction or deletion policy and implements no lifecycle mechanism. Student profiles,
+provider authentication, student-facing channels, learning data and durable schedule
+storage remain unimplemented.
 
 **Status:** The original engineering-foundation implementation sequence is
-Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration, data-access, transaction, identity and security foundations in Stages 21–26.
+Stages 01–20; the new construction roadmap is in Phase 3 (data foundation), with connection, migration, data-access, transaction, identity, security, object metadata and data-lifecycle architecture work in Stages 21–28. Stage 28 is documentation-only and adds no data policies or execution mechanisms.
 The separate behavioral-assurance programme is numbered Phases 1–10; those
 phases strengthen verification and are not construction Stages 21–28. See
 [Current implementation status](#current-implementation-status) for what exists
@@ -131,6 +133,7 @@ Verified against the code at this commit. Labels follow
 | Object storage | Stage 27 owner-scoped metadata and finalization control plane implemented; no byte provider, bucket, signed transfer or upload/download API selected | `storage.py`, `database/object_storage.py`, `docs/STAGE_27_OBJECT_STORAGE_SPEC.md` |
 | Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity and Stage 27 object metadata/RLS table | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
 | Data-access boundary, identity persistence, scoped authorization and object metadata | Stages 23–27; no authenticated student-data repository or selected byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md` |
+| Data lifecycle | Stage 28 architecture only; no retention periods, data-family classifications, deletion rules, or lifecycle execution features | `docs/DATA_LIFECYCLE_MANAGEMENT.md` |
 | Durable schedule adapter and learning-data repositories | **Not implemented**; Stage 25 identity records and Stage 26 scope helper do not implement student learning data | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
@@ -184,6 +187,7 @@ tell what does not exist:
 - ❌ Scheduler dashboard, HTTP administration API, workflow engine
 - ❌ Cost-control / budgeting, hosting management
 - ❌ Production deployment manifests
+- ❌ Stage 28 lifecycle policies, automated expiration/deletion, archival, backup or restore machinery
 
 Prometheus is not used; telemetry is OpenTelemetry behind an optional extra.
 
@@ -248,6 +252,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 24 transaction scope, isolation limits and integrity testing | [`docs/DATA_TRANSACTIONS.md`](docs/DATA_TRANSACTIONS.md) |
 | Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
 | Stage 26 request authorization scope, RLS/security test limits and privacy engineering | [`docs/DATA_SECURITY_AND_PRIVACY.md`](docs/DATA_SECURITY_AND_PRIVACY.md) |
+| Stage 28 lifecycle architecture boundaries; no policy values or execution mechanisms | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](docs/DATA_LIFECYCLE_MANAGEMENT.md) |
 | Approved Stage 27 object-storage specification and provider-selection gates | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](docs/STAGE_27_OBJECT_STORAGE_SPEC.md) |
 | Scheduling contract | [`docs/SCHEDULING.md`](docs/SCHEDULING.md) |
 | Background execution | [`docs/BACKGROUND_EXECUTION.md`](docs/BACKGROUND_EXECUTION.md) |
