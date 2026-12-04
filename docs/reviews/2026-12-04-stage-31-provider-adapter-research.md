@@ -5,15 +5,15 @@
 **Repository snapshot:** `561430f461e90003247c5d60870c1618e1ec139e` (live `main` when checked)  
 **Task authority:** Latest `the task`, updated in commit `561430f461e90003247c5d60870c1618e1ec139e`
 
-> **Decision gate:** This report records repository evidence, external research, and a proposed implementation boundary. It does **not** approve source-code changes, choose an external service, supply credentials, or mark Stage 31 completed. The user must review and approve a final specification before implementation. A concrete external service/API and an actual production caller remain unresolved prerequisites for a production integration.
+> **Decision gate:** This report records repository evidence, external research, and a proposed implementation boundary. It does **not** approve source-code changes, choose an external service, supply credentials, or mark Stage 31 completed. The user must review and approve a final specification before implementation. The user has now identified Teacher (Stage 39) as the intended first consumer and directed research to assess a provider-neutral adapter through a general AI Gateway, with LiteLLM as an initial candidate—not an approved dependency or deployment. The final gateway/API surface, deployment, and implementation details remain unresolved.
 
 ## 1. Executive finding
 
 WaxPrep has a typed, asynchronous, provider-neutral model invocation port and a deterministic fake, but no production caller and no real inference implementation. HTTPX is already a direct runtime dependency, but a source scan found no HTTPX import, `AsyncClient`, outbound model request, or production `ModelAdapter.generate()` call in `src/waxprep`. There is no model-inference target configuration or inference-service credential currently declared or active; unrelated database and telemetry settings/secrets do exist.
 
-The proposed Stage 31 responsibility is technically coherent as an adapter boundary: translate the current WaxPrep request/response contract to and from **one specifically approved external protocol**, isolate transport and provider errors, and own the transport resource through existing application lifecycle/composition boundaries. It is not yet possible to write a complete wire-level implementation specification because no external service/API, deployment configuration, operational caller, latency objective, or provider-specific response/error contract has been selected.
+The user’s intended direction is now clearer: keep WaxPrep provider-independent and have one WaxPrep-owned adapter communicate with a general AI Gateway; the gateway may translate to configured upstream providers. Teacher (Stage 39) is the intended first consumer. The selected gateway and its exposed protocol are not yet approved. The existing Stage 29 request contract has only one text field, so it cannot represent the user-approved requirement to keep Teacher instructions, the student message, and CI-selected context as separate organized inputs. A minimal typed contract revision is therefore necessary to evaluate and specify, but no source change is authorized.
 
-**Recommendation:** approve this document only as a research result and a draft scope. Preserve the Stage 30 decision. Before implementation, identify the first real caller and approve one concrete integration target and its operational/privacy requirements. Then complete the protocol-specific request, response, authentication, error, timeout, and completion mapping in a final Stage 31 specification. Do not choose a service merely to make the stage implementable.
+**Recommendation:** keep this PR research-only. Preserve the Stage 30 decision. Update the draft to compare gateway approaches, evaluate LiteLLM first as a candidate, and capture the user’s three-field Teacher input requirement. Do not install or adopt a gateway, select an upstream AI provider, implement code, or imply that flexibility is universal. Before implementation, review a final specification covering the minimum request-contract extension, the chosen gateway-facing API, deployment/configuration ownership, provider capability gaps, data handling, errors, timeouts, retries, and operational failure behavior.
 
 ## 2. Scope of investigation and current repository facts
 
@@ -35,11 +35,11 @@ These facts mean a Stage 31 adapter can be specified as an implementation bounda
 
 ## 3. Research findings
 
-### 3.1 Reuse the existing application port; do not add a general gateway
+### 3.1 Keep WaxPrep’s application boundary; evaluate an external gateway as the adapter target
 
-The Stage 29 port already receives and returns the small WaxPrep-owned values. Stage 30's model catalogue, identity, capability, role, and routing proposal was rejected as a standalone subsystem. Stage 31 should implement the existing port for a concrete external protocol, not add another gateway façade, registry, provider selector, plugin loader, or universal `if service == ...` adapter.
+The Stage 29 `ModelAdapter` remains WaxPrep’s application-facing boundary. Stage 30’s model catalogue, identity, capability, role, and in-application routing proposal remains rejected as a standalone subsystem. The user now wants research into an external AI Gateway as the adapter’s target. That is not authorization to create another WaxPrep gateway façade or in-app router: the selected adapter would call one configured gateway API, while upstream provider routing/configuration—if any—belongs to the separately operated gateway. The exact boundary and ownership must be explicit in the final spec.
 
-A provider-independent application contract does not make external wire formats identical. Request bodies, authentication, response structures, completion reasons, usage fields, and error semantics are specific to the chosen external API. Each genuinely needed protocol should be isolated in its own implementation; do not add multiple implementations just to demonstrate extensibility.
+A gateway can normalize provider protocols, but it does not guarantee identical model capabilities, semantics, privacy terms, or output quality. The adapter must target one selected gateway-facing API/protocol and test that concrete translation boundary. Any upstream provider differences and unsupported features must be understood; no in-app multi-provider branching should be added.
 
 ### 3.2 HTTPX is available, but resource ownership still needs a design
 
@@ -75,7 +75,7 @@ No provider/API credential, endpoint, or deployment target is approved by this r
 
 ### 3.6 Observability and sensitive content
 
-WaxPrep's current observability contract excludes request/response bodies and prompts/outputs. The current OpenTelemetry GenAI semantic-conventions repository says its GenAI conventions are **in development**; it identifies instructions, user messages, and model output as sensitive and often large, says instrumentation should not capture them by default, and gates content capture behind explicit opt-in. This supports WaxPrep's existing stricter no-content telemetry rule; it does not require adopting those conventions or adding a telemetry dependency now.
+WaxPrep's current observability contract excludes request/response bodies and prompts/outputs. The current OpenTelemetry GenAI semantic-conventions repository says its GenAI conventions are **in development**; it identifies instructions, user messages, and model output as sensitive and often large, says instrumentation should not capture them by default, and gates content capture behind explicit opt-in. The gateway research adds another log/telemetry boundary: self-hosting a gateway does not make its default logging, database, callbacks, backups, or upstream-provider handling safe by assumption. This supports WaxPrep's existing stricter no-content telemetry rule; it does not require adopting those conventions or adding a telemetry dependency now.
 
 If a real inference caller later exists and telemetry is approved, record only bounded, low-cardinality operational facts such as outcome and duration. Do not record prompt/output, credentials, request/response bodies, raw URLs, user identifiers, or unconstrained model/deployment identifiers. Review trace, metric, exception, and HTTP-client instrumentation separately: HTTP client instrumentation must not accidentally capture bodies or sensitive headers. Do not add model-call metrics or spans merely to demonstrate the adapter while no production caller exists.
 
@@ -87,11 +87,11 @@ Routine tests should be hermetic and use HTTPX's built-in `MockTransport`. Cover
 
 ### 4.1 Purpose
 
-Implement one independent external-protocol adapter for the existing Stage 29 `ModelAdapter` port, only after a concrete external API, real consumer, and deployment requirements are approved. The adapter translates the one-shot text request and supported text/completion response; it does not become an application gateway or model-selection subsystem.
+If later approved, implement one adapter for the existing Stage 29 `ModelAdapter` port that targets one selected AI Gateway API. Its intended first consumer is Teacher (Stage 39). The internal request must keep Teacher instructions, the student’s current message, and CI-selected context as separately identifiable organized inputs; a gateway-side wire representation must preserve their meanings and must not silently concatenate them. A minimal typed contract extension is necessary because the current Stage 29 request has only `text`; field names/types, CI uncertainty representation, and exact wire mapping remain to be specified and approved. The adapter does not implement gateway internals, upstream provider selection, or the Teacher.
 
 ### 4.2 Proposed in-scope work (conditional)
 
-1. Add one protocol-specific adapter that structurally implements the current `ModelAdapter`; keep the Stage 29 contract unchanged.
+1. Add one gateway-protocol adapter implementing `ModelAdapter`. Propose and review only the smallest Stage 29 request-contract extension needed to carry the three distinct Teacher inputs; do not code it before explicit final-spec approval. Keep the response contract unchanged unless further evidence and approval justify otherwise.
 2. Use the existing HTTPX dependency if the approved protocol is HTTP-based, unless the final research provides a concrete reason otherwise. Add no SDK/dependency by default.
 3. Keep wire serialization, headers, auth, status/body parsing, and provider-specific errors inside that adapter.
 4. Inject a reusable transport client and give its acquisition/release one application-instance lifecycle owner; preserve composition's responsibility for selecting the adapter and lifecycle's responsibility for resources.
@@ -102,7 +102,7 @@ Implement one independent external-protocol adapter for the existing Stage 29 `M
 
 ### 4.3 Proposed hard exclusions
 
-No new gateway, registry, model catalogue, model identities, roles, capability matching, selection or routing; no second external target or fallback; no dynamic plugin system; no conversation persistence, token budgeting, Context Intelligence, Notebook, tutoring behavior, tools, streaming, or multiple candidates; no arbitrary provider SDK; no public inference endpoint; no automatic retries, fallback, or response replay; no logging/telemetry of prompts, outputs, credentials or raw bodies; no live credential or external service requirement in blocking CI.
+No gateway implementation inside WaxPrep, registry, model catalogue, model identities, roles, capability matching, or in-app selection/routing; no second WaxPrep adapter target, unapproved gateway/upstream fallback, or dynamic plugin system. Gateway candidates may be compared in research only. No gateway installation/deployment, database/bucket/hosting choice, or provider credential is authorized. No conversation persistence, token budgeting, CI/Notebook/Teacher/Judge logic, tools, Stage 49 streaming implementation, or multiple candidates; no automatic retries, fallback, or response replay without approved safe semantics; no logging/telemetry of prompts, outputs, credentials or raw bodies; no live credential or external service requirement in blocking CI.
 
 Stages 32, 33, 34, 35, 39, 40, and 49 retain their existing roadmap responsibilities. This draft does not shift or implement them.
 
@@ -122,8 +122,8 @@ Stages 32, 33, 34, 35, 39, 40, and 49 retain their existing roadmap responsibili
 
 A final implementation specification cannot honestly freeze the following without the user/product owner and a real integration decision:
 
-1. **First production caller and use case:** Which WaxPrep component will invoke this adapter, what user flow does it serve, and why is implementing the adapter useful before or alongside that caller? Current source has no caller.
-2. **External target:** Which service and specific API/protocol/version is approved? Which deployment configuration, regions, data-processing terms, and account prerequisites apply? None is selected here.
+1. **Intended consumer and use case:** User direction identifies Teacher (Stage 39) as the intended first consumer. Its teaching/adaptation behavior remains Stage 39 scope; Stage 31 is only its model-invocation boundary. Current source still has no production caller.
+2. **Gateway target and API:** User directs research on provider-neutral gateway integration and names LiteLLM as the first candidate to evaluate, not an approved dependency. Which gateway and exact gateway-facing protocol/API version, operating model (self-hosted or hosted), upstream account/credential ownership, and allowed upstream routing are approved?
 3. **Authentication and endpoint owner:** Which service credential mechanism is required and how is the secret supplied, rotated, revoked, and redacted? Is a custom endpoint required and who may configure it?
 4. **Data and operational constraints:** Are student inputs allowed to leave the deployment, what applies to data retention/region, what are expected request sizes and concurrent load, and what latency/availability objective should determine connect/read/write/pool and total deadlines?
 5. **Completion/error semantics:** Which external finish reasons map to `completed`/`incomplete`; what responses are not representable; how are auth/configuration, temporary rate limits, quota/billing exhaustion, malformed response, and upstream outage classified?
@@ -148,4 +148,60 @@ The GenAI semantic-conventions URL cited by the updated task redirects to a newe
 
 ## 7. Research conclusion
 
-Stage 31 is **research-ready but implementation-gated**. The existing typed port and dependencies are a reasonable start; they are not evidence of a connected service. The next safe action is user review of this draft and resolution of the actual consumer/external-target gates. Only then should a final provider-specific implementation spec be approved. No code, provider choice, external credential, API request, or Stage 31 completion claim is included in this deliverable.
+Stage 31 remains **research-ready but implementation-gated**. The intended first consumer (Teacher, Stage 39), the three distinct request-information categories, and the direction to investigate a provider-neutral gateway are now established by the user. LiteLLM is an initial candidate for evaluation only. The existing Stage 29 one-text request cannot express the required inputs and needs a minimal, explicitly approved extension. No gateway or upstream provider has been selected, no deployment was chosen, and no code, credential, live API request, or Stage 31 completion claim is included in this deliverable. See the following research update for gateway evidence and remaining decisions.
+## 8. Research update — provider-neutral gateway direction (2026-12-04)
+
+### 8.1 User-approved product direction; scope remains gated
+
+The user clarified the intended architecture: WaxPrep should not hardwire the Teacher to one AI company. WaxPrep should retain its own stable typed contract; a selected adapter should speak to a general gateway, which can translate gateway requests to supported upstream providers. LiteLLM is a candidate to investigate first, not an approved dependency, deployment, vendor, or service. The user named Vercel AI Gateway, Portkey, and OpenRouter as other examples to compare. This direction does not authorize implementation or change the Stage 30 decision.
+
+The intended initial application use case is Teacher (Stage 39): generate and adapt student-facing teaching responses using a current student message and CI-selected context. Teacher, CI, Notebook, and Judge behavior remain outside Stage 31.
+
+The required internal request information is separate and semantically named: (1) Teacher instructions, (2) current student message, and (3) CI-selected context. The current `ModelInteractionRequest(text: str)` is insufficient. A minimal contract extension needs design review and approval. Context uncertainty representation remains unsettled. No choice has been made about whether the gateway wire request should use system/developer role plus structured user content, multiple messages, JSON content, or another supported representation. It must be researched and tested without assuming that role separation survives every gateway/provider translation unchanged. The user-provided example remains illustrative, not an approved schema:
+
+- Teacher instructions: “Explain simply and adapt to the student's understanding.”
+- Student message: “I don't understand the difference between a neuron and a nerve.”
+- CI context: “The student understands cells but struggles with biological terminology.”
+
+### 8.2 Candidate comparison from official documentation
+
+| Candidate | Documented integration/deployment shape | Notable fit and limits for this investigation |
+|---|---|---|
+| LiteLLM | Its official docs describe a self-hosted gateway with an OpenAI-compatible API for many upstreams and a documented provider list; production guidance discusses Docker/Helm/Terraform, PostgreSQL, and optionally Redis. | Strong initial fit to investigate for a provider-neutral adapter and operator-controlled hosting. Operational cost/control plane is real. Its gateway can offer routing, fallbacks, retries, budgets, virtual keys, and logging; those are gateway features, not permission to build WaxPrep Stage 30 or enable fallback by default. Content logging can be disabled, but the deployment must audit all stores, callbacks, exceptions, metrics, backups, and access. Upstream providers still receive student data under their own terms.
+| Vercel AI Gateway | Official docs describe a hosted endpoint, support for OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages formats, provider routing/fallback, BYOK, and team security/data controls. | Less self-managed gateway infrastructure than self-hosting, but creates a hosted gateway data processor/account dependency. Its docs describe routing, request logs/observability, provider-key fallback behavior, and plan/terms dependencies; exact controls, regions and log handling must be verified before use.
+| Portkey / Prisma AIRS AI Gateway | Official docs describe a universal API across several request formats, provider switching, fallbacks, retries and load balancing; Portkey states the gateway is open source and documents self-hosting with vendor assistance. | Potentially relevant multi-format option, but exact self-hosting model, data processing and feature availability require deeper verification. Docs explicitly caution provider support differs by endpoint/capability.
+| OpenRouter | Official docs describe a hosted unified API, direct REST/OpenAI SDK use, multiple API formats, provider routing and regional routing on specified business tiers. | Simpler hosted integration, but it is itself an external data processor and provider/model routing layer; the docs describe dynamic routing behavior. Its policy, regions, controls, account and model availability need a separate review.
+
+This is an evidence-based shortlist, not a scorecard or final ranking. Public marketing counts (models/providers) do not demonstrate semantic compatibility for WaxPrep’s exact request or guarantee stable behavior. The architecture goal should be provider-neutrality at WaxPrep’s own contract boundary, not a promise that any model/provider can implement every future Teacher capability identically.
+
+### 8.3 LiteLLM candidate findings and risks to test
+
+Official LiteLLM docs state that the AI Gateway is self-hosted and presents an OpenAI-compatible endpoint, translating requests to its configured provider and returning an OpenAI-format response. Its provider list documents supported upstreams and model/provider-specific setups. This makes it technically plausible to test a single WaxPrep adapter against one gateway-facing protocol, while leaving upstream provider setup to gateway deployment configuration. It does **not** prove that every upstream supports the same request semantics or that the gateway can preserve the exact three-field Teacher input without loss.
+
+The official quickstart demonstrates a chat-completions request and a response with a `finish_reason`, but that sample is not proof that WaxPrep’s three field meanings survive every configured upstream translation; that must be tested with the eventual gateway release and route. The quickstart also shows a lightweight no-database configuration, but documents that virtual keys and budgets/spend enforcement require a database; production guidance discusses PostgreSQL and optional Redis. This is operational overhead to investigate, not infrastructure authorization.
+
+Official gateway docs also describe optional/available request logging, callbacks and metrics. The logging reference provides message redaction/disable settings; production guidance says to keep message logging and prompt storage off for sensitive workloads and separately inspect exceptions, callbacks, caches and backups. The security guide calls for private network access where possible, TLS, secret stores, scoped virtual keys, least privilege, pinned/verified releases, and review of logs/audit trails. Self-hosting can place gateway infrastructure under WaxPrep operator control, but it does not determine provider retention/training terms or remove upstream data transfer.
+
+The gateway’s documented reliability features include retry and fallback controls. They must be treated as potentially duplicate/billable inference attempts with cross-provider data transfers and different model behavior. Stage 31 must not silently enable them; their safety and policy need explicit approval. A gateway adds an availability dependency: outage behavior, health checks, deadlines, circuit handling, and whether the application fails closed remain to be specified. The gateway’s administrative database and operational dependencies are deployment matters and must not be provisioned prematurely as part of this research PR.
+
+For a later implementation test, confirm at minimum: (a) whether the chosen API can carry the three fields distinctly and losslessly; (b) provider capability gaps and rejected/unsupported parameters; (c) response stop/truncation mapping into WaxPrep’s text/completion response; (d) streaming compatibility as a future Stage 49 consideration only; (e) gateway/upstream authentication boundaries; (f) exact default/opt-in request-body logging and retention across every layer; (g) location, provider terms, and data residency; (h) retries/fallback defaults and duplicate-spend behavior; (i) timeout, gateway outage, and malformed-response behavior; and (j) security release/patch practices.
+
+### 8.4 Updated architectural boundary
+
+The intended direction is:
+
+`Teacher (future Stage 39) -> WaxPrep-owned structured request -> selected ModelAdapter -> one configured gateway API -> gateway-configured upstream provider(s)`
+
+The adapter must not know or hardcode a permanent AI-provider catalog, role/capability registry, or routing algorithm. A gateway model alias or route, if required by the selected API, must be supplied via reviewed operator-owned configuration and kept out of student-controlled input. The eventual selected gateway protocol is a concrete implementation dependency, even though the upstream provider remains configurable outside WaxPrep.
+
+No production consumer currently calls `generate()`. This makes an integration test/transport test useful for proving protocol translation, but it does not establish production usefulness or justify deployment. Stage 31 should not claim multiple-provider capability until verified against the exact gateway release, API route and configured upstreams.
+
+### 8.5 Additional official gateway sources
+
+- [LiteLLM AI Gateway](https://docs.litellm.ai/docs/simple_proxy), [Docker quickstart and API example](https://docs.litellm.ai/docs/proxy/docker_quick_start), [provider matrix](https://docs.litellm.ai/docs/providers), [production best practices](https://docs.litellm.ai/docs/proxy/prod), [security best practices](https://docs.litellm.ai/docs/proxy/security_best_practices), [logging and message redaction](https://docs.litellm.ai/docs/proxy/logging), [virtual keys](https://docs.litellm.ai/docs/proxy/virtual_keys), [fallbacks/reliability](https://docs.litellm.ai/docs/proxy/reliability).
+- [Vercel AI Gateway overview](https://vercel.com/docs/ai-gateway), [security/compliance entry point](https://vercel.com/docs/ai-gateway/security-and-compliance).
+- [Portkey Universal API](https://portkey.ai/docs/product/ai-gateway/universal-api), [Portkey AI Gateway overview](https://portkey.ai/docs/product/ai-gateway).
+- [OpenRouter quickstart](https://openrouter.ai/docs/quickstart), [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection).
+
+These official pages describe product features, not an independent security audit, availability guarantee, legal conclusion, data-processing approval, or compatibility test against WaxPrep’s desired request. Recheck them against a pinned release and the actual account/contract before any implementation or deployment approval.
+
