@@ -29,6 +29,7 @@ Accordingly, retaining the existing registry preserves the already-approved comp
 - **`ModelRegistry`** registers and looks up internal adapter implementations. It does not select, rank, classify or route models.
 - **`ModelAdapter`** remains the provider-neutral, typed in-process invocation port established by Stage 29.
 - **An external communication adapter**, if later approved for a real consumer, owns protocol translation, external request/response validation, and translation of external failures to WaxPrep errors. Its lifecycle follows the existing lifecycle architecture.
+  An external API may require a selector for a resource or deployment; its meaning and source belong to that adapter's later reviewed configuration contract. That selector is not a WaxPrep model identity and does not create a routing policy.
 - **Deployment-specific values**, if a chosen external interface actually requires them, are configuration for that adapter and must follow the existing validated configuration and secret-handling rules. They do not imply a repository-owned catalogue or a routing policy.
 
 ## Explicit exclusions
