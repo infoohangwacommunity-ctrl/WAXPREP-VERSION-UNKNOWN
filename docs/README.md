@@ -66,17 +66,20 @@ role; the blocking documentation check verifies this mechanically.
 
 WaxPrep uses distinct construction-stage and assurance-phase numbering.
 **Stages 01–20** record the original engineering-foundation implementation
-sequence. The current construction roadmap has begun **Phase 3 (Data
-Foundation)**: Stage 21's PostgreSQL decision and connection foundation are
-owned by `DATABASE_ARCHITECTURE.md`; Stage 22's schema and migration contract is
-owned by `DATABASE_MIGRATIONS.md`; Stage 23's provider-neutral access boundary is
-owned by `DATA_ACCESS.md`; Stage 24 transaction behavior is owned by
-`DATA_TRANSACTIONS.md`. These foundations do not imply that product schemas,
-repositories or durable product persistence are implemented. **Phases 1–10** are the separate behavioral-assurance
-and CI programme: they add verification techniques and acceptance evidence, and
-are not construction Stages 21–28. Phase plans and designs are indexed below as
-historical records, while `tests/README.md` and the CI policy documents describe
-what currently runs.
+sequence. The construction roadmap's **Phase 3 (Data Foundation)** covers
+Stages 21–28: PostgreSQL connection and migrations, provider-neutral data access,
+transaction behavior, identity, security, object metadata and data-lifecycle
+architecture. Those foundations do not imply product schemas, repositories or
+durable product persistence are implemented. **Phase 4 (Intelligence
+Infrastructure) has begun with completed Stage 29**, which establishes a typed,
+provider-neutral, local text model-interaction boundary. The default adapter is
+still a deterministic fake: there is no production caller, real model inference
+or external model communication. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md) for its
+scope and limits. **Phases 1–10** are the separate behavioral-assurance and CI
+programme: they add verification techniques and acceptance evidence, and are
+not construction stages. Phase plans and designs are indexed below as historical
+records, while `tests/README.md` and the CI policy documents describe what
+currently runs.
 
 ## 5. Stage specifications and implementation reports
 
