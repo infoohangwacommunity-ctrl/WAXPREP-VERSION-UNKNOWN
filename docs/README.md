@@ -74,7 +74,7 @@ durable product persistence are implemented. **Phase 4 (Intelligence
 Infrastructure) has begun with completed Stage 29**, which establishes a typed,
 provider-neutral, local text model-interaction boundary. The default adapter is
 still a deterministic fake: there is no production caller, real model inference
-or external model communication. See the Stage 29 implementation report for its
+or external model communication. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md) for its
 scope and limits. **Phases 1–10** are the separate behavioral-assurance and CI
 programme: they add verification techniques and acceptance evidence, and are
 not construction stages. Phase plans and designs are indexed below as historical
