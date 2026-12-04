@@ -11,6 +11,7 @@ import ipaddress
 import json
 import math
 from collections.abc import Mapping
+from enum import StrEnum
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -31,6 +32,16 @@ from waxprep.errors.taxonomy import (
     ProviderRejectedError,
     RateLimitedError,
 )
+
+
+class _GatewayFinishReason(StrEnum):
+    """Text completion outcomes supported by the bounded response contract."""
+
+    STOP = "stop"
+    LENGTH = "length"
+
+
+_LOOPBACK_HOSTNAME = "localhost"
 
 
 class GatewayModelAdapter:
@@ -97,7 +108,7 @@ class GatewayModelAdapter:
 
     @staticmethod
     def _is_loopback(hostname: str) -> bool:
-        if hostname.lower() == "localhost":
+        if hostname.lower() == _LOOPBACK_HOSTNAME:
             return True
         try:
             return ipaddress.ip_address(hostname).is_loopback
@@ -217,9 +228,9 @@ class GatewayModelAdapter:
         if not isinstance(text, str) or not text:
             raise ProviderRejectedError("The model gateway returned empty or non-text content")
         finish_reason = choice.get("finish_reason")
-        if finish_reason == "stop":
+        if finish_reason == _GatewayFinishReason.STOP:
             completion = ModelCompletion.COMPLETED
-        elif finish_reason == "length":
+        elif finish_reason == _GatewayFinishReason.LENGTH:
             completion = ModelCompletion.INCOMPLETE
         else:
             raise ProviderRejectedError(
