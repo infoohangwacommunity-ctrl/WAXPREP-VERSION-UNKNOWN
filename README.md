@@ -13,6 +13,14 @@ remains a deterministic fake, with no production caller, real model inference or
 model communication. Student profiles, provider authentication, student-facing channels,
 learning data and durable schedule storage remain unimplemented.
 
+**Construction roadmap disposition — Stage 30:** Keep Stage 30's number for historical
+traceability, but mark it **Not required as a standalone subsystem**. The proposed model
+catalogue, identity, capability, role and routing system was not implemented and is not
+required; remove it from the active implementation tasks. Stage 30 itself is **not marked
+complete**. Do not renumber Stage 31 or any later stage; keep
+their numbers and scopes unchanged. See
+[`docs/MODEL_ADAPTER_ARCHITECTURE.md`](docs/MODEL_ADAPTER_ARCHITECTURE.md).
+
 **Status:** The original engineering-foundation implementation sequence is
 Stages 01–20. Phase 3 (Data Foundation) covers Stages 21–28, including
 connection, migration, data access, transactions, identity, security, object

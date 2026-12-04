@@ -188,3 +188,8 @@ The user approved the recommendation to retain WaxPrep's existing generic model-
 The user requested extensive research and correction of genuine defects. Repository review at current `main` found no production model caller or `ModelRegistry.get()` invocation: composition selects one adapter directly through `AdapterSelection`; the model registry is populated during lifecycle initialization and used for readiness/logging. This does not constitute inference or runtime model dispatch. Preserve the approved registry, but document this limitation honestly. No model provider, endpoint, credential, external adapter, or Stage 31 implementation is approved by this decision.
 
 Do not mark Stage 30 completed. No Stage 30 code subsystem is authorized; any future external target configuration or protocol translation requires a real consumer, chosen external interface, a separately reviewed scope, and an explicit approval. See `docs/MODEL_ADAPTER_ARCHITECTURE.md` for the current decision.
+
+
+## Roadmap wording resolution — 2026-12-04
+
+Keep Stage 30's number for historical traceability and label it **not required as a standalone subsystem**. Do not call Stage 30 completed, and do not leave the rejected model-catalogue/identity/capability/role/routing proposal as an unfinished implementation task. Do not renumber Stage 31 or any later stage; preserve their existing numbers and scopes. The review of the proposed standalone Stage 30 work is closed; no Stage 30 capability is claimed as implemented. The root `README.md` summarizes this disposition and links to `docs/MODEL_ADAPTER_ARCHITECTURE.md`, the active design authority.
