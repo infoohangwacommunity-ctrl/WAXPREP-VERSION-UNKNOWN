@@ -10,7 +10,14 @@ WaxPrep will **not implement Stage 30 as a model catalogue, model-identity syste
 
 Keep the existing `ModelAdapter`, `ModelRegistry`, and generic adapter registration/name mechanism. The composition root selects the concrete adapter; the registry remains an implementation-registration mechanism, not the authority that chooses an adapter. The internal registration key and `ModelAdapter.name` identify a software adapter implementation only. They must not be treated as an external provider model ID, deployment ID, model version, model capability, or application role.
 
-This decision **does not mark Stage 30 as completed**. Its roadmap disposition is: **not required as a standalone subsystem**. Keep the number 30 for historical traceability, remove the proposed catalogue/routing work from the active list of implementation tasks, and do not renumber Stage 31 or any later stage. This closes the review of the proposed standalone Stage 30 scope; it does not claim that any Stage 30 capability was implemented. Any future roadmap change requires its own explicit review.
+This decision **does not mark Stage 30 as completed**. Its construction-roadmap disposition is:
+
+| Stage | Status |
+|---|---|
+| 30 | **Not required as a standalone subsystem.** The proposed catalogue/routing work is removed from the active implementation tasks; the number is retained for historical traceability. No Stage 30 capability is claimed as implemented. |
+| 31 and later | Keep their existing numbers and scopes; do not renumber or shift their work because Stage 30 is not a standalone implementation requirement. |
+
+The review of the proposed standalone Stage 30 scope is closed; the stage is not marked complete. Any future roadmap change requires its own explicit review.
 
 ## Current repository evidence
 
