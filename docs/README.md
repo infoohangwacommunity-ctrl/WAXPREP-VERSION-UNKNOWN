@@ -161,6 +161,7 @@ configuration before treating them as requirements.
 | [`docs/reviews/2026-12-03-documentation-integrity-audit.md`](reviews/2026-12-03-documentation-integrity-audit.md) | Initial documentation-integrity audit and recommendations; findings are validated and addressed in the current documentation work | Review (non-authoritative) |
 | [`docs/reviews/2026-12-03-source-documentation-audit.md`](reviews/2026-12-03-source-documentation-audit.md) | Line-by-line review of 1,104 source docstrings/comments across 105 production modules, with per-file counts and corrections | Review (non-authoritative) |
 | [`docs/reviews/2026-12-04-stage-29-model-gateway-research.md`](reviews/2026-12-04-stage-29-model-gateway-research.md) | Stage 29 Model Gateway research, repository findings, architecture recommendations and open decisions; does not approve implementation | Review (non-authoritative) |
+| [`STAGE_29_MODEL_GATEWAY_SPECIFICATION.md`](STAGE_29_MODEL_GATEWAY_SPECIFICATION.md) | Approved Stage 29 implementation specification defining the typed model invocation boundary and strict scope | Authoritative |
 | [`docs/reviews/2026-11-30-phase-3-and-phase-4-review.md`](reviews/2026-11-30-phase-3-and-phase-4-review.md) | Historical independent review of property-based and stateful testing | Review (non-authoritative) |
 
 ## 12. Plans and design records
