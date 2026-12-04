@@ -1,195 +1,355 @@
-Worked for 3m 2s
+Worked for 2m 11s
 
-Guy, I think we have reached an important architectural decision here: Stage 30, as currently written, is probably not a component WaxPrep needs to build. We should not implement something simply because it has a number in the roadmap.
+Guy, I understand you. 😂 I've gone through the uploaded construction roadmap and started tracing Stage 31 against the actual repository, not just the stage description.
 
-I went through the uploaded roadmap, the current repository, the Stage 26–29 documentation, the actual model-related source files, and the relevant external API designs.
+And there's something important I discovered: Stage 31 needs to be approached differently from what its short description initially suggests.
 
-Let me explain what I found.
+I haven't changed anything in the repository. This has been a read-only investigation.
 
-### 1\. First, the repository's actual position
+Let's talk.
 
-I inspected the canonical repository, `infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN`, on its `main` branch.
+### 1\. Where WaxPrep stands right now
 
-The latest commit I inspected was `0e69e036d467e107888b31d7e3773d2b3f246159`, dated December 4, 2026. Stage 29 was merged through PR #54. I also checked the latest commit's GitHub Actions results: the 20 check runs had completed successfully, including independent CI acceptance.
+I inspected the canonical repository:
 
-[View the latest commit](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/commit/0e69e036d467e107888b31d7e3773d2b3f246159?utm_source=chatgpt.com) · [Stage 29 PR #54](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/54?utm_source=chatgpt.com)
+[WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
 
-Now, there is something important about Stage 29.
+The latest `main` commit I inspected is:
 
-The repository has established a small, provider-independent way for the application to submit text and receive a response. It has a typed request and response contract, and it distinguishes completed output from incomplete output.
+Current main inspected
 
-But the implementation currently uses a deterministic fake. There is no real inference connection, no production component calling it, and no live AI service integration.
+`0108ead9e149f235c0cb3e5a436e2e8f45bc0cf8`
 
-That means we have established the application-facing doorway through which a model interaction can eventually happen. We have not yet connected the actual service.
+December 4, 2026.
 
-The Stage 29 specification deliberately excluded model identities, catalogues, capability lists, role assignment, routing and external communication. Those decisions were pushed into later stages, not because the application necessarily needs all of them, but because the roadmap had assigned them there.
+I also examined the latest documentation changes concerning Stage 30.
 
-You can read the [Stage 29 implementation report](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_29_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com) and [approved specification](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_29_MODEL_GATEWAY_SPECIFICATION.md?utm_source=chatgpt.com).
+Here's the current position.
 
-### 2\. The stage you were remembering: 26, 27 or 28?
+Stage 29 — Model Gateway
 
-It was Stage 28.
+Completed. It established the provider-independent model interaction contract.
 
-But there is an important distinction: Stage 28 was not forgotten or abandoned. It was deliberately completed as an architecture and documentation stage, without implementing lifecycle machinery.
+Stage 30 — Model Registry and Routing
 
-The reason is sensible.
+The proposed standalone subsystem has been rejected. The decision is to retain the number for historical traceability, without implementing the proposed model catalogue, capability registry, role assignment or routing engine.
 
-At that point, WaxPrep did not have actual student profiles, conversation records, messages, Notebook memories, learning histories or other implemented product data flows with established purposes and owners.
+Importantly, Stage 30 is not marked completed.
 
-Without knowing what real data WaxPrep would collect, why it would collect it, and which component owned it, the team could not responsibly decide retention periods, correction rules, deletion procedures or archival policies.
+Stage 31 — AI Provider Adapters
 
-So Stage 28 documented the boundaries and decision-making principles without inventing policies for data that did not yet exist.
+This is our next research subject. Its number and original responsibility remain unchanged.
 
-Its authoritative document explicitly excludes generic lifecycle managers, retention schedules, deletion workers, automatic expiration and speculative data categories.
+The latest repository documentation reflects this decision:
 
-[Read the Stage 28 architecture document](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/DATA_LIFECYCLE_MANAGEMENT.md?utm_source=chatgpt.com)
+* [Model Adapter Architecture](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/MODEL_ADAPTER_ARCHITECTURE.md?utm_source=chatgpt.com)
 
-The other two stages are different.
+* [Project README](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/README.md?utm_source=chatgpt.com)
 
-Stage 26 — Data security and privacy implemented a limited security foundation. It introduced the security context and transaction-level authorization checks, along with a PostgreSQL security test boundary. However, it did not establish production authentication, a complete student login system, production-wide resource authorization or every security and privacy obligation.
+* [Documentation index](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/README.md?utm_source=chatgpt.com)
 
-Stage 27 — Object and file storage implemented part of the object metadata control plane. WaxPrep can represent and manage metadata about stored objects, including ownership and finalization. But it does not yet have a real byte-storage provider, bucket, upload/download service or complete file-transfer implementation. That work was deliberately gated because the necessary provider and deployment requirements had not been established.
+This is important because we must not accidentally reintroduce Stage 30 through Stage 31.
 
-[Stage 26 report](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_26_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com) · [Stage 27 report](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_27_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com)
+### 2\. What already exists in the implementation?
 
-So Stage 28 is the one you remembered. It was intentionally architecture-only, not an accidental implementation omission.
+I traced the actual source files.
 
-### 3\. What Stage 30 actually assumes
+There are several important pieces.
 
-The uploaded roadmap describes Stage 30 as establishing model identities, capabilities, selection, role assignment and routing.
+First: ModelAdapter.
 
-I see a problem with that definition.
+Located in `src/waxprep/registries/model.py`.
 
-It combines several independent decisions and assumes WaxPrep should maintain an internal understanding of the different models available to it.
+This is the existing provider-independent interface. It accepts a typed request and returns a typed response asynchronously.
 
-That assumption is unnecessary.
+That is the doorway through which external inference implementations will eventually communicate with WaxPrep.
 
-Consider what WaxPrep actually needs to do.
+Second: ModelInteractionRequest and ModelInteractionResponse.
 
-A student sends a question. WaxPrep prepares the appropriate input, submits it for inference, receives the result and continues its application workflow.
+Located in `src/waxprep/contracts/models/model_interaction.py`.
 
-The model does not need to be a student, a Teacher, a Context Investigator or a Judge. Those are application responsibilities. They describe what WaxPrep's own components do.
+The existing contract is deliberately small.
 
-The model is simply the external intelligence being invoked.
+It supports:
 
-We should not confuse the responsibilities of WaxPrep's components with identities or roles assigned to the models that those components call.
+* One text input.
 
-For example, Context Intelligence may investigate information. The Teacher may teach. The Judge may evaluate the result.
+* One text output.
 
-Those responsibilities belong to WaxPrep's architecture. They do not require us to maintain a catalogue saying one model is the Teacher model, another is the reasoning model, and another is the evaluation model.
+* An explicit completion state.
 
-The application should own its responsibilities. It should not need to build an artificial organisational structure around its inference service.
+* Validation and immutability.
 
-### 4\. What external API research tells us
+It does not currently support conversations, streaming, audio, images, tools or token accounting.
 
-There is one technical distinction I want us to understand before deciding how to proceed.
+Those are separate responsibilities elsewhere in your roadmap.
 
-Different inference services expose different interfaces. Some require a model or deployment identifier in the request. Others provide a common endpoint through which deployments can be accessed.
+Third: FakeModelAdapter.
 
-For example, Amazon Bedrock's Converse API requires a `modelId` identifying the inference resource. Microsoft Foundry supports a common endpoint, but its documented interface can still use a deployment name to determine which deployment receives the request. In both cases, that is a requirement of the external interface, not evidence that WaxPrep needs its own internal model identity system. 【turn597060view1】【turn713156view1】
+Located in `src/waxprep/adapters/fake_model.py`.
 
-This matters because there are two different things:
+This is currently the default implementation.
 
-* The identity or deployment selector required by an external service.
+It returns deterministic placeholder text. It does not communicate with an actual inference service.
 
-* An internal WaxPrep model registry that stores model identities and uses them to make application decisions.
+Fourth: CompositionRoot.
 
-We can reject the second without pretending the first does not exist.
+Located in `src/waxprep/composition/root.py`.
 
-Suppose the external service requires a deployment identifier. That value can be supplied at deployment time through configuration. It does not have to become a hardcoded model name in the repository.
+This is particularly important.
 
-The Twelve-Factor configuration principle supports this separation: deployment-specific values and external-service credentials belong outside application source code, so they can change without changing the application itself. 【turn713156view2】
+The composition root selects the concrete implementation and supplies it through `AdapterSelection`.
 
-That gives us a practical way to respect your requirement.
+The existing `ModelRegistry` registers implementations. It does not decide which external model should receive a request.
 
-WaxPrep's repository can contain a generic invocation interface and an adapter that knows how to communicate with the external service. The actual deployment target can be supplied externally.
+I also confirmed something important: there is currently no production call to `ModelAdapter.generate()`.
 
-No hardcoded catalogue of model names. No internal model entities. No predefined model roles.
+So, although the interface exists, WaxPrep does not yet have an actual application component using it.
 
-And no reason to put a particular model's name in the repository merely because the external API requires a selector.
+That distinction must remain clear throughout Stage 31.
 
-### 5\. Why I agree with rejecting difficulty-based routing
+### 3\. What Stage 31 should actually accomplish
 
-I also agree that we should not introduce a system that examines a student's question, decides whether it is easy or difficult, and then selects different models.
+Let's establish the responsibility properly.
 
-That would introduce another intelligent decision-making component into WaxPrep.
+An AI provider adapter is a translation and communication boundary.
 
-It would need to determine what counts as difficult, how to assess ambiguity, what happens when it chooses incorrectly, and whether different requests should be handled differently.
+It takes WaxPrep's internal request, translates it into the external service's expected format, communicates with that service, interprets its response and translates the result back into WaxPrep's internal contract.
 
-Then we would have to test the router independently, maintain its policies and deal with its failures.
+The application should not need to understand the external service's communication format.
 
-That is a substantial subsystem. It is not a necessary consequence of having an AI interaction boundary.
+For example, different inference services can have:
 
-Microsoft's documentation illustrates the distinction: its automatic model-router can choose a model, while direct selection provides a deterministic destination. Those are different operating arrangements, not mandatory features of every inference application. 【turn597060view0】
+* Different authentication mechanisms.
 
-WaxPrep does not need to build the automatic arrangement.
+* Different request structures.
 
-For the initial system, one configured inference destination is sufficient. Every applicable request goes through the same application boundary and reaches that configured destination.
+* Different response structures.
 
-There is no complexity classifier, model ranking, fallback selection, capability matching or task-based routing.
+* Different completion indicators.
 
-If a real operational requirement ever emerges for multiple destinations, that would be a new architectural decision. We should not build it in anticipation.
+* Different error formats.
 
-### 6\. Something I found in the existing code that deserves attention
+* Different rate-limit mechanisms.
 
-There is one nuance I do not want to hide from you.
+* Different deployment configuration requirements.
 
-Although Stage 29 avoids external model identities, the repository already has an internal `ModelRegistry`.
+These differences are precisely why adapters are useful.
 
-The current implementation uses a generic adapter `name` and registers the adapter under that name. The existing composition system supplies a single selected model adapter, and the fake adapter is registered under the internal name `"fake"`.
+But there is an important distinction:
 
-That is not a catalogue of commercial models. It does not identify models by intelligence level, provider, capability or difficulty. It is an internal software registration mechanism.
+Provider independence does not mean pretending every provider has the same API.
 
-However, it is still a named registration mechanism.
+Each adapter must understand the actual external protocol it implements.
 
-So there are two possible interpretations of your no-name rule.
+The application-facing interface remains consistent.
 
-You might mean that WaxPrep must never store or hardcode external model names, versions, catalogues or IDs. The current Stage 29 design respects that.
+The intended communication arrangement
 
-Or you might mean something stricter: even the internal adapter name and model-specific registry should not exist. In that case, the existing `ModelRegistry`, its `name` requirement and the related registration/logging should be reviewed. They already exist before Stage 30.
+WaxPrep application
 
-I would not silently extend them just because the roadmap says there should be a model registry.
+Eventually, an approved application consumer
 
-[Current model registry source](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/registries/model.py?utm_source=chatgpt.com) · [Composition source](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/src/waxprep/composition/bundles.py?utm_source=chatgpt.com)
+Typed internal request
 
-### 7\. How I think we should treat Stage 30
+Existing ModelAdapter contract
 
-My recommendation is that we do not build Stage 30 as currently written.
+The Stage 29 boundary
 
-I would remove the assumption that WaxPrep needs a model catalogue, internal identities, capability assignments, role assignments or a routing engine.
+Composition-selected implementation
 
-The cleanest arrangement is:
+Independent adapter implementations
 
-WaxPrep owns one provider-independent interaction contract. The application composition supplies the implementation. The external adapter communicates with the configured service. Any required deployment selector comes from deployment configuration, not a hardcoded catalogue in the repository.
+Adapter A
 
-That is enough to establish the connection without creating a second intelligence-management system around it.
+Adapter B
 
-There is also a possibility that Stage 30 should not exist as a separate implementation project at all. Any genuinely necessary deployment-target configuration can be handled alongside the external adapter work in Stage 31. We should avoid inventing a standalone subsystem whose only purpose is to manage a feature we have already decided not to build.
+Adapter C
 
-This does not mean skipping the need to research provider communication, error translation, authentication, external request formats or response handling. Those concerns are real and belong to the adapter work. They simply do not require model roles or routing.
+Examples of future independent implementations, not an approved provider list.
 
-One final boundary: the current Stage 29 contract is text-only. It does not yet support tool calls or structured action requests. If WaxPrep later needs an inference response to request an application action, the application must still validate and execute that action through its own approved tool boundary. That should be designed around a real use case, not used as a reason to invent model identities.
+External communication
 
-### Where I land
+Configured external inference service
 
-I would preserve this principle throughout WaxPrep:
+Notice something: we don't need another Model Gateway, another model registry or another routing engine.
 
-WaxPrep should know how to interact with an inference service. It should not need to maintain an internal organisation, identity system or decision hierarchy for the models behind that service.
+The existing architecture already gives us the necessary starting point.
 
-The next thing worth settling between us is whether you want to eliminate only external model identities and catalogues, or whether you also want to remove the existing internal `ModelRegistry` and adapter-name mechanism. That distinction matters because the latter would involve revisiting something Stage 29 inherited from the earlier foundation.
+### 4\. The technical research: what matters most
 
+I examined the external communication concerns against the existing engineering foundation.
 
-## Decision update — approved 2026-12-04 13:01 WAT
+There are several areas Stage 31 must get right.
 
-This resolves and supersedes the open choice posed in §7 above.
+A. HTTP communication and connection management
 
-The user approved the recommendation to retain WaxPrep's existing generic model-adapter registration/name mechanism and not build Stage 30 as the proposed catalogue, internal model-identity, capability, role-assignment or routing subsystem. The generic adapter key is a software implementation label only; it must not be treated as an external provider model ID, deployment ID, version, capability, or application role.
+The repository already has HTTPX as a direct dependency.
 
-The user requested extensive research and correction of genuine defects. Repository review at current `main` found no production model caller or `ModelRegistry.get()` invocation: composition selects one adapter directly through `AdapterSelection`; the model registry is populated during lifecycle initialization and used for readiness/logging. This does not constitute inference or runtime model dispatch. Preserve the approved registry, but document this limitation honestly. No model provider, endpoint, credential, external adapter, or Stage 31 implementation is approved by this decision.
+That is useful.
 
-Do not mark Stage 30 completed. No Stage 30 code subsystem is authorized; any future external target configuration or protocol translation requires a real consumer, chosen external interface, a separately reviewed scope, and an explicit approval. See `docs/MODEL_ADAPTER_ARCHITECTURE.md` for the current decision.
+HTTPX provides asynchronous HTTP communication, connection pooling, reusable clients and configurable timeouts.
 
+Its documentation specifically recommends sharing an asynchronous client rather than repeatedly creating new clients inside frequently executed operations.
 
-## Roadmap wording resolution — 2026-12-04
+That matters because WaxPrep will eventually handle multiple simultaneous students.
 
-Keep Stage 30's number for historical traceability and label it **not required as a standalone subsystem**. Do not call Stage 30 completed, and do not leave the rejected model-catalogue/identity/capability/role/routing proposal as an unfinished implementation task. Do not renumber Stage 31 or any later stage; preserve their existing numbers and scopes. The review of the proposed standalone Stage 30 work is closed; no Stage 30 capability is claimed as implemented. The root `README.md` summarizes this disposition and links to `docs/MODEL_ADAPTER_ARCHITECTURE.md`, the active design authority.
+A sensible design would give the selected adapter an application-managed HTTP client, with resource creation and cleanup following Stage 16's lifecycle architecture.
+
+Sources: [HTTPX asynchronous support](https://www.python-httpx.org/async/?utm_source=chatgpt.com) and [HTTPX timeout documentation](https://www.python-httpx.org/advanced/timeouts/?utm_source=chatgpt.com). HTTPX +1
+
+B. Error translation
+
+This is one of the most important parts.
+
+An external service might return an authentication error, a temporary outage, a malformed response, a rate-limit rejection or an exhausted account quota.
+
+These are not interchangeable.
+
+For example, a 429 response does not necessarily mean the same thing across services. It can represent temporary rate limiting or a billing/quota restriction.
+
+The adapter must inspect the available error details instead of blindly treating every 429 as retryable.
+
+WaxPrep already has an error taxonomy and an opt-in retry mechanism.
+
+We should reuse those rather than introduce another independent error system.
+
+Source: [API rate-limit and error handling research](https://developers.openai.com/api/docs/guides/rate-limits?utm_source=chatgpt.com). OpenAI API +1
+
+C. Cancellation and timeouts
+
+Suppose a student sends a question and then the application cancels the operation.
+
+The adapter must respect that cancellation.
+
+It must not quietly convert cancellation into a successful response.
+
+Python's asynchronous execution documentation recommends cleanup through `finally` and propagating cancellation after cleanup.
+
+WaxPrep already has these architectural principles.
+
+Stage 31 must preserve them. Python 3.14.7 documentation
+
+D. Response translation
+
+This deserves particular attention.
+
+External services may return multiple content blocks, candidates, completion reasons and usage metadata.
+
+Our existing contract only promises one text result and a completion state.
+
+An adapter must not silently discard important completion meaning or manufacture a successful response from an incomplete one.
+
+If it cannot faithfully represent the result under the existing contract, it must return an appropriate typed failure.
+
+Do not expand Stage 29 simply because an external service offers more features.
+
+E. Security and credentials
+
+WaxPrep already has:
+
+* Centralized configuration.
+
+* Pydantic settings.
+
+* SecretStr.
+
+* Secret redaction.
+
+* Environment-variable validation.
+
+* Existing secret-management documentation.
+
+A future adapter must reuse those foundations.
+
+No credentials inside source code, no credentials in logs and no secrets inside request telemetry.
+
+F. Observability
+
+The existing telemetry system should remain responsible for monitoring.
+
+We should measure safe operational information such as duration and outcome.
+
+Student prompts, model responses and credentials must not automatically enter telemetry.
+
+OpenTelemetry's GenAI conventions specifically warn about the sensitivity and size of input and output content. GitHub +1
+
+### 5\. Something I particularly don't want us to get wrong
+
+There is a temptation to build one giant universal adapter.
+
+Something that accepts a provider name, checks which service was selected, changes its request format and handles all possible response structures.
+
+I would avoid that.
+
+It would eventually become a collection of provider-specific branches disguised as one generic implementation.
+
+Your open-world engineering rule gives us a better approach.
+
+Each genuinely required external protocol gets an independent implementation of the existing contract.
+
+They share the same application-facing interface, but their external communication details remain isolated.
+
+Also, we should not implement multiple adapters merely to demonstrate that the architecture is extensible.
+
+One real implementation, properly verified, is better than five speculative implementations.
+
+### 6\. What must remain outside Stage 31
+
+I checked the construction roadmap carefully.
+
+These responsibilities must remain separate:
+
+* Model selection and routing: Stage 30's proposed standalone subsystem is not required.
+
+* Token estimation and context allocation: Stage 32.
+
+* Conversation persistence: Stage 33.
+
+* Context Intelligence: Stage 34.
+
+* Student Notebook: Stage 35.
+
+* Teacher intelligence: Stage 39.
+
+* Quality Judge: Stage 40.
+
+* Streaming and incremental response handling: Stage 49.
+
+Stage 31 must not quietly implement any of those.
+
+### 7\. My conclusion before we write the Stage 31 specification
+
+There is one architectural issue we need to acknowledge.
+
+We have an existing typed interface, but we don't yet have an actual production caller or an approved external inference service.
+
+That means we can research and specify Stage 31 now, but choosing an arbitrary provider and implementing its integration would be premature.
+
+I would structure our work around these principles:
+
+* Preserve the existing Stage 29 contract.
+
+* Preserve the existing composition and lifecycle ownership.
+
+* Keep external protocol details inside independent adapters.
+
+* Reuse existing HTTP, configuration, secret, error and telemetry infrastructure.
+
+* Avoid a new registry, gateway, routing engine or plugin framework.
+
+* Introduce no speculative provider dependencies.
+
+* Establish a reusable adapter conformance test suite.
+
+* Require real transport-level tests using deterministic HTTP mocks.
+
+* Keep actual external credentials out of the repository.
+
+* Require independent verification against the existing quality gate.
+
+One more thing about your requirement concerning provider names: I haven't added any provider brand or product name to the repository. The generic architecture should remain clean and independent. When an actual external integration is approved, its protocol-specific implementation can be isolated without exposing those details throughout WaxPrep's core.
+
+My recommendation is that we first produce the Stage 31 research and implementation specification, with explicit decisions, exclusions, testing requirements and acceptance criteria. We should not modify the source code until that specification is approved.
+
+And I've deliberately left the repository untouched. This is you and me establishing the right architecture before anybody starts implementing it. 😂
