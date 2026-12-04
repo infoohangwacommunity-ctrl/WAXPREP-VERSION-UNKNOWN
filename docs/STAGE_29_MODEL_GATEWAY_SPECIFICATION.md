@@ -1,18 +1,18 @@
-# Stage 29 — Model Gateway Implementation Specification (Draft)
+# Stage 29 — Model Gateway Implementation Specification
 
-**Status:** Review draft — non-authoritative; implementation is not approved  
-**Owner:** To be confirmed through the roadmap review process  
+**Status:** Active — approved Stage 29 implementation specification  
+**Owner:** Model interaction boundary and contract semantics  
 **Basis:** Accepted research in [`reviews/2026-12-04-stage-29-model-gateway-research.md`](reviews/2026-12-04-stage-29-model-gateway-research.md)  
 **Repository snapshot reviewed:** `21e5a7af6d57d18706cb05cd0bfc23d8589e4c08`  
-**Task authority:** The current `the task` identifies Stage 29 as research-first and says implementation is not yet approved. This draft is for a separate review; it does not authorize coding.
+**Approval:** The user explicitly approved this specification on 2026-12-04. Approval authorizes only the Stage 29 scope in §8 and acceptance criteria in §9; it does not authorize later stages or external-service integration.
 
-> **Decision gate:** This document proposes an implementation scope for review and explicit approval. Until it is approved through the normal roadmap process, do not implement its proposed source-code changes. No application code, schemas, settings, provider integration, or gateway service is added by this draft.
+> **Scope boundary:** This specification authorizes only the source-code and test changes in §8. It does not authorize routing, external communication, or any excluded capability. No such implementation is included in this document change.
 
-## 1. Purpose and decision requested
+## 1. Purpose and approval record
 
-Define the smallest useful, provider-neutral application boundary for a future model interaction, without selecting a service, adding routing, building external communication, or inventing a gateway façade that only forwards a call.
+This specification defines the smallest useful, provider-neutral application boundary for a future model interaction, without selecting a service, adding routing, building external communication, or inventing a gateway façade that only forwards a call.
 
-**Decision requested from reviewers:** approve, revise, or reject the proposed contract and scope in this document. Approval of this specification would authorize only the Stage 29 work in §8; it would not authorize later stages or any external-service integration.
+**Approval recorded:** The user approved this contract and scope on 2026-12-04. This authorizes only the Stage 29 work in §8; it does not authorize later stages or any external-service integration.
 
 ## 2. Current repository facts
 
@@ -27,7 +27,7 @@ Verified against the snapshot above:
 
 These facts constrain the design: Stage 29 cannot honestly claim to deliver a user-facing tutor or working AI inference. Its concrete output is a tested internal contract seam, not a production model service.
 
-## 3. Proposed architectural decisions
+## 3. Approved architectural decisions
 
 ### 3.1 The actual first caller
 
@@ -56,21 +56,22 @@ The sole invocation seam is the typed `ModelAdapter` protocol:
 
 This direct-port approach avoids a pass-through service now while leaving a stable injection seam for a future actual consumer.
 
-## 4. First interaction semantics proposed for review
+## 4. Approved first interaction semantics
 
 Because no product caller exists, the Stage 29 contract is deliberately a **conformance-level, one-shot text interaction**, not a tutoring or conversation contract:
 
-- The request carries one non-empty UTF-8 text input as an opaque interaction string. It has no role list, system/developer precedence, history, attachments, tools, model identifier, capability list, token budget, sampling controls or provider extension fields.
-- The response carries one UTF-8 text output and an explicit completion outcome with only the values needed to distinguish `completed` from `incomplete`. A consumer must not mistake truncated/interrupted output for completed output.
+- `ModelInteractionRequest` carries one non-empty UTF-8 text input in `text`. It has no role list, instruction precedence, history, attachments, tools, model identifier, capability list, token budget, sampling controls or implementation-specific extension fields.
+- `ModelInteractionResponse` carries one non-empty UTF-8 text output in `text` and a required `completion` outcome. `ModelCompletion` has exactly the values `completed` and `incomplete`; a consumer must not mistake truncated/interrupted output for completed output.
 - The common contract makes no guarantee about educational quality, factual correctness, safety suitability, refusal classification, citations, multimodal content, a particular number of internal generation steps, or token/cost usage.
+- Request and response text must be UTF-8 encodable; invalid Unicode scalar data is rejected. Empty input or output is invalid. Whitespace-only text is not specially rejected by this contract.
 - If an implementation cannot truthfully produce the supported result semantics, it must raise a typed WaxPrep failure rather than silently discard requested meaning or return success-shaped empty/incomplete content.
 - The fake may return a deterministic completed response for valid requests. Its behavior is clearly test/development-only and must never be described as AI inference.
 
-**Review point:** The one-shot plain-text shape and the `completed`/`incomplete` distinction are a proposed minimum, not an established product requirement. Reviewers should confirm or replace them before approving this spec. Do not expand the contract based only on hypothetical future modalities or capabilities.
+Do not expand the approved contract based only on hypothetical future modalities or capabilities. A later real consumer that needs different semantics requires a separately reviewed contract revision.
 
 ### Validation and representation
 
-Use immutable, strictly typed Python values for request and response. Prefer the existing Stage 17 `ContractModel` conventions for strict field types, immutability and unknown-field rejection if the implementation uses contract models. Apply only bounds that have a stated safety or consumer requirement; do not invent arbitrary text-size or timeout limits in this stage.
+Implement `ModelInteractionRequest`, `ModelInteractionResponse` and `ModelCompletion` as immutable, strictly typed Python values using the existing Stage 17 `ContractModel` conventions for strict field types, immutability and unknown-field rejection. Apply no arbitrary text-size or timeout limits in this stage.
 
 The local Python invocation does **not** imply JSON serialization. No message envelope is added to ordinary in-process calls. **JSON Schema generation, published schema files, manifest entries and compatibility-baseline changes are not Stage 29 requirements unless the approved design introduces a serialized, persisted, queued, cross-process or independently versioned contract.** If such a boundary becomes necessary, stop and revise the spec to identify the concrete consumer and apply Stage 17/contract-evolution policy.
 
@@ -86,7 +87,7 @@ The local Python invocation does **not** imply JSON serialization. No message en
 
 ## 6. Composition, observability and security
 
-- Reuse `AdapterSelection.model`, `CompositionRoot`, the existing model registry lifecycle and typed dependency bundles. Update types only as required by the proposed interface change.
+- Reuse `AdapterSelection.model`, `CompositionRoot`, the existing model registry lifecycle and typed dependency bundles. Update types only as required by the approved interface change.
 - Keep a single composition root. No service locator, second registry, dynamic plugin loading, public HTTP API, standalone process or new deployment assumption.
 - Do not add request/response content to logs, traces, metric attributes or exception context. Keep prompt/input, output, user identifiers and credentials out of telemetry. No new telemetry instrument is needed for a contract with no production caller.
 - Do not add external service names, model catalogues, endpoints, credentials, SDKs or vendor-specific structures to the Stage 29 source contract.
@@ -108,15 +109,15 @@ All Stage 29 tests are hermetic; they require no paid account, external network 
 
 Do not require a schema artifact merely because a Python contract type exists. Only run schema generation/check/baseline compatibility for this change if an explicitly approved serialization or publication boundary is part of the final scope. If so, the PR must explain the concrete consumer, wire boundary and compatibility promise and must follow Stage 17's schema/versioning rules.
 
-## 8. Proposed implementation scope if and only if this draft is approved
+## 8. Approved implementation scope
 
 In-scope:
 
-- Replace the current string-to-string `ModelAdapter.generate` annotation with the reviewed typed request/response port.
-- Add only the minimal immutable request/response types and completion outcome accepted in §4.
+- Replace the current string-to-string `ModelAdapter.generate` annotation with `async generate(request: ModelInteractionRequest) -> ModelInteractionResponse`.
+- Add immutable `ModelInteractionRequest(text: str)`, `ModelInteractionResponse(text: str, completion: ModelCompletion)`, and `ModelCompletion` values `completed` / `incomplete`, as specified in §4.
 - Update `FakeModelAdapter`, `ModelRegistry` validation and existing composition typing/tests to conform without adding a forwarding service.
 - Add hermetic conformance and regression tests in §7.
-- Update the existing authoritative model/contract/composition documentation and index as needed; keep this draft's approval status distinct until a separate approval record exists.
+- Update the existing authoritative model/contract/composition documentation and index as needed; keep documentation aligned with this approved specification.
 
 Out of scope:
 
@@ -136,23 +137,26 @@ Out of scope:
 The Stage 29 implementation can be accepted only if the approved spec is followed and all of the following hold:
 
 - A single typed provider-neutral `ModelAdapter` invocation port replaces the current string-only signature; there is no duplicate `ModelGateway` protocol or pass-through service.
-- The reviewed one-shot text request/response semantics are explicit, validated and tested, including completion vs incomplete output.
+- The approved one-shot text request/response semantics are explicit, validated and tested, including completion vs incomplete output.
 - Existing fake adapter and composition remain the only implementation path in this stage; no real inference claim, external dependency, catalogue, route or credential is introduced.
 - Existing composition/lifecycle/error/telemetry ownership remains authoritative; cancellation propagates, no automatic retry is added and no user/model content leaks to telemetry.
 - JSON Schema and compatibility baselines are untouched for a local-only call boundary; if serialization is approved, the concrete contract consumer and Stage 17 evidence are present.
 - Stage 30 routing and Stage 31 communication concerns remain absent, and the seam for their later implementation is documented.
 - All hermetic tests and exact-head mandatory CI acceptance pass.
-- The implementation PR is reviewed against the explicitly approved version of this specification; this draft itself is not approval.
+- The implementation PR is evaluated against this explicitly approved specification; implementation changes remain limited to its scope.
 
-## 10. Review questions before approval
+## 10. Approved decisions and change control
 
-1. Is there now a real application caller not present in the verified `main` snapshot? If yes, identify the component and its actual needs; do not infer it from the roadmap.
-2. Is the proposed single text input → text output interaction with `completed`/`incomplete` sufficient as a testable minimum, or should Stage 29 define a smaller/larger semantic contract?
-3. Do reviewers agree the existing `ModelAdapter` is the single invocation port and that no forwarding `ModelGateway` service is justified without a consumer?
-4. Is the local-only contract decision correct, with schema publication explicitly conditional on a future/approved serialized boundary?
-5. Are cancellation and error propagation sufficient now, with transport deadlines/retry policy deferred until an actual caller and outbound adapter exist?
-6. Are the stage boundaries and exclusions complete?
+The user approved this specification on 2026-12-04, including the following decisions:
 
-## 11. Review-process evidence
+- No production caller exists, so Stage 29 adds no application caller or pass-through service.
+- `ModelAdapter` remains the one invocation port, with the approved text request/response types and `completed`/`incomplete` outcome.
+- The contract is local-only; schema publication is not required absent an explicitly approved serialized boundary.
+- Stage 29 owns typed error propagation and caller cancellation behavior, but no timeout configuration or automatic retry.
+- Stage 30 routing, Stage 31 external communication, and all exclusions in §8 remain outside this implementation.
+
+If implementation evidence shows a criterion cannot be met safely or consistently, stop and request a specification revision before expanding scope.
+
+## 11. Research review evidence
 
 The PR description carries the primary source references needed to reproduce the external-format, error, streaming and retry comparisons. Those named sources and service-specific links are intentionally kept out of repository documentation. They are evidence of differing external semantics, not recommendations, implementation dependencies or a service choice.
