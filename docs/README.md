@@ -37,6 +37,7 @@ role; the blocking documentation check verifies this mechanically.
 |---|---|---|
 | [`docs/ARCHITECTURE_BOUNDARIES.md`](ARCHITECTURE_BOUNDARIES.md) | Package ownership, dependency direction, enforced Import Linter contracts | Authoritative |
 | [`docs/DEPENDENCY_INJECTION_AND_COMPOSITION.md`](DEPENDENCY_INJECTION_AND_COMPOSITION.md) | Composition root, dependency graph and lifetime design | Authoritative |
+| [`docs/MODEL_ADAPTER_ARCHITECTURE.md`](MODEL_ADAPTER_ARCHITECTURE.md) | Current model-adapter composition boundary; decision not to build a model catalogue or routing subsystem | Authoritative |
 | [`docs/APPLICATION_LIFECYCLE.md`](APPLICATION_LIFECYCLE.md) | Lifecycle state machine and component orchestration design | Authoritative |
 | [`docs/LIFECYCLE_OPERATIONS.md`](LIFECYCLE_OPERATIONS.md) | Runtime startup/shutdown behaviour and readiness transitions | Authoritative |
 | [`docs/INTERNAL_COMMUNICATION_CONTRACTS.md`](INTERNAL_COMMUNICATION_CONTRACTS.md) | Typed contracts at subsystem boundaries | Authoritative |
@@ -105,7 +106,7 @@ currently runs.
 | [`docs/STAGE_25_IMPLEMENTATION_REPORT.md`](STAGE_25_IMPLEMENTATION_REPORT.md) | Stage 25 identity and tenant ownership implementation, verification and limits | Historical |
 | [`docs/STAGE_26_IMPLEMENTATION_REPORT.md`](STAGE_26_IMPLEMENTATION_REPORT.md) | Stage 26 security/privacy scope, code, tests and explicit limits | Historical |
 | [`docs/STAGE_27_IMPLEMENTATION_REPORT.md`](STAGE_27_IMPLEMENTATION_REPORT.md) | Stage 27 object-metadata control-plane slice, verification and deferred provider implementation | Historical |
-| [`STAGE_29_MODEL_GATEWAY_SPECIFICATION.md`](STAGE_29_MODEL_GATEWAY_SPECIFICATION.md) | Approved Stage 29 implementation specification defining the typed model invocation boundary and strict scope | Authoritative |
+| [`STAGE_29_MODEL_GATEWAY_SPECIFICATION.md`](STAGE_29_MODEL_GATEWAY_SPECIFICATION.md) | Approved Stage 29 implementation specification; Stage 29 scope only, with successor-stage assumptions superseded by the model-adapter decision | Authoritative |
 | [`STAGE_29_IMPLEMENTATION_REPORT.md`](STAGE_29_IMPLEMENTATION_REPORT.md) | Stage 29 typed model invocation boundary implementation evidence, verification and explicit limitations | Historical |
 | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |

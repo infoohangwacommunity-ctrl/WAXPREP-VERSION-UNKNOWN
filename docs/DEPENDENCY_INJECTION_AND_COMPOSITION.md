@@ -166,6 +166,8 @@ existing registration/lookup/validation contract.
 `register_defaults()` remains as a documented legacy convenience for foundation
 tests and older embedding code. It is not the production selection path.
 
+For models, the generic registration name is an internal adapter key only; the registry does not maintain external model identities or choose a route. The current registry supports registration/readiness wiring but is not a production model invocation caller. See [`MODEL_ADAPTER_ARCHITECTURE.md`](MODEL_ADAPTER_ARCHITECTURE.md) for the approved boundary.
+
 ## 8. Constructor and factory injection
 
 - Components receive dependencies through explicit constructor parameters or a

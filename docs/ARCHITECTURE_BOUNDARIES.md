@@ -59,6 +59,8 @@ layer diagram:
 | `waxprep.ci` | Inventory, workflow auditing, acceptance evidence and independent CI decision | Must remain independent of application packages |
 | `waxprep.messaging`, `waxprep.context`, `waxprep.services` | Reserved package boundaries with minimal placeholder structure | No message orchestration, student context model or product services are implemented |
 
+For the model adapter specifically, the internal registry key identifies a software adapter, not an external model/deployment identity. The current registry is a registration/readiness seam, not a model catalogue or runtime routing system; selection remains in `CompositionRoot`. See [`MODEL_ADAPTER_ARCHITECTURE.md`](MODEL_ADAPTER_ARCHITECTURE.md).
+
 The package names above are not a permanent catalogue of future features.
 Add an abstraction or package only for a current requirement; see
 [`ENGINEERING-STANDARDS.md`](ENGINEERING-STANDARDS.md) §4.
