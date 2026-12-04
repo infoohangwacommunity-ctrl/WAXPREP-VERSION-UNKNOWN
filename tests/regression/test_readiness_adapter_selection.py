@@ -9,7 +9,7 @@ while the fake adapters were the only ones the composition root could select.
 Since Stage 18 the composition root accepts an arbitrary ``AdapterSelection``,
 and ``_initialize_registries`` registers each adapter under its own ``name``.
 A deployment that selects adapters under different names therefore registers
-``whatsapp`` / ``gpt-x`` / ``calculator`` while readiness keeps looking for
+``whatsapp`` / ``alternate-model-adapter`` / ``calculator`` while readiness keeps looking for
 ``fake`` and returns ``503 channel_registry_not_initialized`` forever, even
 though the application is fully initialised and ``lifecycle.state is READY``.
 
@@ -37,18 +37,19 @@ class _RenamedChannel(FakeChannelAdapter):
     name = "whatsapp"
 
 
-class _RenamedModel(FakeModelAdapter):
-    name = "gpt-x"
+class _AlternateModelAdapter(FakeModelAdapter):
+    # This is an internal adapter key, not an external model/deployment name.
+    name = "alternate-model-adapter"
 
 
 class _RenamedTool(FakeTool):
     name = "calculator"
 
 
-def _app_with_renamed_adapters() -> object:
+def _app_with_alternate_adapters() -> object:
     selection = AdapterSelection(
         channel=_RenamedChannel(),
-        model=_RenamedModel(),
+        model=_AlternateModelAdapter(),
         tool=_RenamedTool(),
     )
     return create_app(CompositionRoot(settings, adapters=selection))
@@ -56,11 +57,11 @@ def _app_with_renamed_adapters() -> object:
 
 def test_readiness_is_ready_when_custom_named_adapters_are_registered() -> None:
     """The reported bug: ready lifecycle + registered custom adapters → 200."""
-    app = _app_with_renamed_adapters()
+    app = _app_with_alternate_adapters()
     with TestClient(app) as client:
         app_state = app.state.app_state
         assert app_state.channel_registry.list_all() == ["whatsapp"]
-        assert app_state.model_registry.list_all() == ["gpt-x"]
+        assert app_state.model_registry.list_all() == ["alternate-model-adapter"]
         assert app_state.tool_registry.list_all() == ["calculator"]
 
         response = client.get("/health/readiness")
@@ -71,7 +72,7 @@ def test_readiness_is_ready_when_custom_named_adapters_are_registered() -> None:
 
 def test_readiness_still_reports_missing_selected_channel() -> None:
     """A selected adapter that is not registered must still fail readiness."""
-    app = _app_with_renamed_adapters()
+    app = _app_with_alternate_adapters()
     with TestClient(app) as client:
         app_state = app.state.app_state
         app_state.channel_registry = None
@@ -83,7 +84,7 @@ def test_readiness_still_reports_missing_selected_channel() -> None:
 
 
 def test_readiness_reports_missing_selected_model() -> None:
-    app = _app_with_renamed_adapters()
+    app = _app_with_alternate_adapters()
     with TestClient(app) as client:
         app.state.app_state.model_registry = None
 
@@ -94,7 +95,7 @@ def test_readiness_reports_missing_selected_model() -> None:
 
 
 def test_readiness_reports_missing_selected_tool() -> None:
-    app = _app_with_renamed_adapters()
+    app = _app_with_alternate_adapters()
     with TestClient(app) as client:
         app.state.app_state.tool_registry = None
 
@@ -106,7 +107,7 @@ def test_readiness_reports_missing_selected_tool() -> None:
 
 def test_readiness_checks_the_selected_name_not_any_registered_name() -> None:
     """An unrelated adapter under a different name must not satisfy readiness."""
-    app = _app_with_renamed_adapters()
+    app = _app_with_alternate_adapters()
     with TestClient(app) as client:
         app_state = app.state.app_state
 

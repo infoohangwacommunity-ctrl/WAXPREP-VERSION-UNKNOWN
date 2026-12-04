@@ -177,3 +177,14 @@ I would preserve this principle throughout WaxPrep:
 WaxPrep should know how to interact with an inference service. It should not need to maintain an internal organisation, identity system or decision hierarchy for the models behind that service.
 
 The next thing worth settling between us is whether you want to eliminate only external model identities and catalogues, or whether you also want to remove the existing internal `ModelRegistry` and adapter-name mechanism. That distinction matters because the latter would involve revisiting something Stage 29 inherited from the earlier foundation.
+
+
+## Decision update — approved 2026-12-04 13:01 WAT
+
+This resolves and supersedes the open choice posed in §7 above.
+
+The user approved the recommendation to retain WaxPrep's existing generic model-adapter registration/name mechanism and not build Stage 30 as the proposed catalogue, internal model-identity, capability, role-assignment or routing subsystem. The generic adapter key is a software implementation label only; it must not be treated as an external provider model ID, deployment ID, version, capability, or application role.
+
+The user requested extensive research and correction of genuine defects. Repository review at current `main` found no production model caller or `ModelRegistry.get()` invocation: composition selects one adapter directly through `AdapterSelection`; the model registry is populated during lifecycle initialization and used for readiness/logging. This does not constitute inference or runtime model dispatch. Preserve the approved registry, but document this limitation honestly. No model provider, endpoint, credential, external adapter, or Stage 31 implementation is approved by this decision.
+
+Do not mark Stage 30 completed. No Stage 30 code subsystem is authorized; any future external target configuration or protocol translation requires a real consumer, chosen external interface, a separately reviewed scope, and an explicit approval. See `docs/MODEL_ADAPTER_ARCHITECTURE.md` for the current decision.

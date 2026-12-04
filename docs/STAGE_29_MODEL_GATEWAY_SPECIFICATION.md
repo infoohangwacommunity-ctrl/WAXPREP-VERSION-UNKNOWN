@@ -6,6 +6,8 @@
 **Repository snapshot reviewed:** `21e5a7af6d57d18706cb05cd0bfc23d8589e4c08`  
 **Approval:** The user explicitly approved this specification on 2026-12-04. Approval authorizes only the Stage 29 scope in §8 and acceptance criteria in §9; it does not authorize later stages or external-service integration.
 
+> **Successor-stage note (2026-12-04):** This approved specification remains authoritative for Stage 29. Its §3.3 suggestion that Stage 30 might own model identities, capability assignment, selection and routing is superseded by [`MODEL_ADAPTER_ARCHITECTURE.md`](MODEL_ADAPTER_ARCHITECTURE.md). No such Stage 30 subsystem is approved or required by this decision.
+
 > **Scope boundary:** This specification authorizes only the source-code and test changes in §8. It does not authorize routing, external communication, or any excluded capability. No such implementation is included in this document change.
 
 ## 1. Purpose and approval record

@@ -41,3 +41,8 @@ A fake and hermetic tests establish contract and boundary behavior only. They do
 ## 5. Follow-on boundaries
 
 A later product task must identify a real application consumer and its actual needs before expanding these semantics. Routing remains the responsibility of Stage 30; external communication adapters remain Stage 31; token/context budgeting remains Stage 32; streaming remains Stage 49. Any future serialized contract requires a concrete approved consumer and the established Stage 17 contract publication/evolution process.
+
+
+### Later successor-stage decision (2026-12-04)
+
+The follow-on sentence above records the Stage 29-era roadmap assignment. The later approved architecture decision rejects implementing a model catalogue, roles, capability registry or routing subsystem as Stage 30, while retaining the existing generic adapter registry. See [`MODEL_ADAPTER_ARCHITECTURE.md`](MODEL_ADAPTER_ARCHITECTURE.md); it does not change what Stage 29 implemented.
