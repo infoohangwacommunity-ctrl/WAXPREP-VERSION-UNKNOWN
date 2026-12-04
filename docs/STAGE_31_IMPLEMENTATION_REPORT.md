@@ -24,7 +24,7 @@ The response remains the Stage 29 one-text result plus `completed` / `incomplete
 
 - Added `GatewayModelAdapter` using the already-declared HTTPX dependency; no provider SDK or provider-branded API is added to core.
 - Added optional `Settings` for enablement, origin-only gateway URL, operator-controlled route alias, `SecretStr` gateway credential, and a bounded request timeout. The adapter remains disabled by default; the fake remains the default.
-- Gateway configuration requires HTTPS except loopback HTTP in development/test; credentials are not embedded in URLs. Redirects are disabled. Student content cannot choose the destination or route.
+- Gateway configuration requires HTTPS except IP-literal loopback HTTP in development/test; credentials are not embedded in URLs. Redirects are disabled. Student content cannot choose the destination or route.
 - Added a structural lifecycle protocol for resource-owning model adapters. The app owns one reusable HTTPX client per application instance. Startup constructs the client but makes no network request; shutdown closes it. Readiness remains local.
 - Mapped timeout, transport failure, authentication, authorization, rate limit, upstream/server failure, malformed responses, unsupported completion reasons, and empty/non-text results into the existing WaxPrep error taxonomy. No retries, fallback, stream, conversation state, or request-body logging are implemented.
 - Added hermetic `MockTransport` tests for exact method, endpoint, authorization header shape, payload semantics, response mapping, status classes, timeouts/network errors, cancellation, no retry, lifecycle, and configuration/secret redaction.
@@ -52,7 +52,7 @@ The adapter is disabled by default. When deliberately enabled, supply all of:
 - `WAXPREP_MODEL_GATEWAY_API_KEY` from a protected deployment secret source
 - Optional `WAXPREP_MODEL_GATEWAY_TIMEOUT_SECONDS` (default 60, bounded to 300)
 
-HTTP is accepted only for `localhost`/loopback during development/test. The URL must be an origin only, with no credentials, path, query or fragment. The route and credential are validated and are not derived from student input. No values are included in this report.
+HTTP is accepted only for IP-literal loopback during development/test. The URL must be an origin only, with no credentials, path, query or fragment. The route and credential are validated and are not derived from student input. No values are included in this report.
 
 ## Verification performed locally
 

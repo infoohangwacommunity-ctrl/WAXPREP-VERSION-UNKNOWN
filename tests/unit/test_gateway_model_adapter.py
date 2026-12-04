@@ -75,7 +75,6 @@ def test_rejects_invalid_gateway_base_urls():
     ("url", "expected"),
     (
         ("http://127.0.0.1:4000/", "http://127.0.0.1:4000"),
-        ("http://localhost:4000", "http://localhost:4000"),
         ("http://[::1]:4000", "http://[::1]:4000"),
     ),
 )

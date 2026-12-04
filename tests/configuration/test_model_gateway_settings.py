@@ -72,7 +72,6 @@ def test_rejects_nonsecure_or_non_origin_gateway_urls(base_url):
 
 def test_allows_loopback_http_in_development_and_test():
     for environment, url in (
-        (Environment.DEVELOPMENT, "http://localhost:4000"),
         (Environment.TEST, "http://127.0.0.1:4000"),
     ):
         settings = Settings(

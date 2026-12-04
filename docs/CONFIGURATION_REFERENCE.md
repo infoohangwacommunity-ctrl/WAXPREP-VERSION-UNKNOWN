@@ -115,7 +115,7 @@ gateway or select an upstream model provider.
 | Variable | Type | Default | Required when enabled | Secret | Validation / effect |
 |---|---|---:|---|---|---|
 | `WAXPREP_MODEL_GATEWAY_ENABLED` | bool | `false` | no | no | Explicitly selects the optional gateway adapter; otherwise the fake remains selected. |
-| `WAXPREP_MODEL_GATEWAY_BASE_URL` | `str` | — | yes | no | Origin-only HTTP(S) URL; HTTPS required except localhost/loopback in development/test. No user-controlled destination. |
+| `WAXPREP_MODEL_GATEWAY_BASE_URL` | `str` | — | yes | no | Origin-only HTTP(S) URL; HTTPS required except IP-literal loopback in development/test. No user-controlled destination. |
 | `WAXPREP_MODEL_GATEWAY_ROUTE` | `str` | — | yes | no | Operator-configured gateway alias/route; one configured route, no WaxPrep routing policy. |
 | `WAXPREP_MODEL_GATEWAY_API_KEY` | `SecretStr` | — | yes | **yes** | Gateway credential, required only when enabled; keep in protected secret storage. |
 | `WAXPREP_MODEL_GATEWAY_TIMEOUT_SECONDS` | `float` | `60.0` | no | no | Positive, at most 300 seconds; applies to HTTP connect/read/write/pool timeout configuration. No automatic retry. |
@@ -142,7 +142,7 @@ WAXPREP_MODEL_GATEWAY_API_KEY=replace-with-a-local-test-secret
 WAXPREP_MODEL_GATEWAY_TIMEOUT_SECONDS=60
 ```
 
-Do not commit real values. The local HTTP exception is only for loopback in
+Do not commit real values. The local HTTP exception is only for IP-literal loopback in
 development/test; deployed environments require HTTPS.
 
 ## Stage 21 — PostgreSQL connection settings

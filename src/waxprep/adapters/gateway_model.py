@@ -41,9 +41,6 @@ class _GatewayFinishReason(StrEnum):
     LENGTH = "length"
 
 
-_LOOPBACK_HOSTNAME = "localhost"
-
-
 class GatewayModelAdapter:
     """Call one configured OpenAI-compatible gateway using Chat Completions."""
 
@@ -108,8 +105,6 @@ class GatewayModelAdapter:
 
     @staticmethod
     def _is_loopback(hostname: str) -> bool:
-        if hostname.lower() == _LOOPBACK_HOSTNAME:
-            return True
         try:
             return ipaddress.ip_address(hostname).is_loopback
         except ValueError:

@@ -16,6 +16,7 @@ Invalid configuration produces a clear validation error without exposing secrets
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import sys
 from enum import StrEnum
@@ -244,7 +245,7 @@ class Settings(BaseSettings):
         default=None,
         description=(
             "Origin-only HTTPS URL for the configured model gateway. HTTP is limited "
-            "to loopback development/test environments."
+            "to IP-literal loopback development/test environments."
         ),
     )
     model_gateway_route: str | None = Field(
@@ -415,7 +416,10 @@ class Settings(BaseSettings):
             or parts.fragment
         ):
             raise ValueError("model_gateway_base_url must be an origin-only HTTP(S) URL")
-        loopback = hostname.lower() in {"localhost", "127.0.0.1", "::1"}
+        try:
+            loopback = ipaddress.ip_address(hostname).is_loopback
+        except ValueError:
+            loopback = False
         if parts.scheme != "https" and not (
             loopback and self.environment in {Environment.DEVELOPMENT, Environment.TEST}
         ):
