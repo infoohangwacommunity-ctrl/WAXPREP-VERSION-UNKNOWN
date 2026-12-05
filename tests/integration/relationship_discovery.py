@@ -12,7 +12,11 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from waxprep.config import Settings
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.database.relationship_discovery import PostgresRelationshipDiscoveryRepository
-from waxprep.relationship_discovery import RelationshipCandidate, RelationshipSource
+from waxprep.relationship_discovery import (
+    CrossSourceRelationshipCandidate,
+    RelationshipCandidate,
+    RelationshipSource,
+)
 from waxprep.security import SecurityContext
 
 
@@ -44,6 +48,9 @@ async def exercise_live_relationship_discovery(url: str) -> None:
                 text(f'GRANT SELECT, INSERT ON waxprep.relationship_assertions TO "{role}"')
             )
             await connection.execute(
+                text(f'GRANT SELECT, INSERT ON waxprep.relationship_cross_source_links TO "{role}"')
+            )
+            await connection.execute(
                 text(f'GRANT SELECT (id, status) ON waxprep.principals TO "{role}"')
             )
             await connection.execute(
@@ -58,22 +65,26 @@ async def exercise_live_relationship_discovery(url: str) -> None:
                     "has_table_privilege(:role, 'waxprep.relationship_assertions', 'UPDATE'), "
                     "has_table_privilege(:role, 'waxprep.relationship_assertions', 'DELETE'), "
                     "has_table_privilege(:role, 'waxprep.relationship_discoveries', 'UPDATE'), "
-                    "has_table_privilege(:role, 'waxprep.relationship_discoveries', 'DELETE') "
+                    "has_table_privilege(:role, 'waxprep.relationship_discoveries', 'DELETE'), "
+                    "has_table_privilege(:role, 'waxprep.relationship_cross_source_links', 'UPDATE'), "
+                    "has_table_privilege(:role, 'waxprep.relationship_cross_source_links', 'DELETE') "
                     "FROM pg_roles WHERE rolname=:role"
                 ),
                 {"role": role},
             )
-            assert privileges.one() == (False, False, False, False, False, False)
+            assert privileges.one() == (False, False, False, False, False, False, False, False)
             security = await connection.execute(
                 text(
                     "SELECT relname, relrowsecurity, relforcerowsecurity "
                     "FROM pg_class WHERE oid IN "
                     "('waxprep.relationship_discoveries'::regclass, "
-                    "'waxprep.relationship_assertions'::regclass) ORDER BY relname"
+                    "'waxprep.relationship_assertions'::regclass, "
+                    "'waxprep.relationship_cross_source_links'::regclass) ORDER BY relname"
                 )
             )
             assert security.all() == [
                 ("relationship_assertions", True, True),
+                ("relationship_cross_source_links", True, True),
                 ("relationship_discoveries", True, True),
             ]
             await connection.execute(
@@ -132,8 +143,39 @@ async def exercise_live_relationship_discovery(url: str) -> None:
             None,
         )
         first = await repository.save_candidates(context_owner, source_a, (candidate_a,))
-        second = await repository.save_candidates(context_owner, source_b, (candidate_b,))
+        comparison_pool = await repository.find_comparison_pool(context_owner, source_b)
+        assert tuple(item.assertion_id for item in comparison_pool.assertions) == (
+            first.assertions[0].assertion_id,
+        )
+        new_assertion_id = uuid4()
+        second = await repository.save_discovery(
+            context_owner,
+            source_b,
+            (candidate_b,),
+            (new_assertion_id,),
+            comparison_pool.assertions,
+            (
+                CrossSourceRelationshipCandidate(
+                    new_assertion_id,
+                    first.assertions[0].assertion_id,
+                    "describes a related biological process",
+                    0.76,
+                ),
+            ),
+        )
         assert len(first.assertions) == len(second.assertions) == 1
+        assert len(second.cross_source_links) == 1
+        assert second.cross_source_links[0].left.assertion_id == new_assertion_id
+        assert second.cross_source_links[0].right.assertion_id == first.assertions[0].assertion_id
+        owner_links = await repository.find_cross_source_links(context_owner, (new_assertion_id,))
+        assert len(owner_links.links) == 1
+        assert owner_links.links[0].relationship == "describes a related biological process"
+        assert (
+            await repository.find_cross_source_links(context_peer, (new_assertion_id,))
+        ).links == ()
+        assert (
+            await repository.find_cross_source_links(context_other, (new_assertion_id,))
+        ).links == ()
         assert first.assertions[0].source == source_a
         assert first.assertions[0].candidate == candidate_a
         related = await repository.find_related(context_owner, ("NEURON", "NEURONS"), limit=10)
@@ -153,6 +195,12 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         if database is not None:
             await database.stop()
         async with admin_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_cross_source_links WHERE owner_principal_id=:id"
+                ),
+                {"id": owner},
+            )
             await connection.execute(
                 text("DELETE FROM waxprep.relationship_assertions WHERE owner_principal_id=:id"),
                 {"id": owner},

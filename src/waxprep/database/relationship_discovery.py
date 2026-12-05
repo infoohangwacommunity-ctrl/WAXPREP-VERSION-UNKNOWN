@@ -4,19 +4,25 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import insert, or_, select
+from sqlalchemy import and_, insert, not_, or_, select
 from sqlalchemy.engine import RowMapping
 
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.database.relationship_discovery_schema import (
     relationship_assertions,
+    relationship_cross_source_links,
     relationship_discoveries,
 )
 from waxprep.id import generate_id
 from waxprep.relationship_discovery import (
+    DEFAULT_CROSS_SOURCE_LINKS,
     DEFAULT_RELATED_ASSERTIONS,
     MAX_ASSERTIONS_PER_SOURCE,
+    MAX_CROSS_SOURCE_POOL,
     MAX_RELATED_ASSERTIONS,
+    CrossSourceRelationshipCandidate,
+    CrossSourceRelationshipLink,
+    CrossSourceRelationshipLinkPage,
     RelationshipAssertion,
     RelationshipAssertionPage,
     RelationshipCandidate,
@@ -39,7 +45,7 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
         source: RelationshipSource,
         candidates: tuple[RelationshipCandidate, ...],
     ) -> RelationshipDiscoveryResult:
-        """Atomically persist a discovery record and its unverified candidate assertions."""
+        """Compatibility helper for saving a discovery without cross-source links."""
         if not isinstance(context, SecurityContext):
             raise TypeError("context must be a SecurityContext")
         if not isinstance(source, RelationshipSource):
@@ -50,6 +56,124 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
             raise TypeError("candidates must be a tuple of RelationshipCandidate values")
         if len(candidates) > MAX_ASSERTIONS_PER_SOURCE:
             raise ValueError(f"candidates may not exceed {MAX_ASSERTIONS_PER_SOURCE} per source")
+        ids = tuple(UUID(generate_id()) for _ in candidates)
+        return await self.save_discovery(context, source, candidates, ids, (), ())
+
+    async def find_comparison_pool(
+        self,
+        context: SecurityContext,
+        exclude_source: RelationshipSource,
+        *,
+        limit: int = MAX_CROSS_SOURCE_POOL,
+    ) -> RelationshipAssertionPage:
+        """Load a bounded, owner-scoped recent candidate pool from other sources."""
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        if not isinstance(exclude_source, RelationshipSource):
+            raise TypeError("exclude_source must be a RelationshipSource")
+        if isinstance(limit, bool) or not isinstance(limit, int):
+            raise TypeError("limit must be an integer")
+        if not 1 <= limit <= MAX_CROSS_SOURCE_POOL:
+            raise ValueError(f"limit must be between 1 and {MAX_CROSS_SOURCE_POOL}")
+        statement = (
+            select(
+                relationship_assertions.c.id,
+                relationship_assertions.c.discovery_id,
+                relationship_assertions.c.tenant_id,
+                relationship_assertions.c.owner_principal_id,
+                relationship_assertions.c.subject,
+                relationship_assertions.c.predicate,
+                relationship_assertions.c.object,
+                relationship_assertions.c.evidence,
+                relationship_assertions.c.model_confidence,
+                relationship_assertions.c.temporal_context,
+                relationship_assertions.c.discovered_at,
+                relationship_discoveries.c.source_system,
+                relationship_discoveries.c.source_id,
+                relationship_discoveries.c.source_locator,
+            )
+            .join(
+                relationship_discoveries,
+                relationship_discoveries.c.id == relationship_assertions.c.discovery_id,
+            )
+            .where(
+                relationship_assertions.c.tenant_id == context.tenant_id,
+                relationship_assertions.c.owner_principal_id == context.principal_id,
+                not_(
+                    and_(
+                        relationship_discoveries.c.source_system == exclude_source.source_system,
+                        relationship_discoveries.c.source_id == exclude_source.source_id,
+                    )
+                ),
+            )
+            .order_by(
+                relationship_assertions.c.discovered_at.desc(),
+                relationship_assertions.c.id.desc(),
+            )
+            .limit(limit)
+        )
+        async with self._database.authorized_transaction(context) as session:
+            result = await session.execute(statement)
+            rows = result.mappings().all()
+        return RelationshipAssertionPage(tuple(self._to_assertion(row) for row in rows))
+
+    async def save_discovery(
+        self,
+        context: SecurityContext,
+        source: RelationshipSource,
+        candidates: tuple[RelationshipCandidate, ...],
+        assertion_ids: tuple[UUID, ...],
+        comparison_pool: tuple[RelationshipAssertion, ...],
+        cross_source_links: tuple[CrossSourceRelationshipCandidate, ...],
+    ) -> RelationshipDiscoveryResult:
+        """Atomically store source candidates and model-proposed links to prior sources."""
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        if not isinstance(source, RelationshipSource):
+            raise TypeError("source must be a RelationshipSource")
+        if not isinstance(candidates, tuple) or not all(
+            isinstance(item, RelationshipCandidate) for item in candidates
+        ):
+            raise TypeError("candidates must be a tuple of RelationshipCandidate values")
+        if len(candidates) > MAX_ASSERTIONS_PER_SOURCE:
+            raise ValueError(f"candidates may not exceed {MAX_ASSERTIONS_PER_SOURCE} per source")
+        if (
+            not isinstance(assertion_ids, tuple)
+            or len(assertion_ids) != len(candidates)
+            or not all(isinstance(item, UUID) for item in assertion_ids)
+            or len(set(assertion_ids)) != len(assertion_ids)
+        ):
+            raise ValueError("assertion_ids must be unique UUIDs matching the candidate count")
+        if not isinstance(comparison_pool, tuple) or not all(
+            isinstance(item, RelationshipAssertion) for item in comparison_pool
+        ):
+            raise TypeError("comparison_pool must be a tuple of RelationshipAssertion values")
+        if len(comparison_pool) > MAX_CROSS_SOURCE_POOL:
+            raise ValueError(f"comparison_pool may not exceed {MAX_CROSS_SOURCE_POOL}")
+        if any(
+            (item.tenant_id, item.owner_principal_id) != (context.tenant_id, context.principal_id)
+            for item in comparison_pool
+        ):
+            raise ValueError("comparison pool must have the current owner and tenant scope")
+        if any(
+            (item.source.source_system, item.source.source_id)
+            == (source.source_system, source.source_id)
+            for item in comparison_pool
+        ):
+            raise ValueError("comparison pool must exclude the current source")
+        if not isinstance(cross_source_links, tuple) or not all(
+            isinstance(item, CrossSourceRelationshipCandidate) for item in cross_source_links
+        ):
+            raise TypeError("cross_source_links must be a tuple of cross-source candidates")
+        if len(cross_source_links) > 50:
+            raise ValueError("cross_source_links may not exceed 50 per source")
+        prior_by_id = {item.assertion_id: item for item in comparison_pool}
+        if any(
+            item.left_assertion_id not in set(assertion_ids)
+            or item.right_assertion_id not in prior_by_id
+            for item in cross_source_links
+        ):
+            raise ValueError("each cross-source link must reference this discovery and its pool")
 
         discovery_id = UUID(generate_id())
         async with self._database.authorized_transaction(context) as session:
@@ -65,8 +189,7 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
                 )
                 .returning(relationship_discoveries.c.discovered_at)
             )
-            discovered_at = discovery_result.scalar_one()
-            assertion_ids = tuple(UUID(generate_id()) for _ in candidates)
+            discovery_time = discovery_result.scalar_one()
             if candidates:
                 values = [
                     {
@@ -85,18 +208,19 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
                     }
                     for assertion_id, candidate in zip(assertion_ids, candidates, strict=True)
                 ]
-                result = await session.execute(
+                assertion_result = await session.execute(
                     insert(relationship_assertions)
                     .values(values)
                     .returning(
-                        relationship_assertions.c.id,
-                        relationship_assertions.c.discovered_at,
+                        relationship_assertions.c.id, relationship_assertions.c.discovered_at
                     )
                 )
-                recorded_at = {row["id"]: row["discovered_at"] for row in result.mappings().all()}
+                assertion_times = {
+                    row["id"]: row["discovered_at"] for row in assertion_result.mappings().all()
+                }
             else:
-                recorded_at = {}
-            assertions = tuple(
+                assertion_times = {}
+            new_assertions = tuple(
                 RelationshipAssertion(
                     assertion_id=assertion_id,
                     discovery_id=discovery_id,
@@ -104,11 +228,55 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
                     owner_principal_id=context.principal_id,
                     source=source,
                     candidate=candidate,
-                    discovered_at=recorded_at[assertion_id],
+                    discovered_at=assertion_times[assertion_id],
                 )
                 for assertion_id, candidate in zip(assertion_ids, candidates, strict=True)
             )
-        return RelationshipDiscoveryResult(discovery_id, source, discovered_at, assertions)
+            assertions_by_id = {
+                item.assertion_id: item for item in (*comparison_pool, *new_assertions)
+            }
+            if cross_source_links:
+                link_ids = tuple(UUID(generate_id()) for _ in cross_source_links)
+                link_result = await session.execute(
+                    insert(relationship_cross_source_links)
+                    .values([
+                        {
+                            "id": link_id,
+                            "tenant_id": context.tenant_id,
+                            "owner_principal_id": context.principal_id,
+                            "left_assertion_id": link.left_assertion_id,
+                            "right_assertion_id": link.right_assertion_id,
+                            "relationship": link.relationship,
+                            "model_confidence": link.model_confidence,
+                        }
+                        for link_id, link in zip(link_ids, cross_source_links, strict=True)
+                    ])
+                    .returning(
+                        relationship_cross_source_links.c.id,
+                        relationship_cross_source_links.c.discovered_at,
+                    )
+                )
+                link_times = {
+                    row["id"]: row["discovered_at"] for row in link_result.mappings().all()
+                }
+                persisted_links = tuple(
+                    CrossSourceRelationshipLink(
+                        link_id=link_id,
+                        tenant_id=context.tenant_id,
+                        owner_principal_id=context.principal_id,
+                        left=assertions_by_id[link.left_assertion_id],
+                        right=assertions_by_id[link.right_assertion_id],
+                        relationship=link.relationship,
+                        model_confidence=link.model_confidence,
+                        discovered_at=link_times[link_id],
+                    )
+                    for link_id, link in zip(link_ids, cross_source_links, strict=True)
+                )
+            else:
+                persisted_links = ()
+        return RelationshipDiscoveryResult(
+            discovery_id, source, discovery_time, new_assertions, persisted_links
+        )
 
     async def find_related(
         self,
@@ -171,6 +339,110 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
             result = await session.execute(statement)
             rows = result.mappings().all()
         return RelationshipAssertionPage(tuple(self._to_assertion(row) for row in rows))
+
+    async def find_cross_source_links(
+        self,
+        context: SecurityContext,
+        assertion_ids: tuple[UUID, ...],
+        *,
+        limit: int = DEFAULT_CROSS_SOURCE_LINKS,
+    ) -> CrossSourceRelationshipLinkPage:
+        """Return one-hop candidate links adjacent to supplied scoped assertions."""
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        if not isinstance(assertion_ids, tuple) or not all(
+            isinstance(item, UUID) for item in assertion_ids
+        ):
+            raise TypeError("assertion_ids must be a tuple of UUID values")
+        if len(assertion_ids) > MAX_ASSERTIONS_PER_SOURCE:
+            raise ValueError(f"assertion_ids may not exceed {MAX_ASSERTIONS_PER_SOURCE}")
+        if isinstance(limit, bool) or not isinstance(limit, int):
+            raise TypeError("limit must be an integer")
+        if not 1 <= limit <= MAX_RELATED_ASSERTIONS:
+            raise ValueError(f"limit must be between 1 and {MAX_RELATED_ASSERTIONS}")
+        normalized_ids = tuple(dict.fromkeys(assertion_ids))
+        if not normalized_ids:
+            return CrossSourceRelationshipLinkPage(())
+        link_statement = (
+            select(
+                relationship_cross_source_links.c.id,
+                relationship_cross_source_links.c.left_assertion_id,
+                relationship_cross_source_links.c.right_assertion_id,
+                relationship_cross_source_links.c.tenant_id,
+                relationship_cross_source_links.c.owner_principal_id,
+                relationship_cross_source_links.c.relationship,
+                relationship_cross_source_links.c.model_confidence,
+                relationship_cross_source_links.c.discovered_at,
+            )
+            .where(
+                relationship_cross_source_links.c.tenant_id == context.tenant_id,
+                relationship_cross_source_links.c.owner_principal_id == context.principal_id,
+                or_(
+                    relationship_cross_source_links.c.left_assertion_id.in_(normalized_ids),
+                    relationship_cross_source_links.c.right_assertion_id.in_(normalized_ids),
+                ),
+            )
+            .order_by(
+                relationship_cross_source_links.c.discovered_at.desc(),
+                relationship_cross_source_links.c.id.desc(),
+            )
+            .limit(limit)
+        )
+        assertion_ids_needed: set[UUID] = set()
+        async with self._database.authorized_transaction(context) as session:
+            link_result = await session.execute(link_statement)
+            link_rows = link_result.mappings().all()
+            for row in link_rows:
+                assertion_ids_needed.add(row["left_assertion_id"])
+                assertion_ids_needed.add(row["right_assertion_id"])
+            if assertion_ids_needed:
+                assertion_statement = (
+                    select(
+                        relationship_assertions.c.id,
+                        relationship_assertions.c.discovery_id,
+                        relationship_assertions.c.tenant_id,
+                        relationship_assertions.c.owner_principal_id,
+                        relationship_assertions.c.subject,
+                        relationship_assertions.c.predicate,
+                        relationship_assertions.c.object,
+                        relationship_assertions.c.evidence,
+                        relationship_assertions.c.model_confidence,
+                        relationship_assertions.c.temporal_context,
+                        relationship_assertions.c.discovered_at,
+                        relationship_discoveries.c.source_system,
+                        relationship_discoveries.c.source_id,
+                        relationship_discoveries.c.source_locator,
+                    )
+                    .join(
+                        relationship_discoveries,
+                        relationship_discoveries.c.id == relationship_assertions.c.discovery_id,
+                    )
+                    .where(
+                        relationship_assertions.c.tenant_id == context.tenant_id,
+                        relationship_assertions.c.owner_principal_id == context.principal_id,
+                        relationship_assertions.c.id.in_(assertion_ids_needed),
+                    )
+                )
+                assertion_result = await session.execute(assertion_statement)
+                assertion_rows = {
+                    row["id"]: self._to_assertion(row) for row in assertion_result.mappings().all()
+                }
+            else:
+                assertion_rows = {}
+        links = tuple(
+            CrossSourceRelationshipLink(
+                link_id=row["id"],
+                tenant_id=row["tenant_id"],
+                owner_principal_id=row["owner_principal_id"],
+                left=assertion_rows[row["left_assertion_id"]],
+                right=assertion_rows[row["right_assertion_id"]],
+                relationship=row["relationship"],
+                model_confidence=row["model_confidence"],
+                discovered_at=row["discovered_at"],
+            )
+            for row in link_rows
+        )
+        return CrossSourceRelationshipLinkPage(links)
 
     @staticmethod
     def _to_assertion(row: RowMapping) -> RelationshipAssertion:

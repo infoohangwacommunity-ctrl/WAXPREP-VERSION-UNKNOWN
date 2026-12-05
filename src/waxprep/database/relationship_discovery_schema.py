@@ -1,4 +1,4 @@
-"""PostgreSQL schema for tenant-scoped sourced relationship candidates."""
+"""PostgreSQL schema for tenant-scoped sourced relationship candidates and links."""
 
 from __future__ import annotations
 
@@ -69,6 +69,9 @@ relationship_assertions = Table(
         "model_confidence >= 0 AND model_confidence <= 1",
         name="model_confidence_unit_interval",
     ),
+    UniqueConstraint(
+        "id", "tenant_id", "owner_principal_id", name="uq_relationship_assertions_scope"
+    ),
     ForeignKeyConstraint(
         ["discovery_id", "tenant_id", "owner_principal_id"],
         [
@@ -99,4 +102,65 @@ Index(
     relationship_discoveries.c.owner_principal_id,
     relationship_discoveries.c.source_system,
     relationship_discoveries.c.source_id,
+)
+
+relationship_cross_source_links = Table(
+    "relationship_cross_source_links",
+    metadata,
+    Column("id", Uuid(as_uuid=True), primary_key=True),
+    Column("tenant_id", Uuid(as_uuid=True), nullable=False),
+    Column("owner_principal_id", Uuid(as_uuid=True), nullable=False),
+    Column("left_assertion_id", Uuid(as_uuid=True), nullable=False),
+    Column("right_assertion_id", Uuid(as_uuid=True), nullable=False),
+    Column("relationship", Text, nullable=False),
+    Column("model_confidence", Float, nullable=False),
+    Column("discovered_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    CheckConstraint("left_assertion_id <> right_assertion_id", name="distinct_assertions"),
+    CheckConstraint("length(btrim(relationship)) > 0", name="relationship_nonempty"),
+    CheckConstraint(
+        "model_confidence >= 0 AND model_confidence <= 1",
+        name="model_confidence_unit_interval",
+    ),
+    ForeignKeyConstraint(
+        ["left_assertion_id", "tenant_id", "owner_principal_id"],
+        [
+            f"{APPLICATION_SCHEMA}.relationship_assertions.id",
+            f"{APPLICATION_SCHEMA}.relationship_assertions.tenant_id",
+            f"{APPLICATION_SCHEMA}.relationship_assertions.owner_principal_id",
+        ],
+        name="fk_relationship_cross_source_links_left_assertion_scope",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["right_assertion_id", "tenant_id", "owner_principal_id"],
+        [
+            f"{APPLICATION_SCHEMA}.relationship_assertions.id",
+            f"{APPLICATION_SCHEMA}.relationship_assertions.tenant_id",
+            f"{APPLICATION_SCHEMA}.relationship_assertions.owner_principal_id",
+        ],
+        name="fk_relationship_cross_source_links_right_assertion_scope",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["tenant_id", "owner_principal_id"],
+        [
+            f"{APPLICATION_SCHEMA}.tenant_memberships.tenant_id",
+            f"{APPLICATION_SCHEMA}.tenant_memberships.principal_id",
+        ],
+        name="fk_relationship_cross_source_links_tenant_owner_membership",
+        ondelete="RESTRICT",
+    ),
+    schema=APPLICATION_SCHEMA,
+)
+Index(
+    "ix_relationship_cross_source_links_owner_left",
+    relationship_cross_source_links.c.tenant_id,
+    relationship_cross_source_links.c.owner_principal_id,
+    relationship_cross_source_links.c.left_assertion_id,
+)
+Index(
+    "ix_relationship_cross_source_links_owner_right",
+    relationship_cross_source_links.c.tenant_id,
+    relationship_cross_source_links.c.owner_principal_id,
+    relationship_cross_source_links.c.right_assertion_id,
 )

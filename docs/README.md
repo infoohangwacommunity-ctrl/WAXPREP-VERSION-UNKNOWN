@@ -52,7 +52,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md) | Stage 26 data inventory, authorization scope, PostgreSQL/RLS boundaries and privacy engineering | Authoritative |
 | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) | Stage 28 lifecycle terminology, decision authority and future integration boundaries; no lifecycle policy or mechanism | Authoritative |
 | [`docs/CONVERSATION_HISTORY.md`](CONVERSATION_HISTORY.md) | Stage 33 private original-text history, per-conversation ordering, durable append and bounded exact retrieval; no authentication or delivery integration | Authoritative |
-| [`docs/RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md) | Stage 33B cross-domain candidate extraction, source evidence, tenant scope, five-project research and boundaries from Stages 34–38 | Authoritative |
+| [`docs/RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md) | Stage 33B model-derived candidates and meaning-based cross-source links, evidence, tenant scope, five-project research and stage boundaries | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |
@@ -74,13 +74,11 @@ Stages 21–28: PostgreSQL connection and migrations, provider-neutral data acce
 transaction behavior, identity, security, object metadata and data-lifecycle
 architecture. Those foundations by themselves did not implement product history.
 Stage 33 now adds a narrow private conversation-history schema and persistence
-adapter; no authenticated producer or production records exist. Stage 33B adds
-model-assisted, evidence-linked relationship candidates and exact-mention lookup;
-no production source producer or model caller is wired. **Phase 4 (Intelligence Infrastructure) has begun with completed Stage 29**,
+adapter; no authenticated producer or production records exist. Stage 33B adds model-assisted, evidence-linked relationship candidates and, in its authorized follow-up, model-mediated meaning-based cross-source links; exact-mention lookup is separate, and no production source producer or model caller is wired. **Phase 4 (Intelligence Infrastructure) has begun with completed Stage 29**,
 which establishes a typed, provider-neutral, local text model-interaction
 boundary. The default adapter is still a deterministic fake. Stage 31 adds an
 opt-in gateway adapter, but there is no production caller, configured service,
-or demonstrated live inference. Stage 33 adds private conversation-history persistence and bounded exact retrieval, but no authenticated producer or production records. Stage 33B adds model-assisted, source-linked relationship candidates; no source producer or model caller is wired. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md), [Stage 31 implementation report](STAGE_31_IMPLEMENTATION_REPORT.md), and [Stage 33 implementation report](STAGE_33_IMPLEMENTATION_REPORT.md) for scope and limits. **Phases 1–10** are the separate behavioral-assurance and CI
+or demonstrated live inference. Stage 33 adds private conversation-history persistence and bounded exact retrieval, but no authenticated producer or production records. Stage 33B adds model-assisted, source-linked relationship candidates and meaning-based cross-source link candidates; no production source producer or model caller is wired. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md), [Stage 31 implementation report](STAGE_31_IMPLEMENTATION_REPORT.md), and [Stage 33 implementation report](STAGE_33_IMPLEMENTATION_REPORT.md) for scope and limits. **Phases 1–10** are the separate behavioral-assurance and CI
 programme: they add verification techniques and acceptance evidence, and are
 not construction stages. Phase plans and designs are indexed below as historical
 records, while `tests/README.md` and the CI policy documents describe what
@@ -115,6 +113,7 @@ currently runs.
 | [`STAGE_31_IMPLEMENTATION_REPORT.md`](STAGE_31_IMPLEMENTATION_REPORT.md) | Stage 31 optional provider-neutral gateway adapter scope, verification, configuration, and remaining deployment/privacy gates | Review |
 | [`STAGE_33_IMPLEMENTATION_REPORT.md`](STAGE_33_IMPLEMENTATION_REPORT.md) | Stage 33 private conversation-history persistence implementation, verification and explicit limits | Review |
 | [`STAGE_33B_IMPLEMENTATION_REPORT.md`](STAGE_33B_IMPLEMENTATION_REPORT.md) | Stage 33B relationship-candidate discovery scope, five-project research integration, verification and explicit limits | Review |
+| [`STAGE_33B_SEMANTIC_LINKS_REPORT.md`](STAGE_33B_SEMANTIC_LINKS_REPORT.md) | User-authorized model-mediated meaning links across source-backed assertions, bounded scope, tests and outstanding gates | Review |
 | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |
