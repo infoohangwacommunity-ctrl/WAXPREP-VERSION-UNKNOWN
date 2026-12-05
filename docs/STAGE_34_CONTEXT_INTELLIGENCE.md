@@ -32,17 +32,19 @@ The current maximums are intentionally finite safety bounds in `waxprep.context.
 
 ## 3. Registered read capabilities
 
-Composition currently registers these five read-only capabilities when a real `PostgresDatabase` and generic text generator are selected:
+Composition currently registers seven read-only capabilities when a real `PostgresDatabase` and generic text generator are selected. It also exposes the separate `NotebookCurator` mutation boundary outside the planner capability set:
 
 | Capability | Current behavior | Limits and semantics |
 |---|---|---|
 | `conversation.list_metadata` | Lists bounded owner-private conversation metadata, no message bodies | Keyset pagination. Its opaque cursor must have been returned by earlier evidence. |
 | `conversation.resolve_record` | Resolves one conversation record ID to its original text | The ID must occur in authorized prior evidence, including an applicable Stage 33B source reference. Unknown/out-of-scope IDs return no source evidence. |
 | `conversation.read_recent` | Reads a bounded chronological page from a known conversation | Conversation ID must be supplied by the trusted request or discovered earlier; older-page cursor must be returned by an earlier page. Existing repository limit: 100 records. |
-| `relationship_discovery.find_relevant` | Stage 33B model-mediated relevance selection over a bounded recent candidate pool | No keyword/exact-mention matching or embeddings in this CI path. The current candidate window is at most 20 recent assertions, so absence means “not selected from this window,” not “no relevant assertion exists.” |
+| `relationship_discovery.find_relevant` | Stage 33B model-mediated relevance over one owner-scoped keyset page | The 20 limit is a page size, not the total candidate universe. Older pages are available through a source-evidence cursor; a bounded CI slice that has not exhausted it returns partial/continuable state. No keyword/exact-mention matching or embeddings are used. |
+| `student_notebook.list_entries` | Reads one page of current active open-vocabulary Notebook entries with kind and provenance | The overview is read before planning; page cursor must have come from earlier Notebook evidence. |
+| `student_notebook.read_entry` | Resolves one stable Notebook entry ID | ID must be listed by the current overview or an earlier authorized Notebook entry result. |
 | `relationship_discovery.find_cross_source_links` | Reads bounded one-hop Stage 33B candidate links | Assertion IDs must be obtained from earlier evidence in this investigation; link remains unverified. |
 
-Stage 33B retains its original `find_related` exact-mention API for its existing source-owned use cases; CI does **not** register or call that exact-match tool. Stage 33B's new `find_relevant` service method asks the injected text generator to select assertion IDs by meaning from a bounded recent candidate set, validates every ID against that exact set, and returns original source-backed candidate values. This is not exhaustive semantic search, a learned ranking service, embeddings, or a general search index. The result is explicitly limited by the recent candidate window and may miss relevant older assertions.
+Stage 33B retains its original `find_related` exact-mention API for literal source-owned use cases; CI does **not** register it. `find_relevant` model-selects IDs from one bounded owner-scoped page and returns a keyset cursor to the next page. The page size is at most 20; it is not the total history limit. The cursor is treated as untrusted input and accepted only if the same investigation evidence returned it. CI can resume a bounded slice using `InvestigationContinuation`, which binds the task and trusted principal/tenant and rechecks source authorization on every call. It is not a durable checkpoint or job queue. This adds no embeddings, general search index, keyword rule or guarantee that model relevance is exhaustive.
 
 The relationship-link read is a separate subsequent operation. Its IDs must come from earlier in-scope candidate evidence. Both endpoints are retained, and relationship descriptions remain candidate suggestions.
 
@@ -92,7 +94,7 @@ This borrows the provenance distinctions between entities, activities and agents
 - **Stage 28:** Lifecycle architecture only. CI relevance/omission decisions do not create retention, correction, supersession, deletion, erasure, archival or recovery actions.
 - **Stage 32:** Deferred. CI enforces investigation row/byte/time/call limits but does not claim token budgeting. A real Stage 32 budget and model-route context/token contract are still required before a complete Teacher context flow can claim budget correctness.
 - **Stage 33/33B:** Storage/domain operations are implemented, but no authenticated producer populates production conversation or relationship records. This work adds read adapters and bounded model-mediated relevance; it does not add an external conversation channel, durable producer/retry workflow, or student endpoint. Empty storage remains a real no-evidence state.
-- **Stage 35:** Notebook remains outside this subsystem.
+- **Stage 35:** CI reads the Notebook overview before planning and can read active entries through scoped read-only capabilities. The separate typed `NotebookCurator` performs source-verified mutations; the Stage 34 planner never receives write capability. See [`STAGE_35_STUDENT_NOTEBOOK.md`](STAGE_35_STUDENT_NOTEBOOK.md) for implemented limits and outstanding requirements.
 - **Stage 36:** No canonical fact adjudication or knowledge authority is added.
 - **Stage 37:** No general or exhaustive cross-source retrieval/indexing system is added.
 - **Stage 38:** No embeddings, vector store, or embedding-based semantic search is added.

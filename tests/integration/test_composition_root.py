@@ -65,6 +65,8 @@ class TestCompositionRoot:
         assert {item.name for item in service.capabilities} == {
             "conversation.list_metadata",
             "conversation.resolve_record",
+            "student_notebook.list_entries",
+            "student_notebook.read_entry",
             "conversation.read_recent",
             "relationship_discovery.find_relevant",
             "relationship_discovery.find_cross_source_links",

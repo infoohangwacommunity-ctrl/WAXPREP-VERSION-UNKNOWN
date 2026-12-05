@@ -16,6 +16,7 @@ from waxprep.config import Settings
 from waxprep.context.intelligence import InvestigationController
 from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
+from waxprep.notebook import NotebookCurator
 from waxprep.registries.channel import ChannelAdapter, ChannelRegistry
 from waxprep.registries.model import ModelAdapter, ModelRegistry
 from waxprep.registries.tool import Tool, ToolRegistry
@@ -64,6 +65,7 @@ class ApplicationDependencies:
     adapters: AdapterSelection
     database: DatabaseRuntime | None
     context_intelligence: InvestigationController | None
+    notebook_curator: NotebookCurator | None
     lifecycle: ApplicationLifecycle
     supervisor: BackgroundTaskSupervisor
     background: BackgroundRuntime

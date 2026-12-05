@@ -6,6 +6,7 @@ context evidence. They neither write source data nor establish authentication.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
@@ -26,6 +27,10 @@ from waxprep.conversation_history import (
     DEFAULT_HISTORY_PAGE_SIZE,
     MAX_HISTORY_PAGE_SIZE,
     ConversationHistoryRepository,
+)
+from waxprep.notebook import (
+    NotebookEntry,
+    NotebookRepository,
 )
 from waxprep.relationship_discovery import (
     DEFAULT_CROSS_SOURCE_LINKS,
@@ -57,9 +62,21 @@ class ConversationRecordResolutionArguments(_Arguments):
     record_id: UUID
 
 
+class NotebookEntryPageArguments(_Arguments):
+    page_size: int = Field(default=20, ge=1, le=100)
+    before_updated_at: datetime | None = None
+    before_entry_id: UUID | None = None
+
+
+class NotebookEntryReadArguments(_Arguments):
+    entry_id: UUID
+
+
 class RelevantAssertionsArguments(_Arguments):
     objective: str = Field(min_length=1, max_length=12_000)
-    limit: int = Field(default=10, ge=1, le=20)
+    limit: int = Field(default=20, ge=1, le=20)
+    before_discovered_at: datetime | None = None
+    before_assertion_id: UUID | None = None
 
 
 class CrossSourceLinksArguments(_Arguments):
@@ -75,7 +92,9 @@ class RelationshipDiscoveryReader(Protocol):
         context: SecurityContext,
         objective: str,
         *,
-        limit: int = 10,
+        limit: int = 20,
+        before_discovered_at: datetime | None = None,
+        before_assertion_id: UUID | None = None,
     ) -> RelationshipAssertionPage: ...
 
     async def find_cross_source_links(
@@ -124,12 +143,20 @@ class ConversationDiscoveryCapability:
     ) -> None:
         if not isinstance(arguments, ConversationDiscoveryArguments):
             raise PlanRejectedError("conversation-discovery arguments are invalid")
+        if (arguments.before_created_at is None) != (arguments.before_conversation_id is None):
+            raise PlanRejectedError("conversation cursor is incomplete")
+        if arguments.before_conversation_id is None:
+            if any("next_before_created_at" in item.metadata for item in evidence):
+                raise PlanRejectedError("conversation continuation cursor is required")
+            del request
+            return
         if arguments.before_conversation_id is not None:
-            if arguments.before_created_at is None:
+            before_created_at = arguments.before_created_at
+            if before_created_at is None:
                 raise PlanRejectedError("conversation cursor is incomplete")
             valid_cursor = any(
                 item.metadata.get("next_before_created_at")
-                == arguments.before_created_at.isoformat()
+                == before_created_at.isoformat()
                 and item.metadata.get("next_before_conversation_id")
                 == str(arguments.before_conversation_id)
                 for item in evidence
@@ -185,7 +212,14 @@ class ConversationDiscoveryCapability:
                 )
             )
             notes = ("Older conversation metadata is available through the returned cursor.",)
-        return ToolResult(evidence=tuple(evidence_list), notes=notes)
+        cursor_ids = tuple(
+            item.evidence_id
+            for item in evidence_list
+            if item.evidence_id.startswith("conversation-cursor:")
+        )
+        return ToolResult(
+            evidence=tuple(evidence_list), notes=notes, continuation_evidence_ids=cursor_ids
+        )
 
 
 class ConversationRecordResolutionCapability:
@@ -254,6 +288,166 @@ class ConversationRecordResolutionCapability:
         )
 
 
+class NotebookEntriesCapability:
+    """Read dynamic Notebook notes through a paged, owner-authorized domain port."""
+
+    name = "student_notebook.list_entries"
+    argument_model = NotebookEntryPageArguments
+    descriptor = _capability_descriptor(
+        name,
+        "Read one page of active open-vocabulary Notebook entries, including their "
+        "kind and source provenance. Page continuation is available until exhausted.",
+        argument_model,
+    )
+
+    def __init__(self, repository: NotebookRepository) -> None:
+        self._repository = repository
+
+    def validate_context(
+        self,
+        arguments: BaseModel,
+        request: InvestigationRequest,
+        evidence: tuple[Evidence, ...],
+    ) -> None:
+        if not isinstance(arguments, NotebookEntryPageArguments):
+            raise PlanRejectedError("Notebook page arguments are invalid")
+        if (arguments.before_updated_at is None) != (arguments.before_entry_id is None):
+            raise PlanRejectedError("Notebook page cursor is incomplete")
+        if arguments.before_updated_at is None:
+            if any("next_before_updated_at" in item.metadata for item in evidence):
+                raise PlanRejectedError("Notebook continuation cursor is required")
+            return
+        valid = any(
+            item.metadata.get("next_before_updated_at") == arguments.before_updated_at.isoformat()
+            and item.metadata.get("next_before_entry_id") == str(arguments.before_entry_id)
+            for item in evidence
+            if "next_before_updated_at" in item.metadata
+        )
+        if not valid:
+            raise PlanRejectedError("Notebook page cursor was not returned by earlier evidence")
+        del request
+
+    async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
+        if not isinstance(arguments, NotebookEntryPageArguments):
+            raise TypeError("arguments must be NotebookEntryPageArguments")
+        page = await self._repository.list_active_entries(
+            context,
+            page_size=arguments.page_size,
+            before_updated_at=arguments.before_updated_at,
+            before_entry_id=arguments.before_entry_id,
+        )
+        evidence = [self._entry_evidence(item) for item in page.entries]
+        notes: tuple[str, ...] = ()
+        if page.next_before_entry_id is not None and page.next_before_updated_at is not None:
+            evidence.append(
+                Evidence(
+                    evidence_id=f"student-notebook-cursor:{page.next_before_entry_id}",
+                    source_system="student_notebook",
+                    source_id=str(page.next_before_entry_id),
+                    source_locator="entries:older-page",
+                    kind=EvidenceKind.METADATA,
+                    content="Continuation cursor; older active Notebook entries remain unexamined.",
+                    retrieved_at=_now(),
+                    metadata={
+                        "next_before_updated_at": page.next_before_updated_at.isoformat(),
+                        "next_before_entry_id": str(page.next_before_entry_id),
+                    },
+                )
+            )
+            notes = ("Older active Notebook entries remain available through this cursor.",)
+        cursor_ids = tuple(
+            item.evidence_id
+            for item in evidence
+            if item.evidence_id.startswith("student-notebook-cursor:")
+        )
+        return ToolResult(
+            evidence=tuple(evidence), notes=notes, continuation_evidence_ids=cursor_ids
+        )
+
+    @staticmethod
+    def _entry_evidence(entry: NotebookEntry) -> Evidence:
+        revision = entry.revision
+        references = [
+            {
+                "source_system": item.source_system,
+                "source_id": item.source_id,
+                "locator": item.locator,
+                "source_recorded_at": item.source_recorded_at.isoformat()
+                if item.source_recorded_at
+                else None,
+            }
+            for item in revision.source_references
+        ]
+        return Evidence(
+            evidence_id=f"student-notebook-entry:{entry.entry_id}:v{revision.revision_number}",
+            source_system="student_notebook",
+            source_id=str(entry.entry_id),
+            source_locator=f"revision:{revision.revision_number}",
+            kind=EvidenceKind.NOTEBOOK_ENTRY,
+            content=revision.content,
+            recorded_at=revision.created_at.isoformat(),
+            retrieved_at=_now(),
+            metadata={
+                "title": revision.title,
+                "entry_kind": revision.kind.value,
+                "entry_status": entry.status.value,
+                "entry_version": str(entry.version),
+                "source_references": json.dumps(
+                    references, ensure_ascii=False, separators=(",", ":")
+                ),
+            },
+        )
+
+
+class NotebookEntryReadCapability:
+    """Resolve a stable entry ID only after the first Notebook overview/evidence."""
+
+    name = "student_notebook.read_entry"
+    argument_model = NotebookEntryReadArguments
+    descriptor = _capability_descriptor(
+        name,
+        "Read one active Notebook entry by an ID already referenced in the current "
+        "Notebook overview or earlier authorized Notebook evidence.",
+        argument_model,
+    )
+
+    def __init__(self, repository: NotebookRepository) -> None:
+        self._repository = repository
+
+    def validate_context(
+        self,
+        arguments: BaseModel,
+        request: InvestigationRequest,
+        evidence: tuple[Evidence, ...],
+    ) -> None:
+        if not isinstance(arguments, NotebookEntryReadArguments):
+            raise PlanRejectedError("Notebook entry arguments are invalid")
+        target = str(arguments.entry_id)
+        referenced = any(
+            target in item.metadata.get("entry_ids", "").split(",")
+            for item in evidence
+            if item.kind is EvidenceKind.NOTEBOOK_OVERVIEW
+        ) or any(
+            item.source_system == "student_notebook"
+            and item.source_id == target
+            and item.kind is EvidenceKind.NOTEBOOK_ENTRY
+            for item in evidence
+        )
+        if not referenced:
+            raise PlanRejectedError("Notebook entry ID was not referenced by current evidence")
+        del request
+
+    async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
+        if not isinstance(arguments, NotebookEntryReadArguments):
+            raise TypeError("arguments must be NotebookEntryReadArguments")
+        entry = await self._repository.get_entry(context, arguments.entry_id)
+        if entry is None:
+            return ToolResult(
+                evidence=(), notes=("Notebook entry is no longer active or available in scope.",)
+            )
+        return ToolResult(evidence=(NotebookEntriesCapability._entry_evidence(entry),))
+
+
 class RecentConversationCapability:
     """Read a bounded chronological page from an explicitly known conversation."""
 
@@ -289,7 +483,14 @@ class RecentConversationCapability:
             raise PlanRejectedError(
                 "conversation ID was not supplied or discovered in this request"
             )
-        if arguments.before_order is not None:
+        if arguments.before_order is None:
+            if any(
+                item.metadata.get("conversation_id") == str(arguments.conversation_id)
+                and "next_before_order" in item.metadata
+                for item in evidence
+            ):
+                raise PlanRejectedError("conversation history continuation cursor is required")
+        else:
             if not any(
                 item.metadata.get("next_before_order") == str(arguments.before_order)
                 and item.metadata.get("conversation_id") == str(arguments.conversation_id)
@@ -343,7 +544,14 @@ class RecentConversationCapability:
                 )
             )
             notes = ("Older conversation records are available through the returned cursor.",)
-        return ToolResult(evidence=tuple(evidence), notes=notes)
+        cursor_ids = tuple(
+            item.evidence_id
+            for item in evidence
+            if item.evidence_id.startswith("conversation-history-cursor:")
+        )
+        return ToolResult(
+            evidence=tuple(evidence), notes=notes, continuation_evidence_ids=cursor_ids
+        )
 
 
 class RelevantAssertionsCapability:
@@ -353,8 +561,8 @@ class RelevantAssertionsCapability:
     argument_model = RelevantAssertionsArguments
     descriptor = _capability_descriptor(
         name,
-        "Select relevant Stage 33B candidate assertions by comparing the current "
-        "objective with a bounded recent candidate window using model-mediated meaning. "
+        "Select relevant Stage 33B assertions from one owner-scoped keyset page using "
+        "model-mediated meaning; return a validated cursor when older pages remain. "
         "No keyword matching, embeddings, or truth adjudication is performed.",
         argument_model,
     )
@@ -368,18 +576,70 @@ class RelevantAssertionsCapability:
         request: InvestigationRequest,
         evidence: tuple[Evidence, ...],
     ) -> None:
-        del arguments, request, evidence
+        if not isinstance(arguments, RelevantAssertionsArguments):
+            raise PlanRejectedError("relevance arguments are invalid")
+        if arguments.before_discovered_at is None:
+            if arguments.before_assertion_id is not None:
+                raise PlanRejectedError("relevance cursor is incomplete")
+            if any("next_before_discovered_at" in item.metadata for item in evidence):
+                raise PlanRejectedError("relevance continuation cursor is required")
+            return
+        if arguments.before_assertion_id is None:
+            raise PlanRejectedError("relevance cursor is incomplete")
+        valid = any(
+            item.metadata.get("next_before_discovered_at")
+            == arguments.before_discovered_at.isoformat()
+            and item.metadata.get("next_before_assertion_id") == str(arguments.before_assertion_id)
+            for item in evidence
+            if "next_before_discovered_at" in item.metadata
+        )
+        if not valid:
+            raise PlanRejectedError("relevance cursor was not returned by earlier evidence")
+        del request
 
     async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
         if not isinstance(arguments, RelevantAssertionsArguments):
             raise TypeError("arguments must be RelevantAssertionsArguments")
-        page = await self._reader.find_relevant(
-            context,
-            arguments.objective,
-            limit=arguments.limit,
+        if arguments.before_discovered_at is None:
+            page = await self._reader.find_relevant(
+                context, arguments.objective, limit=arguments.limit
+            )
+        else:
+            page = await self._reader.find_relevant(
+                context,
+                arguments.objective,
+                limit=arguments.limit,
+                before_discovered_at=arguments.before_discovered_at,
+                before_assertion_id=arguments.before_assertion_id,
+            )
+        evidence = [self._assertion_evidence(item) for item in page.assertions]
+        notes: tuple[str, ...] = ()
+        if page.next_before_discovered_at is not None and page.next_before_assertion_id is not None:
+            evidence.append(
+                Evidence(
+                    evidence_id=f"relationship-relevance-cursor:{page.next_before_assertion_id}",
+                    source_system="relationship_discovery",
+                    source_id=str(page.next_before_assertion_id),
+                    source_locator="assertions:older-page",
+                    kind=EvidenceKind.METADATA,
+                    content="Continuation cursor; older assertions remain unexamined.",
+                    retrieved_at=_now(),
+                    metadata={
+                        "next_before_discovered_at": page.next_before_discovered_at.isoformat(),
+                        "next_before_assertion_id": str(page.next_before_assertion_id),
+                    },
+                )
+            )
+            notes = (
+                "Older Stage 33B assertion pages remain available; this relevance result is incomplete until continuation is exhausted.",
+            )
+        cursor_ids = tuple(
+            item.evidence_id
+            for item in evidence
+            if item.evidence_id.startswith("relationship-relevance-cursor:")
         )
         return ToolResult(
-            evidence=tuple(self._assertion_evidence(item) for item in page.assertions),
+            evidence=tuple(evidence), notes=notes, continuation_evidence_ids=cursor_ids
         )
 
     @staticmethod
@@ -494,6 +754,10 @@ __all__ = [
     "ConversationDiscoveryCapability",
     "ConversationRecordResolutionArguments",
     "ConversationRecordResolutionCapability",
+    "NotebookEntriesCapability",
+    "NotebookEntryPageArguments",
+    "NotebookEntryReadArguments",
+    "NotebookEntryReadCapability",
     "CrossSourceLinksArguments",
     "CrossSourceLinksCapability",
     "RecentConversationArguments",

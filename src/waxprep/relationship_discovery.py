@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID, uuid4
@@ -26,12 +26,14 @@ MAX_SOURCE_TEXT_CHARACTERS = 100_000
 MAX_ASSERTIONS_PER_SOURCE = 50
 MAX_RELATED_ASSERTIONS = 100
 DEFAULT_RELATED_ASSERTIONS = 25
-MAX_CROSS_SOURCE_POOL = 20
+MAX_CROSS_SOURCE_PAGE_SIZE = 20
+DEFAULT_CROSS_SOURCE_PAGE_SIZE = 20
 MAX_CROSS_SOURCE_INPUT_CHARACTERS = 100_000
 MAX_CROSS_SOURCE_LINKS = 50
 DEFAULT_CROSS_SOURCE_LINKS = 25
-MAX_RELEVANCE_CANDIDATES = 20
-DEFAULT_RELEVANCE_CANDIDATES = 10
+MAX_RELEVANCE_PAGE_SIZE = 20
+DEFAULT_RELEVANCE_PAGE_SIZE = 20
+DEFAULT_RELEVANCE_RESULTS = 10
 MAX_RELEVANCE_QUERY_CHARACTERS = 12_000
 MAX_RELEVANCE_INPUT_CHARACTERS = 100_000
 
@@ -205,6 +207,8 @@ class RelationshipDiscoveryResult:
     discovered_at: datetime
     assertions: tuple[RelationshipAssertion, ...]
     cross_source_links: tuple[CrossSourceRelationshipLink, ...] = ()
+    comparison_pages_examined: int = 0
+    comparison_exhausted: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.discovery_id, UUID):
@@ -231,15 +235,37 @@ class RelationshipDiscoveryResult:
 
 @dataclass(frozen=True, slots=True)
 class RelationshipAssertionPage:
-    """Bounded candidate assertions returned by an explicitly described read."""
+    """Owner-scoped assertion batch with an optional keyset continuation cursor."""
 
     assertions: tuple[RelationshipAssertion, ...]
+    next_before_discovered_at: datetime | None = None
+    next_before_assertion_id: UUID | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.assertions, tuple) or not all(
             isinstance(item, RelationshipAssertion) for item in self.assertions
         ):
             raise TypeError("assertions must be a tuple of RelationshipAssertion values")
+        if (self.next_before_discovered_at is None) != (self.next_before_assertion_id is None):
+            raise ValueError("assertion cursor fields must both be present or absent")
+        if self.next_before_discovered_at is not None and (
+            not isinstance(self.next_before_discovered_at, datetime)
+            or self.next_before_discovered_at.utcoffset() is None
+        ):
+            raise ValueError("next_before_discovered_at must be timezone-aware")
+        if self.next_before_assertion_id is not None and not isinstance(
+            self.next_before_assertion_id, UUID
+        ):
+            raise TypeError("next_before_assertion_id must be a UUID")
+        if self.next_before_assertion_id is not None:
+            if not self.assertions:
+                raise ValueError("a continuation cursor requires a non-empty page")
+            last = self.assertions[-1]
+            if (last.discovered_at, last.assertion_id) != (
+                self.next_before_discovered_at,
+                self.next_before_assertion_id,
+            ):
+                raise ValueError("continuation cursor must identify the page's last assertion")
 
 
 class RelationshipExtractor(Protocol):
@@ -273,14 +299,18 @@ class RelationshipDiscoveryRepository(Protocol):
         context: SecurityContext,
         exclude_source: RelationshipSource,
         *,
-        limit: int = MAX_CROSS_SOURCE_POOL,
+        limit: int = MAX_CROSS_SOURCE_PAGE_SIZE,
+        before_discovered_at: datetime | None = None,
+        before_assertion_id: UUID | None = None,
     ) -> RelationshipAssertionPage: ...
 
     async def find_recent_assertions(
         self,
         context: SecurityContext,
         *,
-        limit: int = MAX_RELEVANCE_CANDIDATES,
+        limit: int = MAX_RELEVANCE_PAGE_SIZE,
+        before_discovered_at: datetime | None = None,
+        before_assertion_id: UUID | None = None,
     ) -> RelationshipAssertionPage: ...
 
     async def save_discovery(
@@ -322,7 +352,7 @@ class _ExtractionPayload(BaseModel):
 class _RelevantAssertionIdsPayload(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    assertion_ids: tuple[UUID, ...] = Field(max_length=MAX_RELEVANCE_CANDIDATES)
+    assertion_ids: tuple[UUID, ...] = Field(max_length=MAX_RELEVANCE_PAGE_SIZE)
 
 
 class _CrossSourceLinkPayload(BaseModel):
@@ -467,8 +497,6 @@ async def _discover_cross_source_links(
                     "cross-source link right reference is not prior input"
                 )
             links.append(candidate)
-            if len(links) > MAX_CROSS_SOURCE_LINKS:
-                raise RelationshipExtractionError("cross-source model returned too many links")
     return tuple(links)
 
 
@@ -507,11 +535,6 @@ class RelationshipDiscoveryService:
         if not isinstance(source, RelationshipSource):
             raise TypeError("source must be a RelationshipSource")
         _require_text(source_text, "source_text", maximum=MAX_SOURCE_TEXT_CHARACTERS)
-        comparison_page = await self._repository.find_comparison_pool(
-            context, source, limit=MAX_CROSS_SOURCE_POOL
-        )
-        if not isinstance(comparison_page, RelationshipAssertionPage):
-            raise TypeError("repository must return RelationshipAssertionPage")
         request = ModelTextGenerationRequest(
             system_instructions=_EXTRACTION_INSTRUCTIONS,
             input_text=json.dumps({"source_text": source_text}, ensure_ascii=False),
@@ -552,12 +575,62 @@ class RelationshipDiscoveryService:
             candidates.append(candidate)
         candidate_tuple = tuple(candidates)
         assertion_ids = tuple(uuid4() for _ in candidate_tuple)
-        prior_assertions = comparison_page.assertions
-        links = await _discover_cross_source_links(
-            self._extractor, assertion_ids, candidate_tuple, prior_assertions, source
+        comparison_pool: list[RelationshipAssertion] = []
+        links: list[CrossSourceRelationshipCandidate] = []
+        before_discovered_at: datetime | None = None
+        before_assertion_id: UUID | None = None
+        seen_cursors: set[tuple[datetime, UUID]] = set()
+        comparison_pages = 0
+        while candidate_tuple:
+            if before_discovered_at is None:
+                comparison_page = await self._repository.find_comparison_pool(
+                    context, source, limit=MAX_CROSS_SOURCE_PAGE_SIZE
+                )
+            else:
+                comparison_page = await self._repository.find_comparison_pool(
+                    context,
+                    source,
+                    limit=MAX_CROSS_SOURCE_PAGE_SIZE,
+                    before_discovered_at=before_discovered_at,
+                    before_assertion_id=before_assertion_id,
+                )
+            if not isinstance(comparison_page, RelationshipAssertionPage):
+                raise TypeError("repository must return RelationshipAssertionPage")
+            comparison_pages += 1
+            if len(comparison_page.assertions) > MAX_CROSS_SOURCE_PAGE_SIZE:
+                raise RelationshipExtractionError("comparison page exceeded its limit")
+            comparison_pool.extend(comparison_page.assertions)
+            page_links = await _discover_cross_source_links(
+                self._extractor,
+                assertion_ids,
+                candidate_tuple,
+                comparison_page.assertions,
+                source,
+            )
+            links.extend(page_links)
+            next_time = comparison_page.next_before_discovered_at
+            next_id = comparison_page.next_before_assertion_id
+            if next_time is None or next_id is None:
+                break
+            cursor = (next_time, next_id)
+            if cursor in seen_cursors:
+                raise RelationshipExtractionError("comparison cursor repeated without progress")
+            if not comparison_page.assertions:
+                raise RelationshipExtractionError("comparison cursor advanced without page results")
+            seen_cursors.add(cursor)
+            before_discovered_at, before_assertion_id = cursor
+        result = await self._repository.save_discovery(
+            context,
+            source,
+            candidate_tuple,
+            assertion_ids,
+            tuple(comparison_pool),
+            tuple(links),
         )
-        return await self._repository.save_discovery(
-            context, source, candidate_tuple, assertion_ids, prior_assertions, links
+        return replace(
+            result,
+            comparison_pages_examined=comparison_pages,
+            comparison_exhausted=True,
         )
 
     async def find_related(
@@ -585,28 +658,46 @@ class RelationshipDiscoveryService:
         context: SecurityContext,
         objective: str,
         *,
-        limit: int = DEFAULT_RELEVANCE_CANDIDATES,
+        limit: int = DEFAULT_RELEVANCE_RESULTS,
+        before_discovered_at: datetime | None = None,
+        before_assertion_id: UUID | None = None,
     ) -> RelationshipAssertionPage:
-        """Select relevant assertions by model-mediated meaning over a bounded recent pool.
+        """Select one page of candidate assertions; callers can continue by cursor.
 
-        This operation performs no keyword matching or embeddings. The finite
-        candidate window is an explicit recall limit, and every returned item
-        remains an unverified derived assertion with its source reference.
+        The page size bounds one model request, not the total candidate universe.
+        A returned cursor means older owner-scoped candidates remain unexamined;
+        only a page without a cursor signals exhaustion of this ordered query.
         """
         if not isinstance(context, SecurityContext):
             raise TypeError("context must be a SecurityContext")
         _require_text(objective, "objective", maximum=MAX_RELEVANCE_QUERY_CHARACTERS)
         if isinstance(limit, bool) or not isinstance(limit, int):
             raise TypeError("limit must be an integer")
-        if not 1 <= limit <= MAX_RELEVANCE_CANDIDATES:
-            raise ValueError(f"limit must be between 1 and {MAX_RELEVANCE_CANDIDATES}")
-        pool = await self._repository.find_recent_assertions(
-            context, limit=MAX_RELEVANCE_CANDIDATES
-        )
+        if not 1 <= limit <= MAX_RELEVANCE_PAGE_SIZE:
+            raise ValueError(f"limit must be between 1 and {MAX_RELEVANCE_PAGE_SIZE}")
+        if (before_discovered_at is None) != (before_assertion_id is None):
+            raise ValueError("relevance cursor fields must both be set or absent")
+        if before_discovered_at is not None and before_discovered_at.utcoffset() is None:
+            raise ValueError("before_discovered_at must be timezone-aware")
+        if before_assertion_id is not None and not isinstance(before_assertion_id, UUID):
+            raise TypeError("before_assertion_id must be a UUID")
+        if before_discovered_at is None:
+            pool = await self._repository.find_recent_assertions(
+                context, limit=MAX_RELEVANCE_PAGE_SIZE
+            )
+        else:
+            pool = await self._repository.find_recent_assertions(
+                context,
+                limit=MAX_RELEVANCE_PAGE_SIZE,
+                before_discovered_at=before_discovered_at,
+                before_assertion_id=before_assertion_id,
+            )
         if not isinstance(pool, RelationshipAssertionPage):
             raise TypeError("repository must return RelationshipAssertionPage")
         if not pool.assertions:
-            return RelationshipAssertionPage(())
+            return RelationshipAssertionPage(
+                (), pool.next_before_discovered_at, pool.next_before_assertion_id
+            )
         candidates = [
             {
                 "assertion_id": str(item.assertion_id),
@@ -646,7 +737,9 @@ class RelationshipDiscoveryService:
         if any(item not in by_id for item in selected.assertion_ids):
             raise RelationshipExtractionError("relevance assessment returned an unknown assertion")
         return RelationshipAssertionPage(
-            tuple(by_id[item] for item in selected.assertion_ids[:limit])
+            tuple(by_id[item] for item in selected.assertion_ids[:limit]),
+            pool.next_before_discovered_at,
+            pool.next_before_assertion_id,
         )
 
     async def find_cross_source_links(
