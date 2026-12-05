@@ -407,7 +407,7 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         current = await notebook.read_overview(owner_context)
         active = await notebook.get_entry(owner_context, entry_id)
-        assert active is not None and current.status is NotebookReadStatus.EMPTY
+        assert active is not None and current.status is NotebookReadStatus.STALE
         with pytest.raises(NotebookConflictError, match="Notebook changed"):
             await notebook.change_entry_status(
                 owner_context,
