@@ -32,6 +32,7 @@ The five researched projects remain research references, not five bundled framew
 - Ruff lint/format passed for the changed Python files; strict mypy passed for the four changed production/migration modules.
 - All 12 active Import Linter contracts passed; the documentation integrity check passed across 87 Markdown files, including this report.
 - Alembic has one head `33c000000000`, parent `33b000000000`. Offline SQL includes the new table, forced RLS, scoped policies and endpoint ownership constraints.
-- A local PostgreSQL service was unavailable; the live restricted-role/PostgreSQL 18 and 19 integration has not yet been run in this workspace. Full repository CI, exact-head independent acceptance and hosted PostgreSQL checks remain mandatory before merge.
+- A local PostgreSQL service was unavailable. Hosted code head `3ec6b73ee85b17df412f596c3842f5ca2d81015d` passed PostgreSQL 18/19 integration, full coverage, blocking quality, Pyright, Vulture and repository-wide exploration. One initial independent-acceptance job rejected that workflow's all-zero exploration base SHA; a second workflow compared against canonical base `aae80b6b03d1bff2f8f2b42f8b7387513f235149` and returned **ACCEPTED** (job `145703159078`, workflow [47529265445](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/47529265445)). The initial rejection is retained as a distinct result. Fresh exact-head evidence after this report-only follow-up remains necessary before merge.
+- No live model endpoint has been exercised; hosted tests use deterministic mocks. No production data or endpoint has been used.
 
-Do not report this follow-up as merged, hosted-accepted or production-ready until fresh exact-head evidence passes. No production data or endpoint has been used.
+Do not report this follow-up as merged or production-ready until fresh exact-head checks pass.
