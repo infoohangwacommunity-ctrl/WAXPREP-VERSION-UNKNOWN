@@ -306,13 +306,44 @@ jobs:
           if-no-files-found: error
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  # 3. Coverage gate — full suite, 100% threshold (never lower)
+  # 3. Coverage gate — full suite, 100% threshold (never lower). Live PostgreSQL
+  #    services ensure database-backed integration tests execute under coverage.
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   coverage-gate:
     name: Coverage Gate — Full Suite (100%)
     needs: [quality-setup]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres18:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: waxprep-ci-only
+          POSTGRES_DB: waxprep
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d waxprep"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      postgres19:
+        image: postgres:19
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: waxprep-ci-only
+          POSTGRES_DB: waxprep
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d waxprep"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      WAXPREP_TEST_POSTGRES_18_URL: postgresql+asyncpg://postgres:waxprep-ci-only@127.0.0.1:5432/waxprep
+      WAXPREP_TEST_POSTGRES_19_URL: postgresql+asyncpg://postgres:waxprep-ci-only@127.0.0.1:5433/waxprep
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -336,8 +367,8 @@ jobs:
           restore-keys: |
             waxprep-uv-${{ runner.os }}-
 
-      - name: Verify dev environment
-        run: uv sync --extra dev --frozen
+      - name: Verify full test environment
+        run: uv sync --extra dev --extra database --extra migrations --frozen
 
       - name: Run full suite with coverage
         run: |
