@@ -1,388 +1,799 @@
-Worked for 2m 11s
+Worked for 5m 4s
 
-Guy, I understand you. 😂 I've gone through the uploaded construction roadmap and started tracing Stage 31 against the actual repository, not just the stage description.
+I understand why you're slowing down here. Stage 33 is where WaxPrep moves from having database infrastructure to actually preserving the information that future intelligence systems will depend on. A mistake here could affect Context Intelligence, the Student Notebook, relationship discovery, search, retrieval and the Teacher later.
 
-And there's something important I discovered: Stage 31 needs to be approached differently from what its short description initially suggests.
+I read both uploaded roadmaps, compared the original with the reviewed version, and inspected the current canonical repository. I also researched the relevant storage and graph approaches. The repository review was read-only: I have not changed the code, migrations or roadmap.
 
-I haven't changed anything in the repository. This has been a read-only investigation.
+I want to begin with one important correction, because it changes how we should approach this.
 
-Let's talk.
+### 1\. What WaxPrep actually has today
 
-### 1\. Where WaxPrep stands right now
+WaxPrep does not currently save student conversations.
 
-I inspected the canonical repository:
+The repository has a database foundation, but that is not the same thing as having a working student-data persistence system.
 
-[WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
+The current repository, `WAXPREP-VERSION-UNKNOWN`, has:
 
-The latest `main` commit I inspected is:
+* PostgreSQL as its selected primary relational database.
 
-Current main inspected
+* SQLAlchemy's asynchronous database interface and `asyncpg`.
 
-`0108ead9e149f235c0cb3e5a436e2e8f45bc0cf8`
+* A central Alembic migration history.
 
-December 4, 2026.
+* An internal identity foundation.
 
-I also examined the latest documentation changes concerning Stage 30.
+* Tenant ownership and membership records.
 
-Here's the current position.
+* A request-scoped authorization mechanism.
 
-Stage 29 — Model Gateway
+* Object-storage metadata infrastructure.
 
-Completed. It established the provider-independent model interaction contract.
+But it does not yet have persistent conversation records, student messages, assistant replies, Student Notebook records, learning history or a functioning conversation retrieval system.
 
-Stage 30 — Model Registry and Routing
+The current database contains the identity and ownership records introduced by Stage 25, plus the object metadata introduced by Stage 27. The object metadata does not mean the application is storing actual uploaded files. Their bytes still require a separately selected storage provider.
 
-The proposed standalone subsystem has been rejected. The decision is to retain the number for historical traceability, without implementing the proposed model catalogue, capability registry, role assignment or routing engine.
+There is another important detail: database support is disabled by default. The application does not automatically provision a PostgreSQL server, and there is no production database deployment established by these stages.
 
-Importantly, Stage 30 is not marked completed.
+These facts are documented in the [current repository README](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/README.md?utm_source=chatgpt.com) and [database architecture decision](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/DATABASE_ARCHITECTURE.md?utm_source=chatgpt.com).
 
-Stage 31 — AI Provider Adapters
+So when you say, "our database system saves everything," I understand the intended direction. But I cannot honestly tell you that this is what the current code does.
 
-This is our next research subject. Its number and original responsibility remain unchanged.
+Stage 33 is where we begin designing how actual conversations become durable, retrievable records.
 
-The latest repository documentation reflects this decision:
+And we should be extremely careful about what that means.
 
-* [Model Adapter Architecture](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/MODEL_ADAPTER_ARCHITECTURE.md?utm_source=chatgpt.com)
+### 2\. What Stage 33 is really responsible for
 
-* [Project README](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/README.md?utm_source=chatgpt.com)
+Your reviewed roadmap describes Stage 33 as:
 
-* [Documentation index](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/README.md?utm_source=chatgpt.com)
+> Original conversation records, chronological ordering, persistence and retrieval.
 
-This is important because we must not accidentally reintroduce Stage 30 through Stage 31.
+That short description contains four substantial responsibilities.
 
-### 2\. What already exists in the implementation?
+I would interpret the purpose as establishing a reliable, authoritative history of what actually happened within a conversation.
 
-I traced the actual source files.
+Imagine a student starts a conversation, asks something, receives an explanation, asks a follow-up, corrects something they previously said, and continues learning.
 
-There are several important pieces.
+WaxPrep must eventually be able to recover the appropriate original conversation records, in the appropriate order, without depending on what an AI model happens to remember.
 
-First: ModelAdapter.
+That is the important distinction.
 
-Located in `src/waxprep/registries/model.py`.
+A conversation history system should not be a memory of what an AI thinks happened. It should be a dependable record of the conversation itself.
 
-This is the existing provider-independent interface. It accepts a typed request and returns a typed response asynchronously.
+There are several consequences.
 
-That is the doorway through which external inference implementations will eventually communicate with WaxPrep.
+Original records must remain distinguishable from derived information.
 
-Second: ModelInteractionRequest and ModelInteractionResponse.
+Suppose someone writes:
 
-Located in `src/waxprep/contracts/models/model_interaction.py`.
+"I don't understand how the nervous system works."
 
-The existing contract is deliberately small.
+Later, Context Intelligence determines that the person may be struggling with a particular concept. The Student Notebook might derive a learning observation from that interaction. A relationship-discovery capability might connect the discussion to another topic.
 
-It supports:
+Those later representations are not the original message.
 
-* One text input.
+The original message should remain independently recoverable. A summary must not replace it. An extracted fact must not become a substitute for it. A graph connection must not alter it.
 
-* One text output.
+This distinction is one of the most important architectural decisions Stage 33 should establish.
 
-* An explicit completion state.
+The history system must also record more than just a body of text.
 
-* Validation and immutability.
+For a record to remain useful later, the system needs enough surrounding information to establish where it came from, which conversation it belongs to, who or what produced it, and how it relates chronologically to other records.
 
-It does not currently support conversations, streaming, audio, images, tools or token accounting.
+However, we should not start writing a fixed list of fields or inventing a closed set of participant types.
 
-Those are separate responsibilities elsewhere in your roadmap.
+First, we need to understand the actual conversations WaxPrep will handle.
 
-Third: FakeModelAdapter.
+### 3\. How Stage 33 connects to the database architecture already built
 
-Located in `src/waxprep/adapters/fake_model.py`.
+This is where I think the existing foundation is particularly useful.
 
-This is currently the default implementation.
+We should not start by designing an unrelated persistence architecture.
 
-It returns deterministic placeholder text. It does not communicate with an actual inference service.
+The earlier stages have already made important decisions about where this functionality belongs.
 
-Fourth: CompositionRoot.
+### PostgreSQL remains the first choice
 
-Located in `src/waxprep/composition/root.py`.
+Stage 21 selected PostgreSQL as WaxPrep's primary relational source of truth.
 
-This is particularly important.
+That decision was based on the need for durable records, relationships, ownership, uniqueness and transaction integrity.
 
-The composition root selects the concrete implementation and supplies it through `AdapterSelection`.
+The database architecture also makes an explicit distinction between relational entities and genuinely variable data. It discourages putting an entire student, conversation or notebook into one mutable JSON document.
 
-The existing `ModelRegistry` registers implementations. It does not decide which external model should receive a request.
+That matters here.
 
-I also confirmed something important: there is currently no production call to `ModelAdapter.generate()`.
+I would not recommend storing an entire conversation as one giant JSON document and repeatedly rewriting it as messages arrive.
 
-So, although the interface exists, WaxPrep does not yet have an actual application component using it.
+That approach creates unnecessary problems around concurrent updates, ordering, retrieval and individual record access.
 
-That distinction must remain clear throughout Stage 31.
+The existing relational foundation is the appropriate starting point. A specialised graph or vector database should not become the authoritative home of original conversations without a demonstrated reason to introduce it.
 
-### 3\. What Stage 31 should actually accomplish
+See [Stage 21: Database Architecture](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/DATABASE_ARCHITECTURE.md?utm_source=chatgpt.com).
 
-Let's establish the responsibility properly.
+### The migration system already has an owner
 
-An AI provider adapter is a translation and communication boundary.
+Stage 22 established one central Alembic migration history.
 
-It takes WaxPrep's internal request, translates it into the external service's expected format, communicates with that service, interprets its response and translates the result back into WaxPrep's internal contract.
+That means Stage 33 should not introduce a second migration system, create an independent database schema-management process, or allow individual components to manage database changes themselves.
 
-The application should not need to understand the external service's communication format.
+Any approved Stage 33 persistence changes should go through the existing migration ownership and review process.
 
-For example, different inference services can have:
+The migration documentation explicitly requires candidate migrations to be manually reviewed. Automatic generation is not approval.
 
-* Different authentication mechanisms.
+See [Stage 22: Database Migrations](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/DATABASE_MIGRATIONS.md?utm_source=chatgpt.com).
 
-* Different request structures.
+### Stage 23 and 24 determine how history storage should be accessed
 
-* Different response structures.
+This is another area where I would be strict.
 
-* Different completion indicators.
+Stage 23 established that application intelligence should not directly manipulate PostgreSQL.
 
-* Different error formats.
+The component that owns a data capability should define the persistence operations it actually needs. An infrastructure-side adapter implements them.
 
-* Different rate-limit mechanisms.
+Stage 24 provides the transaction boundary.
 
-* Different deployment configuration requirements.
+This means future conversation-history functionality should not start importing SQLAlchemy sessions, PostgreSQL statements or database configuration into its domain logic.
 
-These differences are precisely why adapters are useful.
+It should use the existing composition and persistence boundaries.
 
-But there is an important distinction:
+There is also an existing rule that an asynchronous SQLAlchemy session belongs to one unit of work. It must not be shared between concurrent tasks.
 
-Provider independence does not mean pretending every provider has the same API.
+That is relevant because WaxPrep will eventually handle multiple incoming messages and multiple ongoing conversations.
 
-Each adapter must understand the actual external protocol it implements.
+See [Stage 23–24: Data Access](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/DATA_ACCESS.md?utm_source=chatgpt.com) and [Stage 24: Transactions](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/DATA_TRANSACTIONS.md?utm_source=chatgpt.com).
 
-The application-facing interface remains consistent.
+### Stage 25 gives us identity, not a student profile
 
-The intended communication arrangement
+This is particularly important given your concern about hardcoding student names and student-specific structures.
 
-WaxPrep application
+Stage 25 deliberately distinguishes:
 
-Eventually, an approved application consumer
+* An internal principal.
 
-Typed internal request
+* An external identity.
 
-Existing ModelAdapter contract
+* A tenant.
 
-The Stage 29 boundary
+* A membership connecting a principal to a tenant.
 
-Composition-selected implementation
+A principal has an opaque internal identifier. It does not require a profile, display name, email address or username.
 
-Independent adapter implementations
+The external identity mapping is also namespaced. It does not assume that someone's email, username or display name is a reliable account identifier.
 
-Adapter A
+The repository explicitly says that a Telegram user identity and a Telegram chat identity are different things. That is a good example of why we should not casually treat every external identifier as the same kind of identity.
 
-Adapter B
+For Stage 33, I would preserve that philosophy.
 
-Adapter C
+A conversation history system must not depend on a hardcoded `student_name`, a hardcoded `student_id` convention or a fixed platform identity.
 
-Examples of future independent implementations, not an approved provider list.
+The existing principal and tenant foundations may provide the ownership basis, but Stage 33 must establish the actual conversation ownership and participant rules.
 
-External communication
+A principal is not automatically a conversation. A tenant is not automatically one student's conversation. The same person may participate in multiple separate conversations, and a conversation may eventually involve more than one participant.
 
-Configured external inference service
+These are domain questions we need to resolve rather than assume.
 
-Notice something: we don't need another Model Gateway, another model registry or another routing engine.
+See [Stage 25: Identity and Tenancy](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/IDENTITY_AND_TENANCY.md?utm_source=chatgpt.com).
 
-The existing architecture already gives us the necessary starting point.
+### 4\. The difficult part: chronological ordering
 
-### 4\. The technical research: what matters most
+I do not want us to underestimate this.
 
-I examined the external communication concerns against the existing engineering foundation.
+The roadmap says chronological ordering. It is easy to interpret that as simply saving a timestamp and sorting messages by date.
 
-There are several areas Stage 31 must get right.
+That is not sufficient for a reliable system.
 
-A. HTTP communication and connection management
+Consider this situation:
 
-The repository already has HTTPX as a direct dependency.
+A conversation receives three messages.
 
-That is useful.
+The first arrives normally.
 
-HTTPX provides asynchronous HTTP communication, connection pooling, reusable clients and configurable timeouts.
+The second is delayed by the messaging provider.
 
-Its documentation specifically recommends sharing an asynchronous client rather than repeatedly creating new clients inside frequently executed operations.
+The third reaches WaxPrep before the second.
 
-That matters because WaxPrep will eventually handle multiple simultaneous students.
+The timestamp supplied by the provider might not agree with the order in which WaxPrep receives the records.
 
-A sensible design would give the selected adapter an application-managed HTTP client, with resource creation and cleanup following Stage 16's lifecycle architecture.
+There may also be two records with identical timestamps. A sender's device clock may be inaccurate. A provider may retry an event. Two application processes may attempt to persist records concurrently.
 
-Sources: [HTTPX asynchronous support](https://www.python-httpx.org/async/?utm_source=chatgpt.com) and [HTTPX timeout documentation](https://www.python-httpx.org/advanced/timeouts/?utm_source=chatgpt.com). HTTPX +1
+If we only sort by timestamps, we could display a conversation in an order that does not accurately represent what happened.
 
-B. Error translation
+There are at least three different concepts we need to distinguish:
 
-This is one of the most important parts.
+Source time: when the original event or message claims to have happened.
 
-An external service might return an authentication error, a temporary outage, a malformed response, a rate-limit rejection or an exhausted account quota.
+Receipt time: when WaxPrep received or observed it.
 
-These are not interchangeable.
+Persistence time: when the record was successfully committed to durable storage.
 
-For example, a 429 response does not necessarily mean the same thing across services. It can represent temporary rate limiting or a billing/quota restriction.
+These are not necessarily the same moment.
 
-The adapter must inspect the available error details instead of blindly treating every 429 as retryable.
+We should preserve the distinctions wherever the actual source provides enough information to do so.
 
-WaxPrep already has an error taxonomy and an opt-in retry mechanism.
+We also need to decide what chronological order means when different sources disagree.
 
-We should reuse those rather than introduce another independent error system.
+For example, is the conversation ordered by a trustworthy source-provided sequence? By WaxPrep's accepted arrival order? By a reconciliation policy that handles late arrivals?
 
-Source: [API rate-limit and error handling research](https://developers.openai.com/api/docs/guides/rate-limits?utm_source=chatgpt.com). OpenAI API +1
+That cannot be guessed.
 
-C. Cancellation and timeouts
+I would also investigate a stable per-conversation ordering mechanism. Each accepted record needs a deterministic place in its conversation history, with an appropriate tie-breaking rule.
 
-Suppose a student sends a question and then the application cancels the operation.
+But we should not jump directly to a particular implementation.
 
-The adapter must respect that cancellation.
+PostgreSQL sequences, for example, can assign distinct values safely under concurrent use, but their values are not gapless: aborted transactions and conflicts can leave gaps. A sequence number alone therefore does not answer every question about the order in which records were committed or messages originally occurred. postgresql.org +1
 
-It must not quietly convert cancellation into a successful response.
+The design must define the ordering guarantee first. Then we choose the mechanism.
 
-Python's asynchronous execution documentation recommends cleanup through `finally` and propagating cancellation after cleanup.
+### 5\. Persistence reliability: when can WaxPrep claim a conversation was saved?
 
-WaxPrep already has these architectural principles.
+This is another area I would treat as a serious requirement.
 
-Stage 31 must preserve them. Python 3.14.7 documentation
+Imagine a message reaches WaxPrep.
 
-D. Response translation
+The application processes it, sends a response, but the database write fails.
 
-This deserves particular attention.
+What should the system report?
 
-External services may return multiple content blocks, candidates, completion reasons and usage metadata.
+It must not behave as though the history was safely saved when it was not.
 
-Our existing contract only promises one text result and a completion state.
+We need to decide what counts as successful acceptance of a conversation record.
 
-An adapter must not silently discard important completion meaning or manufacture a successful response from an incomplete one.
+My recommendation is that the design establish a clear durability boundary: a record is considered durably accepted only after the required persistence operation succeeds.
 
-If it cannot faithfully represent the result under the existing contract, it must return an appropriate typed failure.
+That raises further questions.
 
-Do not expand Stage 29 simply because an external service offers more features.
+What happens when the same incoming event is delivered twice?
 
-E. Security and credentials
+What happens when an application retries after a timeout but the first database transaction actually committed?
 
-WaxPrep already has:
+What happens when two workers try to append the same record?
 
-* Centralized configuration.
+What happens when two different records arrive concurrently for one conversation?
 
-* Pydantic settings.
+These situations require idempotency and concurrency rules.
 
-* SecretStr.
+An external event identifier may help identify a replay, but it must be interpreted within the correct source namespace. We should not assume that two different providers will generate globally unique identifiers.
 
-* Secret redaction.
+The database should enforce whichever uniqueness and integrity rules are eventually approved. Application-side checks alone are not enough to protect against concurrent writers.
 
-* Environment-variable validation.
+PostgreSQL provides unique constraints specifically for enforcing uniqueness across concurrent database operations. postgresql.org
 
-* Existing secret-management documentation.
+There is one more existing architectural issue.
 
-A future adapter must reuse those foundations.
+Because the database is currently optional and disabled by default, Stage 33 must decide how the actual conversation feature behaves when durable storage is unavailable.
 
-No credentials inside source code, no credentials in logs and no secrets inside request telemetry.
+It cannot quietly fall back to volatile memory and still claim to provide permanent history.
 
-F. Observability
+There may be a development mode where persistence is not enabled. But when a feature promises durable conversation history, its failure behaviour must be explicit.
 
-The existing telemetry system should remain responsible for monitoring.
+That is a Stage 33 decision. We should not assume the current database configuration automatically solves it.
 
-We should measure safe operational information such as duration and outcome.
+### 6\. Retrieval: what does it mean to retrieve conversation history?
 
-Student prompts, model responses and credentials must not automatically enter telemetry.
+Retrieval is not just searching for a sentence.
 
-OpenTelemetry's GenAI conventions specifically warn about the sensitivity and size of input and output content. GitHub +1
+At minimum, the history system needs to answer questions such as:
 
-### 5\. Something I particularly don't want us to get wrong
+* Can the system recover the original records belonging to a particular conversation?
 
-There is a temptation to build one giant universal adapter.
+* Can it retrieve them in their agreed chronological order?
 
-Something that accepts a provider name, checks which service was selected, changes its request format and handles all possible response structures.
+* Can it retrieve only a bounded portion of a long conversation?
 
-I would avoid that.
+* Can it continue from where a previous retrieval stopped?
 
-It would eventually become a collection of provider-specific branches disguised as one generic implementation.
+* Can it retrieve a historical range without returning unrelated records?
 
-Your open-world engineering rule gives us a better approach.
+* Can it do all of that while enforcing the correct ownership and access permissions?
 
-Each genuinely required external protocol gets an independent implementation of the existing contract.
+The last point matters enormously.
 
-They share the same application-facing interface, but their external communication details remain isolated.
+Stage 26 already establishes that protected information must be authorized before it is exposed. A tenant identifier supplied by a caller is not proof of access. A student or principal identifier cannot be trusted merely because it appears in a request.
 
-Also, we should not implement multiple adapters merely to demonstrate that the architecture is extensible.
+The existing `SecurityContext` is also not authentication. It represents a scope after a trusted identity boundary has established who the actor is.
 
-One real implementation, properly verified, is better than five speculative implementations.
+A future history retrieval operation must build on that foundation and enforce the appropriate conversation-level ownership and access rules.
 
-### 6\. What must remain outside Stage 31
+The security documentation also makes an important point about later retrieval systems: authorization should happen before private material enters model context, not after the information has already been retrieved and exposed to another component.
 
-I checked the construction roadmap carefully.
+See [Stage 26: Data Security and Privacy](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/DATA_SECURITY_AND_PRIVACY.md?utm_source=chatgpt.com).
 
-These responsibilities must remain separate:
+There is an important boundary here:
 
-* Model selection and routing: Stage 30's proposed standalone subsystem is not required.
+Stage 33 should provide exact conversation-history retrieval. It should not automatically become the entire search engine for WaxPrep.
 
-* Token estimation and context allocation: Stage 32.
+The roadmap already reserves broader exact-match, filter, historical search and contextual lookup infrastructure for Stage 37, with semantic retrieval in Stage 38.
 
-* Conversation persistence: Stage 33.
+Stage 33 needs enough retrieval capability to recover its own original records reliably. It should not quietly absorb the responsibilities of those later systems.
 
-* Context Intelligence: Stage 34.
+### 7\. What exactly are we preserving as an original conversation record?
 
-* Student Notebook: Stage 35.
+This needs its own research.
 
-* Teacher intelligence: Stage 39.
+We must distinguish the conversation as a person experiences it from the technical payloads used to transport and process it.
 
-* Quality Judge: Stage 40.
+For example, a future conversation may involve:
 
-* Streaming and incremental response handling: Stage 49.
+* The original text sent by a participant.
 
-Stage 31 must not quietly implement any of those.
+* A reply generated by WaxPrep.
 
-### 7\. My conclusion before we write the Stage 31 specification
+* An attachment reference.
 
-There is one architectural issue we need to acknowledge.
+* An edited or corrected message.
 
-We have an existing typed interface, but we don't yet have an actual production caller or an approved external inference service.
+* An incomplete response.
 
-That means we can research and specify Stage 31 now, but choosing an arbitrary provider and implementing its integration would be premature.
+* A system-generated notification.
 
-I would structure our work around these principles:
+* An internal model request.
 
-* Preserve the existing Stage 29 contract.
+* A delivery acknowledgement from a channel provider.
 
-* Preserve the existing composition and lifecycle ownership.
+These are not automatically the same kind of record.
 
-* Keep external protocol details inside independent adapters.
+We need to establish which things constitute the conversation history itself and which are transport metadata, processing artifacts or internal operational events.
 
-* Reuse existing HTTP, configuration, secret, error and telemetry infrastructure.
+I would be particularly careful with raw provider payloads.
 
-* Avoid a new registry, gateway, routing engine or plugin framework.
+The fact that a message arrived through a particular channel does not mean WaxPrep should permanently retain every field in the raw incoming request. Such payloads could contain irrelevant personal information, authentication-related material or data that the history system does not need.
 
-* Introduce no speculative provider dependencies.
+The goal should be to preserve the original conversational information that the approved feature requires, without turning the history system into a permanent archive of every technical object that passes through the application.
 
-* Establish a reusable adapter conformance test suite.
+The same distinction applies to AI interactions.
 
-* Require real transport-level tests using deterministic HTTP mocks.
+The visible response delivered to a participant is not automatically the same thing as the hidden instructions, selected CI context, provider request body and internal diagnostic information used to generate that response.
 
-* Keep actual external credentials out of the repository.
+We should not silently combine all of those into one conversation record.
 
-* Require independent verification against the existing quality gate.
+The Stage 31 model adapter currently supports a typed interaction containing Teacher instructions, the current student message and optional CI context. It does not provide a production conversation manager or history store. Its output is still a single text result with a completion status.
 
-One more thing about your requirement concerning provider names: I haven't added any provider brand or product name to the repository. The generic architecture should remain clean and independent. When an actual external integration is approved, its protocol-specific implementation can be isolated without exposing those details throughout WaxPrep's core.
+That adapter request is not a substitute for an original conversation record.
 
-My recommendation is that we first produce the Stage 31 research and implementation specification, with explicit decisions, exclusions, testing requirements and acceptance criteria. We should not modify the source code until that specification is approved.
+See [the model interaction contract](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/src/waxprep/contracts/models/model_interaction.py?utm_source=chatgpt.com) and [Stage 31's implementation limits](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/STAGE_31_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com).
 
-And I've deliberately left the repository untouched. This is you and me establishing the right architecture before anybody starts implementing it. 😂
+### 8\. Important: do not confuse conversation history with event sourcing
 
-### 8. User authorization and bounded Stage 31 implementation update (2026-12-04 16:24 WAT)
+I researched this because it is tempting to conclude that original conversation history automatically requires a full event-sourcing architecture.
 
-The user explicitly approved starting Stage 31 implementation. This updates the prior research-only hold for the bounded work below; it does not approve merging, deployment, provider credentials, or live student-data use.
+It does not.
 
-Approved direction: keep WaxPrep's model contract provider-neutral and target a general AI gateway, with LiteLLM as an initial candidate to investigate rather than an installed dependency or selected deployment. The intended first consumer remains Teacher (Stage 39). The user requires Teacher instructions, the student's current message, and CI-selected context to remain distinct organized inputs.
+Event sourcing stores an append-only stream of events and reconstructs current application state by replaying those events. It can be valuable when historical reconstruction, auditing and event-driven projections are important.
 
-Implementation boundary: one opt-in adapter for an OpenAI-compatible chat-completions gateway API, using the existing ModelAdapter port and HTTPX. It may add only the minimal typed request extension for the three distinct fields, optional operator-owned gateway configuration and the resource lifecycle needed by the HTTP client. The deterministic fake remains default. No upstream provider/model, gateway deployment, hosting, database, provider credentials, fallback, retry, streaming, routing subsystem, Teacher/CI/Notebook/Judge logic, or production caller is authorized by this approval. No live gateway call is required for blocking CI.
+But it also introduces real complexity around concurrency, event ordering, version evolution, projections, reading state and retaining historical information.
 
-The request's current uncertainty representation is not specified by CI yet and must not be invented here. Responses remain the existing one-text completion contract; map only reviewed successful/incomplete outcomes and fail closed for unsupported shapes. Review student-data processing, logging, retention, region and upstream terms before enabling a real deployment. Leave the PR unmerged pending team review, exact-head hosted checks and independent acceptance; do not merge without the user's explicit instruction.
+Microsoft's architecture guidance explicitly warns that event sourcing is complex and that traditional data management is sufficient for most systems and most parts of applications. Microsoft Learn +1
 
-### 9. Current authoritative status and Stage 32 disposition (2026-12-04 19:56 WAT)
+For WaxPrep, I would investigate append-preserving conversation history without immediately adopting full event sourcing for the entire application.
 
-This section is the latest approved task direction and supersedes any earlier statement in this file that conflicts with it.
+Those are two different decisions.
 
-#### Stage 31 — merged and verified
+We can preserve original conversation records and ensure later corrections or related changes do not silently destroy the source record, without declaring every part of WaxPrep to be an event-sourced system.
 
-Stage 31 implementation PR #59 was merged on 2026-12-04. Its final PR head was `5e3df732e7eec097b99892cd2aa74901a79728f2`; all 39 hosted checks on that exact head passed, including independent CI acceptance. The canonical `main` being updated by this task is `1d95680ea7ddde61d1f10e4c045718f11df48ed5`. Therefore the earlier instruction in section 8 to leave PR #59 unmerged is historical and no longer applies. The Stage 31 implementation boundaries and the still-unconfigured gateway/no-production-caller limitations remain in force.
+That is the proportionate starting point.
 
-#### Stage 32 — deferred; no standalone subsystem authorized
+### 9\. The new Stage 33B: this is the major roadmap change
 
-Keep the number **Stage 32** for roadmap traceability, but mark it **Deferred**; do not mark it complete and do not renumber Stage 33 or later stages. The original concern—checking whether a complete model request can safely fit the actual selected interface's constraints—is preserved. The work is deferred until WaxPrep has a real model-consuming application component and that caller's complete request structure and operational requirements are understood. Stage 31's opt-in gateway adapter is not itself a production caller and does not establish the workload, model limits or token-counting behavior needed to implement Stage 32. Its OpenAI-compatible protocol surface also does not guarantee that every operator-configured upstream shares one context ceiling or one applicable token-counting method; establish those facts for the actual route before designing any fit check.
+Now, this is where your second uploaded file changes the architectural discussion.
 
-When revisited, research the concrete route and request first. A lightweight request-fit safeguard may be part of the first real model interaction; create a separate subsystem only if demonstrated complexity justifies it. The safeguard must check the complete request against the actual configured interface's supported input limit, account for the required output capacity, and fail clearly and safely when fit cannot be established or the request cannot fit. Use an appropriate route/model-specific counting mechanism only where its applicability is established; do not claim exactness from a character heuristic or a universal tokenizer. If the configured interface exposes no reliable applicable limit/counting mechanism, document the uncertainty and obtain an explicit design decision rather than silently asserting the request fits.
+The original roadmap moved directly from Stage 33 to Stage 34.
 
-Never silently discard or truncate the student's current message or essential Teacher instructions to fit. The systems that own optional material decide its relevance and any reduction or summarization: for example, CI owns CI-context selection; conversation-history summarization belongs with the history design. A fit guard must not turn into Context Intelligence, a history manager, or a summarization engine. Preserve usage information accurately where a real interface supplies it, and keep prompts, responses and credentials out of telemetry by default.
+The reviewed roadmap inserts:
 
-The following are explicitly not authorized as Stage 32 projects: a universal tokenizer framework; a standalone token-budget/allocation engine; fixed percentages or arbitrary quotas; model catalogue/capability registry or routing; automatic model switching/fallback; monthly spend controls; rate limiting, RPM/TPM throttling or concurrency management; automatic deletion; arbitrary truncation; or an independent summarization engine. Rate limiting is not Stage 32; existing 429-to-`RateLimitedError` handling does not authorize rate-limit infrastructure here.
+Stage 33B — Automatic cross-domain relationship discovery and context graph — proposed.
 
-Current repository facts: the Stage 29 request contract has Teacher instructions, student message and optional CI context as separate fields, but no token-budget fields. The Stage 31 gateway adapter sends those fields without input token estimation or an explicit output-token allowance; it does not currently extract provider usage. Its `finish_reason="length"` mapping to `incomplete` recognizes an incomplete response but is not a preflight fit safeguard. There is still no production `generate()` caller, configured live gateway or verified live inference. These are observations, not authorization to add speculative behavior now.
+I read the full addition and the changes it makes to Stages 34, 36, 37 and 38.
 
-**Approval boundary:** this update records a roadmap disposition only. It authorizes no Stage 32 source-code changes, dependency, configuration, usage accounting, API change or token-management subsystem. Revisit only when the concrete consumer/request is available and a scoped specification is reviewed and explicitly approved.
+I think the decision to introduce this as a research-and-specification gate is sensible.
 
+But we need to understand its relationship with Stage 33 very precisely.
+
+Stage 33 and Stage 33B solve different problems.
+
+Stage 33 preserves what actually happened.
+
+Stage 33B investigates whether WaxPrep needs a separate capability to discover relationships between information from different sources.
+
+Consider an example.
+
+A conversation contains a discussion about the nervous system.
+
+Another conversation discusses neurons.
+
+A learning resource contains a definition of neural signalling.
+
+A later assessment reveals a misconception related to the same subject.
+
+The original records belong to their respective source systems. Stage 33 should not rewrite them because a relationship has been discovered.
+
+Stage 33B would investigate whether WaxPrep should be able to identify a potential connection between these independent sources, preserve evidence of why it proposed the connection, and represent uncertainty or changes over time.
+
+That is a different responsibility.
+
+I would describe the distinction this way:
+
+Stage 33 preserves the evidence. Stage 33B investigates relationships between evidence.
+
+A relationship discovered automatically is not automatically true.
+
+A similarity score is not proof that two statements refer to the same thing. An extracted relationship can be wrong, incomplete, outdated or contradicted by later information.
+
+The reviewed roadmap correctly recognises this. It explicitly requires provenance, uncertainty, contradictions and changes over time to be investigated rather than treating every automatically suggested relationship as an established fact.
+
+That is an important improvement.
+
+### How 33B connects to later stages
+
+The reviewed changes are especially significant because they prevent several future components from becoming duplicate systems.
+
+Stage 34 — Context Intelligence
+
+CI investigates relevant information and constructs evidence-backed context.
+
+The revised roadmap now correctly states that relationship discovery may be an independent source of context, but CI does not own that capability.
+
+That separation should remain.
+
+CI should be able to ask for information through an independent interface. It should not need to know how the graph was built, which database stores it or which model extracts its relationships.
+
+Stage 35 — Memory and Student Notebook
+
+The Notebook is a separate system for useful, persistent understanding derived from information about students.
+
+It should not simply become another copy of every original conversation.
+
+The original message remains in the history system. A Notebook observation should be independently identifiable as derived information, with appropriate links back to its evidence.
+
+Stage 36 — Knowledge and relationship system
+
+This is the biggest overlap we must resolve.
+
+Stage 36 already proposes infrastructure for relationships between facts, concepts, evidence and student knowledge.
+
+That may overlap heavily with 33B.
+
+We must not build two independent graph systems simply because the roadmap has two numbered stages.
+
+There are two possible outcomes worth investigating.
+
+The first is that 33B describes a general relationship-discovery capability, while Stage 36 owns a more specialised educational knowledge representation. They could be separate responsibilities if their data ownership, semantics, consumers and operational needs genuinely differ.
+
+The second is that both proposals ultimately describe the same underlying capability. In that case, the architecture should avoid two competing graph stores or two independent relationship engines. Their responsibilities should be reconciled under one clearly owned system.
+
+We should not decide between these yet.
+
+Stage 37 — Search and retrieval
+
+This stage should handle general retrieval needs such as exact matching, filtering, historical searches and contextual lookups.
+
+A graph system may support graph traversal, but that does not mean every search operation should be implemented through graph traversal.
+
+The revised roadmap correctly recognises this possible duplication.
+
+Stage 38 — Embeddings and semantic retrieval
+
+This stage owns embedding generation, storage, similarity search and evaluation.
+
+If 33B uses embeddings, we must decide whether it uses the capability from Stage 38 or whether a genuinely separate embedding requirement exists.
+
+We should not accidentally install two different embedding pipelines, maintain two embedding stores and pay for two sets of embedding operations.
+
+The revised roadmap has correctly identified this issue.
+
+### The correct relationship between 33 and 33B
+
+I would keep the dependency direction simple:
+
+* Stage 33 establishes the original, recoverable conversation records.
+
+* Stage 33B investigates whether those records, alongside other approved sources, justify a separate relationship-discovery capability.
+
+* If approved, that capability produces derived relationships with supporting source references and uncertainty.
+
+* Stage 34 may consume those relationships as one possible source of context.
+
+* Stage 35 may independently produce useful persistent learning observations.
+
+* Stages 36–38 must be reconciled with the actual 33B decision before overlapping infrastructure is built.
+
+And one condition is non-negotiable:
+
+Stage 33 must still work correctly if Stage 33B is never implemented.
+
+A student must be able to recover their original conversation history without a graph database, semantic embeddings or an AI relationship-extraction service.
+
+### 10\. Researching the possible relationship-discovery technologies
+
+Your reviewed roadmap specifically mentions Cognee, Graphiti, Microsoft GraphRAG and LightRAG.
+
+I investigated their actual purposes rather than assuming that because they all involve graphs, they are interchangeable.
+
+![Key Concepts | Zep Documentation](https://images.openai.com/static-rsc-4/b4NU1YlnJg1_qfzo-Odqw-h_UpmfYWArQiJS6XUpYWAMjxW8u9CfQ9rBBVEIvxShrOQArSMP2ddj-qpDL6wf4AIiHQGvxYg6xnBE9Fsjc8gNY2GQHPss8IPi_6kMPMWY-XhFcPWuRPLacgjbiGpKLCjUD3CiDhaOnJQYZ3CPqx9F_COA5r5GOOq-cRAuERaO?purpose=fullsize)
+
+Graphiti
+
+Strong research candidate for 33B
+
+Graphiti is a framework for temporal context graphs. It connects derived entities and relationships to the source episodes from which they were extracted. Its design supports facts changing over time, with validity information and source provenance.
+
+It is particularly relevant to investigating how WaxPrep might represent evolving information and trace a relationship back to its original conversation or document. GitHub +3
+
+The catch: Graphiti is not a complete drop-in WaxPrep service. Its maintainers expect you to supply the graph database, language model and embedder, and build the surrounding service, including tenancy, access control and operations. Its supported graph backends include Neo4j, FalkorDB, Amazon Neptune and Relate. Its repository uses Apache 2.0 licensing. GitHub
+
+I would investigate this first for 33B's temporal provenance problem, not install it into Stage 33.
+
+![🚀 Deploying Cognee AI Starter App on AWS ECS Using Terraform - DEV Community](https://images.openai.com/static-rsc-4/mAogiqin7_sS2j5WgwD9ZcgJDSbEmZX1ZFBe0hWaGKUUmGJvzn8l9pPOBI2gCsrVh9V--XaeJWSu5IS7V_3Gv2jxTvTTg_hZYolwgxvvD2mrLXFUD83NZh2c2LT37wq-wBzH6AOOTGDjAe8HGYqk-oEEU_FZcod7tkX2K2Wqek_ZVKfIn6fF54vPhWC9Et5U?purpose=fullsize)
+
+Cognee
+
+Research candidate; significant overlap
+
+Cognee is an AI memory platform that builds connected memory from conversations, documents, code and other sources. Its current interface includes remembering information, recalling it, improving/enriching it and forgetting it.
+
+This makes it interesting for exploring memory and relationship discovery, but it also means it overlaps substantially with Stages 35, 36 and 38. GitHub +1
+
+Its current project metadata lists version 1.6.6, Apache 2.0 licensing and Python support through 3.14, which is compatible with WaxPrep's declared Python 3.14 range on paper. The dependency and architecture gates would still need to be checked. GitHub +1
+
+I would evaluate it as a broader memory architecture, not assume it should own canonical conversation history.
+
+![Project GraphRAG - Microsoft Research: People](https://images.openai.com/static-rsc-4/hueyYgDl3jC47trMz3DMttNH6BqUevMRtDYRSwG5IIPohYNdDGbAR5jS5lnVKfZ6iJD3lE-FZDHPkaYXrgLx7tFTqMEtH5E0lGRlXt6alV64bwydGx6Nbf6qMJ4nvpFs_RFAz6zxCqcoVWk102bmP0RPNf4Yk8TfEmE3NOnKg7yBgG6XjpNdGu_IlDzpS4Yj?purpose=fullsize)
+
+Microsoft GraphRAG
+
+Lower priority for this use case
+
+GraphRAG extracts entities, relationships and claims from text, builds graph communities, creates summaries and supports global and local graph-based retrieval.
+
+It is useful to study for large knowledge collections and questions that require reasoning across a corpus. It is not, by itself, a conversation-history system. GraphRAG +1
+
+One important current consideration: Microsoft's repository describes GraphRAG as largely in maintenance mode, with no planned new features. That reduces its attractiveness as the foundation of a new long-lived WaxPrep subsystem. GitHub
+
+![Under the Covers With LightRAG: Retrieval - Graph Database & Analytics](https://images.openai.com/static-rsc-4/X2QoEUOC_9PwMz1SuRTDZBzTXS7_7LaygbAIR8RC9nsG-oNjtFKMqjIMF6kul_WsO68P2V0A-KXuzjgEpkTLzdVb-6oRUyn2lJT8GGP6UOFO1FaPxn34HMfhQZYh-5Y4RqN-L7bEp8nzGlo5GWVSB-2UzVZBQx3-6lQK_Vy3s-lCvt1cFEgI7LUvgUNihmdC?purpose=fullsize)
+
+LightRAG
+
+Research candidate for retrieval overlap
+
+LightRAG combines graph-based relationships and vector retrieval. Its current design separates key-value storage, vector storage, graph storage and document-status storage.
+
+Its documentation recommends PostgreSQL as a production backend capable of serving those storage types. This makes it worth evaluating against Stages 36–38, particularly if WaxPrep eventually wants one integrated retrieval architecture. GitHub +2
+
+However, it is a broad retrieval platform. Adopting it could pull multiple responsibilities into one dependency when the roadmap intentionally separates them.
+
+My current assessment is that Graphiti deserves the closest examination for the temporal relationship and provenance requirements in 33B. Cognee deserves examination because it spans memory and connected knowledge. LightRAG is useful for comparing retrieval architecture. GraphRAG is useful as a research reference, but its current maintenance status is a concern.
+
+None of these should be installed simply because we have reached Stage 33.
+
+### 11\. The retention problem: "save everything" needs a precise meaning
+
+I want to be especially careful here.
+
+Stage 28 deliberately did not establish retention periods, deletion rules, correction policies or archival mechanisms.
+
+It says future stages must identify their actual information, purpose, ownership, copies and dependencies before implementing lifecycle decisions.
+
+That means Stage 33 cannot quietly introduce a rule that every conversation must be retained forever.
+
+There is a difference between:
+
+* Preserving an original record so that later systems do not silently overwrite it.
+
+* Keeping that record available for an approved purpose.
+
+* Deciding how long it should remain available.
+
+* Correcting or superseding information.
+
+* Deleting a record when an authorised decision requires it.
+
+* Handling derived material that was created from that record.
+
+Those are separate decisions.
+
+The same principle applies to 33B.
+
+If a graph extracts a relationship from a conversation, deleting or correcting the source may affect the relationship and any derived information. Stage 28 specifically warns that these copies and dependencies cannot be assumed to disappear automatically.
+
+WaxPrep's data-lifecycle document also states that an AI component deciding information is no longer useful does not give it authority to erase the original record.
+
+There is a real privacy and governance reason for this separation. The Nigerian Data Protection Act 2023 and the NDPC's 2025 implementation guidance are part of the repository's existing privacy research, but the repository correctly does not claim that it has already established its legal responsibilities or compliance status. A qualified privacy professional will need to assess the real processing design before student-data processing begins.
+
+See [Stage 28: Data Lifecycle Management](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/DATA_LIFECYCLE_MANAGEMENT.md?utm_source=chatgpt.com).
+
+### 12\. Another important boundary: conversation history versus internal communication contracts
+
+I checked this because the repository already has a generic `Message` protocol and a versioned message envelope.
+
+We must not mistake those for the conversation-history system.
+
+The existing generic `Message` protocol provides basic message capabilities. Its documentation explicitly warns against adding student IDs, subjects or ability levels to the generic protocol.
+
+The Stage 17 `MessageEnvelope` serves a different purpose: it supplies identity, correlation, causation, producer and contract-version metadata for internal communication, such as asynchronous or cross-process messages.
+
+It is not a persistent record of what a participant said to WaxPrep.
+
+Reusing that envelope as a complete conversation-history model would conflate two separate responsibilities.
+
+I would preserve the current boundary and let Stage 33 define the actual conversation-history contract once its consumer requirements are understood.
+
+Sources: [Core protocols](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/src/waxprep/core/protocols.py?utm_source=chatgpt.com) and [Stage 17 communication contracts](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/62b3a16b5a7ab22b45f8ace5df9a157b5042eeb9/docs/INTERNAL_COMMUNICATION_CONTRACTS.md?utm_source=chatgpt.com).
+
+### 13\. What I believe Stage 33 must research before any implementation
+
+I would not begin with a migration or an invented collection of database structures.
+
+I would begin by settling the following questions.
+
+First: what constitutes a conversation?
+
+We need to establish whether a conversation is a continuous thread, a bounded interaction, a group interaction or another domain concept. We must also decide whether a participant can have multiple conversations, and whether conversations can continue across different external communication sources.
+
+We should not assume that a person's account, a chat, a session and a conversation are interchangeable.
+
+Second: what exactly constitutes an original record?
+
+The specification must distinguish original conversational content, metadata, transport events, internal prompts, generated replies and attachment references. It must state what needs to be preserved verbatim and what does not belong in the authoritative history.
+
+Third: what are the ordering guarantees?
+
+Define source time, receipt time, persistence time, stable order, delayed arrivals, duplicate delivery, concurrent writers and chronological corrections.
+
+Fourth: what does successful persistence guarantee?
+
+Define idempotent ingestion, transaction behaviour, failure handling, recovery after uncertain commits and when the application may safely acknowledge a record as saved.
+
+Fifth: which retrieval operations are genuinely needed?
+
+Define exact history retrieval, chronological pagination, ranges, recent history and access controls. Do not prematurely build semantic search or general graph retrieval.
+
+Sixth: how will ownership and privacy be enforced?
+
+The design must use trusted identity, tenant scope and resource-level authorization. The existing identity and security foundations are necessary groundwork, not proof that authenticated student conversations are already protected.
+
+Seventh: how does the system handle attachments and other media?
+
+The history system should not become a byte-storage system. It should investigate how an original conversation item may reference the separate object-storage capability established by Stage 27. That capability still has no selected byte provider.
+
+Eighth: how are edits, corrections, incomplete responses and other changes represented?
+
+We need to know what happens when a message is edited, withdrawn or corrected, or when a generated response is incomplete. The system should preserve enough information to understand what happened without inventing a universal event catalogue.
+
+Ninth: does history summarization belong here?
+
+There is a particularly relevant point in the current Stage 32 disposition recorded in the repository: conversation-history summarization belongs with the history design, not with the deferred token-budget subsystem.
+
+That means Stage 33 should investigate whether a long conversation needs derived summaries or checkpoints for later retrieval.
+
+However, such summaries must remain derived information. They must never silently replace the original records or become the only surviving representation of a conversation.
+
+Stage 32 remains deferred until a real model-consuming component and its actual request constraints exist. That should not be used as an excuse to build a speculative universal summarization engine now.
+
+### 14\. What should prove Stage 33 is actually correct?
+
+I would require more than ordinary unit tests.
+
+The acceptance process should demonstrate that the system can preserve and recover records under realistic conditions.
+
+At a minimum:
+
+* Original content survives a complete write/read round trip without unintended alteration.
+
+* Multiple records with identical timestamps still have deterministic ordering.
+
+* Delayed and out-of-order arrivals follow the approved ordering rules.
+
+* Duplicate source events and retries do not create unintended duplicate conversation records.
+
+* Concurrent writes do not corrupt ordering or lose accepted records.
+
+* A process restart does not destroy committed conversation history.
+
+* Retrieval returns only records the authenticated and authorised actor may access.
+
+* Cross-tenant and cross-conversation access attempts are denied.
+
+* Pagination remains deterministic when new messages arrive during retrieval.
+
+* Schema upgrades and applicable transaction behaviour pass against the repository's PostgreSQL 18/19 CI matrix.
+
+* Original content is not replaced by a summary, extracted fact or graph representation.
+
+* Sensitive conversation contents do not leak into ordinary logs, traces or metrics.
+
+The graph system, if Stage 33B is later approved, needs its own separate evaluation.
+
+That evaluation must measure whether its discovered relationships are actually correct, whether every result can be traced to supporting sources, how it handles contradictory or changing evidence, whether it leaks information across ownership boundaries, and whether its retrieval quality justifies its operational complexity.
+
+A graph that produces many connections is not necessarily a good graph.
+
+### 15\. What I would explicitly keep out of Stage 33
+
+I want to be direct here because these are the areas where an implementation can easily become unnecessarily large.
+
+Stage 33 should not silently become:
+
+* Context Intelligence.
+
+* Student Notebook.
+
+* A general memory engine.
+
+* A knowledge graph.
+
+* A relationship-discovery engine.
+
+* An embedding or vector-search system.
+
+* The universal search engine.
+
+* A messaging router.
+
+* A burst-message grouping engine.
+
+* A WhatsApp or Telegram integration.
+
+* A model prompt manager.
+
+* A token-budget engine.
+
+* A generic event-sourcing framework.
+
+* A universal repository or database abstraction framework.
+
+* A lifecycle or retention-policy engine.
+
+Those responsibilities belong to other stages or require a separate approved decision.
+
+The history system needs to be useful to those later components, but it should not become all of them.
+
+This is consistent with the repository's existing engineering principle: abstractions should have a real consumer, and the architecture should remain extensible without building speculative frameworks.
+
+### 16\. My assessment of the reviewed roadmap
+
+I think the new Stage 33B addition improves the roadmap substantially.
+
+It catches a real architectural risk: Stage 33B, Stage 36, Stage 37 and Stage 38 could otherwise turn into overlapping implementations of the same relationship, search and retrieval responsibilities.
+
+The reviewed roadmap has correctly added that reconciliation requirement to all the affected stages.
+
+I would preserve these decisions:
+
+* Keep Stage 33 focused on original conversation records, ordering, persistence and exact history retrieval.
+
+* Keep Stage 33B as a proposed research/specification gate only.
+
+* Do not install Graphiti, Cognee, GraphRAG or LightRAG yet.
+
+* Do not build a graph as part of Stage 33.
+
+* Do not allow CI to own relationship discovery.
+
+* Reconcile 33B with Stage 36 before either develops overlapping graph infrastructure.
+
+* Reconcile 33B with Stages 37 and 38 before introducing duplicate retrieval or embedding systems.
+
+* Do not renumber Stage 34 or later stages because of the proposed insertion.
+
+There is one additional roadmap consistency point worth resolving: the reviewed document still says the starting point is "Zero existing implementation" and refers to the old repository as reference material only. That might be correct if this roadmap describes a separate greenfield build. If it is intended to govern the existing canonical repository, however, those statements need to be reconciled with the implementations already present through Stage 31.
+
+### My final recommendation
+
+I would approach this as two distinct research decisions.
+
+Stage 33: establish the authoritative conversation-history architecture.
+
+The first question is how WaxPrep reliably captures, preserves, orders and retrieves original conversation records using the existing PostgreSQL, identity, authorization, transaction, migration and data-access foundations.
+
+Stage 33B: independently investigate whether automatic relationship discovery deserves its own reusable capability.
+
+Its job is to evaluate the real use cases, provenance, temporal reasoning, uncertainty, security, candidate technologies and boundaries with Stages 36–38. It does not get implementation approval just because the research is completed.
+
+And there is one principle I would protect throughout both stages:
+
+The original conversation must remain recoverable independently of every AI system that later interprets it.
+
+CI may select it. The Notebook may derive something from it. A graph may connect it to other information. Search may index it. Embeddings may represent it.
+
+But none of those systems should become the authority over what the original conversation actually contained.
+
+That's the foundation I would build Stage 33 around. We should turn this research into a precise Stage 33 specification and review its unresolved decisions before anybody writes a migration or starts building.
