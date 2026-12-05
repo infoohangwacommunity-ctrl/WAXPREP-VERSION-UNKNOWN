@@ -22,6 +22,7 @@ from waxprep.context.intelligence import (
     ToolResult,
 )
 from waxprep.conversation_history import (
+    CONVERSATION_HISTORY_SOURCE_SYSTEM,
     DEFAULT_HISTORY_PAGE_SIZE,
     MAX_HISTORY_PAGE_SIZE,
     ConversationHistoryRepository,
@@ -213,14 +214,14 @@ class ConversationRecordResolutionCapability:
         known_record_ids = {
             item.source_id
             for item in evidence
-            if item.source_system == "conversation_history"
+            if item.source_system == CONVERSATION_HISTORY_SOURCE_SYSTEM
             and item.kind in {EvidenceKind.ORIGINAL, EvidenceKind.DERIVED_CANDIDATE}
         }
         for item in evidence:
             if item.kind is EvidenceKind.RELATIONSHIP_CANDIDATE:
-                if item.metadata.get("left_source_system") == "conversation_history":
+                if item.metadata.get("left_source_system") == CONVERSATION_HISTORY_SOURCE_SYSTEM:
                     known_record_ids.add(item.metadata["left_source_id"])
-                if item.metadata.get("right_source_system") == "conversation_history":
+                if item.metadata.get("right_source_system") == CONVERSATION_HISTORY_SOURCE_SYSTEM:
                     known_record_ids.add(item.metadata["right_source_id"])
         if str(arguments.record_id) not in known_record_ids:
             raise PlanRejectedError("record ID was not referenced by current evidence")

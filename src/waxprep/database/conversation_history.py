@@ -105,11 +105,11 @@ class PostgresConversationHistoryRepository:
         has_older = len(rows) > page_size
         selected = rows[:page_size]
         values = tuple(self._to_conversation(row) for row in selected)
-        if has_older and selected:
-            cursor_time = selected[-1]["created_at"]
-            cursor_id = selected[-1]["id"]
-        else:
-            cursor_time = cursor_id = None
+        cursor_time: datetime | None = None
+        cursor_id: UUID | None = None
+        if has_older and values:
+            cursor_time = values[-1].created_at
+            cursor_id = values[-1].conversation_id
         return ConversationListPage(values, cursor_time, cursor_id)
 
     async def get_record_by_id(

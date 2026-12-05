@@ -14,6 +14,7 @@ from uuid import UUID
 
 from waxprep.security import SecurityContext
 
+CONVERSATION_HISTORY_SOURCE_SYSTEM = "conversation_history"
 DEFAULT_HISTORY_PAGE_SIZE = 50
 MAX_HISTORY_PAGE_SIZE = 100
 
