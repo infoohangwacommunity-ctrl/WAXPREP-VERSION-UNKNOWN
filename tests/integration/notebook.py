@@ -293,7 +293,29 @@ async def exercise_live_student_notebook(url: str) -> None:
             source_references=(reference,),
         )
         assert reactivated_from_empty.entry is not None
-        current_version = reactivated_from_empty.notebook_version
+        stale_archive = await curator.change_entry_status(
+            owner_context,
+            operation_id=uuid4(),
+            entry_id=entry_id,
+            expected_notebook_version=reactivated_from_empty.notebook_version,
+            expected_entry_version=reactivated_from_empty.entry.version,
+            status=NotebookEntryStatus.ARCHIVED,
+        )
+        assert stale_archive.entry is not None
+        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.STALE
+        reactivated_after_stale_archive = await curator.revise_entry(
+            owner_context,
+            operation_id=uuid4(),
+            entry_id=entry_id,
+            expected_notebook_version=stale_archive.notebook_version,
+            expected_entry_version=stale_archive.entry.version,
+            kind=NotebookEntryKind.OBSERVATION,
+            title="Reactivated after stale overview",
+            content="A second revision reactivates the archived note.",
+            source_references=(reference,),
+        )
+        assert reactivated_after_stale_archive.entry is not None
+        current_version = reactivated_after_stale_archive.notebook_version
         with pytest.raises(NotebookConflictError, match="current Notebook"):
             async with database.authorized_transaction(owner_context) as session:
                 await notebook._load_entry(
@@ -313,7 +335,7 @@ async def exercise_live_student_notebook(url: str) -> None:
             operation_id=op_id,
             entry_id=entry_id,
             expected_notebook_version=current_version,
-            expected_entry_version=reactivated_from_empty.entry.version,
+            expected_entry_version=reactivated_after_stale_archive.entry.version,
             kind=NotebookEntryKind.OBSERVATION,
             title="Revised evidence",
             content="A revised observation grounded in the same source.",
