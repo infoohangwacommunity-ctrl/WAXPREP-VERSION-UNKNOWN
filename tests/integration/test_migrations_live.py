@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.integration.conversation_history import exercise_live_conversation_history
 from tests.integration.object_storage import exercise_live_object_metadata
+from tests.integration.relationship_discovery import exercise_live_relationship_discovery
 from tests.integration.security_boundary import exercise_live_security_boundary
 from waxprep.database.identity import PostgresIdentityRepository
 from waxprep.database.migration_lock import MIGRATION_LOCK_KEY
@@ -144,7 +145,7 @@ asyncio.run(main())
                     text("SELECT version_num FROM public.alembic_version")
                 )
                 assert schema_exists is True
-                assert revision == "33a000000000"
+                assert revision == "33b000000000"
         finally:
             await engine.dispose()
 
@@ -221,6 +222,7 @@ asyncio.run(main())
     asyncio.run(exercise_live_security_boundary(url))
     asyncio.run(exercise_live_object_metadata(url))
     asyncio.run(exercise_live_conversation_history(url))
+    asyncio.run(exercise_live_relationship_discovery(url))
     _run_alembic(environment, "downgrade", "base")
 
     async def inspect_downgrade() -> None:

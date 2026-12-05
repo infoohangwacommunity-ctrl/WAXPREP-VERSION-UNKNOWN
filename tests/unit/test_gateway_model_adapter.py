@@ -14,6 +14,7 @@ from waxprep.contracts.models.model_interaction import (
     ModelCompletion,
     ModelInteractionRequest,
 )
+from waxprep.contracts.models.text_generation import ModelTextGenerationRequest
 from waxprep.errors.taxonomy import (
     AuthenticationError,
     AuthorizationError,
@@ -149,6 +150,39 @@ def test_request_keeps_teacher_fields_distinct_and_maps_completed_response():
         "ci_context": "The student understands cells but struggles with biological terminology.",
     }
     assert adapter._client is None
+
+
+def test_generic_text_generation_keeps_task_instructions_and_source_separate():
+    captured = {}
+
+    def handler(http_request):
+        captured.update(json.loads(http_request.content))
+        return httpx.Response(200, json=completion('{"assertions": []}'))
+
+    adapter = make_adapter(handler)
+    request = ModelTextGenerationRequest(
+        system_instructions="Extract only sourced relationship candidates.",
+        input_text='{"source_text":"The source says hello."}',
+    )
+
+    async def run():
+        await adapter.start()
+        try:
+            return await adapter.generate_text(request)
+        finally:
+            await adapter.stop()
+
+    result = asyncio.run(run())
+    assert result.text == '{"assertions": []}'
+    assert result.completion is ModelCompletion.COMPLETED
+    assert captured["stream"] is False
+    assert captured["messages"][0] == {
+        "role": "system",
+        "content": "Extract only sourced relationship candidates.",
+    }
+    assert json.loads(captured["messages"][1]["content"]) == {
+        "input_text": '{"source_text":"The source says hello."}'
+    }
 
 
 def test_missing_context_is_serialized_as_a_separate_null_field():

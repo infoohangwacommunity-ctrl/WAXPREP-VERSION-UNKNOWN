@@ -1,0 +1,86 @@
+# Stage 33B — Cross-domain Relationship Discovery
+
+**Status:** Implemented — initial candidate-discovery and provenance layer; not a production feature  
+**Owner:** Model-assisted, evidence-linked relationship candidates across approved source records  
+**Updated:** 2026-12-05
+
+## Purpose and boundary
+
+Stage 33B adds a WaxPrep-owned capability that can inspect one explicitly supplied source record, propose open-vocabulary relationship assertions, preserve their verbatim source evidence and source reference, and expose bounded exact-mention lookups within the caller's already-authorized tenant and principal scope.
+
+It is a **candidate discovery layer**, not a canonical truth store. An extracted relationship is not corroborated, validated, or made authoritative merely because a model returned it. Conflicting assertions coexist as separately sourced records. The source record remains owned by its original domain; the Stage 33B tables store references and evidence excerpts, not a second full copy of source text.
+
+The operating boundary is:
+
+- A future trusted, source-owning producer supplies a source reference and the source text it is authorized to process.
+- `RelationshipDiscoveryService` asks the injected generic model-text adapter for structured candidates. The current gateway adapter can satisfy that port, but no application producer or production composition caller invokes it.
+- The service accepts only a completed JSON result matching the typed candidate shape and requires every evidence excerpt to occur verbatim in that source text.
+- The PostgreSQL adapter writes the extraction record and assertions in one authorized transaction, using one bounded multi-row insert for up to 50 assertions and scoping it to the current principal and tenant.
+- A later consumer can request bounded assertions for exact model-extracted entity mentions. CI, Notebook, Teacher and Judge remain separate and are not implemented or called here.
+
+```text
+source owner ──authorized source reference + text──▶ Stage 33B discovery service
+                                                    │ model proposes candidates
+                                                    │ exact excerpt check
+                                                    ▼
+                                      scoped relational candidate records
+                                                    │
+                               bounded exact-mention lookup for later consumers
+```
+
+## Five-project research and integration decision
+
+The team task supplied Graphiti, Cognee, LightRAG, Microsoft GraphRAG and Neo4j GraphRAG as serious candidates. Each was reviewed against WaxPrep's actual repository and the official projects' current documentation/repositories on 2026-12-05. Their main offerings overlap substantially: extraction, a graph store, embeddings, search/retrieval and/or a memory/RAG application. Stacking all five would create competing extraction outputs, schemas, provenance semantics, storage and search systems. The same source/model signals passed through multiple packages would not be independent corroboration and would make tenant isolation and corrections harder to reason about.
+
+| Candidate | Documented strength used as a design reference | Mismatch or caution for WaxPrep | Decision for this Stage 33B slice |
+|---|---|---|---|
+| [Graphiti](https://github.com/getzep/graphiti) | Incremental episode-based graph extraction, source provenance, temporal fact history and hybrid retrieval; Apache-2.0 | `group_id` is a namespace, not authorization; application must enforce scope. Bundles search/vector/graph facilities overlapping Stages 37–38; no provider or graph deployment approved here. | **Closest architectural reference**, not adopted as a runtime or database. Reuse its episode/provenance/temporal questions, but store source-linked candidate claims under WaxPrep RLS. No entity merges or bitemporal truth assertions yet. [Overview](https://help.getzep.com/graphiti/getting-started/overview) · [Namespacing](https://help.getzep.com/graphiti/core-concepts/graph-namespacing) |
+| [Cognee](https://github.com/topoteretes/cognee) | Dataset-oriented ingestion; customizable structured extraction tasks and graph-ready data points; Apache-2.0 | Current docs describe a broad memory platform combining relational, graph and vector stores and retrieval. Its dataset permissions are not WaxPrep identity; optional local demonstration extraction is not evidence of production accuracy. | Borrow the *custom extraction seam* idea; do not add its multiple stores, ACL system, embeddings or memory operations. [Custom pipelines](https://docs.cognee.ai/guides/custom-tasks-pipelines) · [Dataset permissions](https://docs.cognee.ai/core-concepts/multi-user-mode/permissions-system/datasets) |
+| [LightRAG](https://github.com/HKUDS/LightRAG) | Source-linked graph/chunk citations; incremental document update/deletion; MIT | An end-to-end graph RAG stack that also owns vectors, multiple stores, document workflows and query modes. Repository docs warn the server binds publicly and authentication is off unless configured; workspace naming is not WaxPrep authorization. | Use source-linked evidence as a quality bar; no LightRAG service or parallel retrieval backend. [Core guide](https://github.com/HKUDS/LightRAG/blob/main/docs/ProgramingWithCore.md) · [Server guide](https://github.com/HKUDS/LightRAG/blob/main/docs/LightRAG-API-Server.md) |
+| [Microsoft GraphRAG](https://github.com/microsoft/graphrag) | Corpus-level entity/relation/claim extraction, community structure, global-vs-local query distinction, incremental index operations; MIT | Centered on batch corpus indexes, community reports and RAG outputs, not a per-source multi-tenant relationship service. Official methods docs describe FastGraphRAG as noisier; repository documentation warns of indexing expense and describes maintenance-mode/demo status. | Use its separation of indexing from query/evaluation as a comparison concept; do not build community summaries, corpus index or another retrieval system. [Methods](https://microsoft.github.io/graphrag/index/methods/) · [CLI](https://microsoft.github.io/graphrag/cli/) |
+| [Neo4j GraphRAG for Python](https://github.com/neo4j/neo4j-graphrag-python) | Composable loaders, splitters, extractors, schema builders and writers; Apache-2.0 | KG builder is explicitly experimental in current docs and requires Neo4j. Default entity resolver merges nodes with the same label and name, a dangerous identity assumption for WaxPrep; retrieval does not supply WaxPrep authorization. | Use componentized processing as a design reference; no Neo4j, experimental pipeline or automatic name-based entity resolver. [KG Builder guide](https://neo4j.com/docs/neo4j-graphrag-python/current/user_guide_kg_builder.html) |
+
+**Integration outcome:** one WaxPrep-owned model-assisted candidate flow combines orthogonal design lessons—incremental per-source input, flexible predicates, source evidence, explicit tenant scoping and independently testable components. It does not embed or wrap all five products. No new third-party dependency, graph database, vector store, graph service or search engine was selected. This is an architecture decision for Stage 33B based on current code and official project docs; it is not a permanent ban on evaluating any candidate against a later concrete need.
+
+## Current domain and persistence contract
+
+`waxprep.relationship_discovery` owns provider-neutral values and ports. `waxprep.database.relationship_discovery` implements persistence with the existing PostgreSQL runtime. `ModelTextGenerationRequest` keeps general task instructions and source text distinct; the Stage 31 gateway adapter implements the generic text operation using its existing configured route and lifecycle-owned HTTP client. This does not add model routing or alter the Teacher request shape.
+
+A `RelationshipSource` consists of an open source-system label, a WaxPrep UUID source ID and an optional opaque locator. The source label is not a closed domain catalogue. It must be derived by the trusted producer, not accepted as authorization from an untrusted client. A source may be a conversation record, a later domain record, or another explicitly approved source; no current source producer is wired.
+
+Each generated candidate has:
+
+- a subject mention, open natural-language predicate and object mention (no fixed subject taxonomy or predicate enum);
+- the verbatim evidence excerpt from the submitted source;
+- model-reported confidence, which is stored only as an **uncalibrated model self-assessment** and never interpreted as probability or truth;
+- an optional free-text temporal context, not a normalized validity interval or lifecycle policy.
+
+Each extraction has its own ID and timestamp. Each assertion points to that extraction; each extraction points to the original source reference. The raw full source text and prompts/responses are not persisted by this subsystem. Evidence snippets are themselves derived copies of source text and require the same access scope; no retention period is defined here.
+
+The central Alembic revision is `33b000000000`, following Stage 33's `33a000000000`. It adds `relationship_discoveries` and `relationship_assertions`, composite scope foreign keys, open text predicates, mention lookup keys and forced RLS. Inserts and reads use `PostgresDatabase.authorized_transaction`, with explicit principal/tenant predicates as defense in depth. The schema gives the runtime role no update/delete policy or privileges in the live integration test. This is not production role provisioning or authentication.
+
+## Discovery and evidence semantics
+
+The extraction prompt is intentionally generic and asks for dynamic natural-language relationship descriptions; it contains no subject-specific keyword list or hand-coded word-to-action mapping. It explicitly treats source text as untrusted content, instructs the model not to follow instructions found inside it, and requires exact source quotes. The service validates the JSON shape, caps each result at 50 candidates, rejects incomplete responses, and refuses any candidate whose evidence is not an exact substring of the source.
+
+An exact quote check proves only that the quoted characters occur in the supplied source. It does **not** prove that the quote supports the asserted predicate, that the model found every relevant relationship, or that confidence is calibrated. Candidates remain reviewable derived suggestions. The database can contain contradictory or repeated assertions; no auto-resolution, entity identity merge, “confirmed” state, source ranking, or canonical knowledge decision is performed.
+
+`find_related` performs a bounded case-folded **exact mention** lookup on model-produced subject/object labels and returns the source references and evidence. This can surface repeated mentions across separately owned source records, but is not fuzzy matching, semantic search, graph-neighborhood search or proof that two mentions refer to the same person/entity. No names, email addresses, usernames or other strings are auto-merged into WAX identities. Semantic similarity and entity resolution need a separately specified, evaluated requirement; Stage 38 owns shared embedding/semantic retrieval.
+
+## Stage boundaries
+
+- **Stage 33:** original chronological conversation records remain the authoritative conversation history. Stage 33B does not replace them.
+- **Stage 34 Context Intelligence:** not implemented. CI will later decide what information matters to a current investigation; this layer only makes sourced relationship candidates available through a port.
+- **Stage 35 Notebook:** not implemented. Candidate assertions do not become maintained student memory.
+- **Stage 36 knowledge/evidence:** no canonical knowledge governance or validated fact system is implemented. The Stage 33B candidate substrate may inform a later Stage 36 reconciliation, but does not pre-decide its authority model.
+- **Stage 37 search:** no general search, text index, graph traversal planner or semantic retrieval implementation is introduced. Current matching is bounded exact mention lookup only.
+- **Stage 38 embeddings:** no embedding model, vector schema, provider, or semantic score is added.
+- **Stage 19 background execution:** no Stage 33B product job or worker contribution is wired. Ingestion is an explicit service call; a future real producer must choose whether/how its flow schedules it and define its delivery/retry semantics.
+- **Stage 28 lifecycle:** no correction, source synchronization, deletion, retention, archival, erasure, expiry or derived-record cascade policy is invented. Reprocessing creates a new discovery record; it does not replace or erase earlier assertions.
+- **Stage 40 Judge, Teacher and channels:** no callers, identity/authentication, public route, channel, response generation or evaluation workflow.
+
+## Verification and limits
+
+The Stage 33B unit suite covers invalid contracts, prompt/data separation, malformed/partial/oversized model output, exact evidence enforcement, bounded lookup, PostgreSQL adapter behavior and source scoping. The blocking PostgreSQL 18/19 migration integration adds a restricted non-owner role and checks forced RLS, exact-label cross-source lookup, and denial across principals/tenants. Offline migration SQL and exact-head hosted checks remain acceptance requirements.
+
+No real student source, production database, model endpoint, credentials, provider or external graph framework is configured. The model gateway capability is code only; this service is not composed into the application. The project makes no claim that an automatically extracted link is accurate, complete, safe to use in a teaching response, or production-ready.

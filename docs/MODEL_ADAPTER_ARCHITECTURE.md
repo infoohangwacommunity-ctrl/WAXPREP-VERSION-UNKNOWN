@@ -2,7 +2,7 @@
 
 **Status:** Active — authoritative for model-adapter selection and Stage 30 boundaries  
 **Owner:** Generic model-adapter registration, composition ownership, and exclusions from model catalogues/routing  
-**Decision date:** 2026-12-04
+**Decision date:** 2026-12-04 (Stage 33B text port clarification: 2026-12-05)
 
 ## Decision
 
@@ -34,7 +34,7 @@ Accordingly, retaining the existing registry preserves the already-approved comp
 
 - **Composition** selects and supplies the concrete adapter.
 - **`ModelRegistry`** registers and looks up internal adapter implementations. It does not select, rank, classify or route models.
-- **`ModelAdapter`** remains the provider-neutral, typed in-process invocation port established by Stage 29. Its request now carries separate Teacher instructions, current student message, and optional CI-selected context; this is an explicitly approved minimal contract evolution for the intended Teacher consumer.
+- **`ModelAdapter.generate`** remains the provider-neutral, typed invocation port for the intended Teacher workload, with separate Teacher instructions, current student message and optional CI-selected context. Stage 33B adds a distinct generic `generate_text` operation to the existing gateway adapter so its extractor port can send task instructions separately from source input. This is not a change to the Teacher request contract, model routing, provider registry or model-role system; the `fake` adapter is not a Stage 33B extractor and no production caller is wired.
 - **The Stage 31 gateway adapter** implements one OpenAI-compatible Chat Completions wire surface, translating the typed inputs and mapping only `stop` and `length` finish reasons. It does not select upstream providers or implement gateway routing. The gateway route is an operator-owned alias, not a WaxPrep model identity.
 - **Adapter resource lifecycle** is optional and structural: resource-owning adapters may implement async `start()`/`stop()`. The lifecycle component initializes/releases the selected adapter without making a health or inference request. The gateway client is opened/closed per application instance.
 - **The gateway protocol is not a capability guarantee.** Upstream providers may differ in support and behavior; the adapter rejects outputs it cannot represent. The implementation does not claim that every model understands or follows all fields identically.

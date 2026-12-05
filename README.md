@@ -29,7 +29,7 @@ metadata and data-lifecycle architecture. Phase 4 (Intelligence Infrastructure)
 has begun with Stage 29's completed provider-neutral model-interaction boundary and
 Stage 31's optional gateway adapter. The adapter requires explicit operator configuration
 and has no production caller in the repository; the default remains a deterministic fake.
-Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds a narrow private conversation-history persistence capability; it does not add authentication, messaging, model calls, retries, or production student data. The separate behavioral-assurance programme is numbered Phases
+Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds private conversation-history persistence; Stage 33B adds source-linked model-derived relationship candidates, but no producer/model caller is wired. Neither stage adds authentication, channels or production student data. The separate behavioral-assurance programme is numbered Phases
 1–10; those phases strengthen verification and are not construction stages. See
 [Current implementation status](#current-implementation-status) for what exists
 and what deliberately does not, and [`tests/README.md`](tests/README.md) for the
@@ -147,10 +147,11 @@ Verified against the code at this commit. Labels follow
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | Object storage | Stage 27 owner-scoped metadata and finalization control plane implemented; no byte provider, bucket, signed transfer or upload/download API selected | `storage.py`, `database/object_storage.py`, `docs/STAGE_27_OBJECT_STORAGE_SPEC.md` |
-| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, and Stage 33 conversation-history/RLS tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
-| Data-access boundary, identity persistence, scoped authorization, object metadata and conversation history | Stages 23–27 and 33; no verified authentication path, production history caller, or selected object-byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md`, `docs/CONVERSATION_HISTORY.md` |
+| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, Stage 33 conversation-history/RLS, Stage 33B sourced relationship candidates/RLS | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
+| Data-access boundary, identity persistence, scoped authorization, object metadata, conversation history and relationship candidates | Stages 23–27, 33 and 33B; no verified authentication path, production producer/model caller, or selected object-byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md`, `docs/CONVERSATION_HISTORY.md`, `docs/RELATIONSHIP_DISCOVERY.md` |
 | Data lifecycle | Stage 28 architecture only; no retention periods, data-family classifications, deletion rules, or lifecycle execution features | `docs/DATA_LIFECYCLE_MANAGEMENT.md` |
 | Conversation-history persistence | Stage 33 private text records, ordered append and bounded exact retrieval implemented; no authenticated producer, channel, public route, source-event idempotency/retry, or production records | `docs/CONVERSATION_HISTORY.md` |
+| Relationship discovery | Stage 33B model-assisted open-vocabulary candidate assertions with verbatim evidence, opaque source references, forced owner/tenant RLS, and bounded exact-mention lookup; no producer/model caller, graph backend, embedding, semantic search, canonical fact validation, or production data | `docs/RELATIONSHIP_DISCOVERY.md` |
 | Durable schedule adapter, Notebook and derived learning-data repositories | **Not implemented**; Stage 33 source history is not a Notebook or derived learning model | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
@@ -170,7 +171,7 @@ map, not the authority.
 | `contracts/` | Versioned message and model contracts at subsystem boundaries | A place for business logic |
 | `background/` | Job execution: registry, submission, Taskiq adapter, worker entrypoint | A scheduler |
 | `scheduling/` | *When* to run: recurrence, occurrence identity, store seam, dispatch handoff | A job executor |
-| `identity.py`, `security.py`, `conversation_history.py`, `database/` and root `migrations/` | Provider-neutral identity/request-scope and Stage 33 original-history contracts; PostgreSQL identity, object-metadata and private conversation-history tables; explicit Alembic stream | Scope values do not authenticate; no verified conversation producer or public endpoint; lifecycle never runs migrations |
+| `identity.py`, `security.py`, `conversation_history.py`, `relationship_discovery.py`, `database/` and root `migrations/` | Provider-neutral identity/request scope, Stage 33 original-history and Stage 33B sourced relationship-candidate contracts; PostgreSQL identity/object/history/candidate tables; explicit Alembic stream | Scope values do not authenticate; no verified source producer/public route/model caller; lifecycle never runs migrations |
 | `registries/` | Lookup of selected adapters | The decision of which adapter to use |
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |
@@ -274,6 +275,8 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 26 request authorization scope, RLS/security test limits and privacy engineering | [`docs/DATA_SECURITY_AND_PRIVACY.md`](docs/DATA_SECURITY_AND_PRIVACY.md) |
 | Stage 28 lifecycle architecture boundaries; no policy values or execution mechanisms | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](docs/DATA_LIFECYCLE_MANAGEMENT.md) |
 | Stage 33 private conversation-history boundary and current data contract | [`docs/CONVERSATION_HISTORY.md`](docs/CONVERSATION_HISTORY.md) |
+| Stage 33B relationship-candidate discovery boundary and research | [`docs/RELATIONSHIP_DISCOVERY.md`](docs/RELATIONSHIP_DISCOVERY.md) |
+| Stage 33B cross-domain relationship candidates, provenance and integration boundaries | [`docs/RELATIONSHIP_DISCOVERY.md`](docs/RELATIONSHIP_DISCOVERY.md) |
 | Stage 29 typed model interaction boundary and its implementation limits | [`docs/STAGE_29_IMPLEMENTATION_REPORT.md`](docs/STAGE_29_IMPLEMENTATION_REPORT.md) |
 | Current model-adapter composition boundary; no model catalogue or routing subsystem | [`docs/MODEL_ADAPTER_ARCHITECTURE.md`](docs/MODEL_ADAPTER_ARCHITECTURE.md) |
 | Approved Stage 27 object-storage specification and provider-selection gates | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](docs/STAGE_27_OBJECT_STORAGE_SPEC.md) |

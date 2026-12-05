@@ -23,6 +23,10 @@ from waxprep.contracts.models.model_interaction import (
     ModelInteractionRequest,
     ModelInteractionResponse,
 )
+from waxprep.contracts.models.text_generation import (
+    ModelTextGenerationRequest,
+    ModelTextGenerationResponse,
+)
 from waxprep.errors.taxonomy import (
     AuthenticationError,
     AuthorizationError,
@@ -140,41 +144,55 @@ class GatewayModelAdapter:
             await client.aclose()
 
     async def generate(self, request: ModelInteractionRequest) -> ModelInteractionResponse:
-        """Send the three organized input values without flattening them together."""
+        """Send the Teacher-specific organized inputs without flattening them."""
+        messages = [
+            {"role": "system", "content": request.teacher_instructions},
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "student_message": request.student_message,
+                        "ci_context": request.ci_context,
+                    },
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ),
+            },
+        ]
+        return self._translate_response(await self._complete(messages))
+
+    async def generate_text(
+        self, request: ModelTextGenerationRequest
+    ) -> ModelTextGenerationResponse:
+        """Send a generic task prompt and distinct source input through the same gateway."""
+        messages = [
+            {"role": "system", "content": request.system_instructions},
+            {
+                "role": "user",
+                "content": json.dumps({"input_text": request.input_text}, ensure_ascii=False),
+            },
+        ]
+        result = self._translate_response(await self._complete(messages))
+        return ModelTextGenerationResponse(text=result.text, completion=result.completion)
+
+    async def _complete(self, messages: list[dict[str, str]]) -> Mapping[str, Any]:
+        """Call the configured non-streaming route; prompt and result stay unlogged."""
         client = self._client
         if client is None:
             raise ConfigurationError("The model gateway adapter is not started")
-
-        user_fields = {
-            "student_message": request.student_message,
-            "ci_context": request.ci_context,
-        }
-        payload = {
-            "model": self._model,
-            "messages": [
-                {"role": "system", "content": request.teacher_instructions},
-                {
-                    "role": "user",
-                    "content": json.dumps(user_fields, ensure_ascii=False, separators=(",", ":")),
-                },
-            ],
-            "stream": False,
-        }
+        payload = {"model": self._model, "messages": messages, "stream": False}
         headers = {
             "Authorization": f"Bearer {self._api_key.get_secret_value()}",
             "Content-Type": "application/json",
         }
-
         try:
             response = await client.post(self._base_url + self._PATH, headers=headers, json=payload)
         except httpx.TimeoutException as error:
             raise DependencyTimeoutError() from error
         except httpx.RequestError as error:
             raise DependencyUnavailableError() from error
-
         self._raise_for_status(response)
-        document = self._decode_response(response)
-        return self._translate_response(document)
+        return self._decode_response(response)
 
     @staticmethod
     def _raise_for_status(response: httpx.Response) -> None:
