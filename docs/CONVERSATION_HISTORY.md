@@ -59,7 +59,7 @@ The initial text history is potentially personal data. The repository does not d
 ## Explicit exclusions and later boundaries
 
 - Stage 32 remains deferred; this capability does not add token counting or context budgeting.
-- Stage 33B remains a separate proposed research/specification gate; no relationship graph or library is added here.
+- Stage 33B is a separate implemented relationship-candidate/provenance layer; it does not replace conversation history or adopt a graph library/backend. See [`RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md).
 - Context selection, Notebook-derived memories, Teacher behavior, prompts, and response delivery remain later capabilities.
 - Message grouping/burst handling, channel identity, external event idempotency, delivery retries, outbox and generalized idempotency remain later roadmap responsibilities.
 - General search, historical filtering, semantic retrieval and embeddings remain Stages 37–38.

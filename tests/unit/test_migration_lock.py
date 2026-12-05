@@ -7,6 +7,7 @@ from sqlalchemy.sql.elements import TextClause
 
 import waxprep.database.conversation_schema  # noqa: F401
 import waxprep.database.object_schema  # noqa: F401
+import waxprep.database.relationship_discovery_schema  # noqa: F401
 from waxprep.database.identity_schema import (
     external_identities,
     principals,
@@ -67,6 +68,8 @@ def test_metadata_defines_shared_waxprep_schema_and_stable_naming_convention() -
         "waxprep.stored_objects",
         "waxprep.conversations",
         "waxprep.conversation_records",
+        "waxprep.relationship_discoveries",
+        "waxprep.relationship_assertions",
     }
     assert principals.c.id.primary_key
     assert tenants.c.id.primary_key

@@ -1,0 +1,183 @@
+"""Live PostgreSQL checks for private Stage 33B relationship candidates."""
+
+from __future__ import annotations
+
+from secrets import token_hex
+from uuid import uuid4
+
+from pydantic import SecretStr
+from sqlalchemy import make_url, text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from waxprep.config import Settings
+from waxprep.database.postgres import PostgresDatabase
+from waxprep.database.relationship_discovery import PostgresRelationshipDiscoveryRepository
+from waxprep.relationship_discovery import RelationshipCandidate, RelationshipSource
+from waxprep.security import SecurityContext
+
+
+async def exercise_live_relationship_discovery(url: str) -> None:
+    """Check extraction persistence, exact cross-source lookup and owner isolation."""
+    admin_engine = create_async_engine(url, connect_args={"ssl": "disable", "timeout": 5})
+    role = f"w33b_{uuid4().hex[:12]}"
+    password = token_hex(32)
+    database: PostgresDatabase | None = None
+    owner, peer, other = uuid4(), uuid4(), uuid4()
+    shared_tenant, other_tenant = uuid4(), uuid4()
+    context_owner = SecurityContext(owner, shared_tenant)
+    context_peer = SecurityContext(peer, shared_tenant)
+    context_other = SecurityContext(other, other_tenant)
+
+    try:
+        async with admin_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    f'''CREATE ROLE "{role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+                    NOINHERIT NOBYPASSRLS PASSWORD '{password}' '''
+                )
+            )
+            await connection.execute(text(f'GRANT USAGE ON SCHEMA waxprep TO "{role}"'))
+            await connection.execute(
+                text(f'GRANT SELECT, INSERT ON waxprep.relationship_discoveries TO "{role}"')
+            )
+            await connection.execute(
+                text(f'GRANT SELECT, INSERT ON waxprep.relationship_assertions TO "{role}"')
+            )
+            await connection.execute(
+                text(f'GRANT SELECT (id, status) ON waxprep.principals TO "{role}"')
+            )
+            await connection.execute(
+                text(
+                    f'''GRANT SELECT (principal_id, tenant_id, status)
+                    ON waxprep.tenant_memberships TO "{role}"'''
+                )
+            )
+            privileges = await connection.execute(
+                text(
+                    "SELECT rolsuper, rolbypassrls, "
+                    "has_table_privilege(:role, 'waxprep.relationship_assertions', 'UPDATE'), "
+                    "has_table_privilege(:role, 'waxprep.relationship_assertions', 'DELETE'), "
+                    "has_table_privilege(:role, 'waxprep.relationship_discoveries', 'UPDATE'), "
+                    "has_table_privilege(:role, 'waxprep.relationship_discoveries', 'DELETE') "
+                    "FROM pg_roles WHERE rolname=:role"
+                ),
+                {"role": role},
+            )
+            assert privileges.one() == (False, False, False, False, False, False)
+            security = await connection.execute(
+                text(
+                    "SELECT relname, relrowsecurity, relforcerowsecurity "
+                    "FROM pg_class WHERE oid IN "
+                    "('waxprep.relationship_discoveries'::regclass, "
+                    "'waxprep.relationship_assertions'::regclass) ORDER BY relname"
+                )
+            )
+            assert security.all() == [
+                ("relationship_assertions", True, True),
+                ("relationship_discoveries", True, True),
+            ]
+            await connection.execute(
+                text("INSERT INTO waxprep.principals (id, status) VALUES (:id, 'active')"),
+                [{"id": owner}, {"id": peer}, {"id": other}],
+            )
+            await connection.execute(
+                text("INSERT INTO waxprep.tenants (id) VALUES (:id)"),
+                [{"id": shared_tenant}, {"id": other_tenant}],
+            )
+            await connection.execute(
+                text(
+                    "INSERT INTO waxprep.tenant_memberships "
+                    "(tenant_id, principal_id, role, status) "
+                    "VALUES (:tenant, :principal, 'member', 'active')"
+                ),
+                [
+                    {"tenant": shared_tenant, "principal": owner},
+                    {"tenant": shared_tenant, "principal": peer},
+                    {"tenant": other_tenant, "principal": other},
+                ],
+            )
+
+        app_url = (
+            make_url(url)
+            .set(username=role, password=password)
+            .render_as_string(hide_password=False)
+        )
+        database = PostgresDatabase(
+            Settings(
+                database_enabled=True,
+                database_url=SecretStr(app_url),
+                database_tls_mode="disable",
+                database_pool_size=4,
+                database_max_overflow=0,
+            )
+        )
+        await database.start()
+        repository = PostgresRelationshipDiscoveryRepository(database)
+        source_a = RelationshipSource("conversation_history", uuid4(), "record:4")
+        source_b = RelationshipSource("knowledge_document", uuid4(), "page:2")
+        candidate_a = RelationshipCandidate(
+            "neuron",
+            "is a structural component of",
+            "nervous system",
+            "Neurons are components of the nervous system.",
+            0.82,
+            "in this source",
+        )
+        candidate_b = RelationshipCandidate(
+            "Nervous System",
+            "contains",
+            "neurons",
+            "The nervous system contains neurons.",
+            0.77,
+            None,
+        )
+        first = await repository.save_candidates(context_owner, source_a, (candidate_a,))
+        second = await repository.save_candidates(context_owner, source_b, (candidate_b,))
+        assert len(first.assertions) == len(second.assertions) == 1
+        assert first.assertions[0].source == source_a
+        assert first.assertions[0].candidate == candidate_a
+        related = await repository.find_related(context_owner, ("NEURON", "NEURONS"), limit=10)
+        assert len(related.assertions) == 2
+        assert {item.source.source_id for item in related.assertions} == {
+            source_a.source_id,
+            source_b.source_id,
+        }
+        assert {item.candidate.subject for item in related.assertions} == {
+            "neuron",
+            "Nervous System",
+        }
+        # Same-tenant and cross-tenant peers see no evidence or source references.
+        assert (await repository.find_related(context_peer, ("neuron",))).assertions == ()
+        assert (await repository.find_related(context_other, ("neuron",))).assertions == ()
+    finally:
+        if database is not None:
+            await database.stop()
+        async with admin_engine.begin() as connection:
+            await connection.execute(
+                text("DELETE FROM waxprep.relationship_assertions WHERE owner_principal_id=:id"),
+                {"id": owner},
+            )
+            await connection.execute(
+                text("DELETE FROM waxprep.relationship_discoveries WHERE owner_principal_id=:id"),
+                {"id": owner},
+            )
+            await connection.execute(
+                text("DELETE FROM waxprep.tenant_memberships WHERE principal_id IN (:a, :b, :c)"),
+                {"a": owner, "b": peer, "c": other},
+            )
+            await connection.execute(
+                text("DELETE FROM waxprep.principals WHERE id IN (:a, :b, :c)"),
+                {"a": owner, "b": peer, "c": other},
+            )
+            await connection.execute(
+                text("DELETE FROM waxprep.tenants WHERE id IN (:a, :b)"),
+                {"a": shared_tenant, "b": other_tenant},
+            )
+            exists = await connection.scalar(
+                text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=:role)"),
+                {"role": role},
+            )
+            if exists:
+                await connection.execute(text(f'DROP OWNED BY "{role}"'))
+                await connection.execute(text(f'DROP ROLE "{role}"'))
+        await admin_engine.dispose()

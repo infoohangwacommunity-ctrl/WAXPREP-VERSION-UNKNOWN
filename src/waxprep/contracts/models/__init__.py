@@ -16,6 +16,10 @@ from waxprep.contracts.models.result import (
     OperationSuccess,
 )
 from waxprep.contracts.models.schedule import ScheduledInvocation
+from waxprep.contracts.models.text_generation import (
+    ModelTextGenerationRequest,
+    ModelTextGenerationResponse,
+)
 
 __all__ = [
     "ContractModel",
@@ -32,4 +36,6 @@ __all__ = [
     "ModelCompletion",
     "ModelInteractionRequest",
     "ModelInteractionResponse",
+    "ModelTextGenerationRequest",
+    "ModelTextGenerationResponse",
 ]

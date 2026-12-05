@@ -785,3 +785,30 @@ That's the direction I'd pursue.
 My position: Keep Stage 33B. Make it a first-class architectural capability, not a small feature of CI, not a Student Notebook enhancement, and not another implementation of Stage 36.
 
 The next decision should be a proper technical comparison of Graphiti and Cognee using WaxPrep's actual requirements, before we authorize any adoption or implementation.
+
+## Stage 33B implementation decision and authorization (2026-12-05)
+
+The user reviewed the team's research task and explicitly directed Zapia to do independent research and then implement Stage 33B without asking for routine approval. This supersedes the earlier research-only/await-for-approval gate in the proposed roadmap text and the recommendation to wait for Stages 36–38. Work remains restricted to Stage 33B; do not build Context Intelligence, Student Notebook, Teacher, Judge, channels, or those later stages.
+
+### Independent five-candidate comparison
+
+Official primary docs and repositories for Graphiti, Cognee, LightRAG, Microsoft GraphRAG and Neo4j GraphRAG were reviewed on 2026-12-05. Their feature sets substantially overlap as graph extraction + storage + embeddings + retrieval or broad memory/RAG platforms. Running/merging all five would multiply extraction, storage, retrieval and authorization systems; repeated candidate outputs over shared model inputs are not independent evidence. Their projects are therefore comparison/reference sources, not five dependencies to stack.
+
+Use complementary design lessons only: Graphiti's episode/provenance/temporal questions, Cognee's custom extraction seam, LightRAG's source-linked citations, Microsoft GraphRAG's corpus-vs-query evaluation distinction, and Neo4j's explicit processing components. Do not silently adopt their databases, embedding/retrieval platforms, ACL model, entity merging, or public server. See `docs/RELATIONSHIP_DISCOVERY.md` for the candidate-by-candidate official citations and decision.
+
+### Authorized initial implementation
+
+Implement a WaxPrep-owned Stage 33B candidate discovery and provenance layer based on the current repository's PostgreSQL/Alembic, authorized transaction, forced-RLS and provider-neutral adapter foundations:
+
+- An open-vocabulary relationship candidate with subject mention, natural-language predicate, object mention, exact source evidence, optional temporal-context text, and explicitly uncalibrated model self-confidence. Model extraction must not depend on fixed domain-word dictionaries or keyword-to-action rules.
+- Opaque source reference plus discovery/run identity; do not copy full source text into Stage 33B. Preserve each supported candidate, including conflicting candidates, as a separate source-linked assertion.
+- A generic provider-neutral text-generation request with task instructions separate from source input; reuse the current configured gateway adapter as an injectable implementation, without adding model routing or treating a Teacher DTO as a relationship request.
+- A bounded candidate persistence/read port and PostgreSQL implementation, transactional with discovery records, explicit owner/tenant predicates and forced RLS.
+- Reject incomplete/malformed model output and require each returned evidence excerpt to occur verbatim in the submitted source. Exact quotation is provenance, not proof of support or truth.
+- Exact case-folded mention lookup is only a way to surface repeated lexical mentions across sources. It must not merge real identities, imply that two labels refer to the same entity, or be described as semantic search.
+- Preserve optional temporal wording only as candidate context. Do not invent validity intervals, correction/supersession, retention, deletion or erasure policy.
+
+No graph database, external candidate library, embeddings, vector/search system, automatic entity resolver, graph-wide traversal, evaluator or production worker/API is approved by this stage. No source producer or model caller is currently wired. Stage 34 CI will decide contextual relevance later; Stages 36–38 retain their own knowledge, search and embedding ownership. Stage 28 lifecycle and Stage 26 authorization remain binding.
+
+The complete five-project research decision, actual code scope, tests and limits are recorded in `docs/RELATIONSHIP_DISCOVERY.md` and the Stage 33B implementation report. Acceptance still requires full repository tests, exact-head PostgreSQL 18/19 integration, independent evidence acceptance, accurate documentation and exact final PR-head verification.
+
