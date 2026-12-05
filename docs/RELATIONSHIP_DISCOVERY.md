@@ -6,7 +6,7 @@
 
 ## Purpose and boundary
 
-Stage 33B adds a WaxPrep-owned capability that can inspect one explicitly supplied source record, propose open-vocabulary relationship assertions, preserve their verbatim source evidence and source reference, and expose bounded exact-mention lookups within the caller's already-authorized tenant and principal scope.
+Stage 33B adds a WaxPrep-owned capability that can inspect one explicitly supplied source record, propose open-vocabulary relationship assertions, compare those assertions by model-mediated meaning against a bounded set of prior assertions from distinct source records in the same already-authorized owner/tenant scope, preserve both source references and evidence, persist unverified cross-source relationship-link candidates, and expose bounded one-hop reads of those links. A separate exact-mention lookup remains for literal label lookups; it is not used as the semantic-linking mechanism.
 
 It is a **candidate discovery layer**, not a canonical truth store. An extracted relationship is not corroborated, validated, or made authoritative merely because a model returned it. Conflicting assertions coexist as separately sourced records. The source record remains owned by its original domain; the Stage 33B tables store references and evidence excerpts, not a second full copy of source text.
 
@@ -16,16 +16,20 @@ The operating boundary is:
 - `RelationshipDiscoveryService` asks the injected generic model-text adapter for structured candidates. The current gateway adapter can satisfy that port, but no application producer or production composition caller invokes it.
 - The service accepts only a completed JSON result matching the typed candidate shape and requires every evidence excerpt to occur verbatim in that source text.
 - The PostgreSQL adapter writes the extraction record and assertions in one authorized transaction, using one bounded multi-row insert for up to 50 assertions and scoping it to the current principal and tenant.
-- A later consumer can request bounded assertions for exact model-extracted entity mentions. CI, Notebook, Teacher and Judge remain separate and are not implemented or called here.
+- On a new discovery, the service compares its new assertions with up to 20 recent same-owner/tenant assertions from other source records, with bounded model input and no word-overlap matching. The model proposes open-vocabulary relationship descriptions; code validates both assertion IDs against the comparison inputs, and the database stores the link with both scoped source-backed assertions.
+- A later consumer can request bounded one-hop links for supplied assertion IDs, or exact-mention assertions via the legacy lookup. CI, Notebook, Teacher and Judge remain separate and are not implemented or called here.
 
 ```text
 source owner ──authorized source reference + text──▶ Stage 33B discovery service
                                                     │ model proposes candidates
                                                     │ exact excerpt check
                                                     ▼
-                                      scoped relational candidate records
+                                    scoped source-backed assertions
+                                                    │ model compares a bounded prior pool
+                                                    ▼
+                                    scoped cross-source link candidates
                                                     │
-                               bounded exact-mention lookup for later consumers
+                               bounded one-hop link reads for later consumers
 ```
 
 ## Five-project research and integration decision
@@ -57,7 +61,7 @@ Each generated candidate has:
 
 Each extraction has its own ID and timestamp. Each assertion points to that extraction; each extraction points to the original source reference. The raw full source text and prompts/responses are not persisted by this subsystem. Evidence snippets are themselves derived copies of source text and require the same access scope; no retention period is defined here.
 
-The central Alembic revision is `33b000000000`, following Stage 33's `33a000000000`. It adds `relationship_discoveries` and `relationship_assertions`, composite scope foreign keys, open text predicates, mention lookup keys and forced RLS. Inserts and reads use `PostgresDatabase.authorized_transaction`, with explicit principal/tenant predicates as defense in depth. The schema gives the runtime role no update/delete policy or privileges in the live integration test. This is not production role provisioning or authentication.
+The central migration history retains `33b000000000` after Stage 33 and adds follow-up revision `33c000000000`. The latter adds `relationship_cross_source_links`, composite FKs tying both endpoints to assertions in the same principal/tenant, checks, lookup indexes and forced RLS. Assertions plus discovered link candidates are written atomically in one authorized transaction. Link reads join back to both original source-backed assertions under explicit principal/tenant predicates and RLS. The link table has no update/delete policy and the live integration role receives no such privileges. This remains internal scope enforcement, not production role provisioning or authentication.
 
 ## Discovery and evidence semantics
 
@@ -65,7 +69,9 @@ The extraction prompt is intentionally generic and asks for dynamic natural-lang
 
 An exact quote check proves only that the quoted characters occur in the supplied source. It does **not** prove that the quote supports the asserted predicate, that the model found every relevant relationship, or that confidence is calibrated. Candidates remain reviewable derived suggestions. The database can contain contradictory or repeated assertions; no auto-resolution, entity identity merge, “confirmed” state, source ranking, or canonical knowledge decision is performed.
 
-`find_related` performs a bounded case-folded **exact mention** lookup on model-produced subject/object labels and returns the source references and evidence. This can surface repeated mentions across separately owned source records, but is not fuzzy matching, semantic search, graph-neighborhood search or proof that two mentions refer to the same person/entity. No names, email addresses, usernames or other strings are auto-merged into WAX identities. Semantic similarity and entity resolution need a separately specified, evaluated requirement; Stage 38 owns shared embedding/semantic retrieval.
+During `discover`, a second model request can compare the new candidate assertions with at most 20 recent existing candidate assertions from other records in the same principal/tenant. It sees open natural-language assertions plus their evidence, with request size capped at 100,000 characters. The model proposes a link relationship in free text; the service rejects malformed/incomplete results and any left/right ID not present in the exact new/prior input packet. No shared-word or keyword rule decides that a link exists. A model can still make a semantically wrong inference: the confidence is uncalibrated, source quotes do not prove the proposed cross-source relation, and a link remains an unverified candidate.
+
+The persisted `relationship_cross_source_links` records are owner/tenant scoped, reference two source-backed assertion rows via composite foreign keys, and have only bounded one-hop reads. This is a relational edge representation, not a graph database, graph traversal engine, or assertion that its endpoints are the same entity. No names, emails, usernames or other strings are auto-merged into WAX identities. `find_related` remains a separate bounded case-folded **exact mention** lookup, and is not used to generate semantic links. No embeddings, vector database, semantic ranking or Stages 37–38 search implementation is added.
 
 ## Stage boundaries
 
@@ -81,6 +87,6 @@ An exact quote check proves only that the quoted characters occur in the supplie
 
 ## Verification and limits
 
-The Stage 33B unit suite covers invalid contracts, prompt/data separation, malformed/partial/oversized model output, exact evidence enforcement, bounded lookup, PostgreSQL adapter behavior and source scoping. The blocking PostgreSQL 18/19 migration integration adds a restricted non-owner role and checks forced RLS, exact-label cross-source lookup, and denial across principals/tenants. Offline migration SQL and exact-head hosted checks remain acceptance requirements.
+The Stage 33B unit suite covers invalid contracts, prompt/data separation, malformed/partial/oversized extraction and link output, exact source evidence, bounded comparison packets, ID-reference validation, source-level link limits, PostgreSQL save/read mapping and source scoping. The blocking PostgreSQL 18/19 migration integration now also persists a model-proposed cross-source link using a restricted non-owner role, retrieves its two source-backed assertions, verifies forced RLS and denies same-tenant/different-owner and cross-tenant access. Offline migration SQL and exact-head hosted checks remain acceptance requirements.
 
 No real student source, production database, model endpoint, credentials, provider or external graph framework is configured. The model gateway capability is code only; this service is not composed into the application. The project makes no claim that an automatically extracted link is accurate, complete, safe to use in a teaching response, or production-ready.

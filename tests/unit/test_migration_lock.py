@@ -70,6 +70,7 @@ def test_metadata_defines_shared_waxprep_schema_and_stable_naming_convention() -
         "waxprep.conversation_records",
         "waxprep.relationship_discoveries",
         "waxprep.relationship_assertions",
+        "waxprep.relationship_cross_source_links",
     }
     assert principals.c.id.primary_key
     assert tenants.c.id.primary_key

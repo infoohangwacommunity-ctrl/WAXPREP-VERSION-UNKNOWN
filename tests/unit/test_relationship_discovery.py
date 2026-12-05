@@ -15,9 +15,13 @@ from waxprep.contracts.models.text_generation import (
 )
 from waxprep.database.relationship_discovery import PostgresRelationshipDiscoveryRepository
 from waxprep.relationship_discovery import (
+    DEFAULT_CROSS_SOURCE_LINKS,
     DEFAULT_RELATED_ASSERTIONS,
     MAX_ASSERTIONS_PER_SOURCE,
     MAX_RELATED_ASSERTIONS,
+    CrossSourceRelationshipCandidate,
+    CrossSourceRelationshipLink,
+    CrossSourceRelationshipLinkPage,
     RelationshipAssertion,
     RelationshipAssertionPage,
     RelationshipCandidate,
@@ -68,15 +72,17 @@ def make_assertion(
 
 
 class FakeExtractor:
-    def __init__(self, response: ModelTextGenerationResponse) -> None:
-        self.response = response
+    def __init__(
+        self, response: ModelTextGenerationResponse | tuple[ModelTextGenerationResponse, ...]
+    ) -> None:
+        self.responses = list(response) if isinstance(response, tuple) else [response]
         self.requests: list[ModelTextGenerationRequest] = []
 
     async def generate_text(
         self, request: ModelTextGenerationRequest
     ) -> ModelTextGenerationResponse:
         self.requests.append(request)
-        return self.response
+        return self.responses.pop(0)
 
 
 class FakeRepository:
@@ -86,21 +92,57 @@ class FakeRepository:
         ] = []
         self.lookups: list[tuple[SecurityContext, tuple[str, ...], int]] = []
         self.page = RelationshipAssertionPage(())
+        self.comparison_pool = RelationshipAssertionPage(())
+        self.links: list[CrossSourceRelationshipCandidate] = []
+        self.cross_link_lookups: list[tuple[SecurityContext, tuple, int]] = []
+        self.link_page = CrossSourceRelationshipLinkPage(())
+
+    async def find_comparison_pool(self, context, exclude_source, *, limit=20):
+        assert exclude_source is not None and limit <= 20
+        return self.comparison_pool
 
     async def save_candidates(self, context, source, candidates):
+        ids = tuple(uuid4() for _ in candidates)
+        return await self.save_discovery(context, source, candidates, ids, (), ())
+
+    async def save_discovery(
+        self, context, source, candidates, assertion_ids, comparison_pool, cross_source_links
+    ):
         self.saved.append((context, source, candidates))
+        self.links.extend(cross_source_links)
         discovery_id = uuid4()
         assertions = tuple(
             make_assertion(
                 candidate,
                 source,
+                assertion_id=assertion_id,
                 discovery_id=discovery_id,
                 tenant_id=context.tenant_id,
                 owner_principal_id=context.principal_id,
             )
-            for candidate in candidates
+            for assertion_id, candidate in zip(assertion_ids, candidates, strict=True)
         )
-        return RelationshipDiscoveryResult(discovery_id, source, NOW, assertions)
+        by_id = {item.assertion_id: item for item in (*comparison_pool, *assertions)}
+        links = tuple(
+            CrossSourceRelationshipLink(
+                link_id=uuid4(),
+                tenant_id=context.tenant_id,
+                owner_principal_id=context.principal_id,
+                left=by_id[item.left_assertion_id],
+                right=by_id[item.right_assertion_id],
+                relationship=item.relationship,
+                model_confidence=item.model_confidence,
+                discovered_at=NOW,
+            )
+            for item in cross_source_links
+        )
+        return RelationshipDiscoveryResult(discovery_id, source, NOW, assertions, links)
+
+    async def find_cross_source_links(
+        self, context, assertion_ids, *, limit=DEFAULT_CROSS_SOURCE_LINKS
+    ):
+        self.cross_link_lookups.append((context, assertion_ids, limit))
+        return self.link_page
 
     async def find_related(self, context, entity_mentions, *, limit=DEFAULT_RELATED_ASSERTIONS):
         self.lookups.append((context, entity_mentions, limit))
@@ -229,6 +271,86 @@ async def test_service_discovers_open_vocabulary_candidates_with_verbatim_proven
 
 
 @pytest.mark.asyncio
+async def test_service_discovers_open_vocabulary_links_across_differently_worded_sources():
+    context = SecurityContext(uuid4(), uuid4())
+    current_source = make_source(source_system="conversation_history")
+    previous_source = make_source(source_system="knowledge_document")
+    previous = make_assertion(
+        make_candidate(
+            subject="mitochondria",
+            predicate="generate",
+            object="cellular ATP",
+            evidence="Mitochondria generate ATP for cellular processes.",
+        ),
+        previous_source,
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository = FakeRepository()
+    repository.comparison_pool = RelationshipAssertionPage((previous,))
+    extraction = ModelTextGenerationResponse(
+        text=payload({
+            "subject": "cell",
+            "predicate": "obtains usable energy from",
+            "object": "mitochondria",
+            "evidence": "The cell obtains most usable energy from mitochondria.",
+            "model_confidence": 0.84,
+        }),
+        completion=ModelCompletion.COMPLETED,
+    )
+
+    class SemanticFakeExtractor:
+        def __init__(self):
+            self.requests: list[ModelTextGenerationRequest] = []
+
+        async def generate_text(self, request: ModelTextGenerationRequest):
+            self.requests.append(request)
+            if len(self.requests) == 1:
+                return extraction
+            supplied = json.loads(request.input_text)
+            current_id = supplied["new"][0]["assertion_id"]
+            prior_id = supplied["older"][0]["assertion_id"]
+            return ModelTextGenerationResponse(
+                text=json.dumps({
+                    "links": [
+                        {
+                            "left_assertion_id": current_id,
+                            "right_assertion_id": prior_id,
+                            "relationship": "describes the same energy-production process using different wording",
+                            "model_confidence": 0.76,
+                        }
+                    ]
+                }),
+                completion=ModelCompletion.COMPLETED,
+            )
+
+    extractor = SemanticFakeExtractor()
+    result = await RelationshipDiscoveryService(extractor, repository).discover(
+        context,
+        current_source,
+        "The cell obtains most usable energy from mitochondria.",
+    )
+    assert len(extractor.requests) == 2
+    assert "other source records" in extractor.requests[1].system_instructions
+    assert "fixed relationship vocabularies" in extractor.requests[1].system_instructions
+    assert extractor.requests[1].input_text.find("usable energy") >= 0
+    assert extractor.requests[1].input_text.find("cellular ATP") >= 0
+    assert len(result.cross_source_links) == 1
+    link = result.cross_source_links[0]
+    assert link.left.source == current_source
+    assert link.right.source == previous_source
+    assert "different wording" in link.relationship
+    assert repository.links == [
+        CrossSourceRelationshipCandidate(
+            link.left.assertion_id,
+            previous.assertion_id,
+            link.relationship,
+            0.76,
+        )
+    ]
+
+
+@pytest.mark.asyncio
 async def test_service_accepts_empty_extraction_without_inventing_candidates():
     extractor = FakeExtractor(
         ModelTextGenerationResponse(text='{"assertions": []}', completion=ModelCompletion.COMPLETED)
@@ -350,6 +472,35 @@ async def test_service_fails_closed_on_partial_malformed_oversized_or_unsupporte
 
 
 @pytest.mark.asyncio
+async def test_find_cross_source_links_validates_ids_bounds_and_passes_scope():
+    repository = FakeRepository()
+    service = RelationshipDiscoveryService(
+        FakeExtractor(
+            ModelTextGenerationResponse(
+                text='{"assertions":[]}', completion=ModelCompletion.COMPLETED
+            )
+        ),
+        repository,
+    )
+    context = SecurityContext(uuid4(), uuid4())
+    expected = CrossSourceRelationshipLinkPage(())
+    repository.link_page = expected
+    assertion_id = uuid4()
+    assert await service.find_cross_source_links(context, (assertion_id,)) == expected
+    assert repository.cross_link_lookups == [(context, (assertion_id,), DEFAULT_CROSS_SOURCE_LINKS)]
+    with pytest.raises(TypeError, match="tuple of UUID"):
+        await service.find_cross_source_links(context, ("bad",))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="50"):
+        await service.find_cross_source_links(context, (uuid4(),) * 51)
+    with pytest.raises(TypeError, match="integer"):
+        await service.find_cross_source_links(context, (assertion_id,), limit=True)
+    with pytest.raises(ValueError, match="between"):
+        await service.find_cross_source_links(context, (assertion_id,), limit=0)
+    with pytest.raises(TypeError, match="context"):
+        await service.find_cross_source_links("bad", ())  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
 async def test_find_related_validates_bounded_exact_mentions_and_passes_scope():
     repository = FakeRepository()
     service = RelationshipDiscoveryService(
@@ -430,7 +581,7 @@ class FakeDatabase:
 
 def test_postgres_repository_saves_provenance_atomically_and_maps_exact_lookups(monkeypatch):
     discovery_id, assertion_a, assertion_b, empty_discovery = uuid4(), uuid4(), uuid4(), uuid4()
-    generated_ids = iter((discovery_id, assertion_a, assertion_b, empty_discovery))
+    generated_ids = iter((assertion_a, assertion_b, discovery_id, empty_discovery))
     monkeypatch.setattr(
         "waxprep.database.relationship_discovery.generate_id",
         lambda: str(next(generated_ids)),
@@ -522,3 +673,465 @@ def test_postgres_repository_saves_provenance_atomically_and_maps_exact_lookups(
     import asyncio
 
     asyncio.run(save())
+
+
+def test_postgres_repository_saves_cross_source_links_atomically(monkeypatch):
+    context = SecurityContext(uuid4(), uuid4())
+    current_source = make_source(source_system="conversation_history")
+    prior_source = make_source(source_system="knowledge_document")
+    prior = make_assertion(
+        make_candidate(),
+        prior_source,
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    candidate = make_candidate(subject="cell", object="mitochondria")
+    assertion_id, discovery_id, link_id = uuid4(), uuid4(), uuid4()
+    link_candidate = CrossSourceRelationshipCandidate(
+        assertion_id,
+        prior.assertion_id,
+        "describes a related process using different wording",
+        0.73,
+    )
+    generated = iter((discovery_id, link_id))
+    monkeypatch.setattr(
+        "waxprep.database.relationship_discovery.generate_id", lambda: str(next(generated))
+    )
+    session = FakeSession([
+        FakeResult([], NOW),
+        FakeResult([{"id": assertion_id, "discovered_at": NOW}]),
+        FakeResult([{"id": link_id, "discovered_at": NOW}]),
+    ])
+    database = FakeDatabase(session)
+    repository = PostgresRelationshipDiscoveryRepository(database)
+
+    async def check():
+        result = await repository.save_discovery(
+            context, current_source, (candidate,), (assertion_id,), (prior,), (link_candidate,)
+        )
+        assert len(session.statements) == 3
+        assert result.discovery_id == discovery_id
+        assert result.assertions[0].assertion_id == assertion_id
+        assert len(result.cross_source_links) == 1
+        link = result.cross_source_links[0]
+        assert link.link_id == link_id
+        assert link.left.assertion_id == assertion_id
+        assert link.left.source == current_source
+        assert link.right.assertion_id == prior.assertion_id
+        assert link.right.source == prior_source
+        assert link.relationship == link_candidate.relationship
+        assert link.model_confidence == 0.73
+        assert database.contexts == [context] and database.exits == [None]
+
+        with pytest.raises(TypeError, match="context"):
+            await repository.save_discovery(object(), current_source, (), (), (), ())
+        with pytest.raises(TypeError, match="source"):
+            await repository.save_discovery(context, object(), (), (), (), ())
+        with pytest.raises(TypeError, match="candidates"):
+            await repository.save_discovery(context, current_source, [], (), (), ())
+        with pytest.raises(ValueError, match="50"):
+            await repository.save_discovery(context, current_source, (candidate,) * 51, (), (), ())
+        with pytest.raises(ValueError, match="assertion_ids"):
+            await repository.save_discovery(context, current_source, (candidate,), (), (), ())
+        with pytest.raises(ValueError, match="assertion_ids"):
+            await repository.save_discovery(
+                context,
+                current_source,
+                (candidate, candidate),
+                (assertion_id, assertion_id),
+                (),
+                (),
+            )
+        with pytest.raises(TypeError, match="comparison_pool"):
+            await repository.save_discovery(context, current_source, (), (), [prior], ())
+        with pytest.raises(ValueError, match="20"):
+            await repository.save_discovery(context, current_source, (), (), (prior,) * 21, ())
+        wrong_scope = make_assertion(make_candidate(), prior_source)
+        with pytest.raises(ValueError, match="scope"):
+            await repository.save_discovery(context, current_source, (), (), (wrong_scope,), ())
+        same_source_other_locator = make_assertion(
+            make_candidate(),
+            make_source(
+                source_system=current_source.source_system,
+                source_id=current_source.source_id,
+                source_locator="different-locator",
+            ),
+            tenant_id=context.tenant_id,
+            owner_principal_id=context.principal_id,
+        )
+        with pytest.raises(ValueError, match="exclude"):
+            await repository.save_discovery(
+                context, current_source, (), (), (same_source_other_locator,), ()
+            )
+        with pytest.raises(TypeError, match="cross_source_links"):
+            await repository.save_discovery(context, current_source, (), (), (), [link_candidate])
+        with pytest.raises(ValueError, match="50"):
+            await repository.save_discovery(
+                context, current_source, (), (), (), (link_candidate,) * 51
+            )
+        wrong_left = CrossSourceRelationshipCandidate(uuid4(), prior.assertion_id, "related", 0.5)
+        with pytest.raises(ValueError, match="reference"):
+            await repository.save_discovery(
+                context, current_source, (candidate,), (assertion_id,), (prior,), (wrong_left,)
+            )
+        wrong_right = CrossSourceRelationshipCandidate(assertion_id, uuid4(), "related", 0.5)
+        with pytest.raises(ValueError, match="reference"):
+            await repository.save_discovery(
+                context, current_source, (candidate,), (assertion_id,), (prior,), (wrong_right,)
+            )
+
+    import asyncio
+
+    asyncio.run(check())
+
+
+@pytest.mark.asyncio
+async def test_cross_source_model_output_fails_closed_on_bad_links():
+    context = SecurityContext(uuid4(), uuid4())
+    source = make_source(source_system="conversation_history")
+    old = make_assertion(
+        make_candidate(subject="mitochondria"),
+        make_source(source_system="knowledge_document"),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository = FakeRepository()
+    repository.comparison_pool = RelationshipAssertionPage((old,))
+    source_text = "Cells obtain usable energy from mitochondria."
+    extraction = ModelTextGenerationResponse(
+        text=payload({
+            "subject": "cell",
+            "predicate": "obtains energy from",
+            "object": "mitochondria",
+            "evidence": source_text,
+            "model_confidence": 0.8,
+        }),
+        completion=ModelCompletion.COMPLETED,
+    )
+    invalid_link_outputs = (
+        ("malformed", ModelCompletion.COMPLETED, "link contract"),
+        ("wrong_left", ModelCompletion.COMPLETED, "left reference"),
+        ("wrong_right", ModelCompletion.COMPLETED, "right reference"),
+        ("blank_relation", ModelCompletion.COMPLETED, "link contract"),
+        ("incomplete", ModelCompletion.INCOMPLETE, "incomplete"),
+    )
+    for mode, completion, error in invalid_link_outputs:
+
+        class SequencedExtractor:
+            def __init__(self):
+                self.calls = 0
+
+            async def generate_text(self, request):
+                self.calls += 1
+                if self.calls == 1:
+                    return extraction
+                supplied = json.loads(request.input_text)
+                new_id = supplied["new"][0]["assertion_id"]
+                right_id = supplied["older"][0]["assertion_id"]
+                if mode == "malformed":
+                    output = "{}"
+                else:
+                    link = {
+                        "left_assertion_id": str(new_id if mode != "wrong_left" else uuid4()),
+                        "right_assertion_id": str(uuid4() if mode == "wrong_right" else right_id),
+                        "relationship": "   " if mode == "blank_relation" else "related",
+                        "model_confidence": 0.5,
+                    }
+                    output = json.dumps({"links": [link]})
+                    if mode == "incomplete":
+                        output = json.dumps({"links": []})
+                return ModelTextGenerationResponse(text=output, completion=completion)
+
+        with pytest.raises(RelationshipExtractionError, match=error):
+            await RelationshipDiscoveryService(SequencedExtractor(), repository).discover(
+                context, source, source_text
+            )
+
+
+@pytest.mark.asyncio
+async def test_cross_source_comparison_splits_oversized_batches_without_truncating_evidence():
+    context = SecurityContext(uuid4(), uuid4())
+    source = make_source(source_system="conversation_history")
+    prior = make_assertion(
+        make_candidate(evidence="P" * 8000),
+        make_source(source_system="knowledge_document"),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository = FakeRepository()
+    repository.comparison_pool = RelationshipAssertionPage((prior,))
+    evidence = "E" * 8000
+    source_text = evidence * 12
+    candidates = [
+        {
+            "subject": f"concept {index}",
+            "predicate": "relates to",
+            "object": "another concept",
+            "evidence": evidence,
+            "model_confidence": 0.5,
+        }
+        for index in range(20)
+    ]
+    extraction = ModelTextGenerationResponse(
+        text=json.dumps({"assertions": candidates}), completion=ModelCompletion.COMPLETED
+    )
+
+    class PacketExtractor:
+        requests: list[ModelTextGenerationRequest]
+
+        def __init__(self):
+            self.requests = []
+
+        async def generate_text(self, request):
+            self.requests.append(request)
+            if len(self.requests) == 1:
+                return extraction
+            assert len(request.input_text) + len(request.system_instructions) <= 100_000
+            assert "E" * 8000 in request.input_text
+            return ModelTextGenerationResponse(
+                text='{"links":[]}', completion=ModelCompletion.COMPLETED
+            )
+
+    extractor = PacketExtractor()
+    result = await RelationshipDiscoveryService(extractor, repository).discover(
+        context, source, source_text
+    )
+    assert len(result.assertions) == 20
+    assert len(extractor.requests) > 2
+    assert all(
+        len(request.input_text) + len(request.system_instructions) <= 100_000
+        for request in extractor.requests[1:]
+    )
+
+
+def test_cross_source_contract_values_reject_invalid_scope_and_shape():
+    left_source = make_source(source_system="conversation_history")
+    right_source = make_source(source_system="knowledge_document")
+    tenant_id, owner_id = uuid4(), uuid4()
+    left = make_assertion(
+        make_candidate(), left_source, tenant_id=tenant_id, owner_principal_id=owner_id
+    )
+    right = make_assertion(
+        make_candidate(), right_source, tenant_id=tenant_id, owner_principal_id=owner_id
+    )
+    link_id = uuid4()
+    valid = CrossSourceRelationshipLink(
+        link_id,
+        tenant_id,
+        owner_id,
+        left,
+        right,
+        "relates the same process across differently worded sources",
+        0.75,
+        NOW,
+    )
+    assert CrossSourceRelationshipLinkPage((valid,)).links == (valid,)
+    assert RelationshipDiscoveryResult(
+        uuid4(), left_source, NOW, (), (valid,)
+    ).cross_source_links == (valid,)
+    with pytest.raises(TypeError, match="UUIDs"):
+        CrossSourceRelationshipCandidate("bad", right.assertion_id, "related", 0.5)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="two assertions"):
+        CrossSourceRelationshipCandidate(left.assertion_id, left.assertion_id, "related", 0.5)
+    with pytest.raises(ValueError, match="relationship"):
+        CrossSourceRelationshipCandidate(left.assertion_id, right.assertion_id, " ", 0.5)
+    for score in (True, float("nan"), -0.1, 1.1):
+        with pytest.raises(ValueError, match="model_confidence"):
+            CrossSourceRelationshipCandidate(
+                left.assertion_id, right.assertion_id, "related", score
+            )
+    with pytest.raises(TypeError, match="link_id"):
+        CrossSourceRelationshipLink("bad", tenant_id, owner_id, left, right, "related", 0.5, NOW)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="RelationshipAssertion"):
+        CrossSourceRelationshipLink(
+            uuid4(), tenant_id, owner_id, object(), right, "related", 0.5, NOW
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="two assertions"):
+        CrossSourceRelationshipLink(uuid4(), tenant_id, owner_id, left, left, "related", 0.5, NOW)
+    wrong_scope = make_assertion(make_candidate(), right_source)
+    with pytest.raises(ValueError, match="owner and tenant"):
+        CrossSourceRelationshipLink(
+            uuid4(), tenant_id, owner_id, left, wrong_scope, "related", 0.5, NOW
+        )
+    same_source = make_assertion(
+        make_candidate(), left_source, tenant_id=tenant_id, owner_principal_id=owner_id
+    )
+    with pytest.raises(ValueError, match="distinct sources"):
+        CrossSourceRelationshipLink(
+            uuid4(), tenant_id, owner_id, left, same_source, "related", 0.5, NOW
+        )
+    with pytest.raises(ValueError, match="relationship"):
+        CrossSourceRelationshipLink(uuid4(), tenant_id, owner_id, left, right, " ", 0.5, NOW)
+    with pytest.raises(ValueError, match="model_confidence"):
+        CrossSourceRelationshipLink(uuid4(), tenant_id, owner_id, left, right, "related", True, NOW)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        CrossSourceRelationshipLink(
+            uuid4(), tenant_id, owner_id, left, right, "related", 0.5, datetime(2026, 12, 5)
+        )
+    with pytest.raises(TypeError, match="tuple"):
+        CrossSourceRelationshipLinkPage([valid])  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="cross_source_links"):
+        RelationshipDiscoveryResult(uuid4(), left_source, NOW, (), [valid])  # type: ignore[arg-type]
+
+
+def test_cross_source_packet_builder_splits_and_fails_closed_on_tiny_limit(monkeypatch):
+    from waxprep.relationship_discovery import _bounded_cross_source_packets
+
+    source = make_source(source_system="knowledge_document")
+    prior = make_assertion(make_candidate(evidence="P" * 8000), source)
+    candidate_a = make_candidate(evidence="A" * 8000)
+    candidate_b = make_candidate(evidence="B" * 8000)
+    monkeypatch.setattr("waxprep.relationship_discovery.MAX_CROSS_SOURCE_INPUT_CHARACTERS", 18_000)
+    packets = _bounded_cross_source_packets(
+        (uuid4(), uuid4()), (candidate_a, candidate_b), (prior,)
+    )
+    assert len(packets) == 2
+    assert all(len(packet) == 1 for packet in packets)
+    assert _bounded_cross_source_packets((), (), (prior,)) == ()
+    monkeypatch.setattr("waxprep.relationship_discovery.MAX_CROSS_SOURCE_INPUT_CHARACTERS", 1000)
+    with pytest.raises(RelationshipExtractionError, match="input limit"):
+        _bounded_cross_source_packets((uuid4(),), (candidate_a,), (prior,))
+
+
+@pytest.mark.asyncio
+async def test_cross_source_service_skips_empty_same_source_pool_and_checks_port_responses():
+    context = SecurityContext(uuid4(), uuid4())
+    source = make_source(source_system="conversation_history")
+    same_source_assertion = make_assertion(
+        make_candidate(),
+        make_source(
+            source_system=source.source_system,
+            source_id=source.source_id,
+            source_locator="other-locator",
+        ),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository = FakeRepository()
+    repository.comparison_pool = RelationshipAssertionPage((same_source_assertion,))
+    source_text = "Neurons support the nervous system."
+    response = ModelTextGenerationResponse(
+        text=valid_payload("Neurons are components of the nervous system."),
+        completion=ModelCompletion.COMPLETED,
+    )
+
+    class OneCallExtractor:
+        def __init__(self):
+            self.calls = 0
+
+        async def generate_text(self, request):
+            self.calls += 1
+            return response
+
+    extractor = OneCallExtractor()
+    # A different source sentence is used by the model payload, so use a valid exact quote.
+    response = ModelTextGenerationResponse(
+        text=payload({
+            "subject": "neuron",
+            "predicate": "supports",
+            "object": "nervous system",
+            "evidence": source_text,
+            "model_confidence": 0.7,
+        }),
+        completion=ModelCompletion.COMPLETED,
+    )
+    result = await RelationshipDiscoveryService(extractor, repository).discover(
+        context, source, source_text
+    )
+    assert extractor.calls == 1
+    assert result.cross_source_links == ()
+
+    class BadPool(FakeRepository):
+        async def find_comparison_pool(self, context, exclude_source, *, limit=20):
+            return "bad"
+
+    with pytest.raises(TypeError, match="RelationshipAssertionPage"):
+        await RelationshipDiscoveryService(OneCallExtractor(), BadPool()).discover(
+            context, source, source_text
+        )
+
+    prior = make_assertion(
+        make_candidate(),
+        make_source(source_system="knowledge_document"),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository.comparison_pool = RelationshipAssertionPage((prior,))
+
+    class WrongCrossResponse:
+        def __init__(self):
+            self.calls = 0
+
+        async def generate_text(self, request):
+            self.calls += 1
+            if self.calls == 1:
+                return response
+            return "not a model response"
+
+    with pytest.raises(TypeError, match="ModelTextGenerationResponse"):
+        await RelationshipDiscoveryService(WrongCrossResponse(), repository).discover(
+            context, source, source_text
+        )
+
+
+@pytest.mark.asyncio
+async def test_cross_source_link_count_is_bounded_across_model_packets(monkeypatch):
+    context = SecurityContext(uuid4(), uuid4())
+    source = make_source(source_system="conversation_history")
+    prior = make_assertion(
+        make_candidate(evidence="P" * 8000),
+        make_source(source_system="knowledge_document"),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository = FakeRepository()
+    repository.comparison_pool = RelationshipAssertionPage((prior,))
+    monkeypatch.setattr("waxprep.relationship_discovery.MAX_CROSS_SOURCE_INPUT_CHARACTERS", 20_000)
+    evidence = "E" * 8000
+    source_text = evidence * 2
+    extraction = ModelTextGenerationResponse(
+        text=json.dumps({
+            "assertions": [
+                {
+                    "subject": f"concept {i}",
+                    "predicate": "related to",
+                    "object": "system",
+                    "evidence": evidence,
+                    "model_confidence": 0.5,
+                }
+                for i in range(2)
+            ]
+        }),
+        completion=ModelCompletion.COMPLETED,
+    )
+
+    class ManyLinksExtractor:
+        def __init__(self):
+            self.calls = 0
+
+        async def generate_text(self, request):
+            self.calls += 1
+            if self.calls == 1:
+                return extraction
+            supplied = json.loads(request.input_text)
+            left = supplied["new"][0]["assertion_id"]
+            right = supplied["older"][0]["assertion_id"]
+            return ModelTextGenerationResponse(
+                text=json.dumps({
+                    "links": [
+                        {
+                            "left_assertion_id": left,
+                            "right_assertion_id": right,
+                            "relationship": f"semantic connection {i}",
+                            "model_confidence": 0.5,
+                        }
+                        for i in range(26)
+                    ]
+                }),
+                completion=ModelCompletion.COMPLETED,
+            )
+
+    with pytest.raises(RelationshipExtractionError, match="too many links"):
+        await RelationshipDiscoveryService(ManyLinksExtractor(), repository).discover(
+            context, source, source_text
+        )

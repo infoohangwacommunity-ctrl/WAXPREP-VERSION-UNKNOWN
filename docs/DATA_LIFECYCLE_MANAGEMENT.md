@@ -23,7 +23,7 @@ This is engineering architecture guidance, **not legal advice**. The Nigeria Dat
 
 ## 2. Current repository inventory — schema facts only
 
-The current canonical repository defines identity/tenant tables, the Stage 27 object-metadata table, Stage 33 conversation-history tables and Stage 33B relationship-discovery candidate tables. Repository code and migrations are not evidence that a production database is deployed or that production records exist. The inventory below names schema facts only. It does not create a new sensitivity classification or imply a retention/deletion rule.
+The current canonical repository defines identity/tenant tables, the Stage 27 object-metadata table, Stage 33 conversation-history tables and Stage 33B relationship-discovery candidate and cross-source-link tables. Repository code and migrations are not evidence that a production database is deployed or that production records exist. The inventory below names schema facts only. It does not create a new sensitivity classification or imply a retention/deletion rule.
 
 | Current repository record | Schema facts present | What the schema does not establish |
 |---|---|---|
@@ -33,7 +33,7 @@ The current canonical repository defines identity/tenant tables, the Stage 27 ob
 | `tenant_memberships` | Tenant/principal relationship, role, `active` / `revoked` status, creation timestamp | A deletion/retention rule for either linked principal or tenant |
 | `stored_objects` | Stage 27 metadata: object/tenant/owner/creator identifiers, idempotency key, internal storage key, `pending` / `available` transfer state, provider generation and integrity metadata fields, optional filename/content-type hints, creation/availability timestamps | Stored bytes, a real provider, completed-object expiration, retention, deletion, archival, legal hold, recovery, or a student-facing file feature |
 | Stage 33 conversation history | Conversation and original text-record schema with private ownership, speaker, per-conversation order and database-recorded time; no production rows/caller are configured | A verified identity path, production conversation records, retention period, correction/deletion policy, archive, or lifecycle workflow |
-| Stage 33B relationship discovery | Source reference, discovery-run and model-derived candidate assertion schemas; evidence excerpts, open relation labels, uncalibrated score and optional temporal-context text; no production sources/caller are configured | Canonical/verified facts, complete source-text copies, retention/correction/erasure/deletion policy, conflict resolution, graph backend or legal classification |
+| Stage 33B relationship discovery | Source reference, discovery-run, model-derived assertion, and owner-scoped cross-source candidate-link schemas; evidence excerpts, open relation labels, uncalibrated scores and optional temporal-context text; no production sources/caller are configured | Canonical/verified facts, complete source-text copies, retention/correction/erasure/deletion policy, conflict resolution, graph backend or legal classification |
 
 Current code also has `TransferCapability.expires_at`, which describes a temporary transfer capability value, not the lifecycle of an object or its contents. Scheduling has lease/claim timestamps and an in-memory `ScheduleStore`; those are coordination/operation semantics, not retention or expiration rules for student information.
 
