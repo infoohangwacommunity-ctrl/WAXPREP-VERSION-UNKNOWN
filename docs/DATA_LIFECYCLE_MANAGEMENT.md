@@ -23,7 +23,7 @@ This is engineering architecture guidance, **not legal advice**. The Nigeria Dat
 
 ## 2. Current repository inventory — schema facts only
 
-The canonical repository at the checked main SHA defines identity/tenant tables and the Stage 27 object-metadata table. Repository code and migrations are not evidence that a production database is deployed or that production records exist. The inventory below names schema facts only. It does not create a new sensitivity classification or imply a retention/deletion rule.
+The canonical repository at the checked main SHA defines identity/tenant tables, the Stage 27 object-metadata table, and Stage 33 conversation-history tables. Repository code and migrations are not evidence that a production database is deployed or that production records exist. The inventory below names schema facts only. It does not create a new sensitivity classification or imply a retention/deletion rule.
 
 | Current repository record | Schema facts present | What the schema does not establish |
 |---|---|---|
@@ -32,10 +32,11 @@ The canonical repository at the checked main SHA defines identity/tenant tables 
 | `tenants` | Internal UUID and creation timestamp | A student organization or profile by itself, or a tenant-wide data lifecycle policy |
 | `tenant_memberships` | Tenant/principal relationship, role, `active` / `revoked` status, creation timestamp | A deletion/retention rule for either linked principal or tenant |
 | `stored_objects` | Stage 27 metadata: object/tenant/owner/creator identifiers, idempotency key, internal storage key, `pending` / `available` transfer state, provider generation and integrity metadata fields, optional filename/content-type hints, creation/availability timestamps | Stored bytes, a real provider, completed-object expiration, retention, deletion, archival, legal hold, recovery, or a student-facing file feature |
+| Stage 33 conversation history | Conversation and original text-record schema with private ownership, speaker, per-conversation order and database-recorded time; no production rows/caller are configured | A verified identity path, production conversation records, retention period, correction/deletion policy, archive, or lifecycle workflow |
 
 Current code also has `TransferCapability.expires_at`, which describes a temporary transfer capability value, not the lifecycle of an object or its contents. Scheduling has lease/claim timestamps and an in-memory `ScheduleStore`; those are coordination/operation semantics, not retention or expiration rules for student information.
 
-Existing repository documentation states that there are no student profiles, conversations, messages, Student Notebook memories, learning history, documents as an implemented student feature, vector store, personalized response cache, or live AI-provider data path. No current feature has established product data purposes or a complete lifecycle workflow. Stage 26's existing security/privacy document contains its own bounded initial inventory; Stage 28 does not expand that into a new classification scheme.
+The repository now defines a conversation-history schema and append/read capability, but there are no production conversation rows, authenticated producer, student profiles, Student Notebook memories, broader learning history, vector store, personalized response cache, or live AI-provider data path. No current feature has established production processing purposes or a complete lifecycle workflow. Stage 26's security/privacy document records the current schema and its limits; Stage 28 does not expand that into a new classification scheme.
 
 **Inventory rule for future edits:** add a row only to describe a concrete repository entity that actually exists. Do not pre-create a closed taxonomy of hypothetical information families, assign sensitivity labels, or imply that an example is a current data type.
 
@@ -93,7 +94,7 @@ Stage 28 defines relationships between owners; it does not take ownership of the
 |---|---|---|
 | Stage 26 — security/privacy | Future lifecycle actions must use real authentication, scoped authorization, resource-level checks, minimization and reviewed privacy design | No Stage 26 foundation proves identity or decides any lifecycle outcome |
 | Stage 27 — object/file storage | Transfer-capability expiry and incomplete-upload recovery are operational transfer semantics; completed-object disposition is a distinct future policy | No provider choice, bucket, completed-object retention/deletion, archive tier or object lifecycle worker |
-| Stages 33–35 — conversation, Context Intelligence, Student Notebook | Their owners must define actual source/derived relationships, provenance, correction/supersession semantics and context-use boundaries when those capabilities are designed | No conversation retention period, memory schema, memory category, AI action, delete cascade or generalized memory policy |
+| Stages 33–35 — conversation, Context Intelligence, Student Notebook | Stage 33 defines private original text records and their source/derived boundary; future consumers must define real data flows, provenance, correction/supersession semantics and context-use boundaries | No conversation retention period, memory schema, memory category, AI action, delete cascade or generalized memory policy |
 | Stage 40 — Quality Judge | Quality evaluation can inform a proposal within an approved remit | No Judge authority over user rights, legal interpretation, retention periods or persistence/deletion execution |
 | Stage 69 — Recovery and Disaster Management (per the roadmap discussion in the task) | Lifecycle design must recognize restoration and post-disposition reappearance risks | No backup provider, RPO/RTO, restore procedure, PITR, disaster-recovery system, or claim of logical recovery |
 | Current database and scheduler | Existing Alembic, transaction and in-memory scheduling foundations may be used later through the existing boundaries | No lifecycle tables/migration, `expires_at`/`deleted_at`/retention columns, worker, or durable scheduler |

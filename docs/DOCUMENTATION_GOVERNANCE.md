@@ -246,6 +246,7 @@ not redefine.
 | Runtime settings and environment variables | `docs/CONFIGURATION_REFERENCE.md` | Canonical settings catalogue |
 | Local/deployment environment setup | `docs/ENVIRONMENT_SETUP.md` | Practical setup; links to the catalogue |
 | Scheduling contract and current design | `docs/SCHEDULING.md` | Technical authority for the scheduler |
+| Stage 33 conversation-history contract and current design | `docs/CONVERSATION_HISTORY.md` | Technical authority for original private history records and exact retrieval |
 | Background execution contract and design | `docs/BACKGROUND_EXECUTION.md` | Technical authority for worker/job execution |
 | Lifecycle and startup/shutdown behaviour | `docs/LIFECYCLE_OPERATIONS.md` | Technical authority for lifecycle operations |
 | Operational diagnosis and response | `docs/OPERATIONS_RUNBOOK.md` | Procedures; links to the technical authorities |

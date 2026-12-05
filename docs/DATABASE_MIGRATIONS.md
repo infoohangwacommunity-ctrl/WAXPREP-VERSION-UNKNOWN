@@ -8,7 +8,7 @@
 
 WaxPrep uses **Alembic**, the SQLAlchemy project's migration tool, for one central, reviewed migration history. PostgreSQL schema changes are represented by version-controlled revisions; Alembic's revision graph is the sole schema-version authority. Migration execution is an explicit operator/deployment action. Application, worker and scheduler startup never run schema changes.
 
-The base revision creates the `waxprep` namespace; Stage 25 adds principal, external-identity, tenant and membership tables; Stage 27 adds owner-scoped `stored_objects` metadata with forced row-level security. Object bytes remain outside PostgreSQL, and there are no student-profile or learning-content tables. `alembic_version` remains Alembic control state in `public`; shared metadata registers these tables.
+The base revision creates the `waxprep` namespace; Stage 25 adds principal, external-identity, tenant and membership tables; Stage 27 adds owner-scoped `stored_objects` metadata with forced row-level security; Stage 33 adds private `conversations` and `conversation_records` with forced owner-scoped row-level security. Object bytes remain outside PostgreSQL. There are no student-profile, Notebook, or other learning-content tables, no production records, and no deployed database configured by these stages. `alembic_version` remains Alembic control state in `public`; shared metadata registers these tables.
 
 ## Scope and ownership
 
@@ -22,7 +22,7 @@ The base revision creates the `waxprep` namespace; Stage 25 adds principal, exte
 
 Alembic is selected because it is the migration tool designed for SQLAlchemy and supports revision scripts, a version table, branching/merge operations, offline SQL generation, and PostgreSQL transactional DDL where supported. The reviewed PyPI release is Alembic 1.20.1: MIT licensed, Python `>=3.10`, depends on SQLAlchemy `>=2.0`, and supports the repository's Python 3.14 runtime. The selected dependency bound is `alembic>=1.20.1,<2.0`; the lockfile pins the resolved artifacts.
 
-Alembic autogeneration is a **candidate generator, not an approval mechanism**. Official documentation says generated migrations require manual review and identifies undetected changes such as table/column renames and some constraints. WaxPrep currently has no product ORM tables, so the first revision is hand-authored and the metadata is deliberately empty. Future model introduction can enable autogeneration only when those models exist, and candidates must be reviewed and corrected before merge.
+Alembic autogeneration is a **candidate generator, not an approval mechanism**. Official documentation says generated migrations require manual review and identifies undetected changes such as table/column renames and some constraints. Shared metadata registers the implemented identity, object-metadata and conversation-history tables; their reviewed migrations are hand-authored. Future model introduction can enable autogeneration only when those models exist, and candidates must be reviewed and corrected before merge.
 
 One central linear head is the normal policy. Alembic can represent branch graphs and merge revisions, but independent heads create ambiguity for `upgrade head`; CI checks that the repository has exactly one head. If concurrently developed migrations meet at the same parent, authors must reconcile the DDL and commit an intentional Alembic merge revision rather than relying on deployment order.
 
@@ -39,7 +39,7 @@ uv run --extra database --extra migrations alembic -c alembic.ini downgrade -1
 uv run --extra database --extra migrations alembic -c alembic.ini check
 ```
 
-`upgrade head` should be performed by one deployment/migration job before application processes that require the new schema are rolled out. Do not add it to `ApplicationLifecycle`, web startup, worker startup, or scheduler startup. A new/empty database starts with the `waxprep` namespace after the base revision; there are no domain tables until later stages author them.
+`upgrade head` should be performed by one deployment/migration job before application processes that require the new schema are rolled out. Do not add it to `ApplicationLifecycle`, web startup, worker startup, or scheduler startup. A new/empty database receives the reviewed schema in the single `waxprep` namespace; current domain tables include identity, object metadata, and the bounded Stage 33 conversation-history capability.
 
 Online migrations use a single async SQLAlchemy connection with `NullPool`, asyncpg's configured connect timeout and TLS mode. The migration URL must connect directly to PostgreSQL or through a session-pooling endpoint; transaction-pooling proxies are incompatible with the session-level lock contract. The connection acquires a reserved PostgreSQL **session advisory lock** for the WaxPrep migration stream before Alembic runs and releases it after the migration transaction. Competing migration processes using this tool serialize on that lock; a disconnected PostgreSQL session releases its session lock. The lock does not protect against manual DDL or a different tool that ignores the key. A failed migration fails the command and does not get reported as success.
 
@@ -75,7 +75,7 @@ The initial namespace downgrade uses PostgreSQL's non-CASCADE `DROP SCHEMA`, so 
 
 ## Explicit exclusions
 
-The migration stream contains Stage 25 identity tables and Stage 27 owner-scoped object metadata. Stage 26 added no identity-table RLS or production role provisioning; Stage 27's object metadata table has forced RLS using transaction-local principal/tenant scope and is exercised by a separate restricted non-owner PostgreSQL 18/19 test login. Production runtime grants/role provisioning, an object-byte provider, student profiles, learning-content tables, retention/deletion and startup-time migrations remain unimplemented. Stage 20 scheduling remains volatile.
+The migration stream contains Stage 25 identity tables, Stage 27 owner-scoped object metadata, and Stage 33 owner-scoped conversation-history tables. Stage 26 added no identity-table RLS or production role provisioning. Stage 27 and Stage 33 product tables have forced RLS using transaction-local principal/tenant scope and are exercised by restricted non-owner PostgreSQL 18/19 test logins. Production runtime grants/role provisioning, an object-byte provider, student profiles, Notebook/learning-content tables, retention/deletion and startup-time migrations remain unimplemented. Stage 20 scheduling remains volatile.
 
 ## Primary sources
 

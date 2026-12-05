@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "waxprep"
 version = "0.1.0"
-description = "WaxPrep Foundation - Stages 01-23 (engineering foundation, quality gates, lifecycle, contracts, composition, background execution, scheduling, PostgreSQL connection and migration management, and data-access boundaries)"
+description = "WaxPrep Foundation - engineering infrastructure and bounded Stage 33 conversation-history persistence"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 license = "MIT"
