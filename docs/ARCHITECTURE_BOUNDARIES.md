@@ -14,9 +14,10 @@ contracts are owned by the documents linked below.
 
 WaxPrep is an engineering foundation for a future tutoring product. It has
 application lifecycle, composition, contracts, background execution, scheduling,
-configuration, observability, security and CI infrastructure. It does **not** yet
-implement tutor behaviour, model orchestration, student-facing channels, student
-profiles or durable scheduling. Stages 21–24 add PostgreSQL connectivity, migrations,
+configuration, observability, security, an initial internal Context Intelligence
+investigator, and CI acceptance infrastructure. It does **not** yet implement
+Teacher behavior, authenticated student-facing model orchestration/channels,
+student profiles or durable scheduling. Stages 21–24 add PostgreSQL connectivity, migrations,
 provider-neutral access and transaction scope; Stage 25 adds limited identity/tenant
 persistence. See the identity contract for its boundaries. See
 [`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md),
@@ -52,14 +53,15 @@ layer diagram:
 | `waxprep.scheduling` and `waxprep.scheduler` | Recurrence, occurrence identity, schedule management, storage seam, claims/leases/fencing, dispatch handoff and independent scheduler entrypoint | Decides *when*; hands off through the background runtime; delivery is at-least-once, not exactly-once |
 | `waxprep.identity` and `waxprep.security` | Provider-neutral identity contracts and immutable principal/tenant scope value | No provider imports; scope values do not authenticate callers |
 | `waxprep.storage` | Provider-neutral opaque-object metadata values and storage operation contracts | No SQLAlchemy/database SDK/cloud provider imports; no semantic file-type catalogue |
-| `waxprep.conversation_history` | Stage 33 immutable conversation/history values and the narrow append/read persistence contract | No database, SQLAlchemy, channel, model, CI, Notebook, graph, or delivery dependencies |
-| `waxprep.relationship_discovery` | Stage 33B sourced candidates, model-mediated open-vocabulary cross-source link discovery and bounded consumer ports | No database, SQLAlchemy, graph provider, search/embedding engine, identity merge, CI or Context Intelligence dependencies |
-| `waxprep.database` | PostgreSQL runtime, transaction scope, membership recheck, identity, stored-object metadata, Stage 33 history, and Stage 33B candidate and cross-source-link persistence | Infrastructure adapter only; trusted auth is external; protected data uses `authorized_transaction`; Alembic remains explicit |
+| `waxprep.conversation_history` | Stage 33 immutable conversation/history values, append/read, bounded conversation metadata listing and exact source-record resolution | No database, SQLAlchemy, channel, model, CI, Notebook, graph, or delivery dependencies |
+| `waxprep.relationship_discovery` | Stage 33B sourced candidates, model-mediated cross-source links, bounded candidate reads and model-mediated relevance selection | No database, SQLAlchemy, graph provider, search/embedding engine, identity merge, or Context Intelligence imports |
+| `waxprep.context` | Stage 34 request-scoped investigation planning, controlled read-capability execution, evidence selection and context-packet construction | Does not own source data, authentication, lifecycle policy, model routing, general search/embeddings, teaching, or database adapters |
+| `waxprep.database` | PostgreSQL runtime, transaction scope, membership recheck, identity, stored-object metadata, Stage 33 history, and Stage 33B candidate/link persistence and candidate-window reads | Infrastructure adapter only; trusted auth is external; protected data uses `authorized_transaction`; Alembic remains explicit |
 | `waxprep.config`, `waxprep.main`, `waxprep.middleware` | Validated settings and secrets, ASGI application entrypoint, request middleware | HTTP/application edge; composition owns assembly and middleware does not own domain work |
 | `waxprep.errors`, `waxprep.observability`, `waxprep.secrets` | Shared error taxonomy/retry classification, telemetry/logging, secret handling and redaction | Cross-cutting primitives; use their subsystem contracts rather than duplicating policy |
 | `waxprep.supplychain`, `waxprep.detector` | Dependency trust/security checks and source hardcoding detector | Engineering-time tooling, not tutoring runtime features |
 | `waxprep.ci` | Inventory, workflow auditing, acceptance evidence and independent CI decision | Must remain independent of application packages |
-| `waxprep.messaging`, `waxprep.context`, `waxprep.services` | Reserved package boundaries with minimal placeholder structure | No message orchestration, student context model or product services are implemented |
+| `waxprep.messaging`, `waxprep.services` | Reserved package boundaries with minimal placeholder structure | No message orchestration or product services are implemented |
 
 For the model adapter specifically, the internal registry key identifies a software adapter, not an external model/deployment identity. The current registry is a registration/readiness seam, not a model catalogue or runtime routing system; selection remains in `CompositionRoot`. See [`MODEL_ADAPTER_ARCHITECTURE.md`](MODEL_ADAPTER_ARCHITECTURE.md).
 

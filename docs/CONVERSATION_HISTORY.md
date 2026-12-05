@@ -1,7 +1,7 @@
 # Conversation History
 
 **Status:** Active — authoritative for the initial conversation-history capability  
-**Owner:** Private original text records, per-conversation accepted ordering, durable append and bounded exact retrieval
+**Owner:** Private original text records, per-conversation accepted ordering, bounded append/read, metadata discovery and source-record resolution
 
 ## Purpose and boundary
 
@@ -13,7 +13,7 @@ This capability is not authentication, a public conversation endpoint, a messagi
 
 ## Domain and storage contract
 
-`waxprep.conversation_history` owns immutable value types and the small `ConversationHistoryRepository` protocol. `waxprep.database.conversation_history` implements that protocol with the existing PostgreSQL runtime. The adapter receives `PostgresDatabase` only at the infrastructure boundary and uses `authorized_transaction(SecurityContext)` for every operation. Composition remains the one implementation-selection boundary; no application caller is currently wired.
+`waxprep.conversation_history` owns immutable value types and the `ConversationHistoryRepository` protocol. `waxprep.database.conversation_history` implements that protocol with the existing PostgreSQL runtime. The adapter receives `PostgresDatabase` only at the infrastructure boundary and uses `authorized_transaction(SecurityContext)` for every operation. Composition remains the one implementation-selection boundary. Stage 34 now composes a read-only consumer of list, recent-read and record-resolution operations when a PostgreSQL runtime is selected; there is still no authenticated ingress, channel producer, or production conversation population.
 
 The PostgreSQL schema contains:
 
@@ -38,6 +38,10 @@ There is no source-event idempotency key, deduplication, automatic retry, delive
 
 `get_recent_records` returns at most 100 records (default 50), in chronological order. The first request returns the latest page. When older records exist, `next_before_order` is the order number of that page's oldest record; passing it as `before_order` returns the next older page. The continuation value is an ordering position, not a credential or authorization grant. Every page request opens a fresh authorized transaction and applies conversation, tenant, and owner filters before returning text. No unbounded history response is exposed by this contract.
 
+`list_conversations` returns at most 100 owner-private conversation metadata values, newest first, using the `(created_at, conversation_id)` keyset pair when continuing. It never reads or returns message content. `get_record_by_id` resolves one original record by its ID within the same trusted principal/tenant scope and returns `None` for missing or inaccessible records. These operations support Context Intelligence's source discovery and provenance resolution; metadata listing is not message-text search, and record-ID resolution is not authorization by identifier.
+
+The database adapter backs metadata listing with an owner-scoped composite index added in migration `34a000000000`. Every call uses a fresh authorized transaction and repeats explicit owner/tenant filtering in SQL as well as the existing forced RLS policies.
+
 Pagination is a sequence of bounded reads, not a single MVCC snapshot across requests. The current API adds records only at increasing order values, so new appends do not shift older-page boundaries. Editing, deletion, source-time reordering, and cursor persistence are not implemented.
 
 An unknown or differently owned conversation produces an empty read page; append reports `ConversationNotFoundError`. This avoids disclosing whether another principal's conversation identifier exists. Invalid inputs are rejected before database work.
@@ -60,11 +64,12 @@ The initial text history is potentially personal data. The repository does not d
 
 - Stage 32 remains deferred; this capability does not add token counting or context budgeting.
 - Stage 33B is a separate implemented relationship-candidate/provenance layer; it does not replace conversation history or adopt a graph library/backend. See [`RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md).
-- Context selection, Notebook-derived memories, Teacher behavior, prompts, and response delivery remain later capabilities.
+- Stage 34 now consumes bounded conversation metadata, known-conversation pages and exact record resolution. It does not add full-text or semantic search, change conversation records, or create an authenticated producer/public route. See [`STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md).
+- Notebook-derived memories, Teacher behavior, and response delivery remain separate capabilities.
 - Message grouping/burst handling, channel identity, external event idempotency, delivery retries, outbox and generalized idempotency remain later roadmap responsibilities.
 - General search, historical filtering, semantic retrieval and embeddings remain Stages 37–38.
 - Object bytes and content processing remain outside this schema; Stage 27 currently has metadata only.
-- No production consumer, public endpoint, channel, or model caller is wired by this capability.
+- Stage 34 consumes the source-owned read operations internally. No production source producer, public endpoint, channel, authenticated caller, or real student-data flow is wired.
 
 ## Verification
 

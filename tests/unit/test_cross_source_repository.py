@@ -101,6 +101,37 @@ def test_comparison_pool_scopes_owner_excludes_source_and_bounds_limit():
     asyncio.run(check())
 
 
+def test_recent_assertion_window_scopes_owner_and_bounds_the_candidate_pool():
+    context = SecurityContext(uuid4(), uuid4())
+    source = RelationshipSource("conversation_history", uuid4(), "record:8")
+    row = assertion_row(uuid4(), uuid4(), context, source)
+    session = Session([Result([row])])
+    database = Database(session)
+    repository = PostgresRelationshipDiscoveryRepository(database)
+
+    async def check():
+        page = await repository.find_recent_assertions(context, limit=4)
+        assert len(page.assertions) == 1
+        assert page.assertions[0].source == source
+        statement = session.statements[0]
+        params = statement.compile().params.values()
+        assert context.tenant_id in params and context.principal_id in params
+        assert statement._limit_clause.value == 4
+        assert database.exits == [None]
+        with pytest.raises(ValueError, match="between"):
+            await repository.find_recent_assertions(context, limit=21)
+        with pytest.raises(TypeError, match="integer"):
+            await repository.find_recent_assertions(context, limit=True)
+        with pytest.raises(TypeError, match="context"):
+            await repository.find_recent_assertions(object())  # type: ignore[arg-type]
+        empty = Database(Session([Result([])]))
+        assert (
+            await PostgresRelationshipDiscoveryRepository(empty).find_recent_assertions(context)
+        ).assertions == ()
+
+    asyncio.run(check())
+
+
 def test_link_read_returns_both_source_assertions_with_scoped_queries():
     context = SecurityContext(uuid4(), uuid4())
     left_source = RelationshipSource("conversation_history", uuid4(), "record:1")

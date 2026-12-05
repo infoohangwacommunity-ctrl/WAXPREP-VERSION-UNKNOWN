@@ -143,6 +143,12 @@ async def exercise_live_relationship_discovery(url: str) -> None:
             None,
         )
         first = await repository.save_candidates(context_owner, source_a, (candidate_a,))
+        recent = await repository.find_recent_assertions(context_owner)
+        assert tuple(item.assertion_id for item in recent.assertions) == (
+            first.assertions[0].assertion_id,
+        )
+        assert (await repository.find_recent_assertions(context_peer)).assertions == ()
+        assert (await repository.find_recent_assertions(context_other)).assertions == ()
         comparison_pool = await repository.find_comparison_pool(context_owner, source_b)
         assert tuple(item.assertion_id for item in comparison_pool.assertions) == (
             first.assertions[0].assertion_id,

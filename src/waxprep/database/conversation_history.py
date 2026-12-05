@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import and_, insert, or_, select, update
 from sqlalchemy.engine import RowMapping
 
 from waxprep.conversation_history import (
     MAX_HISTORY_PAGE_SIZE,
     Conversation,
+    ConversationListPage,
     ConversationNotFoundError,
     ConversationRecord,
     ConversationRecordPage,
@@ -53,6 +55,85 @@ class PostgresConversationHistoryRepository:
             row = result.mappings().one()
             conversation = self._to_conversation(row)
         return conversation
+
+    async def list_conversations(
+        self,
+        context: SecurityContext,
+        *,
+        page_size: int = 50,
+        before_created_at: datetime | None = None,
+        before_conversation_id: UUID | None = None,
+    ) -> ConversationListPage:
+        """List bounded owner-private metadata newest first; never returns message text."""
+        if isinstance(page_size, bool) or not isinstance(page_size, int):
+            raise TypeError("page_size must be an integer")
+        if not 1 <= page_size <= MAX_HISTORY_PAGE_SIZE:
+            raise ValueError(f"page_size must be between 1 and {MAX_HISTORY_PAGE_SIZE}")
+        if (before_created_at is None) != (before_conversation_id is None):
+            raise ValueError("conversation cursor fields must be both set or both absent")
+        if before_created_at is not None:
+            if not isinstance(before_created_at, datetime) or before_created_at.utcoffset() is None:
+                raise ValueError("before_created_at must be timezone-aware")
+            if not isinstance(before_conversation_id, UUID):
+                raise TypeError("before_conversation_id must be a UUID")
+        statement = select(
+            conversations.c.id,
+            conversations.c.tenant_id,
+            conversations.c.owner_principal_id,
+            conversations.c.created_at,
+        ).where(
+            conversations.c.tenant_id == context.tenant_id,
+            conversations.c.owner_principal_id == context.principal_id,
+        )
+        if before_created_at is not None and before_conversation_id is not None:
+            statement = statement.where(
+                or_(
+                    conversations.c.created_at < before_created_at,
+                    and_(
+                        conversations.c.created_at == before_created_at,
+                        conversations.c.id < before_conversation_id,
+                    ),
+                )
+            )
+        async with self._database.authorized_transaction(context) as session:
+            result = await session.execute(
+                statement.order_by(
+                    conversations.c.created_at.desc(), conversations.c.id.desc()
+                ).limit(page_size + 1)
+            )
+            rows = result.mappings().all()
+        has_older = len(rows) > page_size
+        selected = rows[:page_size]
+        values = tuple(self._to_conversation(row) for row in selected)
+        if has_older and selected:
+            cursor_time = selected[-1]["created_at"]
+            cursor_id = selected[-1]["id"]
+        else:
+            cursor_time = cursor_id = None
+        return ConversationListPage(values, cursor_time, cursor_id)
+
+    async def get_record_by_id(
+        self, context: SecurityContext, record_id: UUID
+    ) -> ConversationRecord | None:
+        """Resolve one original record only within its trusted owner/tenant scope."""
+        if not isinstance(record_id, UUID):
+            raise TypeError("record_id must be a UUID")
+        statement = select(
+            conversation_records.c.id,
+            conversation_records.c.conversation_id,
+            conversation_records.c.order_number,
+            conversation_records.c.speaker,
+            conversation_records.c.content,
+            conversation_records.c.recorded_at,
+        ).where(
+            conversation_records.c.id == record_id,
+            conversation_records.c.tenant_id == context.tenant_id,
+            conversation_records.c.owner_principal_id == context.principal_id,
+        )
+        async with self._database.authorized_transaction(context) as session:
+            result = await session.execute(statement.limit(1))
+            rows = result.mappings().all()
+        return None if not rows else self._to_record(rows[0])
 
     async def append_record(
         self,

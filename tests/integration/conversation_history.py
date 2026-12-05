@@ -134,6 +134,14 @@ async def exercise_live_conversation_history(url: str) -> None:
         assert first.content == "  original question\n"
         assert second.order_number == 2
 
+        listed = await repository.list_conversations(context_owner, page_size=5)
+        assert [item.conversation_id for item in listed.conversations] == [conversation_id]
+        assert listed.next_before_conversation_id is None
+        resolved = await repository.get_record_by_id(context_owner, first.record_id)
+        assert resolved == first
+        assert await repository.get_record_by_id(context_peer, first.record_id) is None
+        assert (await repository.list_conversations(context_peer)).conversations == ()
+
         async def append(index: int) -> int:
             record = await repository.append_record(
                 context_owner,

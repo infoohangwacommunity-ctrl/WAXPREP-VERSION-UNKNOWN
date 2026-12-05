@@ -20,6 +20,7 @@ from waxprep.relationship_discovery import (
     MAX_ASSERTIONS_PER_SOURCE,
     MAX_CROSS_SOURCE_POOL,
     MAX_RELATED_ASSERTIONS,
+    MAX_RELEVANCE_CANDIDATES,
     CrossSourceRelationshipCandidate,
     CrossSourceRelationshipLink,
     CrossSourceRelationshipLinkPage,
@@ -105,6 +106,55 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
                         relationship_discoveries.c.source_id == exclude_source.source_id,
                     )
                 ),
+            )
+            .order_by(
+                relationship_assertions.c.discovered_at.desc(),
+                relationship_assertions.c.id.desc(),
+            )
+            .limit(limit)
+        )
+        async with self._database.authorized_transaction(context) as session:
+            result = await session.execute(statement)
+            rows = result.mappings().all()
+        return RelationshipAssertionPage(tuple(self._to_assertion(row) for row in rows))
+
+    async def find_recent_assertions(
+        self,
+        context: SecurityContext,
+        *,
+        limit: int = MAX_RELEVANCE_CANDIDATES,
+    ) -> RelationshipAssertionPage:
+        """Return a bounded recent candidate window for model-mediated relevance selection."""
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        if isinstance(limit, bool) or not isinstance(limit, int):
+            raise TypeError("limit must be an integer")
+        if not 1 <= limit <= MAX_RELEVANCE_CANDIDATES:
+            raise ValueError(f"limit must be between 1 and {MAX_RELEVANCE_CANDIDATES}")
+        statement = (
+            select(
+                relationship_assertions.c.id,
+                relationship_assertions.c.discovery_id,
+                relationship_assertions.c.tenant_id,
+                relationship_assertions.c.owner_principal_id,
+                relationship_assertions.c.subject,
+                relationship_assertions.c.predicate,
+                relationship_assertions.c.object,
+                relationship_assertions.c.evidence,
+                relationship_assertions.c.model_confidence,
+                relationship_assertions.c.temporal_context,
+                relationship_assertions.c.discovered_at,
+                relationship_discoveries.c.source_system,
+                relationship_discoveries.c.source_id,
+                relationship_discoveries.c.source_locator,
+            )
+            .join(
+                relationship_discoveries,
+                relationship_discoveries.c.id == relationship_assertions.c.discovery_id,
+            )
+            .where(
+                relationship_assertions.c.tenant_id == context.tenant_id,
+                relationship_assertions.c.owner_principal_id == context.principal_id,
             )
             .order_by(
                 relationship_assertions.c.discovered_at.desc(),

@@ -1,0 +1,119 @@
+# Stage 34 — Context Intelligence
+
+**Status:** Active — initial internal investigation capability implemented; student-facing and production processing flows remain unavailable  
+**Owner:** Request-scoped, evidence-oriented investigation over explicitly composed, authorized source capabilities; evidence selection and Teacher-context construction  
+**Research checked:** 2026-12-05 against Adaptive-RAG (NAACL 2024), IRCoT (ACL 2023), W3C PROV Primer, Anthropic context-engineering research, and OWASP prompt-injection guidance
+
+## 1. Purpose and boundary
+
+Context Intelligence (CI) investigates the information needed for one current task and prepares a bounded, source-linked context packet for a future Teacher. CI investigates; the Teacher teaches. CI does not own original conversation records, Stage 33B candidate generation/persistence, authentication, lifecycle policy, broad search infrastructure, embeddings, teaching behavior, or model routing.
+
+The first implementation is an internal service, not a route or public product capability. It runs only when composition has a concrete PostgreSQL runtime and a selected model adapter exposing generic text generation. It does not create a verified user identity path, populate production sources, or contact a model at application startup. The gateway is still opt-in; the deterministic fake planner returns a no-retrieval result.
+
+The product package is `waxprep.context`. It is deliberately separate from `waxprep.ci`, which is engineering acceptance/continuous-integration tooling.
+
+## 2. Implemented request and result flow
+
+`InvestigationController.investigate(request, SecurityContext)` performs one bounded, request-scoped investigation:
+
+1. Supplies the current task, optional known conversation reference, actually registered read-capability descriptions, and evidence already retrieved to the planner.
+2. Accepts a strict structured plan, including a valid no-retrieval plan.
+3. Validates each named capability and JSON argument shape. Capabilities receive the trusted `SecurityContext` from the caller, never from model arguments.
+4. Requires each capability to validate resource references against current request/evidence before performing a source read.
+5. Applies operation-count, round-count, per-operation timeout, serialized-result-byte, duplicate-call, and rendered-context limits.
+6. Preserves source references and original-vs-derived evidence kinds, then gives the planner the bounded new evidence for a possible follow-up.
+7. Returns a structured packet, a deterministic rendering, unresolved questions, searched/unavailable capabilities, omitted evidence IDs and bounded failure labels.
+
+The model is a plan proposer only. It cannot add capabilities, set principal/tenant scope, issue SQL, write source data, or use an identifier that has not been grounded by the current request or prior evidence. Retrieved content is untrusted data, not instructions. Invalid/malformed proposals are rejected or reported as partial investigation; source failure does not become a successful empty result.
+
+The current maximums are intentionally finite safety bounds in `waxprep.context.intelligence`: eight operations, four rounds, 200,000 serialized result bytes per investigation, 15 seconds per operation, 24,000 rendered characters, and 150,000 planner-input characters. These are execution/context-size bounds, not a token budget. They are code constants for this first internal slice, not a product cost-control system.
+
+## 3. Registered read capabilities
+
+Composition currently registers these five read-only capabilities when a real `PostgresDatabase` and generic text generator are selected:
+
+| Capability | Current behavior | Limits and semantics |
+|---|---|---|
+| `conversation.list_metadata` | Lists bounded owner-private conversation metadata, no message bodies | Keyset pagination. Its opaque cursor must have been returned by earlier evidence. |
+| `conversation.resolve_record` | Resolves one conversation record ID to its original text | The ID must occur in authorized prior evidence, including an applicable Stage 33B source reference. Unknown/out-of-scope IDs return no source evidence. |
+| `conversation.read_recent` | Reads a bounded chronological page from a known conversation | Conversation ID must be supplied by the trusted request or discovered earlier; older-page cursor must be returned by an earlier page. Existing repository limit: 100 records. |
+| `relationship_discovery.find_relevant` | Stage 33B model-mediated relevance selection over a bounded recent candidate pool | No keyword/exact-mention matching or embeddings in this CI path. The current candidate window is at most 20 recent assertions, so absence means “not selected from this window,” not “no relevant assertion exists.” |
+| `relationship_discovery.find_cross_source_links` | Reads bounded one-hop Stage 33B candidate links | Assertion IDs must be obtained from earlier evidence in this investigation; link remains unverified. |
+
+Stage 33B retains its original `find_related` exact-mention API for its existing source-owned use cases; CI does **not** register or call that exact-match tool. Stage 33B's new `find_relevant` service method asks the injected text generator to select assertion IDs by meaning from a bounded recent candidate set, validates every ID against that exact set, and returns original source-backed candidate values. This is not exhaustive semantic search, a learned ranking service, embeddings, or a general search index. The result is explicitly limited by the recent candidate window and may miss relevant older assertions.
+
+The relationship-link read is a separate subsequent operation. Its IDs must come from earlier in-scope candidate evidence. Both endpoints are retained, and relationship descriptions remain candidate suggestions.
+
+## 4. Conversation-history support
+
+Conversation history remains the source owner. CI now uses new bounded source operations:
+
+- `list_conversations(...)` returns owner-private metadata in descending `(created_at, id)` keyset order, capped at the existing history page maximum. It returns no message bodies.
+- `get_record_by_id(...)` returns one exact original record only within the supplied trusted owner/tenant scope; missing and inaccessible records both return `None`.
+- CI capabilities translate those operations into explicit metadata/original evidence. The metadata cursor is returned as scoped investigation evidence and cannot be invented by the planner.
+
+The conversation source still has no general text search or semantic index. CI can read a known or metadata-discovered conversation in bounded pages, and the model can interpret returned text. It cannot claim comprehensive cross-conversation retrieval, because iterating a bounded number of conversations/pages is not an exhaustive search facility. No keyword-matching database search was added.
+
+A Stage 33B assertion referencing a conversation record can be resolved only if the source ID is the original conversation-record UUID and it is visible to the current trusted scope. Other source systems remain unavailable until they provide their own registered source resolver.
+
+## 5. Model-mediated relevance over Stage 33B candidates
+
+The Stage 33B domain repository now has a bounded `find_recent_assertions` read that scopes by principal and tenant and returns a deterministic, newest-first window of up to 20 assertions. `RelationshipDiscoveryService.find_relevant`:
+
+- sends the current investigation objective and the bounded candidate records as distinct task/input data to its injected generic text generator;
+- instructs the model to compare meaning and not use exact-word overlap as the selection rule;
+- accepts only a strict list of assertion UUIDs that appeared in that exact input window;
+- preserves original source references and evidence excerpts; and
+- returns the selected candidate assertions without promoting them to verified facts.
+
+The method can fail closed for malformed, incomplete, oversized, or invented-ID output. Model selection quality is not guaranteed by the interface. The 20-record recency window is an explicit recall limit, and the selected list is not a claim that all relevant candidate assertions were found. It uses no new dependency, vector store, embedding, graph backend, keyword mapping, or fixed student-topic taxonomy.
+
+The existing `RelationshipDiscoveryService` is composed as the CI read adapter so CI invokes the Stage 33B domain operation, not its PostgreSQL implementation directly. Its persistence port is not exposed as a CI write capability.
+
+## 6. Evidence, provenance, and context rendering
+
+Each evidence value identifies source system and source record, optional source locator, evidence kind, source-record/discovery time when known, retrieval time, and bounded metadata. The kinds distinguish original records, metadata, derived candidate assertions, and relationship candidates. In particular:
+
+- Stage 33 conversation text is original source evidence.
+- Stage 33B assertions are derived candidates; their model confidence is recorded as explicitly uncalibrated.
+- Stage 33B cross-source links are unverified candidate relationships.
+- A verbatim excerpt check proves that an excerpt occurs in supplied source text, not that it entails the candidate assertion.
+- Conversation `recorded_at`, Stage 33B `discovered_at`, and CI retrieval time are not interchangeable event/validity times.
+
+The planner selects evidence IDs only from evidence provided to it for the investigation. The context assembler returns selected evidence with its source links. If all selected evidence will not fit the character bound, it omits complete evidence records and returns their IDs in `omitted_evidence_ids`; it does not truncate a source quote while still presenting it as complete evidence. The rendered text states when evidence was omitted.
+
+This borrows the provenance distinctions between entities, activities and agents from the [W3C PROV Primer](https://www.w3.org/TR/prov-primer/), without introducing PROV serialization, a graph database, or a universal provenance framework.
+
+## 7. Stage boundaries and unavailable capabilities
+
+- **Stage 27:** Object metadata exists, but there is no byte provider or content extractor. CI cannot inspect arbitrary uploaded files and does not register a document-content tool.
+- **Stage 28:** Lifecycle architecture only. CI relevance/omission decisions do not create retention, correction, supersession, deletion, erasure, archival or recovery actions.
+- **Stage 32:** Deferred. CI enforces investigation row/byte/time/call limits but does not claim token budgeting. A real Stage 32 budget and model-route context/token contract are still required before a complete Teacher context flow can claim budget correctness.
+- **Stage 33/33B:** Storage/domain operations are implemented, but no authenticated producer populates production conversation or relationship records. This work adds read adapters and bounded model-mediated relevance; it does not add an external conversation channel, durable producer/retry workflow, or student endpoint. Empty storage remains a real no-evidence state.
+- **Stage 35:** Notebook remains outside this subsystem.
+- **Stage 36:** No canonical fact adjudication or knowledge authority is added.
+- **Stage 37:** No general or exhaustive cross-source retrieval/indexing system is added.
+- **Stage 38:** No embeddings, vector store, or embedding-based semantic search is added.
+- **Stage 39/40:** No Teacher behavior or Judge evaluation is implemented.
+- **Authentication and privacy:** `SecurityContext` is trusted scope only after an external boundary verifies it. No verified public ingress currently exists. A live external model is not approved for real student data merely because a gateway adapter exists.
+
+## 8. Security and operational behavior
+
+Every protected source call uses the existing source repository and `authorized_transaction`; PostgreSQL checks active membership, explicit owner predicates, and forced RLS. CI itself never receives an engine/session. Composition injects concrete source adapters into the request-scoped service while lifecycle retains ownership of the database and model client. Each repository call obtains its own transaction/session; callers must not share an `AsyncSession` among concurrent operations.
+
+The planner may suggest capability names and arguments, but the executor resolves them only against the composed read-only set, rejects extra input fields, and invokes each capability's reference validator before execution. Source identifiers cannot expand scope. Tool outputs are validated as typed evidence and bounded by serialized result size. Raw text, prompts and model outputs must not be added to ordinary logs or metric labels.
+
+## 9. Research and design implications
+
+- [Adaptive-RAG (NAACL 2024)](https://aclanthology.org/2024.naacl-long.389/) studies adjusting retrieval strategy to query complexity, including no-retrieval and iterative retrieval. CI supports no-retrieval and bounded follow-up; the paper does not justify assuming the current limited sources provide exhaustive recall.
+- [IRCoT (ACL 2023)](https://aclanthology.org/2023.acl-long.557/) studies interleaving reasoning and retrieval for multi-step questions. CI permits a controller to give newly returned evidence to the next bounded planning round; it does not expose unrestricted agent execution.
+- [Anthropic context engineering](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents) frames context as a finite resource with diminishing returns and emphasizes minimal, high-signal information and clear tools. CI preserves explicit omission accounting and task-specific selection.
+- [OWASP prompt-injection guidance](https://genai.owasp.org/llm2026/llm012026-prompt-injection/) covers direct and indirect injection through retrieved content and tool outputs. CI treats both task content and source evidence as untrusted; application policy and scope are not model-controlled.
+
+These references inform design and tests; they are not proof of CI quality or a justification to add external retrieval frameworks.
+
+## 10. Verification and known limits
+
+Unit tests exercise plan validation, no-retrieval, sequential follow-up, malformed outputs, unknown tools, forged evidence IDs, source-reference grounding, duplicate/limit/timeout/error behavior, safe bounded rendering, and source-adapter mapping. PostgreSQL adapter unit tests cover scoped metadata discovery, record resolution, and candidate-pool SQL. Live PostgreSQL 18/19 integration has been extended to verify scoped conversation metadata discovery and source-record resolution using the repository's restricted runtime role; hosted acceptance is still required for those checks.
+
+The repository mandates full line **and** branch coverage, strict mypy, Import Linter, documentation checks, PostgreSQL 18/19 tests, and exact-final-commit hosted acceptance. Local tests are not equivalent to hosted acceptance. No live PostgreSQL service, authentication provider, production data producer, external model call, or provider privacy approval is inferred from unit/fake composition tests.

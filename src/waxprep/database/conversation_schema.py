@@ -42,6 +42,13 @@ conversations = Table(
     UniqueConstraint("id", "tenant_id", "owner_principal_id", name="uq_conversations_scope"),
     schema=APPLICATION_SCHEMA,
 )
+Index(
+    "ix_conversations_owner_recent",
+    conversations.c.tenant_id,
+    conversations.c.owner_principal_id,
+    conversations.c.created_at,
+    conversations.c.id,
+)
 
 conversation_records = Table(
     "conversation_records",

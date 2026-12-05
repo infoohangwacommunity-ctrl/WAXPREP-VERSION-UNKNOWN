@@ -118,7 +118,13 @@ BOUNDARY_RULES: dict[str, tuple[list[str], list[str]]] = {
         ],
     ),
     "context": (
-        ["waxprep.core"],
+        [
+            "waxprep.core",
+            "waxprep.contracts",
+            "waxprep.conversation_history",
+            "waxprep.relationship_discovery",
+            "waxprep.security",
+        ],
         [
             "waxprep.messaging",
             "waxprep.services",

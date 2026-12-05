@@ -11,8 +11,17 @@ has begun with completed Stage 29, which adds a provider-neutral, typed model-in
 boundary. A Stage 31 gateway adapter now implements an opt-in OpenAI-compatible
 chat-completions protocol using separate Teacher-instructions, student-message, and
 CI-context fields. The default remains a deterministic fake; no gateway credentials or
-endpoint are configured, no production consumer calls the adapter, and no tutoring or
-live inference capability is claimed. Stage 33 now provides a private original-text history repository with PostgreSQL persistence and bounded chronological reads, but there is no authenticated producer, public history endpoint, or configured production database/records. Student profiles, Notebook/derived learning data, student-facing channels and durable schedule storage remain unimplemented.
+endpoint are configured, and no live inference capability is claimed. Stage 34's internal
+CI service can invoke generic text generation only when explicitly called and dependencies
+are composed; there is still no authenticated student-facing caller. Stage 33 provides
+private original-text history with bounded reads plus owner-scoped metadata discovery and
+source-record resolution. Stage 33B provides sourced relationship candidates, model-proposed
+links and bounded model-mediated relevance selection. Stage 34 adds an internal bounded
+investigation controller over those read capabilities and evidence-backed context assembly.
+There is still no authenticated producer/ingress, production source population, Stage 32
+budget contract, Teacher, public CI endpoint, or approved live student-data inference path.
+Student profiles, Notebook/derived learning data, student-facing channels and durable
+schedule storage remain unimplemented.
 
 **Construction roadmap disposition — Stage 30:** Keep Stage 30's number for historical
 traceability, but mark it **Not required as a standalone subsystem**. The proposed model
@@ -29,7 +38,7 @@ metadata and data-lifecycle architecture. Phase 4 (Intelligence Infrastructure)
 has begun with Stage 29's completed provider-neutral model-interaction boundary and
 Stage 31's optional gateway adapter. The adapter requires explicit operator configuration
 and has no production caller in the repository; the default remains a deterministic fake.
-Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds private conversation-history persistence; Stage 33B adds source-linked model-derived relationship candidates and bounded meaning-based cross-source link candidates, but no production source producer/model caller is wired. Neither stage adds authentication, channels or production student data. The separate behavioral-assurance programme is numbered Phases
+Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds private conversation-history persistence; Stage 33B adds source-linked relationship candidates, bounded cross-source links and bounded model-mediated relevance selection. Stage 34 now composes an internal CI consumer over those source capabilities. No authenticated source producer, public route, production student records, or approved live student-data model flow is configured. The separate behavioral-assurance programme is numbered Phases
 1–10; those phases strengthen verification and are not construction stages. See
 [Current implementation status](#current-implementation-status) for what exists
 and what deliberately does not, and [`tests/README.md`](tests/README.md) for the
@@ -147,13 +156,15 @@ Verified against the code at this commit. Labels follow
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | Object storage | Stage 27 owner-scoped metadata and finalization control plane implemented; no byte provider, bucket, signed transfer or upload/download API selected | `storage.py`, `database/object_storage.py`, `docs/STAGE_27_OBJECT_STORAGE_SPEC.md` |
-| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, Stage 33 conversation-history/RLS, Stage 33B sourced relationship candidates, cross-source link candidates/RLS | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
+| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, Stage 33 conversation-history/RLS, Stage 33B sourced candidates/link candidates/RLS, and Stage 34 owner-scoped conversation-discovery index | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
 | Data-access boundary, identity persistence, scoped authorization, object metadata, conversation history and relationship candidates | Stages 23–27, 33 and 33B; no verified authentication path, production producer/model caller, or selected object-byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md`, `docs/CONVERSATION_HISTORY.md`, `docs/RELATIONSHIP_DISCOVERY.md` |
 | Data lifecycle | Stage 28 architecture only; no retention periods, data-family classifications, deletion rules, or lifecycle execution features | `docs/DATA_LIFECYCLE_MANAGEMENT.md` |
-| Conversation-history persistence | Stage 33 private text records, ordered append and bounded exact retrieval implemented; no authenticated producer, channel, public route, source-event idempotency/retry, or production records | `docs/CONVERSATION_HISTORY.md` |
-| Relationship discovery | Stage 33B model-assisted candidate assertions plus bounded meaning-based cross-source link candidates, source evidence and forced owner/tenant RLS; no production source producer/model caller, graph backend, embeddings, canonical fact validation, or production data | `docs/RELATIONSHIP_DISCOVERY.md` |
+| Conversation-history persistence | Stage 33 private text records, ordered append, bounded recent reads, owner-scoped metadata listing and exact source-record resolution; no authenticated producer, channel, public route, source-event idempotency/retry, or production records | `docs/CONVERSATION_HISTORY.md` |
+| Relationship discovery | Stage 33B model-assisted candidate assertions, bounded meaning-based cross-source link candidates, and a bounded model-mediated relevance read; assertions remain unverified and no authenticated source producer or production data exists | `docs/RELATIONSHIP_DISCOVERY.md` |
+| Context Intelligence | Initial internal bounded investigator with typed read-only conversation and Stage 33B capabilities, source-linked evidence packet, and model-proposed follow-up; not a student-facing or production flow | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
 | Durable schedule adapter, Notebook and derived learning-data repositories | **Not implemented**; Stage 33 source history is not a Notebook or derived learning model | — |
-| Tutor logic, model orchestration, tool execution | **Not implemented** | — |
+| Context investigation/orchestration | Initial Stage 34 internal bounded investigation controller and read-only tool execution implemented; no public student route, trusted authentication path, production source producer, Stage 32 token-budget contract, Teacher, or live student-data flow | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
+| Tutor/Teacher behavior and response delivery | **Not implemented**; CI returns context only | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
 ## Architecture
@@ -171,7 +182,7 @@ map, not the authority.
 | `contracts/` | Versioned message and model contracts at subsystem boundaries | A place for business logic |
 | `background/` | Job execution: registry, submission, Taskiq adapter, worker entrypoint | A scheduler |
 | `scheduling/` | *When* to run: recurrence, occurrence identity, store seam, dispatch handoff | A job executor |
-| `identity.py`, `security.py`, `conversation_history.py`, `relationship_discovery.py`, `database/` and root `migrations/` | Provider-neutral identity/request scope, Stage 33 original-history and Stage 33B sourced candidate and model-mediated cross-source-link contracts; PostgreSQL identity/object/history/candidate/link tables; explicit Alembic stream | Scope values do not authenticate; no verified source producer/public route/model caller; lifecycle never runs migrations |
+| `identity.py`, `security.py`, `conversation_history.py`, `relationship_discovery.py`, `context/`, `database/` and root `migrations/` | Provider-neutral scope and source contracts; Stage 34 bounded investigation, Stage 33 original history and Stage 33B sourced candidates/links; PostgreSQL adapters and explicit Alembic stream | Scope values do not authenticate; no verified producer/public route/live student-data model flow; lifecycle never runs migrations |
 | `registries/` | Lookup of selected adapters | The decision of which adapter to use |
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |
@@ -202,8 +213,8 @@ tell what does not exist:
 - ❌ Tutor logic and the intelligence layer
 - ❌ A production model caller, configured gateway account/endpoint, or working student-facing inference flow; Stage 31 supplies an opt-in adapter implementation but the default remains fake and no live gateway has been verified
 - ❌ An authenticated conversation producer, public history endpoint, or production conversation records; Stage 33 provides a private persistence contract/adapter, schema, and bounded exact retrieval only
-- ❌ Model orchestrator and tool executor
-- ❌ Message router and student context manager
+- ✅ Initial internal Stage 34 bounded investigation controller and typed read-capability executor; ❌ authenticated student ingress, production source producer, Stage 32 token-budget integration, Teacher, or student-facing context flow
+- ❌ Message router and student-facing channel manager
 - ❌ Scheduler dashboard, HTTP administration API, workflow engine
 - ❌ Cost-control / budgeting, hosting management
 - ❌ Production deployment manifests
@@ -276,7 +287,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 28 lifecycle architecture boundaries; no policy values or execution mechanisms | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](docs/DATA_LIFECYCLE_MANAGEMENT.md) |
 | Stage 33 private conversation-history boundary and current data contract | [`docs/CONVERSATION_HISTORY.md`](docs/CONVERSATION_HISTORY.md) |
 | Stage 33B relationship-candidate discovery boundary and research | [`docs/RELATIONSHIP_DISCOVERY.md`](docs/RELATIONSHIP_DISCOVERY.md) |
-| Stage 33B cross-domain relationship candidates, provenance and integration boundaries | [`docs/RELATIONSHIP_DISCOVERY.md`](docs/RELATIONSHIP_DISCOVERY.md) |
+| Stage 34 Context Intelligence contracts, tools, bounded investigations and limitations | [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](docs/STAGE_34_CONTEXT_INTELLIGENCE.md) |
 | Stage 29 typed model interaction boundary and its implementation limits | [`docs/STAGE_29_IMPLEMENTATION_REPORT.md`](docs/STAGE_29_IMPLEMENTATION_REPORT.md) |
 | Current model-adapter composition boundary; no model catalogue or routing subsystem | [`docs/MODEL_ADAPTER_ARCHITECTURE.md`](docs/MODEL_ADAPTER_ARCHITECTURE.md) |
 | Approved Stage 27 object-storage specification and provider-selection gates | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](docs/STAGE_27_OBJECT_STORAGE_SPEC.md) |

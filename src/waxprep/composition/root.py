@@ -35,12 +35,26 @@ from waxprep.composition.bundles import (
 from waxprep.composition.graph import DependencyGraph, ProviderSpec
 from waxprep.composition.lifetimes import Lifetime
 from waxprep.config import Settings
+from waxprep.context.intelligence import (
+    InvestigationController,
+    ModelInvestigationPlanner,
+    ReadCapability,
+    TextGenerator,
+)
+from waxprep.context.source_capabilities import (
+    ConversationDiscoveryCapability,
+    ConversationRecordResolutionCapability,
+    CrossSourceLinksCapability,
+    RecentConversationCapability,
+    RelevantAssertionsCapability,
+)
 from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelAdapter, ModelRegistry
 from waxprep.registries.tool import ToolRegistry
+from waxprep.relationship_discovery import RelationshipDiscoveryService, RelationshipExtractor
 from waxprep.scheduling.dispatch import DueOccurrenceDispatcher
 from waxprep.scheduling.errors import UnsafeSchedulingConfigurationError
 from waxprep.scheduling.memory import InMemoryScheduleStore
@@ -103,6 +117,7 @@ class CompositionRoot:
         self._database_factory = database_factory
         self._schedule_contributors = tuple(schedule_contributors)
         self._schedule_store_factory = schedule_store_factory
+        self._database_resource: DatabaseRuntime | None = None
 
     @property
     def settings(self) -> Settings:
@@ -143,6 +158,15 @@ class CompositionRoot:
                 self._select_adapters,
                 lifetime=Lifetime.APPLICATION,
                 name="adapter-selection",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                InvestigationController,
+                self._build_context_intelligence,
+                dependencies=(DatabaseRuntime, AdapterSelection),
+                lifetime=Lifetime.APPLICATION,
+                name="context-intelligence",
             )
         )
         graph.register(
@@ -189,6 +213,7 @@ class CompositionRoot:
                     ToolRegistry,
                     AdapterSelection,
                     DatabaseRuntime,
+                    InvestigationController,
                     ApplicationLifecycle,
                     BackgroundTaskSupervisor,
                     BackgroundRuntime,
@@ -361,6 +386,7 @@ class CompositionRoot:
     def _select_database(self) -> DatabaseRuntime | None:
         """Select the optional SQL runtime at the composition boundary."""
         if not self._settings.database_enabled:
+            self._database_resource = None
             return None
         if self._database_factory is not None:
             database = self._database_factory(self._settings)
@@ -374,7 +400,44 @@ class CompositionRoot:
             raise DatabaseConfigurationError(
                 "database_factory returned no runtime while database support is enabled"
             )
+        self._database_resource = database
         return _LifecycleDatabaseHandle(database)
+
+    def _build_context_intelligence(
+        self,
+        _database: DatabaseRuntime | None,
+        selection: AdapterSelection,
+    ) -> InvestigationController | None:
+        """Compose CI only when its real PostgreSQL and planner dependencies exist."""
+        from waxprep.database.postgres import PostgresDatabase
+
+        database = self._database_resource
+        generator = selection.model
+        if not isinstance(database, PostgresDatabase):
+            return None
+        if not callable(getattr(generator, "generate_text", None)):
+            return None
+        from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+        from waxprep.database.relationship_discovery import (
+            PostgresRelationshipDiscoveryRepository,
+        )
+
+        history = PostgresConversationHistoryRepository(database)
+        relationship_repository = PostgresRelationshipDiscoveryRepository(database)
+        relationships = RelationshipDiscoveryService(
+            cast(RelationshipExtractor, generator), relationship_repository
+        )
+        capabilities = (
+            ConversationDiscoveryCapability(history),
+            ConversationRecordResolutionCapability(history),
+            RecentConversationCapability(history),
+            RelevantAssertionsCapability(relationships),
+            CrossSourceLinksCapability(relationships),
+        )
+        return InvestigationController(
+            ModelInvestigationPlanner(cast(TextGenerator, generator)),
+            cast(Sequence[ReadCapability], capabilities),
+        )
 
     def _select_background(self, registry: JobRegistry) -> BackgroundRuntime:
         return self._default_background(registry, worker_process=False)

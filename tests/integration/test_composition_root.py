@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from waxprep.adapters.fake_channel import FakeChannelAdapter
 from waxprep.adapters.fake_model import FakeModelAdapter
@@ -17,7 +18,8 @@ from waxprep.composition import (
 )
 from waxprep.composition.application import _initialize_registries, _initialize_telemetry
 from waxprep.composition.errors import CompositionError
-from waxprep.config import settings
+from waxprep.config import Settings, settings
+from waxprep.context.intelligence import InvestigationController
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.main import create_app
 from waxprep.registries.channel import ChannelRegistry
@@ -46,9 +48,48 @@ class TestCompositionRoot:
         assert isinstance(dependencies.adapters.channel, FakeChannelAdapter)
         assert isinstance(dependencies.adapters.model, FakeModelAdapter)
         assert isinstance(dependencies.adapters.tool, FakeTool)
+        assert dependencies.context_intelligence is None
         assert isinstance(dependencies.lifecycle, ApplicationLifecycle)
         assert isinstance(dependencies.supervisor, BackgroundTaskSupervisor)
         assert dependencies.channel_registry.list_all() == []
+
+    def test_context_intelligence_is_composed_from_live_database_and_registered_reads(self):
+        app_settings = Settings(
+            database_enabled=True,
+            database_url=SecretStr("postgresql://waxprep:password@localhost/waxprep"),
+            database_tls_mode="disable",
+        )
+        dependencies = build_dependencies(CompositionRoot(app_settings))
+        service = dependencies.context_intelligence
+        assert isinstance(service, InvestigationController)
+        assert {item.name for item in service.capabilities} == {
+            "conversation.list_metadata",
+            "conversation.resolve_record",
+            "conversation.read_recent",
+            "relationship_discovery.find_relevant",
+            "relationship_discovery.find_cross_source_links",
+        }
+        assert all(item.read_only for item in service.capabilities)
+
+    def test_context_intelligence_is_absent_for_non_postgres_database_factory(self):
+        class LifecycleOnlyDatabase:
+            active = False
+
+            async def start(self):
+                return None
+
+            async def stop(self):
+                return None
+
+        app_settings = Settings(
+            database_enabled=True,
+            database_url=SecretStr("postgresql://waxprep:password@localhost/waxprep"),
+            database_tls_mode="disable",
+        )
+        root = CompositionRoot(
+            app_settings, database_factory=lambda _settings: LifecycleOnlyDatabase()
+        )
+        assert build_dependencies(root).context_intelligence is None
 
     def test_each_build_creates_new_application_scope_instances(self):
         root = CompositionRoot(settings)
