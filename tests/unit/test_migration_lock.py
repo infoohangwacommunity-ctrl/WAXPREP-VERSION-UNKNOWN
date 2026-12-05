@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.sql.elements import TextClause
 
+import waxprep.database.conversation_schema  # noqa: F401
 import waxprep.database.object_schema  # noqa: F401
 from waxprep.database.identity_schema import (
     external_identities,
@@ -64,6 +65,8 @@ def test_metadata_defines_shared_waxprep_schema_and_stable_naming_convention() -
         "waxprep.tenant_memberships",
         "waxprep.external_identities",
         "waxprep.stored_objects",
+        "waxprep.conversations",
+        "waxprep.conversation_records",
     }
     assert principals.c.id.primary_key
     assert tenants.c.id.primary_key

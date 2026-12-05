@@ -214,5 +214,11 @@ async def exercise_live_conversation_history(url: str) -> None:
                 text("DELETE FROM waxprep.tenants WHERE id IN (:a, :b)"),
                 {"a": shared_tenant, "b": other_tenant},
             )
-            await connection.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
+            role_exists = await connection.scalar(
+                text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=:role)"),
+                {"role": role},
+            )
+            if role_exists:
+                await connection.execute(text(f'DROP OWNED BY "{role}"'))
+                await connection.execute(text(f'DROP ROLE "{role}"'))
         await admin_engine.dispose()

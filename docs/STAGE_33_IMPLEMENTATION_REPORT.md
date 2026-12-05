@@ -56,4 +56,6 @@ Updated `docs/CONVERSATION_HISTORY.md` as the current capability authority; refr
 
 ## Acceptance record
 
+The first hosted CI run exposed two real integration issues: the pre-existing metadata-registration assertion needed to include the new Stage 33 tables, and the disposable restricted test role needed `DROP OWNED` before it could be removed after table grants. Both were corrected in the follow-up commit. The initial independent acceptance run was also rejected because exploration evidence used an all-zero base SHA on the just-created branch; the corrected final head must be re-evaluated after a real PR base is established.
+
 The merge/acceptance state is determined only by hosted checks on the exact final PR head and the repository's independent evidence acceptance. Record the checked PR number, final head SHA, check totals, independent acceptance conclusion, and merge SHA here only after those results are verified. This implementation report does not authorize bypassing the user's review or claiming that a locally green run is accepted.
