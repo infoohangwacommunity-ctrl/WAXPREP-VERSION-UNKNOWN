@@ -6,7 +6,7 @@
 
 ## Stage boundary and current data model
 
-Stage 24 builds on PostgreSQL/SQLAlchemy connection ownership (Stage 21), the `waxprep` schema and Alembic stream (Stage 22), the consumer-owned persistence boundary (Stage 23), and identity tables (Stage 25). Stage 26 adds `authorized_transaction()` with transaction-local request scope. The repository still has **no student-owned product tables, authentication verifier, learning-data repositories or application persistence operations**. This stage does not invent example entities, product constraints, ownership rules or operations merely to demonstrate transactions.
+Stage 24 builds on PostgreSQL/SQLAlchemy connection ownership (Stage 21), the `waxprep` schema and Alembic stream (Stage 22), the consumer-owned persistence boundary (Stage 23), and identity tables (Stage 25). Stage 26 adds `authorized_transaction()` with transaction-local request scope. Stage 33 adds private conversation-history tables and bounded append/read persistence operations, but no authentication verifier, public caller, or production data. Operation-specific constraints and transaction semantics remain owned by each real data capability.
 
 Stage 24 implements the smallest useful building block for the existing database adapter: `PostgresDatabase.transaction()`. Infrastructure-side adapters may use it to group SQLAlchemy statements into one bounded asynchronous transaction. Operation-specific consumer contracts and adapters remain for stages that authorize them. This does not expose sessions to application/domain code or change the lifecycle-only `DatabaseRuntime` façade.
 
@@ -26,7 +26,7 @@ The context delegates to SQLAlchemy `async_sessionmaker.begin()`:
 - Every entry obtains an independent session; do not share `AsyncSession` across concurrent tasks.
 - It is usable only while the database runtime is active. Stage 26 clears `waxprep.principal_id` and `waxprep.tenant_id` transaction-locally in this generic context; it is not suitable for protected tenant-owned rows.
 
-It does not swallow exceptions or map database constraint failures into product errors. A later consumer adapter owns that mapping.
+It does not swallow exceptions or map database constraint failures into product errors. A consumer adapter owns that mapping. Stage 33's append operation increments its per-conversation order and inserts the record in one authorized transaction; it adds no automatic retry or source-event idempotency behavior.
 
 For future protected data operations, Stage 26's `PostgresDatabase.authorized_transaction(SecurityContext(...))` checks active principal/membership and sets row-security scope in the same transaction. It does not lock identity rows or grant runtime UPDATE privileges; authorization is re-evaluated at the next transaction after revocation. It is not an authentication mechanism; see [`DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md).
 
@@ -34,7 +34,7 @@ For future protected data operations, Stage 26's `PostgresDatabase.authorized_tr
 
 **Atomicity:** statements in this context share one database transaction. External calls, files, object storage and broker publishing are not part of it. A lost connection during commit can leave the caller uncertain whether the server committed; blind retry can duplicate effects.
 
-**Consistency:** PostgreSQL enforces constraints declared in schema. The managed application schema is currently empty, so there are no student-email uniqueness, score-range, or lesson foreign-key rules to add. The live test creates only a temporary test table. Later stages should add actual domain invariants as reviewed DB constraints; preflight reads do not replace unique constraints under concurrent writes.
+**Consistency:** PostgreSQL enforces constraints declared in schema. Existing identity, object-metadata and Stage 33 conversation-history tables contain only their reviewed invariants; no student-profile, score, assessment, or lesson model exists. Stage 33 enforces conversation ownership references, allowed speaker values, positive per-conversation order and unique `(conversation_id, order_number)`. Later domains add only their own actual constraints; preflight reads do not replace database constraints under concurrent writes.
 
 **Isolation:** no isolation override is imposed. PostgreSQL uses its configured server/session default (normally `READ COMMITTED`), which prevents dirty reads but permits nonrepeatable reads and serialization anomalies. This context does not promise serializable behavior. Locks, stronger isolation, optimistic checks or retries should be selected for a real operation with its own invariant and tests. Any retry must rerun the whole transaction from fresh state and be safe/idempotent; retrying an unchanged uniqueness conflict is not useful. No retry framework is added.
 
@@ -45,7 +45,7 @@ A transaction cannot atomically commit to an unrelated external service. A futur
 ## Verification
 
 - Unit tests cover normal commit, exception rollback and propagation, separate sessions for concurrent contexts, and pre-start rejection. They test WaxPrep's adapter behavior, not PostgreSQL itself.
-- Blocking CI's PostgreSQL 18/19 service job tests real committed data, a competing unique-key insert (one succeeds, one gets `IntegrityError`), explicit rollback, and cleanup of a per-run table. Local runs skip without the service variables.
+- Blocking CI's PostgreSQL 18/19 service job tests real committed data, a competing unique-key insert (one succeeds, one gets `IntegrityError`), explicit rollback, and cleanup of a per-run table. Stage 33 additionally exercises concurrent per-conversation appends serialized by a row update in one transaction, with uniqueness enforced by PostgreSQL. Local live-database cases skip without service URLs.
 - `make check` and exact-commit GitHub acceptance remain required. No throughput or latency target is claimed without an actual product workload.
 
 ## Primary sources

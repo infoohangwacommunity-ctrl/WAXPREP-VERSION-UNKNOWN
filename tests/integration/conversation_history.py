@@ -1,0 +1,218 @@
+"""Live PostgreSQL checks for Stage 33 private ordered conversation history."""
+
+from __future__ import annotations
+
+import asyncio
+from secrets import token_hex
+from uuid import uuid4
+
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import make_url, text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from waxprep.config import Settings
+from waxprep.conversation_history import (
+    ConversationNotFoundError,
+    ConversationSpeaker,
+)
+from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+from waxprep.database.postgres import PostgresDatabase
+from waxprep.security import SecurityContext
+
+
+async def exercise_live_conversation_history(url: str) -> None:
+    """Prove ordering and owner isolation under forced RLS and a restricted role."""
+    admin_engine = create_async_engine(url, connect_args={"ssl": "disable", "timeout": 5})
+    role = f"w33_{uuid4().hex[:12]}"
+    password = token_hex(32)
+    database: PostgresDatabase | None = None
+    owner, peer, other = uuid4(), uuid4(), uuid4()
+    shared_tenant, other_tenant = uuid4(), uuid4()
+    context_owner = SecurityContext(owner, shared_tenant)
+    context_peer = SecurityContext(peer, shared_tenant)
+    context_other = SecurityContext(other, other_tenant)
+    conversation_id = None
+
+    try:
+        async with admin_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    f'''CREATE ROLE "{role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+                    NOINHERIT NOBYPASSRLS PASSWORD '{password}' '''
+                )
+            )
+            await connection.execute(text(f'GRANT USAGE ON SCHEMA waxprep TO "{role}"'))
+            await connection.execute(
+                text(f'GRANT SELECT, INSERT ON waxprep.conversations TO "{role}"')
+            )
+            await connection.execute(
+                text(f'GRANT UPDATE (last_record_order) ON waxprep.conversations TO "{role}"')
+            )
+            await connection.execute(
+                text(f'GRANT SELECT, INSERT ON waxprep.conversation_records TO "{role}"')
+            )
+            await connection.execute(
+                text(f'GRANT SELECT (id, status) ON waxprep.principals TO "{role}"')
+            )
+            await connection.execute(
+                text(
+                    f'''GRANT SELECT (principal_id, tenant_id, status)
+                    ON waxprep.tenant_memberships TO "{role}"'''
+                )
+            )
+            privileges = await connection.execute(
+                text(
+                    "SELECT rolsuper, rolbypassrls, "
+                    "has_column_privilege(:role, 'waxprep.conversations', 'last_record_order', 'UPDATE'), "
+                    "has_table_privilege(:role, 'waxprep.conversation_records', 'UPDATE'), "
+                    "has_table_privilege(:role, 'waxprep.conversation_records', 'DELETE') "
+                    "FROM pg_roles WHERE rolname=:role"
+                ),
+                {"role": role},
+            )
+            assert privileges.one() == (False, False, True, False, False)
+            security = await connection.execute(
+                text(
+                    "SELECT relname, relrowsecurity, relforcerowsecurity "
+                    "FROM pg_class WHERE oid IN "
+                    "('waxprep.conversations'::regclass, 'waxprep.conversation_records'::regclass) "
+                    "ORDER BY relname"
+                )
+            )
+            assert security.all() == [
+                ("conversation_records", True, True),
+                ("conversations", True, True),
+            ]
+            await connection.execute(
+                text("INSERT INTO waxprep.principals (id, status) VALUES (:id, 'active')"),
+                [{"id": owner}, {"id": peer}, {"id": other}],
+            )
+            await connection.execute(
+                text("INSERT INTO waxprep.tenants (id) VALUES (:id)"),
+                [{"id": shared_tenant}, {"id": other_tenant}],
+            )
+            await connection.execute(
+                text(
+                    "INSERT INTO waxprep.tenant_memberships "
+                    "(tenant_id, principal_id, role, status) "
+                    "VALUES (:tenant, :principal, 'member', 'active')"
+                ),
+                [
+                    {"tenant": shared_tenant, "principal": owner},
+                    {"tenant": shared_tenant, "principal": peer},
+                    {"tenant": other_tenant, "principal": other},
+                ],
+            )
+
+        app_url = (
+            make_url(url)
+            .set(username=role, password=password)
+            .render_as_string(hide_password=False)
+        )
+        database = PostgresDatabase(
+            Settings(
+                database_enabled=True,
+                database_url=SecretStr(app_url),
+                database_tls_mode="disable",
+                database_pool_size=4,
+                database_max_overflow=0,
+            )
+        )
+        await database.start()
+        repository = PostgresConversationHistoryRepository(database)
+        conversation = await repository.create_conversation(context_owner)
+        conversation_id = conversation.conversation_id
+
+        first = await repository.append_record(
+            context_owner, conversation_id, ConversationSpeaker.PARTICIPANT, "  original question\n"
+        )
+        second = await repository.append_record(
+            context_owner, conversation_id, ConversationSpeaker.ASSISTANT, "original reply"
+        )
+        assert first.order_number == 1
+        assert first.content == "  original question\n"
+        assert second.order_number == 2
+
+        async def append(index: int) -> int:
+            record = await repository.append_record(
+                context_owner,
+                conversation_id,
+                ConversationSpeaker.PARTICIPANT if index % 2 else ConversationSpeaker.ASSISTANT,
+                f"concurrent-{index}",
+            )
+            return record.order_number
+
+        concurrent_orders = await asyncio.wait_for(
+            asyncio.gather(*(append(index) for index in range(16))), timeout=20
+        )
+        assert sorted(concurrent_orders) == list(range(3, 19))
+
+        latest = await repository.get_recent_records(context_owner, conversation_id, page_size=5)
+        assert [record.order_number for record in latest.records] == [14, 15, 16, 17, 18]
+        assert latest.next_before_order == 14
+        earlier = await repository.get_recent_records(
+            context_owner,
+            conversation_id,
+            page_size=5,
+            before_order=latest.next_before_order,
+        )
+        assert [record.order_number for record in earlier.records] == [9, 10, 11, 12, 13]
+        assert earlier.next_before_order == 9
+        assert all(record.conversation_id == conversation_id for record in latest.records)
+
+        # A different principal in the same tenant cannot append to or read the conversation.
+        with pytest.raises(ConversationNotFoundError):
+            await repository.append_record(
+                context_peer, conversation_id, ConversationSpeaker.PARTICIPANT, "unauthorized"
+            )
+        assert (await repository.get_recent_records(context_peer, conversation_id)).records == ()
+        with pytest.raises(ConversationNotFoundError):
+            await repository.append_record(
+                context_other, conversation_id, ConversationSpeaker.PARTICIPANT, "cross-tenant"
+            )
+        assert (await repository.get_recent_records(context_other, conversation_id)).records == ()
+
+        # Record tables expose no update/delete privileges to this restricted role.
+        async with database.authorized_transaction(context_owner) as session:
+            result = await session.execute(
+                text("SELECT content FROM waxprep.conversation_records WHERE conversation_id=:id"),
+                {"id": conversation_id},
+            )
+            assert len(result.all()) == 18
+    finally:
+        if database is not None:
+            await database.stop()
+        async with admin_engine.begin() as connection:
+            if conversation_id is not None:
+                # Delete records first because their foreign key is restrictive.
+                await connection.execute(
+                    text("DELETE FROM waxprep.conversation_records WHERE conversation_id=:id"),
+                    {"id": conversation_id},
+                )
+                await connection.execute(
+                    text("DELETE FROM waxprep.conversations WHERE id=:id"),
+                    {"id": conversation_id},
+                )
+            await connection.execute(
+                text("DELETE FROM waxprep.conversation_records WHERE owner_principal_id=:id"),
+                {"id": owner},
+            )
+            await connection.execute(
+                text("DELETE FROM waxprep.conversations WHERE owner_principal_id=:id"),
+                {"id": owner},
+            )
+            await connection.execute(
+                text("DELETE FROM waxprep.tenant_memberships WHERE principal_id IN (:a, :b, :c)"),
+                {"a": owner, "b": peer, "c": other},
+            )
+            await connection.execute(
+                text("DELETE FROM waxprep.principals WHERE id IN (:a, :b, :c)"),
+                {"a": owner, "b": peer, "c": other},
+            )
+            await connection.execute(
+                text("DELETE FROM waxprep.tenants WHERE id IN (:a, :b)"),
+                {"a": shared_tenant, "b": other_tenant},
+            )
+            await connection.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
+        await admin_engine.dispose()

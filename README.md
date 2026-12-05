@@ -12,8 +12,7 @@ boundary. A Stage 31 gateway adapter now implements an opt-in OpenAI-compatible
 chat-completions protocol using separate Teacher-instructions, student-message, and
 CI-context fields. The default remains a deterministic fake; no gateway credentials or
 endpoint are configured, no production consumer calls the adapter, and no tutoring or
-live inference capability is claimed. Student profiles, student-facing channels,
-learning data and durable schedule storage remain unimplemented.
+live inference capability is claimed. Stage 33 now provides a private original-text history repository with PostgreSQL persistence and bounded chronological reads, but there is no authenticated producer, public history endpoint, or configured production database/records. Student profiles, Notebook/derived learning data, student-facing channels and durable schedule storage remain unimplemented.
 
 **Construction roadmap disposition — Stage 30:** Keep Stage 30's number for historical
 traceability, but mark it **Not required as a standalone subsystem**. The proposed model
@@ -30,7 +29,7 @@ metadata and data-lifecycle architecture. Phase 4 (Intelligence Infrastructure)
 has begun with Stage 29's completed provider-neutral model-interaction boundary and
 Stage 31's optional gateway adapter. The adapter requires explicit operator configuration
 and has no production caller in the repository; the default remains a deterministic fake.
-Stage 28 remains documentation-only and adds no data policies or execution mechanisms. The separate behavioral-assurance programme is numbered Phases
+Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds a narrow private conversation-history persistence capability; it does not add authentication, messaging, model calls, retries, or production student data. The separate behavioral-assurance programme is numbered Phases
 1–10; those phases strengthen verification and are not construction stages. See
 [Current implementation status](#current-implementation-status) for what exists
 and what deliberately does not, and [`tests/README.md`](tests/README.md) for the
@@ -148,10 +147,11 @@ Verified against the code at this commit. Labels follow
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | Object storage | Stage 27 owner-scoped metadata and finalization control plane implemented; no byte provider, bucket, signed transfer or upload/download API selected | `storage.py`, `database/object_storage.py`, `docs/STAGE_27_OBJECT_STORAGE_SPEC.md` |
-| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity and Stage 27 object metadata/RLS table | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
-| Data-access boundary, identity persistence, scoped authorization and object metadata | Stages 23–27; no authenticated student-data repository or selected byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md` |
+| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, and Stage 33 conversation-history/RLS tables | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
+| Data-access boundary, identity persistence, scoped authorization, object metadata and conversation history | Stages 23–27 and 33; no verified authentication path, production history caller, or selected object-byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md`, `docs/CONVERSATION_HISTORY.md` |
 | Data lifecycle | Stage 28 architecture only; no retention periods, data-family classifications, deletion rules, or lifecycle execution features | `docs/DATA_LIFECYCLE_MANAGEMENT.md` |
-| Durable schedule adapter and learning-data repositories | **Not implemented**; Stage 25 identity records and Stage 26 scope helper do not implement student learning data | — |
+| Conversation-history persistence | Stage 33 private text records, ordered append and bounded exact retrieval implemented; no authenticated producer, channel, public route, source-event idempotency/retry, or production records | `docs/CONVERSATION_HISTORY.md` |
+| Durable schedule adapter, Notebook and derived learning-data repositories | **Not implemented**; Stage 33 source history is not a Notebook or derived learning model | — |
 | Tutor logic, model orchestration, tool execution | **Not implemented** | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
@@ -170,7 +170,7 @@ map, not the authority.
 | `contracts/` | Versioned message and model contracts at subsystem boundaries | A place for business logic |
 | `background/` | Job execution: registry, submission, Taskiq adapter, worker entrypoint | A scheduler |
 | `scheduling/` | *When* to run: recurrence, occurrence identity, store seam, dispatch handoff | A job executor |
-| `identity.py`, `security.py`, `database/` and root `migrations/` | Provider-neutral identity and request-scope values; PostgreSQL identity adapter/tables and scoped transaction; explicit Alembic stream | Scope values do not authenticate; no learning-data tables or product RLS; lifecycle never runs migrations |
+| `identity.py`, `security.py`, `conversation_history.py`, `database/` and root `migrations/` | Provider-neutral identity/request-scope and Stage 33 original-history contracts; PostgreSQL identity, object-metadata and private conversation-history tables; explicit Alembic stream | Scope values do not authenticate; no verified conversation producer or public endpoint; lifecycle never runs migrations |
 | `registries/` | Lookup of selected adapters | The decision of which adapter to use |
 | `core/` | Pure logic and protocols | Infrastructure imports |
 | `adapters/` | Concrete implementations behind registry protocols | Composition decisions |
@@ -200,6 +200,7 @@ tell what does not exist:
 - ❌ A durable PostgreSQL-backed schedule store; Stage 20's only shipped store remains volatile/in-memory
 - ❌ Tutor logic and the intelligence layer
 - ❌ A production model caller, configured gateway account/endpoint, or working student-facing inference flow; Stage 31 supplies an opt-in adapter implementation but the default remains fake and no live gateway has been verified
+- ❌ An authenticated conversation producer, public history endpoint, or production conversation records; Stage 33 provides a private persistence contract/adapter, schema, and bounded exact retrieval only
 - ❌ Model orchestrator and tool executor
 - ❌ Message router and student context manager
 - ❌ Scheduler dashboard, HTTP administration API, workflow engine
@@ -226,8 +227,9 @@ src/waxprep/
 ├── adapters/          # Fake adapter implementations (prove the architecture)
 ├── background/        # Job execution: registry, submission, Taskiq adapter
 ├── scheduling/        # Recurrence, occurrence identity, store seam, dispatch
-├── database/          # Optional PostgreSQL runtime, schema metadata, identity and object metadata adapters
+├── database/          # Optional PostgreSQL runtime, schema metadata, identity, object metadata and history adapters
 ├── storage.py         # Provider-neutral object metadata values and byte-provider contract
+├── conversation_history.py # Provider-neutral original-text history values and persistence contract
 ├── observability/     # Logging, telemetry, metrics
 ├── secrets/           # Secret boundary, inventory, redaction
 ├── errors/            # Typed taxonomy, HTTP mapping, retry
@@ -271,6 +273,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 25 identity, external subject mapping, tenant membership and access checks | [`docs/IDENTITY_AND_TENANCY.md`](docs/IDENTITY_AND_TENANCY.md) |
 | Stage 26 request authorization scope, RLS/security test limits and privacy engineering | [`docs/DATA_SECURITY_AND_PRIVACY.md`](docs/DATA_SECURITY_AND_PRIVACY.md) |
 | Stage 28 lifecycle architecture boundaries; no policy values or execution mechanisms | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](docs/DATA_LIFECYCLE_MANAGEMENT.md) |
+| Stage 33 private conversation-history boundary and current data contract | [`docs/CONVERSATION_HISTORY.md`](docs/CONVERSATION_HISTORY.md) |
 | Stage 29 typed model interaction boundary and its implementation limits | [`docs/STAGE_29_IMPLEMENTATION_REPORT.md`](docs/STAGE_29_IMPLEMENTATION_REPORT.md) |
 | Current model-adapter composition boundary; no model catalogue or routing subsystem | [`docs/MODEL_ADAPTER_ARCHITECTURE.md`](docs/MODEL_ADAPTER_ARCHITECTURE.md) |
 | Approved Stage 27 object-storage specification and provider-selection gates | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](docs/STAGE_27_OBJECT_STORAGE_SPEC.md) |

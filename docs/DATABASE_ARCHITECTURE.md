@@ -10,7 +10,7 @@ WaxPrep selects **PostgreSQL as its primary relational source of truth**, access
 
 The Python driver is selected by the SQLAlchemy URL scheme `postgresql+asyncpg://`. The configuration layer also accepts `postgresql://` and the legacy `postgres://` spelling and normalizes them to asyncpg. The optional install extra is `waxprep[database]`. The database remains disabled unless `WAXPREP_DATABASE_ENABLED=true` is set.
 
-Stages 21–25 establish connection, migrations and bounded identity storage; Stage 26 adds an authorization-scope transaction boundary and a disposable live-RLS test. Stage 27 adds owner-scoped object metadata in PostgreSQL, not object bytes or a provider SDK. The current schema has principal, external identity, tenant, membership and stored-object metadata, but no student profile or learning-content tables; production DB provisioning is not included. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md). No database server is provisioned for production by these stages.
+Stages 21–25 establish connection, migrations and bounded identity storage; Stage 26 adds an authorization-scope transaction boundary and a disposable live-RLS test. Stage 27 adds owner-scoped object metadata in PostgreSQL, not object bytes or a provider SDK. Stage 33 adds a minimal private conversation-history schema for original text records, with owner-scoped RLS, ordered appends and bounded exact retrieval. The current schema has principal, external identity, tenant, membership, stored-object metadata and conversation-history tables, but no student profile, Notebook or learning-content tables; no production records or DB deployment are configured. See [`DATABASE_MIGRATIONS.md`](DATABASE_MIGRATIONS.md) and [`CONVERSATION_HISTORY.md`](CONVERSATION_HISTORY.md).
 
 ## Why PostgreSQL
 
@@ -78,6 +78,7 @@ The root currently selects PostgreSQL when explicitly enabled, and supports a ty
 | 26 | Data security and privacy engineering; request-scoped authorization scope and PostgreSQL security test foundation, not production content RLS or data-lifecycle machinery |
 | 27 | Provider-neutral object metadata, ownership/RLS and upload finalization foundations; object bytes/provider adapter remain gated on deployment/provider selection |
 | 28 | Lifecycle architecture boundary in [`DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md): terminology, authority and future integration; no policy values or lifecycle mechanisms |
+| 33 | Private original text history and bounded exact retrieval in [`CONVERSATION_HISTORY.md`](CONVERSATION_HISTORY.md); no authentication path, public caller, source-event idempotency, delivery retries, retention policy, or production data |
 
 The Stage 20 `ScheduleStore` protocol already requires atomic claim/fence/CAS operations, but no PostgreSQL implementation ships. The Stage 24 transaction helper is a building block only; it does not implement that store or imply durable scheduling. A later adapter needs operation-specific concurrency tests against real PostgreSQL. Do not claim durable scheduling merely because the connection engine exists.
 

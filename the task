@@ -797,3 +797,18 @@ CI may select it. The Notebook may derive something from it. A graph may connect
 But none of those systems should become the authority over what the original conversation actually contained.
 
 That's the foundation I would build Stage 33 around. We should turn this research into a precise Stage 33 specification and review its unresolved decisions before anybody writes a migration or starts building.
+
+## Stage 33 implementation authorization and bounded direction (2026-12-05)
+
+The user clarified that teammate research and roadmap files are context for understanding the stage, not a demand to reproduce every suggested mechanism or stop for routine approval. The uploaded construction roadmap says each stage is researched and implemented one at a time; implementation should follow the current repository and the stage's actual need, not hard-code speculative future concerns. The user explicitly directed Zapia to use the research already provided, determine the proportionate implementation from the repository, and implement Stage 33 without asking the user to approve routine choices.
+
+Accordingly, Stage 33 is authorized for implementation in the current WaxPrep repository. The prior recommendation in this task to stop at a specification and wait for review is superseded by that explicit user instruction. Stage 33 scope remains: original conversation text records, chronological ordering, persistence and exact retrieval.
+
+For this first repository slice, implement only the narrow capability the current foundations support: a private principal/tenant-owned conversation, original participant/assistant text records, transactional per-conversation append order, and bounded exact chronological reads using the existing PostgreSQL/Alembic/authorized-transaction/RLS patterns. This is not approval to add an authentication flow, public API, channel integration, model caller, production student data, or a feature unrelated to the Stage 33 contract.
+
+Do not add automatic retries, source-event idempotency/deduplication, outbox, delivery reliability, message grouping, event sourcing, graph/relationship discovery, generic search, embeddings, Notebook/CI/Teacher behavior, token budgeting, retention/deletion policies, or object-byte storage in Stage 33. Those are not required by this stage's current consumer/producer facts and belong to their later roadmap decisions. Preserve Stage 33B as a separate proposed research/specification gate; it is not implemented here.
+
+The uploaded roadmap states “Zero existing implementation” and “Old repository: Reference material only,” but the user identified it as guidance for the construction sequence and asked the assistant to use the actual repository as the basis for deciding how this stage should be built. Repository facts therefore govern the implementation; do not propose rebuilding earlier completed stages.
+
+Implementation acceptance remains subject to focused unit tests, PostgreSQL 18/19 integration/migration testing in hosted CI, exact-head independent evidence acceptance, accurate documentation, and candid reporting of the lack of authentication/production callers/data. Do not represent a repository adapter as a student-facing or production conversation feature.
+

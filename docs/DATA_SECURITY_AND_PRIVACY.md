@@ -6,7 +6,7 @@
 
 ## Stage boundary
 
-Stage 26 is a security and privacy engineering foundation, not a student-data feature. The current application has principal, tenant, membership and provider-subject identity records, but **no student profiles, conversations, messages, notebooks, learning history, documents, vector store, personalized response cache, authentication verifier, or live AI-provider path**. No real student data or production database is configured by this repository.
+Stage 26 is a security and privacy engineering foundation, not a student-data feature. The current schema has principal, tenant, membership and provider-subject identity records, Stage 27 object metadata, and Stage 33 private conversation-history tables. The application still has **no student profiles, Notebook, broader learning-history model, document-processing feature, vector store, personalized response cache, authentication verifier, public conversation producer, or live AI-provider path**. No real student data or production database is configured by this repository.
 
 The Stage 26 code adds a provider-neutral immutable `SecurityContext` and `PostgresDatabase.authorized_transaction()`. The latter clears prior scope, checks that the exact principal is active and has an active membership in the requested tenant inside the same database transaction, then installs transaction-local PostgreSQL settings for RLS-aware queries. It deliberately does not lock membership rows: PostgreSQL row-locking SELECT also requires UPDATE privilege, which a restricted runtime identity should not receive on identity tables merely to hold a lock. Membership is checked at operation entry; later protected-table policies should also include live authorization predicates where revocation must affect an already-open transaction. Ordinary infrastructure `transaction()` explicitly clears the settings and is not for future tenant-owned data access.
 
@@ -21,7 +21,8 @@ A `SecurityContext` is **not authentication, a credential, or an unforgeable cap
 | Tenant ID and principal membership/role/status | Relationship and access-control data | Unique tenant/principal relationship; current repository checks active membership, but no tenant content exists |
 | `WAXPREP_DATABASE_URL`, telemetry credentials | Operational secrets | `SecretStr` and redaction controls; do not log or commit values |
 | Request/correlation ID and telemetry | Operational metadata, may itself be linkable | Existing structured observability; correlation IDs are not identity or authorization evidence |
-| Student learning records, questions, files, prompts, model inputs | **Not present** | Must be separately classified and minimized before any collection or provider integration |
+| Conversation-history text columns | Schema exists for original participant/assistant text, but no production conversation rows or authenticated caller are configured | Potentially personal if populated; minimize and review actual processing, access, provider use and lifecycle before real collection |
+| Other student learning records, Notebook data, files, prompts and model inputs | **Not present as product records** | Must be separately classified and minimized before any collection or provider integration |
 
 Do not infer from the existence of identity tables that WaxPrep currently holds a student profile or learning history. Data classification must be revisited when a real product data flow is proposed.
 
@@ -113,16 +114,16 @@ This is engineering guidance, **not legal advice or a compliance determination**
 - **Cross-border processing:** NDPA sections 41–43 require an applicable adequacy or statutory transfer basis and recording the transfer basis. This is not a blanket rule that every external AI service is prohibited or that consent is always the only basis. No data is currently sent to an AI provider; evaluate recipient, hosting location, contract, retention and transfer basis before any integration.
 - **Major-importance status:** NDPC GAID 2025 Schedule 7 includes thresholds and designated sectors (including education) in its major-importance designation guidance. Applicability, category, registration and filing duties depend on WaxPrep's actual processing and organizational role. Have an accredited DPO assess before student-data processing; a user-count rule alone is not a complete determination.
 
-## Stage 27/28 reconciliation
+## Stage 27/28/33 reconciliation
 
-The supplied construction sequence assigns **Stage 27** object/file storage and **Stage 28** data-lifecycle architecture (retention, correction, expiration, deletion, recovery and archival concepts). Stage 28's [`DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) sets terminology and boundaries only; it introduces no data classifications, retention values, deletion workflow or lifecycle machinery. Backup/restore and disaster-recovery implementation remain a separate Stage 69 / operations concern per the roadmap; they are not implied or implemented here.
+The supplied construction sequence assigns **Stage 27** object/file storage and **Stage 28** data-lifecycle architecture (retention, correction, expiration, deletion, recovery and archival concepts). Stage 28's [`DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) sets terminology and boundaries only; it introduces no data classifications, retention values, deletion workflow or lifecycle machinery. Stage 33's append/read contract and database schema do not set conversation retention, correction, deletion, or archival policy. Backup/restore and disaster-recovery implementation remain a separate Stage 69 / operations concern per the roadmap; they are not implied or implemented here.
 
 ## Verification and limits
 
 - Provider-neutral value tests confirm scope immutability and do not pretend to verify identity.
 - Adapter unit tests cover scope clearing, membership denial, locked active-membership check, success, exception and transaction rollback.
-- Live PostgreSQL 18/19 CI test uses the actual `PostgresDatabase`, actual identity tables and a separate restricted login to check membership, policy-enforced row reads/writes and one-connection concurrent reuse against disposable synthetic rows.
-- This does not constitute a penetration test, provider authentication test, application HTTP end-to-end test, production role provisioning, production RLS on product resources, at-rest encryption verification, DPIA, legal opinion, incident response, object-storage security, AI-provider minimization test or guarantee against SQL injection/compromised application code.
+- Live PostgreSQL 18/19 CI tests use the actual `PostgresDatabase`, identity tables and separate restricted logins to check membership/RLS behavior; Stage 33 additionally tests owner-private conversation append, concurrent ordering, bounded retrieval and cross-owner denial with its forced-RLS tables.
+- This does not constitute a penetration test, provider authentication test, application HTTP end-to-end test, production role provisioning, at-rest encryption verification, DPIA, legal opinion, incident response, object-storage security, AI-provider minimization test or guarantee against SQL injection/compromised application code. The Stage 33 RLS test covers its specific database contract only; it does not create an authenticated product endpoint or production records.
 - Exact-final-commit hosted acceptance, including the 100% line/branch coverage and PostgreSQL 18/19 required jobs, remains mandatory.
 
 ## Primary sources
