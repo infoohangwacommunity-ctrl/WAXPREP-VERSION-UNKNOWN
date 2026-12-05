@@ -136,7 +136,7 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         assert len(first.assertions) == len(second.assertions) == 1
         assert first.assertions[0].source == source_a
         assert first.assertions[0].candidate == candidate_a
-        related = await repository.find_related(context_owner, ("NEURON",), limit=10)
+        related = await repository.find_related(context_owner, ("NEURON", "NEURONS"), limit=10)
         assert len(related.assertions) == 2
         assert {item.source.source_id for item in related.assertions} == {
             source_a.source_id,

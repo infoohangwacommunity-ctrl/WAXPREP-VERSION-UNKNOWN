@@ -40,4 +40,6 @@ The implementation includes:
 
 ## Acceptance record
 
+The first hosted PostgreSQL 18/19 run found a test-fixture expectation that treated the exact lexical mention lookup as if it plural-normalized `neuron` to `neurons`. That expectation was incorrect for the intentionally exact matching contract; the fixture now explicitly supplies both mentions. The initial independent acceptance run also reported the new-branch all-zero base-SHA limitation seen on first pushes. A fresh follow-up commit after PR creation must receive exact-head PostgreSQL 18/19 and independent acceptance evidence before merge.
+
 This report is non-authoritative for acceptance. Record the exact final PR head, hosted blocking-check totals, PostgreSQL 18/19 run and independent evidence acceptance only after verifying those results. Do not merge unless the exact-head hosted evidence passes. No production database or student data has been touched.
