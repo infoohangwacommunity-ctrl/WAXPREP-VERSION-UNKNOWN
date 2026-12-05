@@ -103,6 +103,8 @@ Every protected source call uses the existing source repository and `authorized_
 
 The planner may suggest capability names and arguments, but the executor resolves them only against the composed read-only set, rejects extra input fields, and invokes each capability's reference validator before execution. Source identifiers cannot expand scope. Tool outputs are validated as typed evidence and bounded by serialized result size. Raw text, prompts and model outputs must not be added to ordinary logs or metric labels.
 
+`waxprep.context` depends on the model-generation DTOs and the source-owning domain contracts for conversation history and relationship discovery. It does not import SQLAlchemy, `asyncpg`, PostgreSQL repositories, or storage providers. `CompositionRoot` is the only place that binds those typed domain reads to their concrete PostgreSQL adapters; the existing Import Linter provider-isolation contract continues to enforce that direction.
+
 ## 9. Research and design implications
 
 - [Adaptive-RAG (NAACL 2024)](https://aclanthology.org/2024.naacl-long.389/) studies adjusting retrieval strategy to query complexity, including no-retrieval and iterative retrieval. CI supports no-retrieval and bounded follow-up; the paper does not justify assuming the current limited sources provide exhaustive recall.
