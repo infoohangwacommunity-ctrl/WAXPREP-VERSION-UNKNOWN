@@ -28,6 +28,7 @@ MAX_RESULT_BYTES = 200_000
 MAX_CONTEXT_CHARACTERS = 24_000
 MAX_PLANNER_INPUT_CHARACTERS = 150_000
 MAX_OPERATION_TIMEOUT_SECONDS = 15.0
+MAX_PLANNER_TIMEOUT_SECONDS = 15.0
 
 
 class InvestigationError(Exception):
@@ -309,6 +310,7 @@ class InvestigationController:
         max_result_bytes: int = MAX_RESULT_BYTES,
         max_context_characters: int = MAX_CONTEXT_CHARACTERS,
         operation_timeout_seconds: float = MAX_OPERATION_TIMEOUT_SECONDS,
+        planner_timeout_seconds: float = MAX_PLANNER_TIMEOUT_SECONDS,
     ) -> None:
         if not callable(getattr(planner, "plan", None)):
             raise TypeError("planner must provide plan")
@@ -322,6 +324,8 @@ class InvestigationController:
             raise ValueError("max_context_characters is outside the supported range")
         if not 0 < operation_timeout_seconds <= MAX_OPERATION_TIMEOUT_SECONDS:
             raise ValueError("operation_timeout_seconds is outside the supported range")
+        if not 0 < planner_timeout_seconds <= MAX_PLANNER_TIMEOUT_SECONDS:
+            raise ValueError("planner_timeout_seconds is outside the supported range")
         self._planner = planner
         self._executor = _Executor(capabilities)
         self._max_operations = max_operations
@@ -329,6 +333,7 @@ class InvestigationController:
         self._max_result_bytes = max_result_bytes
         self._max_context_characters = max_context_characters
         self._operation_timeout_seconds = operation_timeout_seconds
+        self._planner_timeout_seconds = planner_timeout_seconds
 
     @property
     def capabilities(self) -> tuple[CapabilityDescriptor, ...]:
@@ -360,7 +365,15 @@ class InvestigationController:
 
         for _ in range(self._max_rounds):
             rounds += 1
-            plan = await self._planner.plan(request, self._executor.descriptors, tuple(evidence))
+            try:
+                async with asyncio.timeout(self._planner_timeout_seconds):
+                    plan = await self._planner.plan(
+                        request, self._executor.descriptors, tuple(evidence)
+                    )
+            except TimeoutError:
+                failures.append("planner_timeout")
+                status = InvestigationStatus.PARTIAL
+                break
             if not isinstance(plan, PlannerPlan):
                 raise PlanRejectedError("planner must return PlannerPlan")
             valid_ids = {item.evidence_id for item in evidence}

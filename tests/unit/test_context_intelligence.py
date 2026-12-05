@@ -212,6 +212,18 @@ async def test_timeout_is_bounded_and_does_not_hide_cancellation():
     assert result.status is InvestigationStatus.PARTIAL
     assert result.failures == ("operation_timeout",)
 
+    class SlowPlanner:
+        async def plan(self, request, capabilities, evidence):
+            await asyncio.sleep(1)
+            return PlannerPlan(calls=(), sufficient=True)
+
+    planner_timeout = await InvestigationController(
+        SlowPlanner(), [], planner_timeout_seconds=0.01
+    ).investigate(InvestigationRequest(task="Inspect"), SecurityContext(uuid4(), uuid4()))
+    assert planner_timeout.status is InvestigationStatus.PARTIAL
+    assert planner_timeout.failures == ("planner_timeout",)
+    assert planner_timeout.operations_executed == 0
+
     class CancelPlanner:
         async def plan(self, request, capabilities, evidence):
             raise asyncio.CancelledError
@@ -401,6 +413,7 @@ async def test_planner_input_limit_and_invalid_composition_fail_early():
         {"max_result_bytes": 0},
         {"max_context_characters": 0},
         {"operation_timeout_seconds": 0},
+        {"planner_timeout_seconds": 0},
     ):
         with pytest.raises(ValueError):
             InvestigationController(

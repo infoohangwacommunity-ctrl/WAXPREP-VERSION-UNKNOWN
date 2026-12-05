@@ -12,6 +12,16 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from waxprep.config import Settings
+from waxprep.context.intelligence import (
+    Evidence,
+    EvidenceKind,
+    InvestigationRequest,
+    PlanRejectedError,
+)
+from waxprep.context.source_capabilities import (
+    ConversationRecordResolutionArguments,
+    ConversationRecordResolutionCapability,
+)
 from waxprep.conversation_history import (
     ConversationNotFoundError,
     ConversationSpeaker,
@@ -141,6 +151,36 @@ async def exercise_live_conversation_history(url: str) -> None:
         assert resolved == first
         assert await repository.get_record_by_id(context_peer, first.record_id) is None
         assert (await repository.list_conversations(context_peer)).conversations == ()
+
+        # Live CI source resolver: references must be grounded in prior evidence,
+        # and the underlying PostgreSQL read remains scoped to the trusted owner.
+        resolver = ConversationRecordResolutionCapability(repository)
+        resolver_request = InvestigationRequest(task="Review the earlier question")
+        grounded = Evidence(
+            evidence_id=f"conversation-record:{first.record_id}",
+            source_system="conversation_history",
+            source_id=str(first.record_id),
+            source_locator=f"conversation:{conversation_id}:record:{first.order_number}",
+            kind=EvidenceKind.ORIGINAL,
+            content=first.content,
+            recorded_at=first.recorded_at.isoformat(),
+            retrieved_at=first.recorded_at.isoformat(),
+            metadata={},
+        )
+        resolver_args = ConversationRecordResolutionArguments(record_id=first.record_id)
+        resolver.validate_context(resolver_args, resolver_request, (grounded,))
+        with pytest.raises(PlanRejectedError, match="not referenced by current evidence"):
+            resolver.validate_context(
+                ConversationRecordResolutionArguments(record_id=uuid4()),
+                resolver_request,
+                (grounded,),
+            )
+        owner_resolution = await resolver.execute(context_owner, resolver_args)
+        assert len(owner_resolution.evidence) == 1
+        assert owner_resolution.evidence[0].source_id == str(first.record_id)
+        peer_resolution = await resolver.execute(context_peer, resolver_args)
+        other_resolution = await resolver.execute(context_other, resolver_args)
+        assert peer_resolution.evidence == other_resolution.evidence == ()
 
         async def append(index: int) -> int:
             record = await repository.append_record(

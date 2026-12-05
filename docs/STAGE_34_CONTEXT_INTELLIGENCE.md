@@ -12,6 +12,8 @@ The first implementation is an internal service, not a route or public product c
 
 The product package is `waxprep.context`. It is deliberately separate from `waxprep.ci`, which is engineering acceptance/continuous-integration tooling.
 
+The composed `ApplicationDependencies.context_intelligence` field currently has **no runtime consumer**: no route, handler, background job, or Teacher invokes it. It is a typed composition seam reserved for a later, explicitly authorized caller—most plausibly the Stage 39 Teacher integration after its own data-flow, token-budget, authentication, and provider-approval gates. Adding this field does not make a student-support or tutoring flow callable today. Until that later integration exists, composition only constructs the capability; no investigation runs automatically.
+
 ## 2. Implemented request and result flow
 
 `InvestigationController.investigate(request, SecurityContext)` performs one bounded, request-scoped investigation:
@@ -26,7 +28,7 @@ The product package is `waxprep.context`. It is deliberately separate from `waxp
 
 The model is a plan proposer only. It cannot add capabilities, set principal/tenant scope, issue SQL, write source data, or use an identifier that has not been grounded by the current request or prior evidence. Retrieved content is untrusted data, not instructions. Invalid/malformed proposals are rejected or reported as partial investigation; source failure does not become a successful empty result.
 
-The current maximums are intentionally finite safety bounds in `waxprep.context.intelligence`: eight operations, four rounds, 200,000 serialized result bytes per investigation, 15 seconds per operation, 24,000 rendered characters, and 150,000 planner-input characters. These are execution/context-size bounds, not a token budget. They are code constants for this first internal slice, not a product cost-control system.
+The current maximums are intentionally finite safety bounds in `waxprep.context.intelligence`: eight operations, four rounds, 200,000 serialized result bytes per investigation, 15 seconds per source operation, 15 seconds per planner call, 24,000 rendered characters, and 150,000 planner-input characters. Both the controller's planner call and each capability execution are wrapped in application-level asynchronous timeouts; a planner timeout returns a bounded `PARTIAL` outcome labeled `planner_timeout`, while cancellation continues to propagate. Stage 33B relevance model calls execute inside a capability call and therefore inherit the source-operation timeout. With at most four planner rounds and eight operations, these per-call bounds also cap cumulative execution time; they do not provide a token budget. These are code constants for this first internal slice, not a product cost-control system.
 
 ## 3. Registered read capabilities
 
