@@ -71,6 +71,12 @@ def test_metadata_defines_shared_waxprep_schema_and_stable_naming_convention() -
         "waxprep.relationship_discoveries",
         "waxprep.relationship_assertions",
         "waxprep.relationship_cross_source_links",
+        "waxprep.student_notebooks",
+        "waxprep.student_notebook_entries",
+        "waxprep.student_notebook_revisions",
+        "waxprep.student_notebook_source_references",
+        "waxprep.student_notebook_overview_revisions",
+        "waxprep.student_notebook_operations",
     }
     assert principals.c.id.primary_key
     assert tenants.c.id.primary_key

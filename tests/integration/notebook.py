@@ -328,6 +328,12 @@ async def exercise_live_student_notebook(url: str) -> None:
                     text("DELETE FROM waxprep.conversations WHERE id=:id"), {"id": conversation_id}
                 )
             await connection.execute(
+                text(
+                    "DELETE FROM waxprep.student_notebooks WHERE owner_principal_id IN (:a,:b,:c)"
+                ),
+                {"a": owner, "b": peer, "c": other},
+            )
+            await connection.execute(
                 text("DELETE FROM waxprep.tenant_memberships WHERE principal_id IN (:a,:b,:c)"),
                 {"a": owner, "b": peer, "c": other},
             )

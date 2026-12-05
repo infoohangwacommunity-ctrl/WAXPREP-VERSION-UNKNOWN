@@ -74,7 +74,7 @@ class NotebookEntryReadArguments(_Arguments):
 
 class RelevantAssertionsArguments(_Arguments):
     objective: str = Field(min_length=1, max_length=12_000)
-    limit: int = Field(default=20, ge=1, le=20)
+    limit: int = Field(default=10, ge=1, le=20)
     before_discovered_at: datetime | None = None
     before_assertion_id: UUID | None = None
 
