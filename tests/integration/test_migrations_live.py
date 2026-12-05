@@ -145,7 +145,7 @@ asyncio.run(main())
                     text("SELECT version_num FROM public.alembic_version")
                 )
                 assert schema_exists is True
-                assert revision == "33c000000000"
+                assert revision == "34a000000000"
         finally:
             await engine.dispose()
 

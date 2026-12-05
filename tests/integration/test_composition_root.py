@@ -71,6 +71,26 @@ class TestCompositionRoot:
         }
         assert all(item.read_only for item in service.capabilities)
 
+    def test_context_intelligence_is_absent_when_model_has_no_text_generation(self):
+        class InteractionOnlyModel:
+            name = "interaction-only"
+
+            async def generate(self, request):
+                return await FakeModelAdapter().generate(request)
+
+        app_settings = Settings(
+            database_enabled=True,
+            database_url=SecretStr("postgresql://waxprep:password@localhost/waxprep"),
+            database_tls_mode="disable",
+        )
+        selection = AdapterSelection(
+            channel=FakeChannelAdapter(),
+            model=InteractionOnlyModel(),  # type: ignore[arg-type]
+            tool=FakeTool(),
+        )
+        dependencies = build_dependencies(CompositionRoot(app_settings, adapters=selection))
+        assert dependencies.context_intelligence is None
+
     def test_context_intelligence_is_absent_for_non_postgres_database_factory(self):
         class LifecycleOnlyDatabase:
             active = False

@@ -11,7 +11,6 @@ import pytest
 from pydantic import BaseModel, ConfigDict, Field
 
 from waxprep.adapters.fake_model import FakeModelAdapter
-from waxprep.contracts.models.model_interaction import ModelInteractionRequest
 from waxprep.context.intelligence import (
     CapabilityDescriptor,
     Evidence,
@@ -26,7 +25,7 @@ from waxprep.context.intelligence import (
     StaticPlanner,
     ToolResult,
 )
-from waxprep.contracts.models.model_interaction import ModelCompletion
+from waxprep.contracts.models.model_interaction import ModelCompletion, ModelInteractionRequest
 from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,
     ModelTextGenerationResponse,
