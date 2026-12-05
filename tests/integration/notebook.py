@@ -260,16 +260,16 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert (await notebook.list_active_entries(peer_context)).entries == ()
         assert (await notebook.list_active_entries(other_context)).entries == ()
 
-        # An empty overview cannot mask the existence of active notes; status is stale.
+        # An overview referencing active notes becomes stale after archiving them.
         overview_before = await notebook.read_overview(owner_context)
         await curator.update_overview(
             owner_context,
             operation_id=uuid4(),
             expected_notebook_version=overview_before.version,
-            content="",
-            entry_ids=(),
+            content="Current note overview.",
+            entry_ids=(entry_id,),
         )
-        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.STALE
+        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.READY
         current_version = (await notebook.read_overview(owner_context)).version
         archived_from_empty = await curator.change_entry_status(
             owner_context,
@@ -280,6 +280,7 @@ async def exercise_live_student_notebook(url: str) -> None:
             status=NotebookEntryStatus.ARCHIVED,
         )
         assert archived_from_empty.entry is not None
+        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.STALE
         reactivated_from_empty = await curator.revise_entry(
             owner_context,
             operation_id=uuid4(),
