@@ -103,7 +103,7 @@ async def test_notebook_list_returns_provenance_and_continuation_cursor():
     assert item.metadata["entry_version"] == "3"
     assert '"source_system":"conversation_history"' in item.metadata["source_references"]
     assert result.continuation_evidence_ids == (f"student-notebook-cursor:{entry.entry_id}",)
-    assert "older active Notebook entries" in result.notes[0]
+    assert "Older active Notebook entries" in result.notes[0]
 
 
 @pytest.mark.asyncio

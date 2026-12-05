@@ -319,7 +319,7 @@ def test_overview_and_entry_page_contracts_enforce_types_and_stable_cursor():
         NotebookEntryPage((object(),), None, None)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="cursor fields"):
         NotebookEntryPage((), entry_id, None)
-    with pytest.raises(TypeError, match="cursor must be a UUID"):
+    with pytest.raises(TypeError, match="next_before_entry_id must be a UUID"):
         NotebookEntryPage((entry,), "id", NOW)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="timezone-aware"):
         NotebookEntryPage((entry,), entry_id, datetime(2026, 1, 1))
