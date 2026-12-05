@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from secrets import token_hex
 from uuid import uuid4
 
@@ -132,6 +133,82 @@ async def exercise_live_student_notebook(url: str) -> None:
         history = PostgresConversationHistoryRepository(database)
         notebook = PostgresNotebookRepository(database)
         curator = NotebookCurator(notebook, ConversationHistoryNotebookVerifier(history))
+        with pytest.raises(TypeError, match="SecurityContext"):
+            await notebook.read_overview(object())  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="SecurityContext"):
+            await notebook.list_active_entries(object())  # type: ignore[arg-type]
+        for invalid_size, error in ((True, TypeError), (101, ValueError), (0, ValueError)):
+            with pytest.raises(error):
+                await notebook.list_active_entries(owner_context, page_size=invalid_size)
+        with pytest.raises(ValueError, match="cursor fields"):
+            await notebook.list_active_entries(owner_context, before_entry_id=uuid4())
+        with pytest.raises(ValueError, match="timezone-aware"):
+            await notebook.list_active_entries(
+                owner_context, before_updated_at=datetime(2026, 1, 1), before_entry_id=uuid4()
+            )
+        with pytest.raises(TypeError, match="entry UUID"):
+            await notebook.get_entry(owner_context, "not-a-uuid")  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="trusted context"):
+            await notebook.create_entry(
+                object(),
+                operation_id=uuid4(),
+                expected_notebook_version=0,
+                kind=NotebookEntryKind.OBSERVATION,
+                title="x",
+                content="y",
+                source_references=(),
+            )  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="operation_id"):
+            await notebook.create_entry(
+                owner_context,
+                operation_id=object(),
+                expected_notebook_version=0,
+                kind=NotebookEntryKind.OBSERVATION,
+                title="x",
+                content="y",
+                source_references=(),
+            )  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="archive or delete"):
+            await notebook.change_entry_status(
+                owner_context,
+                operation_id=uuid4(),
+                entry_id=uuid4(),
+                expected_notebook_version=0,
+                expected_entry_version=1,
+                status=NotebookEntryStatus.ACTIVE,
+            )
+        with pytest.raises(ValueError, match="tuple of unique IDs"):
+            await notebook.update_overview(
+                owner_context,
+                operation_id=uuid4(),
+                expected_notebook_version=0,
+                content="",
+                entry_ids=[uuid4()],
+            )  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="SecurityContext"):
+            await notebook.update_overview(
+                object(),
+                operation_id=uuid4(),
+                expected_notebook_version=0,
+                content="",
+                entry_ids=(),
+            )  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="overview content"):
+            await notebook.update_overview(
+                owner_context,
+                operation_id=uuid4(),
+                expected_notebook_version=0,
+                content="x" * 20_001,
+                entry_ids=(),
+            )
+        with pytest.raises(ValueError, match="must reference"):
+            await notebook.update_overview(
+                owner_context,
+                operation_id=uuid4(),
+                expected_notebook_version=0,
+                content="orphan overview",
+                entry_ids=(),
+            )
         conversation = await history.create_conversation(owner_context)
         conversation_id = conversation.conversation_id
         record = await history.append_record(
@@ -163,6 +240,9 @@ async def exercise_live_student_notebook(url: str) -> None:
         entry_id = created.entry.entry_id
         assert created.entry.revision.kind is NotebookEntryKind.DIRECT_STATEMENT
         assert created.entry.revision.source_references == (reference,)
+        async with database.authorized_transaction(owner_context) as session:
+            persisted = await notebook._get_or_create(session, owner_context)
+            assert persisted["owner_principal_id"] == owner
         with pytest.raises(NotebookEvidenceError, match="student-authored"):
             await curator.create_entry(
                 owner_context,
@@ -267,13 +347,22 @@ async def exercise_live_student_notebook(url: str) -> None:
         overview = await notebook.read_overview(owner_context)
         refreshed_entry = await notebook.get_entry(owner_context, entry_id)
         assert refreshed_entry is not None
+        overview_operation_id = uuid4()
         await curator.update_overview(
             owner_context,
-            operation_id=uuid4(),
+            operation_id=overview_operation_id,
             expected_notebook_version=overview.version,
             content="This learner benefits from examples.",
             entry_ids=(entry_id,),
         )
+        replayed_overview = await curator.update_overview(
+            owner_context,
+            operation_id=overview_operation_id,
+            expected_notebook_version=overview.version,
+            content="This learner benefits from examples.",
+            entry_ids=(entry_id,),
+        )
+        assert replayed_overview.replayed
         current = await notebook.read_overview(owner_context)
         refreshed_entry = await notebook.get_entry(owner_context, entry_id)
         assert refreshed_entry is not None
@@ -315,6 +404,40 @@ async def exercise_live_student_notebook(url: str) -> None:
                 content="A stale revision must not recreate deleted content.",
                 source_references=(reference,),
             )
+        deleted_replay = await curator.revise_entry(owner_context, **first_proposal)
+        assert deleted_replay.replayed and deleted_replay.entry is None
+        async with database.authorized_transaction(owner_context) as session:
+            with pytest.raises(NotebookConflictError, match="current Notebook revision"):
+                await notebook._load_entry(
+                    session,
+                    {
+                        "id": entry_id,
+                        "version": refreshed_entry.version,
+                        "tenant_id": tenant,
+                        "owner_principal_id": owner,
+                    },
+                )
+        page_version = deleted_read.version
+        for title in ("Page one", "Page two"):
+            created_page_entry = await curator.create_entry(
+                owner_context,
+                operation_id=uuid4(),
+                expected_notebook_version=page_version,
+                kind=NotebookEntryKind.OBSERVATION,
+                title=title,
+                content=f"Evidence text for {title}.",
+                source_references=(reference,),
+            )
+            page_version = created_page_entry.notebook_version
+        first_page = await notebook.list_active_entries(owner_context, page_size=1)
+        assert len(first_page.entries) == 1 and first_page.next_before_entry_id is not None
+        second_page = await notebook.list_active_entries(
+            owner_context,
+            page_size=1,
+            before_updated_at=first_page.next_before_updated_at,
+            before_entry_id=first_page.next_before_entry_id,
+        )
+        assert len(second_page.entries) == 1 and second_page.next_before_entry_id is None
     finally:
         if database is not None:
             await database.stop()

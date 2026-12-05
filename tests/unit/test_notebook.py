@@ -9,7 +9,9 @@ import pytest
 
 from waxprep.notebook import (
     NotebookCurator,
+    NotebookEntry,
     NotebookEntryKind,
+    NotebookEntryPage,
     NotebookEntryStatus,
     NotebookEvidenceError,
     NotebookOperation,
@@ -227,6 +229,105 @@ async def test_curator_limits_lifecycle_and_overview_to_notebook_domain_operatio
             content="x" * 20_001,
             entry_ids=(),
         )
+
+
+def _revision(**overrides):
+    values = {
+        "revision_id": uuid4(),
+        "entry_id": uuid4(),
+        "revision_number": 1,
+        "kind": NotebookEntryKind.OBSERVATION,
+        "title": "Open vocabulary note",
+        "content": "Grounded note text",
+        "source_references": (reference(),),
+        "created_at": NOW,
+    }
+    return NotebookRevision(**(values | overrides))
+
+
+def test_notebook_contracts_reject_invalid_references_revisions_and_entry_projections():
+    with pytest.raises(ValueError, match="source_system"):
+        NotebookSourceReference("  ", "id")
+    with pytest.raises(ValueError, match="source_system is too long"):
+        NotebookSourceReference("s" * 129, "id")
+    with pytest.raises(ValueError, match="source_id"):
+        NotebookSourceReference("source", " ")
+    with pytest.raises(ValueError, match="source_id is too long"):
+        NotebookSourceReference("source", "i" * 257)
+    with pytest.raises(ValueError, match="locator"):
+        NotebookSourceReference("source", "id", 7)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="locator"):
+        NotebookSourceReference("source", "id", "x" * 1025)
+    with pytest.raises(ValueError, match="source_recorded_at"):
+        NotebookSourceReference("source", "id", source_recorded_at=datetime(2026, 1, 1))
+
+    with pytest.raises(TypeError, match="IDs must be UUIDs"):
+        _revision(revision_id="not-a-uuid")
+    with pytest.raises(ValueError, match="revision_number"):
+        _revision(revision_number=True)
+    with pytest.raises(TypeError, match="kind must"):
+        _revision(kind="observation")
+    with pytest.raises(ValueError, match="title"):
+        _revision(title=" ")
+    with pytest.raises(ValueError, match="title"):
+        _revision(title="t" * 501)
+    with pytest.raises(ValueError, match="content"):
+        _revision(content=" ")
+    with pytest.raises(ValueError, match="content"):
+        _revision(content="c" * 20_001)
+    with pytest.raises(TypeError, match="source_references must contain"):
+        _revision(source_references=(object(),))
+    repeated_reference = reference()
+    with pytest.raises(ValueError, match="source_references must be unique"):
+        _revision(source_references=(repeated_reference, repeated_reference))
+    for field in ("created_at", "observed_at", "valid_from", "valid_until"):
+        with pytest.raises(ValueError, match=field):
+            _revision(**{field: datetime(2026, 1, 1)})
+
+    good = _revision()
+    with pytest.raises(ValueError, match="entry ID must match"):
+        NotebookEntry(uuid4(), good, NotebookEntryStatus.ACTIVE, 1, NOW, NOW)
+    with pytest.raises(TypeError, match="status"):
+        NotebookEntry(good.entry_id, good, "active", 1, NOW, NOW)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="version"):
+        NotebookEntry(good.entry_id, good, NotebookEntryStatus.ACTIVE, True, NOW, NOW)
+    with pytest.raises(ValueError, match="created_at"):
+        NotebookEntry(good.entry_id, good, NotebookEntryStatus.ACTIVE, 1, datetime(2026, 1, 1), NOW)
+    with pytest.raises(ValueError, match="updated_at"):
+        NotebookEntry(good.entry_id, good, NotebookEntryStatus.ACTIVE, 1, NOW, datetime(2026, 1, 1))
+
+
+def test_overview_and_entry_page_contracts_enforce_types_and_stable_cursor():
+    entry_id = uuid4()
+    revision = _revision(entry_id=entry_id)
+    entry = NotebookEntry(entry_id, revision, NotebookEntryStatus.ACTIVE, 1, NOW, NOW)
+    with pytest.raises(TypeError, match="notebook_id"):
+        NotebookOverview("not-a-uuid", 0, NotebookReadStatus.EMPTY, "", (), NOW)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="version"):
+        NotebookOverview(None, True, NotebookReadStatus.EMPTY, "", (), NOW)
+    with pytest.raises(TypeError, match="status"):
+        NotebookOverview(None, 0, "empty", "", (), NOW)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="overview content"):
+        NotebookOverview(None, 0, NotebookReadStatus.EMPTY, "x" * 20_001, (), NOW)
+    with pytest.raises(ValueError, match="entry_ids must be a tuple"):
+        NotebookOverview(None, 0, NotebookReadStatus.EMPTY, "", [entry_id], NOW)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="entry_ids must contain"):
+        NotebookOverview(None, 0, NotebookReadStatus.EMPTY, "", ("id",), NOW)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="updated_at"):
+        NotebookOverview(None, 0, NotebookReadStatus.EMPTY, "", (), datetime(2026, 1, 1))
+    with pytest.raises(TypeError, match="entries must contain"):
+        NotebookEntryPage((object(),), None, None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="cursor fields"):
+        NotebookEntryPage((), entry_id, None)
+    with pytest.raises(TypeError, match="cursor must be a UUID"):
+        NotebookEntryPage((entry,), "id", NOW)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="timezone-aware"):
+        NotebookEntryPage((entry,), entry_id, datetime(2026, 1, 1))
+    with pytest.raises(ValueError, match="non-empty page"):
+        NotebookEntryPage((), entry_id, NOW)
+    with pytest.raises(ValueError, match="last entry"):
+        NotebookEntryPage((entry,), uuid4(), NOW)
+    assert NotebookEntryPage((entry,), entry_id, NOW).next_before_entry_id == entry_id
 
 
 def test_notebook_enums_keep_direct_observation_recommendation_and_lifecycle_separate():
