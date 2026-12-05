@@ -115,8 +115,11 @@ class FakeRepository:
             return self.comparison_pages.pop(0)
         return self.comparison_pool
 
-    async def find_recent_assertions(self, context, *, limit=20):
+    async def find_recent_assertions(
+        self, context, *, limit=20, before_discovered_at=None, before_assertion_id=None
+    ):
         assert 1 <= limit <= 20
+        del before_discovered_at, before_assertion_id
         return self.recent_assertions
 
     async def save_candidates(self, context, source, candidates):
