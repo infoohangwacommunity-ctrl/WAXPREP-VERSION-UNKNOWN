@@ -155,8 +155,7 @@ class ConversationDiscoveryCapability:
             if before_created_at is None:
                 raise PlanRejectedError("conversation cursor is incomplete")
             valid_cursor = any(
-                item.metadata.get("next_before_created_at")
-                == before_created_at.isoformat()
+                item.metadata.get("next_before_created_at") == before_created_at.isoformat()
                 and item.metadata.get("next_before_conversation_id")
                 == str(arguments.before_conversation_id)
                 for item in evidence

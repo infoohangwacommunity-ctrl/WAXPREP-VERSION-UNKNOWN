@@ -124,7 +124,9 @@ def test_recent_candidate_and_comparison_reads_expose_stable_keyset_cursors():
 
         older_db = Database(Session([Result([rows[1]])]))
         second = await PostgresRelationshipDiscoveryRepository(older_db).find_comparison_pool(
-            context, excluded, limit=1,
+            context,
+            excluded,
+            limit=1,
             before_discovered_at=page.next_before_discovered_at,
             before_assertion_id=page.next_before_assertion_id,
         )
@@ -133,9 +135,7 @@ def test_recent_candidate_and_comparison_reads_expose_stable_keyset_cursors():
         cursor_params = older_db.session.statements[0].compile().params.values()
         assert newest in cursor_params and NOW in cursor_params
         with pytest.raises(ValueError, match="both be set"):
-            await repository.find_comparison_pool(
-                context, excluded, before_discovered_at=NOW
-            )
+            await repository.find_comparison_pool(context, excluded, before_discovered_at=NOW)
 
     asyncio.run(check())
 
