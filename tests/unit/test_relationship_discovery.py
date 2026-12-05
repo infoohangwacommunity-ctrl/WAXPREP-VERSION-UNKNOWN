@@ -93,6 +93,7 @@ class FakeRepository:
         self.lookups: list[tuple[SecurityContext, tuple[str, ...], int]] = []
         self.page = RelationshipAssertionPage(())
         self.comparison_pool = RelationshipAssertionPage(())
+        self.recent_assertions = RelationshipAssertionPage(())
         self.links: list[CrossSourceRelationshipCandidate] = []
         self.cross_link_lookups: list[tuple[SecurityContext, tuple, int]] = []
         self.link_page = CrossSourceRelationshipLinkPage(())
@@ -100,6 +101,10 @@ class FakeRepository:
     async def find_comparison_pool(self, context, exclude_source, *, limit=20):
         assert exclude_source is not None and limit <= 20
         return self.comparison_pool
+
+    async def find_recent_assertions(self, context, *, limit=20):
+        assert 1 <= limit <= 20
+        return self.recent_assertions
 
     async def save_candidates(self, context, source, candidates):
         ids = tuple(uuid4() for _ in candidates)
@@ -469,6 +474,157 @@ async def test_service_fails_closed_on_partial_malformed_oversized_or_unsupporte
             ),
             object(),
         )  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_find_relevant_uses_bounded_model_selection_and_never_keyword_matching():
+    context = SecurityContext(uuid4(), uuid4())
+    source = make_source(source_system="conversation_history")
+    unrelated = make_assertion(
+        make_candidate(subject="plant", object="photosynthesis"),
+        source,
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    semantically_related = make_assertion(
+        make_candidate(
+            subject="student",
+            predicate="is confused about",
+            object="cell structures",
+            evidence="I cannot distinguish the membrane from the nucleus.",
+        ),
+        make_source(source_system="conversation_history"),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository = FakeRepository()
+    repository.recent_assertions = RelationshipAssertionPage((unrelated, semantically_related))
+
+    class RelevanceExtractor:
+        def __init__(self):
+            self.requests = []
+
+        async def generate_text(self, request):
+            self.requests.append(request)
+            supplied = json.loads(request.input_text)
+            assert supplied["objective"] == "Explain why the learner confuses organelles"
+            assert "exact-word overlap" in request.system_instructions
+            assert "keyword matching" in request.system_instructions
+            return ModelTextGenerationResponse(
+                text=json.dumps({"assertion_ids": [str(semantically_related.assertion_id)]}),
+                completion=ModelCompletion.COMPLETED,
+            )
+
+    extractor = RelevanceExtractor()
+    service = RelationshipDiscoveryService(extractor, repository)
+    result = await service.find_relevant(
+        context, "Explain why the learner confuses organelles", limit=3
+    )
+    assert result.assertions == (semantically_related,)
+    assert len(extractor.requests) == 1
+    assert json.loads(extractor.requests[0].input_text)["candidates"][0]["assertion_id"] == str(
+        unrelated.assertion_id
+    )
+
+
+@pytest.mark.asyncio
+async def test_find_relevant_handles_empty_pool_and_rejects_unknown_ids_and_bad_limits():
+    context = SecurityContext(uuid4(), uuid4())
+    repository = FakeRepository()
+    extractor = FakeExtractor(
+        ModelTextGenerationResponse(
+            text='{"assertion_ids": ["00000000-0000-0000-0000-000000000001"]}',
+            completion=ModelCompletion.COMPLETED,
+        )
+    )
+    service = RelationshipDiscoveryService(extractor, repository)
+    assert (await service.find_relevant(context, "No candidates", limit=1)).assertions == ()
+    candidate = make_assertion(
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository.recent_assertions = RelationshipAssertionPage((candidate,))
+    with pytest.raises(RelationshipExtractionError, match="unknown assertion"):
+        await service.find_relevant(context, "Find relevant evidence")
+    for invalid in (True, 1.5):
+        with pytest.raises(TypeError, match="integer"):
+            await service.find_relevant(context, "Objective", limit=invalid)  # type: ignore[arg-type]
+    for invalid in (0, 21):
+        with pytest.raises(ValueError, match="between"):
+            await service.find_relevant(context, "Objective", limit=invalid)
+    with pytest.raises(ValueError, match="objective"):
+        await service.find_relevant(context, " ")
+
+
+@pytest.mark.asyncio
+async def test_find_relevant_rejects_invalid_context_repository_output_and_oversized_packet():
+
+    class WrongPool(FakeRepository):
+        async def find_recent_assertions(self, context, *, limit=20):
+            return object()
+
+    response = ModelTextGenerationResponse(
+        text='{"assertion_ids": []}', completion=ModelCompletion.COMPLETED
+    )
+    service = RelationshipDiscoveryService(FakeExtractor(response), FakeRepository())
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await service.find_relevant(object(), "objective")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="RelationshipAssertionPage"):
+        await RelationshipDiscoveryService(FakeExtractor(response), WrongPool()).find_relevant(
+            SecurityContext(uuid4(), uuid4()), "objective"
+        )
+
+    context = SecurityContext(uuid4(), uuid4())
+    repository = FakeRepository()
+    huge = make_assertion(
+        make_candidate(evidence="x" * 8000),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository.recent_assertions = RelationshipAssertionPage((huge,) * 20)
+    with pytest.raises(RelationshipExtractionError, match="input exceeds"):
+        await RelationshipDiscoveryService(FakeExtractor(response), repository).find_relevant(
+            context, "objective"
+        )
+
+
+@pytest.mark.asyncio
+async def test_find_relevant_rejects_wrong_model_response_incomplete_and_malformed_output():
+    context = SecurityContext(uuid4(), uuid4())
+    candidate = make_assertion(tenant_id=context.tenant_id, owner_principal_id=context.principal_id)
+    repository = FakeRepository()
+    repository.recent_assertions = RelationshipAssertionPage((candidate,))
+
+    class ResultExtractor:
+        def __init__(self, response):
+            self.response = response
+
+        async def generate_text(self, request):
+            return self.response
+
+    for extractor, error, pattern in (
+        (ResultExtractor("bad"), TypeError, "ModelTextGenerationResponse"),
+        (
+            ResultExtractor(
+                ModelTextGenerationResponse(
+                    text='{"assertion_ids":[]}', completion=ModelCompletion.INCOMPLETE
+                )
+            ),
+            RelationshipExtractionError,
+            "incomplete",
+        ),
+        (
+            ResultExtractor(
+                ModelTextGenerationResponse(text="not-json", completion=ModelCompletion.COMPLETED)
+            ),
+            RelationshipExtractionError,
+            "contract",
+        ),
+    ):
+        with pytest.raises(error, match=pattern):
+            await RelationshipDiscoveryService(extractor, repository).find_relevant(
+                context, "find relevant evidence"
+            )
 
 
 @pytest.mark.asyncio

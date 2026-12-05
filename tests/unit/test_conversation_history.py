@@ -10,6 +10,7 @@ import pytest
 from waxprep.conversation_history import (
     MAX_HISTORY_PAGE_SIZE,
     Conversation,
+    ConversationListPage,
     ConversationNotFoundError,
     ConversationRecord,
     ConversationRecordPage,
@@ -106,6 +107,22 @@ def test_page_value_validates_tuple_and_continuation_order() -> None:
         ConversationRecordPage((), 0)
 
 
+def test_conversation_list_page_validates_cursor_pair_and_order() -> None:
+    row = _conversation()
+    page = ConversationListPage((row,), NOW, row.conversation_id)
+    assert page.conversations == (row,)
+    assert page.next_before_conversation_id == row.conversation_id
+    assert ConversationListPage((), None, None).conversations == ()
+    with pytest.raises(TypeError, match="tuple"):
+        ConversationListPage([row], None, None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="both set"):
+        ConversationListPage((), NOW, None)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        ConversationListPage((), datetime(2026, 12, 5), uuid4())
+    with pytest.raises(TypeError, match="UUID"):
+        ConversationListPage((), NOW, "bad")  # type: ignore[arg-type]
+
+
 class _FakeResult:
     def __init__(self, rows: list[dict[str, object]]) -> None:
         self._rows = rows
@@ -193,6 +210,113 @@ async def test_postgres_repository_creates_private_conversation(
     assert database.contexts == [context]
     assert database.exits == [None]
     assert len(session.statements) == 1
+
+
+@pytest.mark.asyncio
+async def test_list_conversations_returns_metadata_only_with_keyset_cursor() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    rows = [_conversation_row(), _conversation_row(), _conversation_row()]
+    for index, row in enumerate(rows):
+        row["tenant_id"] = context.tenant_id
+        row["owner_principal_id"] = context.principal_id
+        row["created_at"] = datetime(2026, 12, 5, 10 - index, tzinfo=UTC)
+    session = _FakeSession([_FakeResult(rows)], [])
+    database = _FakeDatabase(session)
+    page = await PostgresConversationHistoryRepository(database).list_conversations(
+        context, page_size=2
+    )
+    assert len(page.conversations) == 2
+    assert page.conversations[0].created_at > page.conversations[1].created_at
+    assert page.next_before_created_at == page.conversations[-1].created_at
+    assert page.next_before_conversation_id == page.conversations[-1].conversation_id
+    assert "conversation_records" not in str(session.statements[0])
+    assert database.contexts == [context]
+
+
+@pytest.mark.asyncio
+async def test_list_conversations_validates_page_and_cursor_before_database_use() -> None:
+    session = _FakeSession([], [])
+    repository = PostgresConversationHistoryRepository(_FakeDatabase(session))
+    context = SecurityContext(uuid4(), uuid4())
+    with pytest.raises(TypeError, match="page_size"):
+        await repository.list_conversations(context, page_size=True)
+    with pytest.raises(ValueError, match="between"):
+        await repository.list_conversations(context, page_size=MAX_HISTORY_PAGE_SIZE + 1)
+    with pytest.raises(ValueError, match="both set"):
+        await repository.list_conversations(context, before_created_at=NOW)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await repository.list_conversations(
+            context, before_created_at=datetime(2026, 12, 5), before_conversation_id=uuid4()
+        )
+    with pytest.raises(TypeError, match="before_conversation_id"):
+        await repository.list_conversations(
+            context,
+            before_created_at=NOW,
+            before_conversation_id="bad",  # type: ignore[arg-type]
+        )
+    assert session.statements == []
+
+
+@pytest.mark.asyncio
+async def test_list_conversations_applies_keyset_cursor_and_no_cursor_when_no_more_rows() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    conversation_id = uuid4()
+    row = {
+        "id": conversation_id,
+        "tenant_id": context.tenant_id,
+        "owner_principal_id": context.principal_id,
+        "created_at": NOW,
+    }
+    session = _FakeSession([_FakeResult([row])], [])
+    page = await PostgresConversationHistoryRepository(_FakeDatabase(session)).list_conversations(
+        context,
+        page_size=1,
+        before_created_at=NOW,
+        before_conversation_id=conversation_id,
+    )
+    assert page.conversations[0].conversation_id == conversation_id
+    assert page.next_before_created_at is None
+    assert "created_at <" in str(session.statements[0])
+    assert "conversations.id <" in str(session.statements[0])
+
+
+@pytest.mark.asyncio
+async def test_list_conversations_empty_result_has_no_cursor():
+    context = SecurityContext(uuid4(), uuid4())
+    session = _FakeSession([_FakeResult([])], [])
+    page = await PostgresConversationHistoryRepository(_FakeDatabase(session)).list_conversations(
+        context
+    )
+    assert page == ConversationListPage((), None, None)
+
+
+@pytest.mark.asyncio
+async def test_get_record_by_id_resolves_only_authorized_original_record() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    row = _record_row(3, "original record")
+    row["conversation_id"] = uuid4()
+    record_id = row["id"]
+    session = _FakeSession([_FakeResult([row])], [])
+    database = _FakeDatabase(session)
+    result = await PostgresConversationHistoryRepository(database).get_record_by_id(
+        context,
+        record_id,  # type: ignore[arg-type]
+    )
+    assert result is not None and result.record_id == record_id
+    assert result.content == "original record"
+    assert database.contexts == [context]
+    assert "conversation_records.id =" in str(session.statements[0])
+
+    empty = _FakeSession([_FakeResult([])], [])
+    missing = await PostgresConversationHistoryRepository(_FakeDatabase(empty)).get_record_by_id(
+        context, uuid4()
+    )
+    assert missing is None
+    with pytest.raises(TypeError, match="record_id"):
+        await PostgresConversationHistoryRepository(_FakeDatabase(empty)).get_record_by_id(
+            context,
+            "bad",  # type: ignore[arg-type]
+        )
 
 
 @pytest.mark.asyncio

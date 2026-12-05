@@ -14,6 +14,7 @@ from uuid import UUID
 
 from waxprep.security import SecurityContext
 
+CONVERSATION_HISTORY_SOURCE_SYSTEM = "conversation_history"
 DEFAULT_HISTORY_PAGE_SIZE = 50
 MAX_HISTORY_PAGE_SIZE = 100
 
@@ -51,6 +52,32 @@ class Conversation:
             raise TypeError("owner_principal_id must be a UUID")
         if not isinstance(self.created_at, datetime) or self.created_at.utcoffset() is None:
             raise ValueError("created_at must be a timezone-aware datetime")
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationListPage:
+    """Bounded owner-private conversation metadata page with a keyset cursor."""
+
+    conversations: tuple[Conversation, ...]
+    next_before_created_at: datetime | None
+    next_before_conversation_id: UUID | None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.conversations, tuple) or not all(
+            isinstance(item, Conversation) for item in self.conversations
+        ):
+            raise TypeError("conversations must be a tuple of Conversation values")
+        if (self.next_before_created_at is None) != (self.next_before_conversation_id is None):
+            raise ValueError("conversation cursor fields must be both set or both absent")
+        if (
+            self.next_before_created_at is not None
+            and self.next_before_created_at.utcoffset() is None
+        ):
+            raise ValueError("next_before_created_at must be timezone-aware")
+        if self.next_before_conversation_id is not None and not isinstance(
+            self.next_before_conversation_id, UUID
+        ):
+            raise TypeError("next_before_conversation_id must be a UUID")
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +133,19 @@ class ConversationHistoryRepository(Protocol):
     """Persistence operations for one-owner exact conversation history."""
 
     async def create_conversation(self, context: SecurityContext) -> Conversation: ...
+
+    async def list_conversations(
+        self,
+        context: SecurityContext,
+        *,
+        page_size: int = DEFAULT_HISTORY_PAGE_SIZE,
+        before_created_at: datetime | None = None,
+        before_conversation_id: UUID | None = None,
+    ) -> ConversationListPage: ...
+
+    async def get_record_by_id(
+        self, context: SecurityContext, record_id: UUID
+    ) -> ConversationRecord | None: ...
 
     async def append_record(
         self,

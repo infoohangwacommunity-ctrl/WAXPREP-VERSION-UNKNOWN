@@ -52,7 +52,8 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md) | Stage 26 data inventory, authorization scope, PostgreSQL/RLS boundaries and privacy engineering | Authoritative |
 | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) | Stage 28 lifecycle terminology, decision authority and future integration boundaries; no lifecycle policy or mechanism | Authoritative |
 | [`docs/CONVERSATION_HISTORY.md`](CONVERSATION_HISTORY.md) | Stage 33 private original-text history, per-conversation ordering, durable append and bounded exact retrieval; no authentication or delivery integration | Authoritative |
-| [`docs/RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md) | Stage 33B model-derived candidates and meaning-based cross-source links, evidence, tenant scope, five-project research and stage boundaries | Authoritative |
+| [`docs/RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md) | Stage 33B model-derived candidates, meaning-based cross-source links and bounded relevance selection, evidence and tenant scope | Authoritative |
+| [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md) | Stage 34 investigation controller, source tools, Stage 33B integration, evidence provenance and availability limits | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |
@@ -73,15 +74,22 @@ sequence. The construction roadmap's **Phase 3 (Data Foundation)** covers
 Stages 21–28: PostgreSQL connection and migrations, provider-neutral data access,
 transaction behavior, identity, security, object metadata and data-lifecycle
 architecture. Those foundations by themselves did not implement product history.
-Stage 33 now adds a narrow private conversation-history schema and persistence
-adapter; no authenticated producer or production records exist. Stage 33B adds model-assisted, evidence-linked relationship candidates and, in its authorized follow-up, model-mediated meaning-based cross-source links; exact-mention lookup is separate, and no production source producer or model caller is wired. **Phase 4 (Intelligence Infrastructure) has begun with completed Stage 29**,
-which establishes a typed, provider-neutral, local text model-interaction
-boundary. The default adapter is still a deterministic fake. Stage 31 adds an
-opt-in gateway adapter, but there is no production caller, configured service,
-or demonstrated live inference. Stage 33 adds private conversation-history persistence and bounded exact retrieval, but no authenticated producer or production records. Stage 33B adds model-assisted, source-linked relationship candidates and meaning-based cross-source link candidates; no production source producer or model caller is wired. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md), [Stage 31 implementation report](STAGE_31_IMPLEMENTATION_REPORT.md), and [Stage 33 implementation report](STAGE_33_IMPLEMENTATION_REPORT.md) for scope and limits. **Phases 1–10** are the separate behavioral-assurance and CI
-programme: they add verification techniques and acceptance evidence, and are
-not construction stages. Phase plans and designs are indexed below as historical
-records, while `tests/README.md` and the CI policy documents describe what
+**Phase 4 (Intelligence Infrastructure)** began with Stage 29's typed,
+provider-neutral model-interaction boundary. Stage 31 adds an opt-in gateway
+adapter; the default remains deterministic fake, and there is no configured live
+inference service. Stage 33 provides private conversation history and bounded
+reads; Stage 33B provides source-linked candidate assertions, cross-source links,
+and bounded model-mediated relevance selection. Stage 34 now composes an internal
+bounded investigator over read-only Stage 33/33B capabilities. There is still no
+authenticated source producer, production student-data population, student-facing
+endpoint, Teacher, or live student-data inference flow. See the [Stage 29
+implementation report](STAGE_29_IMPLEMENTATION_REPORT.md), [Stage 31
+implementation report](STAGE_31_IMPLEMENTATION_REPORT.md), [Stage 33
+implementation report](STAGE_33_IMPLEMENTATION_REPORT.md), and [Stage 34
+Context Intelligence specification](STAGE_34_CONTEXT_INTELLIGENCE.md) for scope
+and limits. **Phases 1–10** are the separate behavioral-assurance and CI
+programme, not construction stages. Phase plans and designs are indexed below as
+historical records, while `tests/README.md` and CI policy documents describe what
 currently runs.
 
 ## 5. Stage specifications and implementation reports

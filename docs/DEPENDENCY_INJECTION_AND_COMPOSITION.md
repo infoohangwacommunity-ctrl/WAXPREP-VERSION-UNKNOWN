@@ -90,8 +90,10 @@ receive values through constructors/factories.
 - `AdapterSelection` — the concrete channel/model/tool implementations selected
   by composition.
 - `ApplicationDependencies` — immutable application-scope bundle:
-  `settings`, channel/model/tool registries, selected adapters, lifecycle,
-  background supervisor.
+  `settings`, channel/model/tool registries, selected adapters, optional internal
+  Context Intelligence service, lifecycle, background supervisor.
+
+Context Intelligence is composed only when the selected infrastructure is a concrete PostgreSQL runtime and the selected model adapter exposes generic text generation. It receives source-owned repositories only through typed read capabilities; the application bundle exposes no database engine or session. With database support disabled (the default), `context_intelligence` is `None`. Composition does not create a public CI endpoint or authenticate a student.
 
 There is no `dict[str, Any]` container and no enormous universal
 `ApplicationContainer`. A future HTTP or worker boundary receives a

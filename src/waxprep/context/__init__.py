@@ -1,8 +1,36 @@
-"""
-Reserved package boundary; no learner-context implementation exists.
+"""Evidence-oriented investigation for constructing task-specific learner context.
 
-There is no student profile, preference schema, progress tracker or session
-state model in this namespace. Do not infer those capabilities from the package
-name or predefine a closed learner taxonomy before an assigned product
-requirement establishes its data ownership and consumers.
+Context Intelligence coordinates approved read capabilities. It does not own
+source records, authentication, lifecycle decisions, retrieval infrastructure,
+or teaching behavior.
 """
+
+from waxprep.context.intelligence import (
+    CapabilityDescriptor,
+    ContextPacket,
+    Evidence,
+    EvidenceKind,
+    InvestigationController,
+    InvestigationOutcome,
+    InvestigationRequest,
+    InvestigationStatus,
+    ModelInvestigationPlanner,
+    PlanCall,
+    PlannerPlan,
+    ToolResult,
+)
+
+__all__ = [
+    "CapabilityDescriptor",
+    "ContextPacket",
+    "Evidence",
+    "EvidenceKind",
+    "InvestigationController",
+    "InvestigationOutcome",
+    "InvestigationRequest",
+    "InvestigationStatus",
+    "ModelInvestigationPlanner",
+    "PlanCall",
+    "PlannerPlan",
+    "ToolResult",
+]

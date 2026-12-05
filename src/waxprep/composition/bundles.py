@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from waxprep.background.registry import JobRegistry
 from waxprep.background.runtime import BackgroundRuntime, WorkerBackgroundRuntime
 from waxprep.config import Settings
+from waxprep.context.intelligence import InvestigationController
 from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.registries.channel import ChannelAdapter, ChannelRegistry
@@ -62,6 +63,7 @@ class ApplicationDependencies:
     tool_registry: ToolRegistry
     adapters: AdapterSelection
     database: DatabaseRuntime | None
+    context_intelligence: InvestigationController | None
     lifecycle: ApplicationLifecycle
     supervisor: BackgroundTaskSupervisor
     background: BackgroundRuntime
