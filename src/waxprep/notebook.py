@@ -354,6 +354,7 @@ class NotebookCurator:
         await self._verify_references(
             context,
             source_references,
+            content,
             require_student_statement=kind is NotebookEntryKind.DIRECT_STATEMENT,
         )
         return await self._repository.create_entry(
@@ -391,6 +392,7 @@ class NotebookCurator:
         await self._verify_references(
             context,
             source_references,
+            content,
             require_student_statement=kind is NotebookEntryKind.DIRECT_STATEMENT,
         )
         return await self._repository.revise_entry(
@@ -485,6 +487,7 @@ class NotebookCurator:
         self,
         context: SecurityContext,
         refs: tuple[NotebookSourceReference, ...],
+        content: str,
         *,
         require_student_statement: bool,
     ) -> None:
