@@ -15,6 +15,7 @@ from waxprep.context.intelligence import (
     CapabilityDescriptor,
     Evidence,
     EvidenceKind,
+    InvestigationContinuation,
     InvestigationController,
     InvestigationRequest,
     InvestigationStatus,
@@ -625,3 +626,95 @@ def test_request_and_evidence_contracts_reject_bad_values():
         )
     with pytest.raises(ValueError):
         PlanCall(capability="", arguments={}, purpose="x")
+
+
+def test_tool_result_and_continuation_contracts_reject_bad_cursor_references():
+    item = evidence("known")
+    with pytest.raises(ValueError, match="refer to returned evidence"):
+        ToolResult(evidence=(), continuation_evidence_ids=("missing",))
+    with pytest.raises(ValueError, match="must be unique"):
+        ToolResult(evidence=(item,), continuation_evidence_ids=("known", "known"))
+    with pytest.raises(ValueError, match="checkpoint evidence"):
+        InvestigationContinuation(
+            task="continue",
+            principal_id=uuid4(),
+            tenant_id=uuid4(),
+            evidence=(item,),
+            cursor_evidence_by_capability=(("source.read", ("missing",)),),
+        )
+
+
+@pytest.mark.asyncio
+async def test_controller_rejects_invalid_and_mismatched_continuations_and_reader_types():
+    context = SecurityContext(uuid4(), uuid4())
+    controller = InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+    )
+    with pytest.raises(TypeError, match="InvestigationContinuation"):
+        await controller.investigate(
+            InvestigationRequest(task="continue"), context, continuation=object()
+        )  # type: ignore[arg-type]
+    wrong_scope = InvestigationContinuation(
+        task="continue", principal_id=uuid4(), tenant_id=context.tenant_id, evidence=()
+    )
+    with pytest.raises(PlanRejectedError, match="different trusted scope"):
+        await controller.investigate(
+            InvestigationRequest(task="continue"), context, continuation=wrong_scope
+        )
+    wrong_request = InvestigationContinuation(
+        task="other", principal_id=context.principal_id, tenant_id=context.tenant_id, evidence=()
+    )
+    with pytest.raises(PlanRejectedError, match="does not match"):
+        await controller.investigate(
+            InvestigationRequest(task="continue"), context, continuation=wrong_request
+        )
+
+    class BadReader:
+        async def read_overview(self, context):
+            return object()
+
+    outcome = await InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), [], notebook_reader=BadReader()
+    ).investigate(InvestigationRequest(task="read"), context)
+    assert outcome.failures == ("notebook_unavailable",)
+    assert outcome.status is InvestigationStatus.PARTIAL
+
+
+@pytest.mark.asyncio
+async def test_controller_notebook_timeout_and_oversized_continuation_evidence_are_bounded():
+    context = SecurityContext(uuid4(), uuid4())
+
+    class SlowReader:
+        async def read_overview(self, context):
+            await asyncio.sleep(0.02)
+
+    timed_out = await InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]),
+        [],
+        notebook_reader=SlowReader(),
+        operation_timeout_seconds=0.01,
+    ).investigate(InvestigationRequest(task="timeout"), context)
+    assert timed_out.failures == ("notebook_timeout",)
+
+    carried = tuple(evidence(f"e{i}") for i in range(128))
+    cursor = evidence("cursor", "opaque cursor")
+    continuation = InvestigationContinuation(
+        task="bounded carry",
+        principal_id=context.principal_id,
+        tenant_id=context.tenant_id,
+        evidence=(*carried, cursor),
+        cursor_evidence_by_capability=(("source.read", ("cursor",)),),
+    )
+    result = await InvestigationController(
+        StaticPlanner([
+            PlannerPlan(
+                calls=(),
+                sufficient=True,
+                selected_evidence_ids=tuple(item.evidence_id for item in carried),
+            )
+        ]),
+        [],
+    ).investigate(InvestigationRequest(task="bounded carry"), context, continuation=continuation)
+    assert result.continuation is not None
+    assert len(result.continuation.evidence) <= 128
+    assert result.continuation.evidence[0].evidence_id == "cursor"

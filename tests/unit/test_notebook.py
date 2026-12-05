@@ -330,6 +330,58 @@ def test_overview_and_entry_page_contracts_enforce_types_and_stable_cursor():
     assert NotebookEntryPage((entry,), entry_id, NOW).next_before_entry_id == entry_id
 
 
+@pytest.mark.asyncio
+async def test_curator_rejects_incomplete_ports_and_invalid_lifecycle_context():
+    with pytest.raises(TypeError, match="all Notebook mutations"):
+        NotebookCurator(object(), Verifier())  # type: ignore[arg-type]
+
+    class NoStatementVerifier:
+        async def verify(self, context, reference):
+            return True
+
+    with pytest.raises(TypeError, match="source-reference verification"):
+        NotebookCurator(MemoryRepository(), object())  # type: ignore[arg-type]
+    curator = NotebookCurator(MemoryRepository(), NoStatementVerifier())  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await curator.change_entry_status(
+            object(),
+            operation_id=uuid4(),
+            entry_id=uuid4(),
+            expected_notebook_version=0,
+            expected_entry_version=1,
+            status=NotebookEntryStatus.ARCHIVED,
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Notebook-specific delete"):
+        await curator.change_entry_status(
+            SecurityContext(uuid4(), uuid4()),
+            operation_id=uuid4(),
+            entry_id=uuid4(),
+            expected_notebook_version=0,
+            expected_entry_version=1,
+            status=NotebookEntryStatus.ACTIVE,
+        )
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await curator.update_overview(
+            object(),
+            operation_id=uuid4(),
+            expected_notebook_version=0,
+            content="",
+            entry_ids=(),
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="overview content"):
+        await curator.update_overview(
+            SecurityContext(uuid4(), uuid4()),
+            operation_id=uuid4(),
+            expected_notebook_version=0,
+            content="x" * 20_001,
+            entry_ids=(),
+        )
+    with pytest.raises(NotebookEvidenceError, match="source references"):
+        await curator._verify_references(
+            SecurityContext(uuid4(), uuid4()), (), "x", require_student_statement=False
+        )
+
+
 def test_notebook_enums_keep_direct_observation_recommendation_and_lifecycle_separate():
     assert {item.value for item in NotebookEntryKind} == {
         "direct_statement",

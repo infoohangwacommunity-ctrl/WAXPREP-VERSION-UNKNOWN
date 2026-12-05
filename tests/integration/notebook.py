@@ -260,13 +260,36 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert (await notebook.list_active_entries(peer_context)).entries == ()
         assert (await notebook.list_active_entries(other_context)).entries == ()
 
+        # An empty overview cannot mask the existence of active notes; status is stale.
+        overview_before = await notebook.read_overview(owner_context)
+        await curator.update_overview(
+            owner_context,
+            operation_id=uuid4(),
+            expected_notebook_version=overview_before.version,
+            content="",
+            entry_ids=(),
+        )
+        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.STALE
+        current_version = (await notebook.read_overview(owner_context)).version
+        with pytest.raises(NotebookConflictError, match="current Notebook"):
+            async with database.authorized_transaction(owner_context) as session:
+                await notebook._load_entry(
+                    session,
+                    {
+                        "id": entry_id,
+                        "version": 999,
+                        "tenant_id": tenant,
+                        "owner_principal_id": owner,
+                    },
+                )
+
         # Optimistic CAS rejects stale competing writes; a repeated operation ID
         # returns the original result, while reusing it with other inputs conflicts.
         op_id = uuid4()
         first_proposal = dict(
             operation_id=op_id,
             entry_id=entry_id,
-            expected_notebook_version=created.notebook_version,
+            expected_notebook_version=current_version,
             expected_entry_version=created.entry.version,
             kind=NotebookEntryKind.OBSERVATION,
             title="Revised evidence",
@@ -277,6 +300,30 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert revised.entry is not None and revised.entry.revision.revision_number == 2
         replay = await curator.revise_entry(owner_context, **first_proposal)
         assert replay.replayed is True and replay.entry == revised.entry
+        with pytest.raises(NotebookConflictError, match="entry changed"):
+            await curator.revise_entry(
+                owner_context,
+                **(
+                    first_proposal
+                    | {
+                        "operation_id": uuid4(),
+                        "expected_notebook_version": revised.notebook_version,
+                        "expected_entry_version": 1,
+                    }
+                ),
+            )
+        with pytest.raises(NotebookConflictError, match="unavailable in this scope"):
+            await curator.revise_entry(
+                owner_context,
+                operation_id=uuid4(),
+                entry_id=uuid4(),
+                expected_notebook_version=revised.notebook_version,
+                expected_entry_version=1,
+                kind=NotebookEntryKind.OBSERVATION,
+                title="Unknown entry",
+                content="Cannot revise an unknown or out-of-scope entry.",
+                source_references=(reference,),
+            )
         with pytest.raises(NotebookConflictError, match="idempotency key"):
             await curator.revise_entry(
                 owner_context, **(first_proposal | {"content": "different content"})
@@ -319,9 +366,38 @@ async def exercise_live_student_notebook(url: str) -> None:
         current = await notebook.read_overview(owner_context)
         active = await notebook.get_entry(owner_context, entry_id)
         assert active is not None
-        archived = await curator.change_entry_status(
+        await curator.update_overview(
             owner_context,
             operation_id=uuid4(),
+            expected_notebook_version=current.version,
+            content="Current note before archive.",
+            entry_ids=(entry_id,),
+        )
+        current = await notebook.read_overview(owner_context)
+        active = await notebook.get_entry(owner_context, entry_id)
+        assert active is not None
+        with pytest.raises(NotebookConflictError, match="Notebook changed"):
+            await notebook.change_entry_status(
+                owner_context,
+                operation_id=uuid4(),
+                entry_id=entry_id,
+                expected_notebook_version=current.version - 1,
+                expected_entry_version=active.version,
+                status=NotebookEntryStatus.ARCHIVED,
+            )
+        with pytest.raises(NotebookConflictError, match="unavailable"):
+            await notebook.change_entry_status(
+                owner_context,
+                operation_id=uuid4(),
+                entry_id=uuid4(),
+                expected_notebook_version=current.version,
+                expected_entry_version=1,
+                status=NotebookEntryStatus.ARCHIVED,
+            )
+        archive_operation_id = uuid4()
+        archived = await curator.change_entry_status(
+            owner_context,
+            operation_id=archive_operation_id,
             entry_id=entry_id,
             expected_notebook_version=current.version,
             expected_entry_version=active.version,
@@ -329,8 +405,17 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         assert archived.entry is not None
         assert archived.entry.status is NotebookEntryStatus.ARCHIVED
+        archive_replay = await curator.change_entry_status(
+            owner_context,
+            operation_id=archive_operation_id,
+            entry_id=entry_id,
+            expected_notebook_version=current.version,
+            expected_entry_version=active.version,
+            status=NotebookEntryStatus.ARCHIVED,
+        )
+        assert archive_replay.replayed and archive_replay.entry == archived.entry
         assert (await notebook.list_active_entries(owner_context)).entries == ()
-        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.EMPTY
+        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.STALE
 
         # Re-activate by a new supported revision, then delete Notebook-only data.
         await curator.revise_entry(
@@ -347,6 +432,22 @@ async def exercise_live_student_notebook(url: str) -> None:
         overview = await notebook.read_overview(owner_context)
         refreshed_entry = await notebook.get_entry(owner_context, entry_id)
         assert refreshed_entry is not None
+        with pytest.raises(NotebookConflictError, match="overview was prepared"):
+            await notebook.update_overview(
+                owner_context,
+                operation_id=uuid4(),
+                expected_notebook_version=overview.version - 1,
+                content="stale overview",
+                entry_ids=(entry_id,),
+            )
+        with pytest.raises(NotebookConflictError, match="inactive or out-of-scope"):
+            await notebook.update_overview(
+                owner_context,
+                operation_id=uuid4(),
+                expected_notebook_version=overview.version,
+                content="wrong entry",
+                entry_ids=(uuid4(),),
+            )
         overview_operation_id = uuid4()
         await curator.update_overview(
             owner_context,

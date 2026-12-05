@@ -1490,3 +1490,91 @@ async def test_cross_source_link_limit_applies_per_model_packet_not_total_histor
     # or packets in the full source-discovery operation.
     assert len(result.cross_source_links) == 52
     assert extractor.calls == 3
+
+
+@pytest.mark.asyncio
+async def test_postgres_candidate_page_cursor_validation_fails_before_database_access():
+    context = SecurityContext(uuid4(), uuid4())
+    database = FakeDatabase(FakeSession([]))
+    repository = PostgresRelationshipDiscoveryRepository(database)
+    source = make_source()
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await repository.find_comparison_pool(
+            context, source, before_discovered_at=datetime(2026, 1, 1), before_assertion_id=uuid4()
+        )
+    with pytest.raises(TypeError, match="before_assertion_id"):
+        await repository.find_comparison_pool(
+            context,
+            source,
+            before_discovered_at=NOW,
+            before_assertion_id="wrong",  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="both be set"):
+        await repository.find_comparison_pool(context, source, before_discovered_at=NOW)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await repository.find_recent_assertions(
+            context, before_discovered_at=datetime(2026, 1, 1), before_assertion_id=uuid4()
+        )
+    with pytest.raises(TypeError, match="before_assertion_id"):
+        await repository.find_recent_assertions(
+            context,
+            before_discovered_at=NOW,
+            before_assertion_id="wrong",  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="both be set"):
+        await repository.find_recent_assertions(context, before_assertion_id=uuid4())
+    assert database.contexts == []
+
+
+def test_assertion_page_rejects_invalid_cursor_shapes_and_values():
+    valid = make_assertion()
+    with pytest.raises(TypeError, match="assertions must be a tuple"):
+        RelationshipAssertionPage([valid])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="cursor fields"):
+        RelationshipAssertionPage((valid,), NOW, None)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        RelationshipAssertionPage((valid,), datetime(2026, 1, 1), valid.assertion_id)
+    with pytest.raises(TypeError, match="must be a UUID"):
+        RelationshipAssertionPage((valid,), NOW, "wrong")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="non-empty page"):
+        RelationshipAssertionPage((), NOW, uuid4())
+    with pytest.raises(ValueError, match="page's last assertion"):
+        RelationshipAssertionPage((valid,), NOW, uuid4())
+    assert (
+        RelationshipAssertionPage((valid,), NOW, valid.assertion_id).next_before_assertion_id
+        == valid.assertion_id
+    )
+
+
+@pytest.mark.asyncio
+async def test_relevance_service_rejects_invalid_cursor_and_page_controls():
+    service = RelationshipDiscoveryService(
+        FakeExtractor(ModelTextGenerationResponse(text='{"assertions":[]}')),
+        FakeRepository(),
+    )
+    context = SecurityContext(uuid4(), uuid4())
+    with pytest.raises(TypeError, match="context"):
+        await service.find_relevant(object(), "objective")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="objective"):
+        await service.find_relevant(context, " ")
+    for limit in (True, 1.5):
+        with pytest.raises(TypeError, match="integer"):
+            await service.find_relevant(context, "objective", limit=limit)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="between"):
+        await service.find_relevant(context, "objective", limit=0)
+    with pytest.raises(ValueError, match="both be set"):
+        await service.find_relevant(context, "objective", before_discovered_at=NOW)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await service.find_relevant(
+            context,
+            "objective",
+            before_discovered_at=datetime(2026, 1, 1),
+            before_assertion_id=uuid4(),
+        )
+    with pytest.raises(TypeError, match="before_assertion_id"):
+        await service.find_relevant(
+            context,
+            "objective",
+            before_discovered_at=NOW,
+            before_assertion_id="wrong",  # type: ignore[arg-type]
+        )
