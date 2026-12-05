@@ -250,7 +250,7 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert archived.entry is not None
         assert archived.entry.status is NotebookEntryStatus.ARCHIVED
         assert (await notebook.list_active_entries(owner_context)).entries == ()
-        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.STALE
+        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.EMPTY
 
         # Re-activate by a new supported revision, then delete Notebook-only data.
         await curator.revise_entry(
