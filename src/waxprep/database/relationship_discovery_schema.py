@@ -97,6 +97,13 @@ Index(
     relationship_assertions.c.object_key,
 )
 Index(
+    "ix_relationship_assertions_owner_recent",
+    relationship_assertions.c.tenant_id,
+    relationship_assertions.c.owner_principal_id,
+    relationship_assertions.c.discovered_at,
+    relationship_assertions.c.id,
+)
+Index(
     "ix_relationship_discoveries_owner_source",
     relationship_discoveries.c.tenant_id,
     relationship_discoveries.c.owner_principal_id,

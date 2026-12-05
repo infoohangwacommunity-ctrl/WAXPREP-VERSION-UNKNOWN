@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -101,6 +101,45 @@ def test_comparison_pool_scopes_owner_excludes_source_and_bounds_limit():
     asyncio.run(check())
 
 
+def test_recent_candidate_and_comparison_reads_expose_stable_keyset_cursors():
+    context = SecurityContext(uuid4(), uuid4())
+    excluded = RelationshipSource("conversation_history", uuid4(), "current")
+    old_source = RelationshipSource("knowledge_document", uuid4(), "old")
+    newest, older = UUID(int=2), UUID(int=1)
+    rows = [
+        assertion_row(newest, uuid4(), context, old_source),
+        assertion_row(older, uuid4(), context, old_source),
+    ]
+    first_db = Database(Session([Result(rows)]))
+    repository = PostgresRelationshipDiscoveryRepository(first_db)
+
+    async def check():
+        page = await repository.find_comparison_pool(context, excluded, limit=1)
+        assert tuple(item.assertion_id for item in page.assertions) == (newest,)
+        assert (page.next_before_discovered_at, page.next_before_assertion_id) == (NOW, newest)
+        statement = first_db.session.statements[0]
+        assert statement._limit_clause.value == 2
+        assert context.tenant_id in statement.compile().params.values()
+        assert context.principal_id in statement.compile().params.values()
+
+        older_db = Database(Session([Result([rows[1]])]))
+        second = await PostgresRelationshipDiscoveryRepository(older_db).find_comparison_pool(
+            context,
+            excluded,
+            limit=1,
+            before_discovered_at=page.next_before_discovered_at,
+            before_assertion_id=page.next_before_assertion_id,
+        )
+        assert tuple(item.assertion_id for item in second.assertions) == (older,)
+        assert second.next_before_assertion_id is None
+        cursor_params = older_db.session.statements[0].compile().params.values()
+        assert newest in cursor_params and NOW in cursor_params
+        with pytest.raises(ValueError, match="both be set"):
+            await repository.find_comparison_pool(context, excluded, before_discovered_at=NOW)
+
+    asyncio.run(check())
+
+
 def test_recent_assertion_window_scopes_owner_and_bounds_the_candidate_pool():
     context = SecurityContext(uuid4(), uuid4())
     source = RelationshipSource("conversation_history", uuid4(), "record:8")
@@ -116,7 +155,7 @@ def test_recent_assertion_window_scopes_owner_and_bounds_the_candidate_pool():
         statement = session.statements[0]
         params = statement.compile().params.values()
         assert context.tenant_id in params and context.principal_id in params
-        assert statement._limit_clause.value == 4
+        assert statement._limit_clause.value == 5  # bounded page plus one lookahead row
         assert database.exits == [None]
         with pytest.raises(ValueError, match="between"):
             await repository.find_recent_assertions(context, limit=21)

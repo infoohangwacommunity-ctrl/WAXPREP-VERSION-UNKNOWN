@@ -18,6 +18,7 @@ from sqlalchemy.pool import NullPool
 
 import waxprep.database.conversation_schema  # noqa: F401
 import waxprep.database.identity_schema  # noqa: F401
+import waxprep.database.notebook_schema  # noqa: F401
 import waxprep.database.object_schema  # noqa: F401
 import waxprep.database.relationship_discovery_schema  # noqa: F401
 from waxprep.config import Settings

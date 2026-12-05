@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import and_, insert, not_, or_, select
@@ -18,9 +19,9 @@ from waxprep.relationship_discovery import (
     DEFAULT_CROSS_SOURCE_LINKS,
     DEFAULT_RELATED_ASSERTIONS,
     MAX_ASSERTIONS_PER_SOURCE,
-    MAX_CROSS_SOURCE_POOL,
+    MAX_CROSS_SOURCE_PAGE_SIZE,
     MAX_RELATED_ASSERTIONS,
-    MAX_RELEVANCE_CANDIDATES,
+    MAX_RELEVANCE_PAGE_SIZE,
     CrossSourceRelationshipCandidate,
     CrossSourceRelationshipLink,
     CrossSourceRelationshipLinkPage,
@@ -65,17 +66,25 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
         context: SecurityContext,
         exclude_source: RelationshipSource,
         *,
-        limit: int = MAX_CROSS_SOURCE_POOL,
+        limit: int = MAX_CROSS_SOURCE_PAGE_SIZE,
+        before_discovered_at: datetime | None = None,
+        before_assertion_id: UUID | None = None,
     ) -> RelationshipAssertionPage:
-        """Load a bounded, owner-scoped recent candidate pool from other sources."""
+        """Load one bounded owner-scoped page with a cursor to older source candidates."""
         if not isinstance(context, SecurityContext):
             raise TypeError("context must be a SecurityContext")
         if not isinstance(exclude_source, RelationshipSource):
             raise TypeError("exclude_source must be a RelationshipSource")
         if isinstance(limit, bool) or not isinstance(limit, int):
             raise TypeError("limit must be an integer")
-        if not 1 <= limit <= MAX_CROSS_SOURCE_POOL:
-            raise ValueError(f"limit must be between 1 and {MAX_CROSS_SOURCE_POOL}")
+        if not 1 <= limit <= MAX_CROSS_SOURCE_PAGE_SIZE:
+            raise ValueError(f"limit must be between 1 and {MAX_CROSS_SOURCE_PAGE_SIZE}")
+        if (before_discovered_at is None) != (before_assertion_id is None):
+            raise ValueError("comparison cursor fields must both be set or absent")
+        if before_discovered_at is not None and before_discovered_at.utcoffset() is None:
+            raise ValueError("before_discovered_at must be timezone-aware")
+        if before_assertion_id is not None and not isinstance(before_assertion_id, UUID):
+            raise TypeError("before_assertion_id must be a UUID")
         statement = (
             select(
                 relationship_assertions.c.id,
@@ -107,30 +116,55 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
                     )
                 ),
             )
-            .order_by(
-                relationship_assertions.c.discovered_at.desc(),
-                relationship_assertions.c.id.desc(),
-            )
-            .limit(limit)
         )
+        if before_discovered_at is not None and before_assertion_id is not None:
+            statement = statement.where(
+                or_(
+                    relationship_assertions.c.discovered_at < before_discovered_at,
+                    and_(
+                        relationship_assertions.c.discovered_at == before_discovered_at,
+                        relationship_assertions.c.id < before_assertion_id,
+                    ),
+                )
+            )
+        statement = statement.order_by(
+            relationship_assertions.c.discovered_at.desc(),
+            relationship_assertions.c.id.desc(),
+        ).limit(limit + 1)
         async with self._database.authorized_transaction(context) as session:
             result = await session.execute(statement)
             rows = result.mappings().all()
-        return RelationshipAssertionPage(tuple(self._to_assertion(row) for row in rows))
+        has_more = len(rows) > limit
+        selected = rows[:limit]
+        assertions = tuple(self._to_assertion(row) for row in selected)
+        cursor = assertions[-1] if has_more and assertions else None
+        return RelationshipAssertionPage(
+            assertions,
+            cursor.discovered_at if cursor else None,
+            cursor.assertion_id if cursor else None,
+        )
 
     async def find_recent_assertions(
         self,
         context: SecurityContext,
         *,
-        limit: int = MAX_RELEVANCE_CANDIDATES,
+        limit: int = MAX_RELEVANCE_PAGE_SIZE,
+        before_discovered_at: datetime | None = None,
+        before_assertion_id: UUID | None = None,
     ) -> RelationshipAssertionPage:
-        """Return a bounded recent candidate window for model-mediated relevance selection."""
+        """Return one stable owner-scoped batch and cursor to older assertions."""
         if not isinstance(context, SecurityContext):
             raise TypeError("context must be a SecurityContext")
         if isinstance(limit, bool) or not isinstance(limit, int):
             raise TypeError("limit must be an integer")
-        if not 1 <= limit <= MAX_RELEVANCE_CANDIDATES:
-            raise ValueError(f"limit must be between 1 and {MAX_RELEVANCE_CANDIDATES}")
+        if not 1 <= limit <= MAX_RELEVANCE_PAGE_SIZE:
+            raise ValueError(f"limit must be between 1 and {MAX_RELEVANCE_PAGE_SIZE}")
+        if (before_discovered_at is None) != (before_assertion_id is None):
+            raise ValueError("assertion cursor fields must both be set or absent")
+        if before_discovered_at is not None and before_discovered_at.utcoffset() is None:
+            raise ValueError("before_discovered_at must be timezone-aware")
+        if before_assertion_id is not None and not isinstance(before_assertion_id, UUID):
+            raise TypeError("before_assertion_id must be a UUID")
         statement = (
             select(
                 relationship_assertions.c.id,
@@ -156,16 +190,33 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
                 relationship_assertions.c.tenant_id == context.tenant_id,
                 relationship_assertions.c.owner_principal_id == context.principal_id,
             )
-            .order_by(
-                relationship_assertions.c.discovered_at.desc(),
-                relationship_assertions.c.id.desc(),
-            )
-            .limit(limit)
         )
+        if before_discovered_at is not None and before_assertion_id is not None:
+            statement = statement.where(
+                or_(
+                    relationship_assertions.c.discovered_at < before_discovered_at,
+                    and_(
+                        relationship_assertions.c.discovered_at == before_discovered_at,
+                        relationship_assertions.c.id < before_assertion_id,
+                    ),
+                )
+            )
+        statement = statement.order_by(
+            relationship_assertions.c.discovered_at.desc(),
+            relationship_assertions.c.id.desc(),
+        ).limit(limit + 1)
         async with self._database.authorized_transaction(context) as session:
             result = await session.execute(statement)
             rows = result.mappings().all()
-        return RelationshipAssertionPage(tuple(self._to_assertion(row) for row in rows))
+        has_more = len(rows) > limit
+        selected = rows[:limit]
+        assertions = tuple(self._to_assertion(row) for row in selected)
+        last = assertions[-1] if has_more and assertions else None
+        return RelationshipAssertionPage(
+            assertions,
+            last.discovered_at if last else None,
+            last.assertion_id if last else None,
+        )
 
     async def save_discovery(
         self,
@@ -198,8 +249,8 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
             isinstance(item, RelationshipAssertion) for item in comparison_pool
         ):
             raise TypeError("comparison_pool must be a tuple of RelationshipAssertion values")
-        if len(comparison_pool) > MAX_CROSS_SOURCE_POOL:
-            raise ValueError(f"comparison_pool may not exceed {MAX_CROSS_SOURCE_POOL}")
+        if len({item.assertion_id for item in comparison_pool}) != len(comparison_pool):
+            raise ValueError("comparison_pool assertion IDs must be unique across pages")
         if any(
             (item.tenant_id, item.owner_principal_id) != (context.tenant_id, context.principal_id)
             for item in comparison_pool
@@ -215,8 +266,6 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
             isinstance(item, CrossSourceRelationshipCandidate) for item in cross_source_links
         ):
             raise TypeError("cross_source_links must be a tuple of cross-source candidates")
-        if len(cross_source_links) > 50:
-            raise ValueError("cross_source_links may not exceed 50 per source")
         prior_by_id = {item.assertion_id: item for item in comparison_pool}
         if any(
             item.left_assertion_id not in set(assertion_ids)

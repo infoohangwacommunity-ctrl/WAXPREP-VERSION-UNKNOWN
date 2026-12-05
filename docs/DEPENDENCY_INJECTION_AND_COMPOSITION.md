@@ -4,9 +4,7 @@
 
 **Owner:** application assembly, typed dependency graph, lifetimes, composition
 root, constructor/factory injection and lifecycle integration.
-**Does not cover:** product components (Tutor, Judge, Notebook, Context
-Intelligence), transports, database/Redis infrastructure, or a third-party IoC
-container.
+**Does not design:** Tutor or Judge behavior, transport/authentication, database/Redis infrastructure, or a third-party IoC container. It records the typed composition seams for the Stage 34 investigator and Stage 35 curator without assigning them a student-facing runtime caller.
 
 ---
 
@@ -93,7 +91,7 @@ receive values through constructors/factories.
   `settings`, channel/model/tool registries, selected adapters, optional internal
   Context Intelligence service, lifecycle, background supervisor.
 
-Context Intelligence is composed only when the selected infrastructure is a concrete PostgreSQL runtime and the selected model adapter exposes generic text generation. It receives source-owned repositories only through typed read capabilities; the application bundle exposes no database engine or session. With database support disabled (the default), `context_intelligence` is `None`. Composition does not create a public CI endpoint or authenticate a student.
+Context Intelligence is composed only when the selected infrastructure is a concrete PostgreSQL runtime and the selected model adapter exposes generic text generation. Stage 35 adds the owner-scoped Notebook reader to its registered read-only capabilities, which the controller calls before its first planner request; the separate `NotebookCurator` is composed as an application dependency and is not a planner tool. The application bundle exposes neither a database engine nor session. With database support disabled (the default), `context_intelligence` and `notebook_curator` are `None`. Composition does not create a public CI endpoint, authenticate a student, or run a Notebook investigation/maintenance job automatically.
 
 There is no `dict[str, Any]` container and no enormous universal
 `ApplicationContainer`. A future HTTP or worker boundary receives a

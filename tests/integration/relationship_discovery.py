@@ -197,6 +197,56 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         # Same-tenant and cross-tenant peers see no evidence or source references.
         assert (await repository.find_related(context_peer, ("neuron",))).assertions == ()
         assert (await repository.find_related(context_other, ("neuron",))).assertions == ()
+
+        # Seed enough separately sourced assertions to cross one complete recent
+        # page. Older candidates remain addressable via keyset continuation.
+        for index in range(22):
+            await repository.save_candidates(
+                context_owner,
+                RelationshipSource("conversation_history", uuid4(), f"history:{index}"),
+                (
+                    RelationshipCandidate(
+                        f"older-{index}",
+                        "mentions",
+                        "continuation test",
+                        f"Synthetic history record {index}.",
+                        0.5,
+                        None,
+                    ),
+                ),
+            )
+        recent_page = await repository.find_recent_assertions(context_owner, limit=20)
+        assert len(recent_page.assertions) == 20
+        assert recent_page.next_before_discovered_at is not None
+        assert recent_page.next_before_assertion_id is not None
+        older_page = await repository.find_recent_assertions(
+            context_owner,
+            limit=20,
+            before_discovered_at=recent_page.next_before_discovered_at,
+            before_assertion_id=recent_page.next_before_assertion_id,
+        )
+        assert len(older_page.assertions) >= 1
+        assert first.assertions[0].assertion_id in {
+            item.assertion_id for item in (*recent_page.assertions, *older_page.assertions)
+        }
+        cross_source_first = await repository.find_comparison_pool(
+            context_owner, RelationshipSource("knowledge_document", uuid4(), "new"), limit=20
+        )
+        assert len(cross_source_first.assertions) == 20
+        assert cross_source_first.next_before_assertion_id is not None
+        cross_source_older = await repository.find_comparison_pool(
+            context_owner,
+            RelationshipSource("knowledge_document", uuid4(), "new"),
+            limit=20,
+            before_discovered_at=cross_source_first.next_before_discovered_at,
+            before_assertion_id=cross_source_first.next_before_assertion_id,
+        )
+        assert first.assertions[0].assertion_id in {
+            item.assertion_id
+            for item in (*cross_source_first.assertions, *cross_source_older.assertions)
+        }
+        assert (await repository.find_recent_assertions(context_peer, limit=20)).assertions == ()
+        assert (await repository.find_recent_assertions(context_other, limit=20)).assertions == ()
     finally:
         if database is not None:
             await database.stop()

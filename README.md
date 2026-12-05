@@ -15,13 +15,15 @@ endpoint are configured, and no live inference capability is claimed. Stage 34's
 CI service can invoke generic text generation only when explicitly called and dependencies
 are composed; there is still no authenticated student-facing caller. Stage 33 provides
 private original-text history with bounded reads plus owner-scoped metadata discovery and
-source-record resolution. Stage 33B provides sourced relationship candidates, model-proposed
-links and bounded model-mediated relevance selection. Stage 34 adds an internal bounded
-investigation controller over those read capabilities and evidence-backed context assembly.
-There is still no authenticated producer/ingress, production source population, Stage 32
-budget contract, Teacher, public CI endpoint, or approved live student-data inference path.
-Student profiles, Notebook/derived learning data, student-facing channels and durable
-schedule storage remain unimplemented.
+source-record resolution. Stage 33B provides sourced relationship candidates, cursor-paged
+cross-source comparisons, and cursor-paged model-mediated relevance. Stage 34 adds a
+Notebook-first internal investigator with scope-bound slice continuations. Stage 35 adds an
+initial owner-scoped, open-vocabulary Student Notebook foundation with evidence-backed
+revisions, typed curation, forced RLS, source verification and Notebook-specific lifecycle.
+There is still no authenticated producer/ingress, production source population, durable
+historical backfill worker/checkpoint, Stage 32 budget contract, Teacher, public CI endpoint,
+or approved live student-data inference path. This is not a production student-memory flow.
+Student-facing channels and durable schedule storage remain unimplemented.
 
 **Construction roadmap disposition — Stage 30:** Keep Stage 30's number for historical
 traceability, but mark it **Not required as a standalone subsystem**. The proposed model
@@ -38,7 +40,7 @@ metadata and data-lifecycle architecture. Phase 4 (Intelligence Infrastructure)
 has begun with Stage 29's completed provider-neutral model-interaction boundary and
 Stage 31's optional gateway adapter. The adapter requires explicit operator configuration
 and has no production caller in the repository; the default remains a deterministic fake.
-Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds private conversation-history persistence; Stage 33B adds source-linked relationship candidates, bounded cross-source links and bounded model-mediated relevance selection. Stage 34 now composes an internal CI consumer over those source capabilities. No authenticated source producer, public route, production student records, or approved live student-data model flow is configured. The separate behavioral-assurance programme is numbered Phases
+Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds private conversation-history persistence; Stage 33B adds source-linked relationship candidates and keyset-paged cross-source/relevance operations; Stage 34 composes a Notebook-first internal CI consumer with scope-bound continuation; Stage 35 adds the initial owner-scoped Student Notebook and typed curation boundary. The Notebook is not yet populated by a production source producer and has no durable historical backfill worker. No authenticated source producer, public route, production student records, or approved live student-data model flow is configured. The separate behavioral-assurance programme is numbered Phases
 1–10; those phases strengthen verification and are not construction stages. See
 [Current implementation status](#current-implementation-status) for what exists
 and what deliberately does not, and [`tests/README.md`](tests/README.md) for the
@@ -156,14 +158,14 @@ Verified against the code at this commit. Labels follow
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | Object storage | Stage 27 owner-scoped metadata and finalization control plane implemented; no byte provider, bucket, signed transfer or upload/download API selected | `storage.py`, `database/object_storage.py`, `docs/STAGE_27_OBJECT_STORAGE_SPEC.md` |
-| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, Stage 33 conversation-history/RLS, Stage 33B sourced candidates/link candidates/RLS, and Stage 34 owner-scoped conversation-discovery index | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
-| Data-access boundary, identity persistence, scoped authorization, object metadata, conversation history and relationship candidates | Stages 23–27, 33 and 33B; no verified authentication path, production producer/model caller, or selected object-byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md`, `docs/CONVERSATION_HISTORY.md`, `docs/RELATIONSHIP_DISCOVERY.md` |
+| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, Stage 33 history/RLS, Stage 33B candidate/link RLS, Stage 34 conversation index and Stage 35 Notebook/RLS | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
+| Data-access boundary, identity, scoped authorization, sources and Notebook | Stages 23–27, 33–35; no verified authentication path, production producer/model caller, or selected object-byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md`, `docs/CONVERSATION_HISTORY.md`, `docs/RELATIONSHIP_DISCOVERY.md`, `docs/STAGE_35_STUDENT_NOTEBOOK.md` |
 | Data lifecycle | Stage 28 architecture only; no retention periods, data-family classifications, deletion rules, or lifecycle execution features | `docs/DATA_LIFECYCLE_MANAGEMENT.md` |
 | Conversation-history persistence | Stage 33 private text records, ordered append, bounded recent reads, owner-scoped metadata listing and exact source-record resolution; no authenticated producer, channel, public route, source-event idempotency/retry, or production records | `docs/CONVERSATION_HISTORY.md` |
-| Relationship discovery | Stage 33B model-assisted candidate assertions, bounded meaning-based cross-source link candidates, and a bounded model-mediated relevance read; assertions remain unverified and no authenticated source producer or production data exists | `docs/RELATIONSHIP_DISCOVERY.md` |
-| Context Intelligence | Initial internal bounded investigator with typed read-only conversation and Stage 33B capabilities, source-linked evidence packet, and model-proposed follow-up; not a student-facing or production flow | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
-| Durable schedule adapter, Notebook and derived learning-data repositories | **Not implemented**; Stage 33 source history is not a Notebook or derived learning model | — |
-| Context investigation/orchestration | Initial Stage 34 internal bounded investigation controller and read-only tool execution implemented; no public student route, trusted authentication path, production source producer, Stage 32 token-budget contract, Teacher, or live student-data flow | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
+| Relationship discovery | Stage 33B model-assisted assertions; cross-source discovery traverses keyset pages, while relevance is evaluated per cursor-paged batch; all outputs remain unverified | `docs/RELATIONSHIP_DISCOVERY.md` |
+| Context Intelligence | Notebook-first bounded investigator with read-only source tools and scope-bound serializable continuation; per-slice limits remain operational safeguards and full-history completeness is not guaranteed in one slice | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
+| Student Notebook | Initial owner-scoped open-vocabulary overview, entries, revisions, provenance, CAS/idempotent writes and Notebook-only archive/delete; no production producer or durable backfill | `docs/STAGE_35_STUDENT_NOTEBOOK.md` |
+| Context investigation/orchestration | Initial Stage 34 controller continues across bounded slices using owner/tenant-bound cursors; no public student route, production authentication, Stage 32 budget, Teacher or live student-data flow | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
 | Tutor/Teacher behavior and response delivery | **Not implemented**; CI returns context only | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
@@ -213,7 +215,8 @@ tell what does not exist:
 - ❌ Tutor logic and the intelligence layer
 - ❌ A production model caller, configured gateway account/endpoint, or working student-facing inference flow; Stage 31 supplies an opt-in adapter implementation but the default remains fake and no live gateway has been verified
 - ❌ An authenticated conversation producer, public history endpoint, or production conversation records; Stage 33 provides a private persistence contract/adapter, schema, and bounded exact retrieval only
-- ✅ Initial internal Stage 34 bounded investigation controller and typed read-capability executor; ❌ authenticated student ingress, production source producer, Stage 32 token-budget integration, Teacher, or student-facing context flow
+- ✅ Initial internal Stage 34 Notebook-first bounded investigator with serializable continuation; ❌ authenticated student ingress, production source producer, Stage 32 token-budget integration, Teacher, or student-facing context flow
+- ✅ Initial internal Stage 35 owner-scoped Notebook foundation; ❌ durable historical backfill/checkpoint worker, live student memory producer, deployment role provisioning, production privacy approval, or completed 100-session benchmark/evaluation suite
 - ❌ Message router and student-facing channel manager
 - ❌ Scheduler dashboard, HTTP administration API, workflow engine
 - ❌ Cost-control / budgeting, hosting management
@@ -288,6 +291,7 @@ Operational meaning of each: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNB
 | Stage 33 private conversation-history boundary and current data contract | [`docs/CONVERSATION_HISTORY.md`](docs/CONVERSATION_HISTORY.md) |
 | Stage 33B relationship-candidate discovery boundary and research | [`docs/RELATIONSHIP_DISCOVERY.md`](docs/RELATIONSHIP_DISCOVERY.md) |
 | Stage 34 Context Intelligence contracts, tools, bounded investigations and limitations | [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](docs/STAGE_34_CONTEXT_INTELLIGENCE.md) |
+| Stage 35 Student Notebook domain, provenance, access, lifecycle, and known gaps | [`docs/STAGE_35_STUDENT_NOTEBOOK.md`](docs/STAGE_35_STUDENT_NOTEBOOK.md) |
 | Stage 29 typed model interaction boundary and its implementation limits | [`docs/STAGE_29_IMPLEMENTATION_REPORT.md`](docs/STAGE_29_IMPLEMENTATION_REPORT.md) |
 | Current model-adapter composition boundary; no model catalogue or routing subsystem | [`docs/MODEL_ADAPTER_ARCHITECTURE.md`](docs/MODEL_ADAPTER_ARCHITECTURE.md) |
 | Approved Stage 27 object-storage specification and provider-selection gates | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](docs/STAGE_27_OBJECT_STORAGE_SPEC.md) |

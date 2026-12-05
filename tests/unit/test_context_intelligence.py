@@ -15,6 +15,7 @@ from waxprep.context.intelligence import (
     CapabilityDescriptor,
     Evidence,
     EvidenceKind,
+    InvestigationContinuation,
     InvestigationController,
     InvestigationRequest,
     InvestigationStatus,
@@ -30,6 +31,7 @@ from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,
     ModelTextGenerationResponse,
 )
+from waxprep.notebook import NotebookOverview, NotebookReadStatus
 from waxprep.security import SecurityContext
 
 
@@ -83,6 +85,60 @@ def call(value: str = "one") -> PlanCall:
         arguments={"value": value},
         purpose="Inspect evidence relevant to this task",
     )
+
+
+@pytest.mark.asyncio
+async def test_notebook_overview_is_read_before_planner_receives_context():
+    events = []
+    notebook_id = uuid4()
+
+    class Reader:
+        async def read_overview(self, context):
+            events.append("notebook")
+            return NotebookOverview(
+                notebook_id=notebook_id,
+                version=3,
+                status=NotebookReadStatus.READY,
+                content="The learner previously requested worked examples.",
+                entry_ids=(uuid4(),),
+                updated_at=datetime(2026, 12, 5, tzinfo=UTC),
+            )
+
+    class Planner:
+        async def plan(self, request, capabilities, evidence):
+            events.append("planner")
+            assert evidence[0].source_system == "student_notebook"
+            assert evidence[0].metadata["notebook_version"] == "3"
+            assert "worked examples" in evidence[0].content
+            return PlannerPlan(calls=(), sufficient=True)
+
+    result = await InvestigationController(Planner(), [], notebook_reader=Reader()).investigate(
+        InvestigationRequest(task="Help with my study approach"), SecurityContext(uuid4(), uuid4())
+    )
+    assert events == ["notebook", "planner"]
+    assert result.status is InvestigationStatus.NO_RETRIEVAL
+
+
+@pytest.mark.asyncio
+async def test_notebook_failure_is_not_misreported_as_empty():
+    class UnavailableReader:
+        async def read_overview(self, context):
+            raise RuntimeError("database detail must not leak")
+
+    class Planner:
+        async def plan(self, request, capabilities, evidence):
+            assert evidence == ()
+            return PlannerPlan(calls=(), sufficient=True)
+
+    result = await InvestigationController(
+        Planner(), [], notebook_reader=UnavailableReader()
+    ).investigate(InvestigationRequest(task="Continue"), SecurityContext(uuid4(), uuid4()))
+    assert result.status is InvestigationStatus.PARTIAL
+    assert result.failures == ("notebook_unavailable",)
+    assert result.packet.unresolved_questions == (
+        "Notebook is unavailable; it is not known to be empty.",
+    )
+    assert "database detail" not in str(result.model_dump())
 
 
 @pytest.mark.asyncio
@@ -143,6 +199,101 @@ async def test_plan_may_select_only_evidence_returned_by_this_investigation():
         await controller.investigate(
             InvestigationRequest(task="Inspect prior work"), SecurityContext(uuid4(), uuid4())
         )
+
+
+@pytest.mark.asyncio
+async def test_investigation_reports_available_source_continuation_as_partial():
+    cursor = Evidence(
+        evidence_id="source-cursor:older",
+        source_system="source",
+        source_id="older",
+        source_locator="cursor",
+        kind=EvidenceKind.METADATA,
+        content="Older source page remains unexamined.",
+        retrieved_at=datetime.now(UTC).isoformat(),
+        metadata={"cursor": "opaque"},
+    )
+    capability = Capability(
+        ToolResult(
+            evidence=(cursor,),
+            continuation_evidence_ids=(cursor.evidence_id,),
+        )
+    )
+    planner = StaticPlanner([
+        PlannerPlan(calls=(call("first-page"),), sufficient=False),
+        PlannerPlan(calls=(), sufficient=True),
+    ])
+    result = await InvestigationController(planner, [capability]).investigate(
+        InvestigationRequest(task="Search older study notes"), SecurityContext(uuid4(), uuid4())
+    )
+    assert result.status is InvestigationStatus.PARTIAL
+    assert result.continuation_evidence_ids == (cursor.evidence_id,)
+    assert result.packet.continuation_evidence_ids == (cursor.evidence_id,)
+    assert any("remain unexamined" in value for value in result.packet.unresolved_questions)
+    assert result.continuation is not None
+    assert result.continuation.cursor_evidence_by_capability == (
+        ("source.read", (cursor.evidence_id,)),
+    )
+
+    resumed = await InvestigationController(
+        StaticPlanner([
+            PlannerPlan(calls=(call("next-page"),), sufficient=False),
+            PlannerPlan(calls=(), sufficient=True),
+        ]),
+        [Capability()],
+    ).investigate(
+        InvestigationRequest(task="Search older study notes"),
+        SecurityContext(result.continuation.principal_id, result.continuation.tenant_id),
+        continuation=result.continuation,
+    )
+    assert resumed.status is InvestigationStatus.COMPLETED
+    assert resumed.continuation is None
+    with pytest.raises(PlanRejectedError, match="different trusted scope"):
+        await InvestigationController(
+            StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+        ).investigate(
+            InvestigationRequest(task="Search older study notes"),
+            SecurityContext(uuid4(), uuid4()),
+            continuation=result.continuation,
+        )
+
+
+@pytest.mark.asyncio
+async def test_exhausting_a_source_cursor_clears_continuation_and_completes():
+    cursor = Evidence(
+        evidence_id="source-cursor:older",
+        source_system="source",
+        source_id="older",
+        source_locator="cursor",
+        kind=EvidenceKind.METADATA,
+        content="Older source page remains unexamined.",
+        retrieved_at=datetime.now(UTC).isoformat(),
+        metadata={"cursor": "opaque"},
+    )
+
+    class PagingCapability(Capability):
+        async def execute(self, context, arguments):
+            self.calls.append((context, arguments))
+            if len(self.calls) == 1:
+                return ToolResult(
+                    evidence=(cursor,),
+                    continuation_evidence_ids=(cursor.evidence_id,),
+                )
+            return ToolResult(evidence=())
+
+    capability = PagingCapability()
+    planner = StaticPlanner([
+        PlannerPlan(calls=(call("first-page"),), sufficient=False),
+        PlannerPlan(calls=(call("last-page"),), sufficient=False),
+        PlannerPlan(calls=(), sufficient=True),
+    ])
+    result = await InvestigationController(planner, [capability], max_rounds=3).investigate(
+        InvestigationRequest(task="Search older study notes"), SecurityContext(uuid4(), uuid4())
+    )
+    assert result.status is InvestigationStatus.COMPLETED
+    assert result.continuation_evidence_ids == ()
+    assert result.packet.continuation_evidence_ids == ()
+    assert cursor.evidence_id not in {item.evidence_id for item in planner.requests[-1][2]}
 
 
 @pytest.mark.asyncio
@@ -475,3 +626,126 @@ def test_request_and_evidence_contracts_reject_bad_values():
         )
     with pytest.raises(ValueError):
         PlanCall(capability="", arguments={}, purpose="x")
+
+
+def test_tool_result_and_continuation_contracts_reject_bad_cursor_references():
+    item = evidence("known")
+    with pytest.raises(ValueError, match="refer to returned evidence"):
+        ToolResult(evidence=(), continuation_evidence_ids=("missing",))
+    with pytest.raises(ValueError, match="must be unique"):
+        ToolResult(evidence=(item,), continuation_evidence_ids=("known", "known"))
+    with pytest.raises(ValueError, match="checkpoint evidence"):
+        InvestigationContinuation(
+            task="continue",
+            principal_id=uuid4(),
+            tenant_id=uuid4(),
+            evidence=(item,),
+            cursor_evidence_by_capability=(("source.read", ("missing",)),),
+        )
+
+
+@pytest.mark.asyncio
+async def test_controller_rejects_invalid_and_mismatched_continuations_and_reader_types():
+    context = SecurityContext(uuid4(), uuid4())
+    controller = InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+    )
+    with pytest.raises(TypeError, match="InvestigationContinuation"):
+        await controller.investigate(
+            InvestigationRequest(task="continue"), context, continuation=object()
+        )  # type: ignore[arg-type]
+    wrong_scope = InvestigationContinuation(
+        task="continue", principal_id=uuid4(), tenant_id=context.tenant_id, evidence=()
+    )
+    with pytest.raises(PlanRejectedError, match="different trusted scope"):
+        await controller.investigate(
+            InvestigationRequest(task="continue"), context, continuation=wrong_scope
+        )
+    wrong_request = InvestigationContinuation(
+        task="other", principal_id=context.principal_id, tenant_id=context.tenant_id, evidence=()
+    )
+    with pytest.raises(PlanRejectedError, match="does not match"):
+        await controller.investigate(
+            InvestigationRequest(task="continue"), context, continuation=wrong_request
+        )
+    clean_resume = InvestigationContinuation(
+        task="continue", principal_id=context.principal_id, tenant_id=context.tenant_id, evidence=()
+    )
+    completed = await controller.investigate(
+        InvestigationRequest(task="continue"), context, continuation=clean_resume
+    )
+    assert completed.status is InvestigationStatus.COMPLETED
+
+    class BadReader:
+        async def read_overview(self, context):
+            return object()
+
+    outcome = await InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), [], notebook_reader=BadReader()
+    ).investigate(InvestigationRequest(task="read"), context)
+    assert outcome.failures == ("notebook_unavailable",)
+    assert outcome.status is InvestigationStatus.PARTIAL
+
+
+@pytest.mark.asyncio
+async def test_controller_notebook_timeout_and_oversized_continuation_evidence_are_bounded():
+    context = SecurityContext(uuid4(), uuid4())
+
+    class SlowReader:
+        async def read_overview(self, context):
+            await asyncio.sleep(0.02)
+
+    timed_out = await InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]),
+        [],
+        notebook_reader=SlowReader(),
+        operation_timeout_seconds=0.01,
+    ).investigate(InvestigationRequest(task="timeout"), context)
+    assert timed_out.failures == ("notebook_timeout",)
+
+    carried = tuple(evidence(f"e{i}") for i in range(128))
+    cursor = evidence("cursor", "opaque cursor")
+    continuation = InvestigationContinuation(
+        task="bounded carry",
+        principal_id=context.principal_id,
+        tenant_id=context.tenant_id,
+        evidence=(*carried, cursor),
+        cursor_evidence_by_capability=(("source.read", ("cursor",)),),
+    )
+    result = await InvestigationController(
+        StaticPlanner([
+            PlannerPlan(
+                calls=(),
+                sufficient=True,
+                selected_evidence_ids=tuple(item.evidence_id for item in carried),
+            )
+        ]),
+        [],
+    ).investigate(InvestigationRequest(task="bounded carry"), context, continuation=continuation)
+    assert result.continuation is not None
+    assert len(result.continuation.evidence) <= 128
+    assert result.continuation.evidence[0].evidence_id == "cursor"
+
+
+@pytest.mark.asyncio
+async def test_stale_notebook_overview_makes_investigation_partial():
+    context = SecurityContext(uuid4(), uuid4())
+
+    class StaleReader:
+        async def read_overview(self, context):
+            return NotebookOverview(
+                notebook_id=uuid4(),
+                version=4,
+                status=NotebookReadStatus.STALE,
+                content="",
+                entry_ids=(),
+                updated_at=datetime(2026, 12, 5, tzinfo=UTC),
+            )
+
+    result = await InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), [], notebook_reader=StaleReader()
+    ).investigate(InvestigationRequest(task="read latest notes"), context)
+    assert result.status is InvestigationStatus.PARTIAL
+    assert result.packet.unresolved_questions == (
+        "Notebook overview is stale; it may not reflect all current entries.",
+    )

@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.integration.conversation_history import exercise_live_conversation_history
+from tests.integration.notebook import exercise_live_student_notebook
 from tests.integration.object_storage import exercise_live_object_metadata
 from tests.integration.relationship_discovery import exercise_live_relationship_discovery
 from tests.integration.security_boundary import exercise_live_security_boundary
@@ -145,7 +146,7 @@ asyncio.run(main())
                     text("SELECT version_num FROM public.alembic_version")
                 )
                 assert schema_exists is True
-                assert revision == "34a000000000"
+                assert revision == "35a000000000"
         finally:
             await engine.dispose()
 
@@ -223,6 +224,7 @@ asyncio.run(main())
     asyncio.run(exercise_live_object_metadata(url))
     asyncio.run(exercise_live_conversation_history(url))
     asyncio.run(exercise_live_relationship_discovery(url))
+    asyncio.run(exercise_live_student_notebook(url))
     _run_alembic(environment, "downgrade", "base")
 
     async def inspect_downgrade() -> None:

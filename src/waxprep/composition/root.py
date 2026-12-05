@@ -41,16 +41,20 @@ from waxprep.context.intelligence import (
     ReadCapability,
     TextGenerator,
 )
+from waxprep.context.notebook_sources import ConversationHistoryNotebookVerifier
 from waxprep.context.source_capabilities import (
     ConversationDiscoveryCapability,
     ConversationRecordResolutionCapability,
     CrossSourceLinksCapability,
+    NotebookEntriesCapability,
+    NotebookEntryReadCapability,
     RecentConversationCapability,
     RelevantAssertionsCapability,
 )
 from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
+from waxprep.notebook import NotebookCurator
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelAdapter, ModelRegistry
 from waxprep.registries.tool import ToolRegistry
@@ -171,6 +175,15 @@ class CompositionRoot:
         )
         graph.register(
             ProviderSpec(
+                NotebookCurator,
+                self._build_notebook_curator,
+                dependencies=(DatabaseRuntime,),
+                lifetime=Lifetime.APPLICATION,
+                name="student-notebook-curator",
+            )
+        )
+        graph.register(
+            ProviderSpec(
                 JobRegistry,
                 self._new_job_registry,
                 lifetime=Lifetime.APPLICATION,
@@ -214,6 +227,7 @@ class CompositionRoot:
                     AdapterSelection,
                     DatabaseRuntime,
                     InvestigationController,
+                    NotebookCurator,
                     ApplicationLifecycle,
                     BackgroundTaskSupervisor,
                     BackgroundRuntime,
@@ -403,6 +417,20 @@ class CompositionRoot:
         self._database_resource = database
         return _LifecycleDatabaseHandle(database)
 
+    def _build_notebook_curator(self, _database: DatabaseRuntime | None) -> NotebookCurator | None:
+        """Compose the write boundary separately from CI's read-only planner."""
+        from waxprep.database.postgres import PostgresDatabase
+
+        database = self._database_resource
+        if not isinstance(database, PostgresDatabase):
+            return None
+        from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+        from waxprep.database.notebook import PostgresNotebookRepository
+
+        history = PostgresConversationHistoryRepository(database)
+        repository = PostgresNotebookRepository(database)
+        return NotebookCurator(repository, ConversationHistoryNotebookVerifier(history))
+
     def _build_context_intelligence(
         self,
         _database: DatabaseRuntime | None,
@@ -418,11 +446,13 @@ class CompositionRoot:
         if not callable(getattr(generator, "generate_text", None)):
             return None
         from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+        from waxprep.database.notebook import PostgresNotebookRepository
         from waxprep.database.relationship_discovery import (
             PostgresRelationshipDiscoveryRepository,
         )
 
         history = PostgresConversationHistoryRepository(database)
+        notebook = PostgresNotebookRepository(database)
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)
         relationships = RelationshipDiscoveryService(
             cast(RelationshipExtractor, generator), relationship_repository
@@ -430,6 +460,8 @@ class CompositionRoot:
         capabilities = (
             ConversationDiscoveryCapability(history),
             ConversationRecordResolutionCapability(history),
+            NotebookEntriesCapability(notebook),
+            NotebookEntryReadCapability(notebook),
             RecentConversationCapability(history),
             RelevantAssertionsCapability(relationships),
             CrossSourceLinksCapability(relationships),
@@ -437,6 +469,7 @@ class CompositionRoot:
         return InvestigationController(
             ModelInvestigationPlanner(cast(TextGenerator, generator)),
             cast(Sequence[ReadCapability], capabilities),
+            notebook_reader=notebook,
         )
 
     def _select_background(self, registry: JobRegistry) -> BackgroundRuntime:

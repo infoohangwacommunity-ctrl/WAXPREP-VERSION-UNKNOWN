@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -93,17 +93,33 @@ class FakeRepository:
         self.lookups: list[tuple[SecurityContext, tuple[str, ...], int]] = []
         self.page = RelationshipAssertionPage(())
         self.comparison_pool = RelationshipAssertionPage(())
+        self.comparison_pages: list[RelationshipAssertionPage] = []
+        self.comparison_cursor_calls: list[tuple[datetime | None, UUID | None]] = []
         self.recent_assertions = RelationshipAssertionPage(())
         self.links: list[CrossSourceRelationshipCandidate] = []
         self.cross_link_lookups: list[tuple[SecurityContext, tuple, int]] = []
         self.link_page = CrossSourceRelationshipLinkPage(())
 
-    async def find_comparison_pool(self, context, exclude_source, *, limit=20):
+    async def find_comparison_pool(
+        self,
+        context,
+        exclude_source,
+        *,
+        limit=20,
+        before_discovered_at=None,
+        before_assertion_id=None,
+    ):
         assert exclude_source is not None and limit <= 20
+        self.comparison_cursor_calls.append((before_discovered_at, before_assertion_id))
+        if self.comparison_pages:
+            return self.comparison_pages.pop(0)
         return self.comparison_pool
 
-    async def find_recent_assertions(self, context, *, limit=20):
+    async def find_recent_assertions(
+        self, context, *, limit=20, before_discovered_at=None, before_assertion_id=None
+    ):
         assert 1 <= limit <= 20
+        del before_discovered_at, before_assertion_id
         return self.recent_assertions
 
     async def save_candidates(self, context, source, candidates):
@@ -252,6 +268,173 @@ def test_source_candidate_assertion_and_page_validate_scope_and_bounds():
         RelationshipDiscoveryResult(uuid4(), source, NOW, (assertion,))
     with pytest.raises(ValueError, match="reference this source"):
         RelationshipDiscoveryResult(assertion.discovery_id, make_source(), NOW, (assertion,))
+
+
+@pytest.mark.asyncio
+async def test_service_continues_cross_source_comparison_beyond_first_twenty():
+    context = SecurityContext(uuid4(), uuid4())
+    current_source = make_source(source_system="conversation_history")
+    first_page = tuple(
+        make_assertion(
+            make_candidate(subject=f"unrelated-{index}", object="neutral topic"),
+            make_source(source_system="knowledge_document"),
+            tenant_id=context.tenant_id,
+            owner_principal_id=context.principal_id,
+        )
+        for index in range(20)
+    )
+    older_relevant = make_assertion(
+        make_candidate(subject="student", predicate="is working on", object="the original topic"),
+        make_source(source_system="course_record"),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    repository = FakeRepository()
+    repository.comparison_pages = [
+        RelationshipAssertionPage(
+            first_page, first_page[-1].discovered_at, first_page[-1].assertion_id
+        ),
+        RelationshipAssertionPage((older_relevant,)),
+    ]
+
+    class PageAwareExtractor:
+        def __init__(self):
+            self.requests = []
+
+        async def generate_text(self, request):
+            self.requests.append(request)
+            if len(self.requests) == 1:
+                return ModelTextGenerationResponse(
+                    text=json.dumps({
+                        "assertions": [
+                            {
+                                "subject": "student",
+                                "predicate": "explained",
+                                "object": "a continuing personal situation",
+                                "evidence": "I am still working on the same thing.",
+                                "model_confidence": 0.7,
+                            }
+                        ]
+                    }),
+                    completion=ModelCompletion.COMPLETED,
+                )
+            page = json.loads(request.input_text)
+            if not any(
+                item["assertion_id"] == str(older_relevant.assertion_id) for item in page["older"]
+            ):
+                return ModelTextGenerationResponse(
+                    text='{"links": []}', completion=ModelCompletion.COMPLETED
+                )
+            new_id = page["new"][0]["assertion_id"]
+            return ModelTextGenerationResponse(
+                text=json.dumps({
+                    "links": [
+                        {
+                            "left_assertion_id": new_id,
+                            "right_assertion_id": str(older_relevant.assertion_id),
+                            "relationship": "continues the earlier topic",
+                            "model_confidence": 0.8,
+                        }
+                    ]
+                }),
+                completion=ModelCompletion.COMPLETED,
+            )
+
+    extractor = PageAwareExtractor()
+    result = await RelationshipDiscoveryService(extractor, repository).discover(
+        context, current_source, "I am still working on the same thing."
+    )
+    assert result.comparison_pages_examined == 2
+    assert result.comparison_exhausted is True
+    assert result.cross_source_links[0].right.assertion_id == older_relevant.assertion_id
+    assert len(repository.comparison_cursor_calls) == 2
+    assert repository.comparison_cursor_calls[1] == (
+        first_page[-1].discovered_at,
+        first_page[-1].assertion_id,
+    )
+    assert len([item for item in extractor.requests if '"older"' in item.input_text]) == 2
+
+
+@pytest.mark.asyncio
+async def test_hundred_session_history_can_reach_candidate_beyond_two_hundred_pages():
+    context = SecurityContext(uuid4(), uuid4())
+    current_source = make_source(source_system="conversation_history")
+    older_target = make_assertion(
+        make_candidate(subject="learner", predicate="stated", object="an early study goal"),
+        make_source(source_system="conversation_history", source_locator="record:1"),
+        tenant_id=context.tenant_id,
+        owner_principal_id=context.principal_id,
+    )
+    pages = []
+    for page_number in range(200):
+        batch = tuple(
+            make_assertion(
+                make_candidate(subject=f"later-{page_number}-{index}", object="intervening topic"),
+                make_source(source_system="conversation_history"),
+                tenant_id=context.tenant_id,
+                owner_principal_id=context.principal_id,
+            )
+            for index in range(20)
+        )
+        pages.append(
+            RelationshipAssertionPage(batch, batch[-1].discovered_at, batch[-1].assertion_id)
+        )
+    pages.append(RelationshipAssertionPage((older_target,)))
+    repository = FakeRepository()
+    repository.comparison_pages = pages
+
+    class LongHistoryExtractor:
+        def __init__(self):
+            self.cross_pages = 0
+
+        async def generate_text(self, request):
+            if "source_text" in request.input_text:
+                return ModelTextGenerationResponse(
+                    text=json.dumps({
+                        "assertions": [
+                            {
+                                "subject": "learner",
+                                "predicate": "continued",
+                                "object": "their goal",
+                                "evidence": "I am still pursuing that early study goal.",
+                                "model_confidence": 0.7,
+                            }
+                        ]
+                    }),
+                    completion=ModelCompletion.COMPLETED,
+                )
+            self.cross_pages += 1
+            payload = json.loads(request.input_text)
+            if not any(
+                item["assertion_id"] == str(older_target.assertion_id) for item in payload["older"]
+            ):
+                return ModelTextGenerationResponse(
+                    text='{"links": []}', completion=ModelCompletion.COMPLETED
+                )
+            return ModelTextGenerationResponse(
+                text=json.dumps({
+                    "links": [
+                        {
+                            "left_assertion_id": payload["new"][0]["assertion_id"],
+                            "right_assertion_id": str(older_target.assertion_id),
+                            "relationship": "connects the present statement to an early study goal",
+                            "model_confidence": 0.8,
+                        }
+                    ]
+                }),
+                completion=ModelCompletion.COMPLETED,
+            )
+
+    extractor = LongHistoryExtractor()
+    result = await RelationshipDiscoveryService(extractor, repository).discover(
+        context, current_source, "I am still pursuing that early study goal."
+    )
+    assert result.comparison_pages_examined == 201
+    assert result.comparison_exhausted is True
+    assert extractor.cross_pages == 201
+    assert any(
+        link.right.assertion_id == older_target.assertion_id for link in result.cross_source_links
+    )
 
 
 @pytest.mark.asyncio
@@ -900,8 +1083,27 @@ def test_postgres_repository_saves_cross_source_links_atomically(monkeypatch):
             )
         with pytest.raises(TypeError, match="comparison_pool"):
             await repository.save_discovery(context, current_source, (), (), [prior], ())
-        with pytest.raises(ValueError, match="20"):
+        with pytest.raises(ValueError, match="unique"):
             await repository.save_discovery(context, current_source, (), (), (prior,) * 21, ())
+        older_than_one_page = tuple(
+            make_assertion(
+                make_candidate(subject=f"old-{index}"),
+                make_source(source_system="knowledge_document"),
+                tenant_id=context.tenant_id,
+                owner_principal_id=context.principal_id,
+            )
+            for index in range(21)
+        )
+        monkeypatch.setattr(
+            "waxprep.database.relationship_discovery.generate_id", lambda: str(uuid4())
+        )
+        many_pool_repository = PostgresRelationshipDiscoveryRepository(
+            FakeDatabase(FakeSession([FakeResult([], NOW)]))
+        )
+        persisted = await many_pool_repository.save_discovery(
+            context, current_source, (), (), older_than_one_page, ()
+        )
+        assert persisted.assertions == ()
         wrong_scope = make_assertion(make_candidate(), prior_source)
         with pytest.raises(ValueError, match="scope"):
             await repository.save_discovery(context, current_source, (), (), (wrong_scope,), ())
@@ -921,10 +1123,6 @@ def test_postgres_repository_saves_cross_source_links_atomically(monkeypatch):
             )
         with pytest.raises(TypeError, match="cross_source_links"):
             await repository.save_discovery(context, current_source, (), (), (), [link_candidate])
-        with pytest.raises(ValueError, match="50"):
-            await repository.save_discovery(
-                context, current_source, (), (), (), (link_candidate,) * 51
-            )
         wrong_left = CrossSourceRelationshipCandidate(uuid4(), prior.assertion_id, "related", 0.5)
         with pytest.raises(ValueError, match="reference"):
             await repository.save_discovery(
@@ -1231,7 +1429,7 @@ async def test_cross_source_service_skips_empty_same_source_pool_and_checks_port
 
 
 @pytest.mark.asyncio
-async def test_cross_source_link_count_is_bounded_across_model_packets(monkeypatch):
+async def test_cross_source_link_limit_applies_per_model_packet_not_total_history(monkeypatch):
     context = SecurityContext(uuid4(), uuid4())
     source = make_source(source_system="conversation_history")
     prior = make_assertion(
@@ -1287,7 +1485,186 @@ async def test_cross_source_link_count_is_bounded_across_model_packets(monkeypat
                 completion=ModelCompletion.COMPLETED,
             )
 
-    with pytest.raises(RelationshipExtractionError, match="too many links"):
-        await RelationshipDiscoveryService(ManyLinksExtractor(), repository).discover(
-            context, source, source_text
+    extractor = ManyLinksExtractor()
+    result = await RelationshipDiscoveryService(extractor, repository).discover(
+        context, source, source_text
+    )
+    # The 50-link schema bound applies to each model packet, not to total pages
+    # or packets in the full source-discovery operation.
+    assert len(result.cross_source_links) == 52
+    assert extractor.calls == 3
+
+
+@pytest.mark.asyncio
+async def test_postgres_candidate_page_cursor_validation_fails_before_database_access():
+    context = SecurityContext(uuid4(), uuid4())
+    database = FakeDatabase(FakeSession([]))
+    repository = PostgresRelationshipDiscoveryRepository(database)
+    source = make_source()
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await repository.find_comparison_pool(
+            context, source, before_discovered_at=datetime(2026, 1, 1), before_assertion_id=uuid4()
         )
+    with pytest.raises(TypeError, match="before_assertion_id"):
+        await repository.find_comparison_pool(
+            context,
+            source,
+            before_discovered_at=NOW,
+            before_assertion_id="wrong",  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="both be set"):
+        await repository.find_comparison_pool(context, source, before_discovered_at=NOW)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await repository.find_recent_assertions(
+            context, before_discovered_at=datetime(2026, 1, 1), before_assertion_id=uuid4()
+        )
+    with pytest.raises(TypeError, match="before_assertion_id"):
+        await repository.find_recent_assertions(
+            context,
+            before_discovered_at=NOW,
+            before_assertion_id="wrong",  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="both be set"):
+        await repository.find_recent_assertions(context, before_assertion_id=uuid4())
+    assert database.contexts == []
+
+
+def test_assertion_page_rejects_invalid_cursor_shapes_and_values():
+    valid = make_assertion()
+    with pytest.raises(TypeError, match="assertions must be a tuple"):
+        RelationshipAssertionPage([valid])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="cursor fields"):
+        RelationshipAssertionPage((valid,), NOW, None)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        RelationshipAssertionPage((valid,), datetime(2026, 1, 1), valid.assertion_id)
+    with pytest.raises(TypeError, match="must be a UUID"):
+        RelationshipAssertionPage((valid,), NOW, "wrong")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="non-empty page"):
+        RelationshipAssertionPage((), NOW, uuid4())
+    with pytest.raises(ValueError, match="page's last assertion"):
+        RelationshipAssertionPage((valid,), NOW, uuid4())
+    assert (
+        RelationshipAssertionPage((valid,), NOW, valid.assertion_id).next_before_assertion_id
+        == valid.assertion_id
+    )
+
+
+@pytest.mark.asyncio
+async def test_relevance_service_rejects_invalid_cursor_and_page_controls():
+    service = RelationshipDiscoveryService(
+        FakeExtractor(
+            ModelTextGenerationResponse(
+                text='{"assertion_ids":[]}', completion=ModelCompletion.COMPLETED
+            )
+        ),
+        FakeRepository(),
+    )
+    context = SecurityContext(uuid4(), uuid4())
+    with pytest.raises(TypeError, match="context"):
+        await service.find_relevant(object(), "objective")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="objective"):
+        await service.find_relevant(context, " ")
+    for limit in (True, 1.5):
+        with pytest.raises(TypeError, match="integer"):
+            await service.find_relevant(context, "objective", limit=limit)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="between"):
+        await service.find_relevant(context, "objective", limit=0)
+    with pytest.raises(ValueError, match="both be set"):
+        await service.find_relevant(context, "objective", before_discovered_at=NOW)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await service.find_relevant(
+            context,
+            "objective",
+            before_discovered_at=datetime(2026, 1, 1),
+            before_assertion_id=uuid4(),
+        )
+    with pytest.raises(TypeError, match="before_assertion_id"):
+        await service.find_relevant(
+            context,
+            "objective",
+            before_discovered_at=NOW,
+            before_assertion_id="wrong",  # type: ignore[arg-type]
+        )
+    selected = make_assertion(tenant_id=context.tenant_id, owner_principal_id=context.principal_id)
+    repository = FakeRepository()
+    repository.recent_assertions = RelationshipAssertionPage(
+        (selected,), NOW, selected.assertion_id
+    )
+    cursor_service = RelationshipDiscoveryService(
+        FakeExtractor(
+            ModelTextGenerationResponse(
+                text=json.dumps({"assertion_ids": [str(selected.assertion_id)]}),
+                completion=ModelCompletion.COMPLETED,
+            )
+        ),
+        repository,
+    )
+    page = await cursor_service.find_relevant(
+        context, "objective", before_discovered_at=NOW, before_assertion_id=selected.assertion_id
+    )
+    assert page.assertions == (selected,)
+    assert page.next_before_assertion_id == selected.assertion_id
+
+
+def _extraction_response(source_text: str) -> ModelTextGenerationResponse:
+    return ModelTextGenerationResponse(
+        text=payload({
+            "subject": "student",
+            "predicate": "stated",
+            "object": "a study goal",
+            "evidence": source_text,
+            "model_confidence": 0.8,
+        }),
+        completion=ModelCompletion.COMPLETED,
+    )
+
+
+@pytest.mark.asyncio
+async def test_cross_source_discovery_rejects_oversized_and_nonadvancing_pages():
+    context = SecurityContext(uuid4(), uuid4())
+    source = make_source()
+    source_text = "I want to understand this study goal."
+    oversized = FakeRepository()
+    oversized.comparison_pool = RelationshipAssertionPage(
+        tuple(
+            make_assertion(tenant_id=context.tenant_id, owner_principal_id=context.principal_id)
+            for _ in range(21)
+        )
+    )
+    service = RelationshipDiscoveryService(
+        FakeExtractor(_extraction_response(source_text)), oversized
+    )
+    with pytest.raises(RelationshipExtractionError, match="exceeded its limit"):
+        await service.discover(context, source, source_text)
+
+    prior = make_assertion(tenant_id=context.tenant_id, owner_principal_id=context.principal_id)
+    same_page = RelationshipAssertionPage((prior,), NOW, prior.assertion_id)
+    repeated = FakeRepository()
+    repeated.comparison_pages = [same_page, same_page]
+    repeated_service = RelationshipDiscoveryService(
+        FakeExtractor((
+            _extraction_response(source_text),
+            ModelTextGenerationResponse(text='{"links":[]}', completion=ModelCompletion.COMPLETED),
+            ModelTextGenerationResponse(text='{"links":[]}', completion=ModelCompletion.COMPLETED),
+        )),
+        repeated,
+    )
+    with pytest.raises(RelationshipExtractionError, match="repeated without progress"):
+        await repeated_service.discover(context, source, source_text)
+
+
+@pytest.mark.asyncio
+async def test_cross_source_discovery_rejects_malformed_empty_cursor_page():
+    context = SecurityContext(uuid4(), uuid4())
+    source_text = "I want to understand this study goal."
+    malformed_page = object.__new__(RelationshipAssertionPage)
+    object.__setattr__(malformed_page, "assertions", ())
+    object.__setattr__(malformed_page, "next_before_discovered_at", NOW)
+    object.__setattr__(malformed_page, "next_before_assertion_id", uuid4())
+    repository = FakeRepository()
+    repository.comparison_pages = [malformed_page]  # type: ignore[list-item]
+    service = RelationshipDiscoveryService(
+        FakeExtractor(_extraction_response(source_text)), repository
+    )
+    with pytest.raises(RelationshipExtractionError, match="advanced without page results"):
+        await service.discover(context, make_source(), source_text)

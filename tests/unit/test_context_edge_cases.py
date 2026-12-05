@@ -335,7 +335,8 @@ async def test_relevance_capability_executes_empty_result_and_rejects_wrong_argu
     ).evidence == ()
     with pytest.raises(TypeError, match="arguments"):
         await capability.execute(SecurityContext(uuid4(), uuid4()), object())
-    capability.validate_context(object(), InvestigationRequest(task="x"), ())
+    with pytest.raises(PlanRejectedError, match="arguments are invalid"):
+        capability.validate_context(object(), InvestigationRequest(task="x"), ())
 
 
 @pytest.mark.asyncio

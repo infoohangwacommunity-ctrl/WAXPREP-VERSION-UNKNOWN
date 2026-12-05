@@ -53,7 +53,8 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) | Stage 28 lifecycle terminology, decision authority and future integration boundaries; no lifecycle policy or mechanism | Authoritative |
 | [`docs/CONVERSATION_HISTORY.md`](CONVERSATION_HISTORY.md) | Stage 33 private original-text history, per-conversation ordering, durable append and bounded exact retrieval; no authentication or delivery integration | Authoritative |
 | [`docs/RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md) | Stage 33B model-derived candidates, meaning-based cross-source links and bounded relevance selection, evidence and tenant scope | Authoritative |
-| [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md) | Stage 34 investigation controller, source tools, Stage 33B integration, evidence provenance and availability limits | Authoritative |
+| [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md) | Stage 34 investigation controller, source tools, cursor-bound continuation, evidence provenance and availability limits | Authoritative |
+| [`docs/STAGE_35_STUDENT_NOTEBOOK.md`](STAGE_35_STUDENT_NOTEBOOK.md) | Stage 35 Notebook domain, provenance, owner-scoped revisions, CI-first reading, lifecycle and current implementation gaps | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |
@@ -77,20 +78,22 @@ architecture. Those foundations by themselves did not implement product history.
 **Phase 4 (Intelligence Infrastructure)** began with Stage 29's typed,
 provider-neutral model-interaction boundary. Stage 31 adds an opt-in gateway
 adapter; the default remains deterministic fake, and there is no configured live
-inference service. Stage 33 provides private conversation history and bounded
-reads; Stage 33B provides source-linked candidate assertions, cross-source links,
-and bounded model-mediated relevance selection. Stage 34 now composes an internal
-bounded investigator over read-only Stage 33/33B capabilities. There is still no
-authenticated source producer, production student-data population, student-facing
-endpoint, Teacher, or live student-data inference flow. See the [Stage 29
-implementation report](STAGE_29_IMPLEMENTATION_REPORT.md), [Stage 31
-implementation report](STAGE_31_IMPLEMENTATION_REPORT.md), [Stage 33
-implementation report](STAGE_33_IMPLEMENTATION_REPORT.md), and [Stage 34
-Context Intelligence specification](STAGE_34_CONTEXT_INTELLIGENCE.md) for scope
-and limits. **Phases 1–10** are the separate behavioral-assurance and CI
-programme, not construction stages. Phase plans and designs are indexed below as
-historical records, while `tests/README.md` and CI policy documents describe what
-currently runs.
+inference service. Stage 33 provides private conversation history; Stage 33B
+provides sourced assertions, cursor-paged cross-source comparison and cursor-paged
+model relevance. Stage 34 composes a Notebook-first bounded investigator with
+scope-bound continuation and read-only sources. Stage 35 adds an owner-scoped,
+open-vocabulary Notebook with source-backed revisions, optimistic writes and
+Notebook-specific archive/delete. It does not add authenticated ingress, trusted
+production source population, a durable backfill worker, a Teacher, or a production
+student-data flow; Stage 35 is an initial internal foundation, not a complete
+production memory product. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md),
+[Stage 31 implementation report](STAGE_31_IMPLEMENTATION_REPORT.md), [Stage 33
+implementation report](STAGE_33_IMPLEMENTATION_REPORT.md), [Stage 34
+specification](STAGE_34_CONTEXT_INTELLIGENCE.md), and [Stage 35 specification](STAGE_35_STUDENT_NOTEBOOK.md)
+for scope and limits. **Phases 1–10** are the separate behavioral-assurance and
+CI programme, not construction stages. Phase plans and designs are indexed below
+as historical records, while `tests/README.md` and CI policy documents describe
+what currently runs.
 
 ## 5. Stage specifications and implementation reports
 

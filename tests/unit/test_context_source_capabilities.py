@@ -7,7 +7,12 @@ from uuid import uuid4
 
 import pytest
 
-from waxprep.context.intelligence import EvidenceKind
+from waxprep.context.intelligence import (
+    Evidence,
+    EvidenceKind,
+    InvestigationRequest,
+    PlanRejectedError,
+)
 from waxprep.context.source_capabilities import (
     ConversationDiscoveryArguments,
     ConversationDiscoveryCapability,
@@ -67,12 +72,16 @@ class History:
 class Relationships:
     def __init__(self):
         self.relevant_calls = []
+        self.cursor_calls = []
         self.link_calls = []
         self.assertions = RelationshipAssertionPage(())
         self.links = CrossSourceRelationshipLinkPage(())
 
-    async def find_relevant(self, context, objective, *, limit):
+    async def find_relevant(
+        self, context, objective, *, limit, before_discovered_at=None, before_assertion_id=None
+    ):
         self.relevant_calls.append((context, objective, limit))
+        self.cursor_calls.append((before_discovered_at, before_assertion_id))
         return self.assertions
 
     async def find_cross_source_links(self, context, assertion_ids, *, limit):
@@ -268,3 +277,156 @@ def test_capability_arguments_reject_extra_fields_and_empty_scopes():
         RelevantAssertionsArguments.model_validate_json('{"objective":""}')
     with pytest.raises(ValueError):
         CrossSourceLinksArguments.model_validate_json('{"assertion_ids":[]}')
+
+
+def _cursor_evidence(metadata: dict[str, str]) -> Evidence:
+    return Evidence(
+        evidence_id="cursor",
+        source_system="conversation_history",
+        source_id="cursor-source",
+        kind=EvidenceKind.METADATA,
+        content="cursor",
+        retrieved_at=NOW.isoformat(),
+        metadata=metadata,
+    )
+
+
+def test_conversation_metadata_cursor_validation_rejects_unreturned_and_incomplete_cursors():
+    context = SecurityContext(uuid4(), uuid4())
+    request = InvestigationRequest(task="list conversations")
+    capability = ConversationDiscoveryCapability(History())
+    with pytest.raises(PlanRejectedError, match="cursor is incomplete"):
+        capability.validate_context(
+            ConversationDiscoveryArguments(before_conversation_id=uuid4()), request, ()
+        )
+    with pytest.raises(PlanRejectedError, match="cursor is required"):
+        capability.validate_context(
+            ConversationDiscoveryArguments(),
+            request,
+            (_cursor_evidence({"next_before_created_at": NOW.isoformat()}),),
+        )
+    cursor_id = uuid4()
+    args = ConversationDiscoveryArguments(before_created_at=NOW, before_conversation_id=cursor_id)
+    with pytest.raises(PlanRejectedError, match="not returned"):
+        capability.validate_context(args, request, ())
+    returned = _cursor_evidence({
+        "next_before_created_at": NOW.isoformat(),
+        "next_before_conversation_id": str(cursor_id),
+    })
+    capability.validate_context(args, request, (returned,))
+    capability.validate_context(ConversationDiscoveryArguments(), request, ())
+    del context
+
+
+def test_recent_history_requires_known_conversation_and_returned_cursor():
+    request = InvestigationRequest(task="read records", conversation_id=None)
+    capability = RecentConversationCapability(History())
+    conversation_id = uuid4()
+    with pytest.raises(PlanRejectedError, match="not supplied or discovered"):
+        capability.validate_context(
+            RecentConversationArguments(conversation_id=conversation_id), request, ()
+        )
+    supplied = InvestigationRequest(task="read records", conversation_id=str(conversation_id))
+    cursor = _cursor_evidence({
+        "conversation_id": str(conversation_id),
+        "next_before_order": "4",
+    })
+    with pytest.raises(PlanRejectedError, match="cursor is required"):
+        capability.validate_context(
+            RecentConversationArguments(conversation_id=conversation_id), supplied, (cursor,)
+        )
+    with pytest.raises(PlanRejectedError, match="not returned"):
+        capability.validate_context(
+            RecentConversationArguments(conversation_id=conversation_id, before_order=3),
+            supplied,
+            (cursor,),
+        )
+    capability.validate_context(
+        RecentConversationArguments(conversation_id=conversation_id, before_order=4),
+        supplied,
+        (cursor,),
+    )
+
+
+def test_relevance_and_cross_source_tools_validate_all_references():
+    request = InvestigationRequest(task="review candidates")
+    relevance = RelevantAssertionsCapability(Relationships())
+    assertion_id, wrong_id = uuid4(), uuid4()
+    with pytest.raises(PlanRejectedError, match="cursor is incomplete"):
+        relevance.validate_context(
+            RelevantAssertionsArguments(objective="Review", before_assertion_id=assertion_id),
+            request,
+            (),
+        )
+    with pytest.raises(PlanRejectedError, match="cursor is incomplete"):
+        relevance.validate_context(
+            RelevantAssertionsArguments(objective="Review", before_discovered_at=NOW),
+            request,
+            (),
+        )
+    cursor = _cursor_evidence({
+        "next_before_discovered_at": NOW.isoformat(),
+        "next_before_assertion_id": str(assertion_id),
+    })
+    with pytest.raises(PlanRejectedError, match="cursor is required"):
+        relevance.validate_context(
+            RelevantAssertionsArguments(objective="Review"), request, (cursor,)
+        )
+    with pytest.raises(PlanRejectedError, match="not returned"):
+        relevance.validate_context(
+            RelevantAssertionsArguments(
+                objective="Review", before_discovered_at=NOW, before_assertion_id=wrong_id
+            ),
+            request,
+            (cursor,),
+        )
+    relevance.validate_context(
+        RelevantAssertionsArguments(
+            objective="Review", before_discovered_at=NOW, before_assertion_id=assertion_id
+        ),
+        request,
+        (cursor,),
+    )
+    links = CrossSourceLinksCapability(Relationships())
+    link_args = CrossSourceLinksArguments(assertion_ids=(assertion_id,))
+    with pytest.raises(PlanRejectedError, match="earlier evidence"):
+        links.validate_context(link_args, request, ())
+    observed = Evidence(
+        evidence_id="assertion",
+        source_system="relationship_discovery",
+        source_id="source",
+        kind=EvidenceKind.DERIVED_CANDIDATE,
+        content="candidate",
+        retrieved_at=NOW.isoformat(),
+        metadata={"assertion_id": str(assertion_id)},
+    )
+    links.validate_context(link_args, request, (observed,))
+    with pytest.raises(PlanRejectedError, match="arguments are invalid"):
+        links.validate_context(object(), request, ())  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_relevance_execution_passes_cursor_and_returns_candidate_continuation():
+    context = SecurityContext(uuid4(), uuid4())
+    item = assertion(
+        RelationshipSource("conversation_history", uuid4(), "record:5"),
+        context,
+        "student",
+        "A source-backed difficulty candidate.",
+    )
+    relations = Relationships()
+    relations.assertions = RelationshipAssertionPage((item,), NOW, item.assertion_id)
+    result = await RelevantAssertionsCapability(relations).execute(
+        context,
+        RelevantAssertionsArguments(
+            objective="Review candidate",
+            before_discovered_at=NOW,
+            before_assertion_id=item.assertion_id,
+        ),
+    )
+    assert relations.cursor_calls == [(NOW, item.assertion_id)]
+    assert len(result.evidence) == 2
+    assert result.continuation_evidence_ids == (
+        f"relationship-relevance-cursor:{item.assertion_id}",
+    )
+    assert "incomplete" in result.notes[0]

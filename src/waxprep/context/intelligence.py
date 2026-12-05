@@ -10,16 +10,19 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Protocol
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from waxprep.contracts.models.model_interaction import ModelCompletion
 from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,
     ModelTextGenerationResponse,
 )
+from waxprep.notebook import NotebookOverview, NotebookReadStatus
 from waxprep.security import SecurityContext
 
 MAX_PLAN_CALLS = 8
@@ -50,6 +53,8 @@ class EvidenceKind(StrEnum):
     METADATA = "metadata"
     DERIVED_CANDIDATE = "derived_candidate"
     RELATIONSHIP_CANDIDATE = "relationship_candidate"
+    NOTEBOOK_OVERVIEW = "notebook_overview"
+    NOTEBOOK_ENTRY = "notebook_entry"
 
 
 class InvestigationStatus(StrEnum):
@@ -104,10 +109,20 @@ class Evidence(_StrictModel):
 
 
 class ToolResult(_StrictModel):
-    """Bounded typed evidence returned by one capability invocation."""
+    """Bounded typed evidence and explicit source-page continuation signal."""
 
     evidence: tuple[Evidence, ...] = Field(max_length=500)
     notes: tuple[str, ...] = Field(default=(), max_length=32)
+    continuation_evidence_ids: tuple[str, ...] = Field(default=(), max_length=16)
+
+    @model_validator(mode="after")
+    def continuation_refs_are_returned(self) -> ToolResult:
+        known = {item.evidence_id for item in self.evidence}
+        if any(item not in known for item in self.continuation_evidence_ids):
+            raise ValueError("continuation evidence IDs must refer to returned evidence")
+        if len(set(self.continuation_evidence_ids)) != len(self.continuation_evidence_ids):
+            raise ValueError("continuation evidence IDs must be unique")
+        return self
 
 
 class CapabilityDescriptor(_StrictModel):
@@ -125,6 +140,7 @@ class ContextPacket(_StrictModel):
 
     objective: str = Field(min_length=1, max_length=12_000)
     evidence: tuple[Evidence, ...] = Field(max_length=128)
+    continuation_evidence_ids: tuple[str, ...] = Field(default=(), max_length=16)
     unresolved_questions: tuple[str, ...] = Field(default=(), max_length=32)
     searched_capabilities: tuple[str, ...] = Field(default=(), max_length=64)
     unavailable_capabilities: tuple[str, ...] = Field(default=(), max_length=64)
@@ -132,11 +148,40 @@ class ContextPacket(_StrictModel):
     rendered: str = Field(max_length=MAX_CONTEXT_CHARACTERS)
 
 
+class InvestigationContinuation(_StrictModel):
+    """Scope-bound, serializable slice checkpoint for continuing bounded work.
+
+    This is an application hand-off, not an authorization token. Every resumed
+    source operation rechecks the supplied trusted SecurityContext and cursor.
+    """
+
+    task: str = Field(min_length=1, max_length=12_000)
+    conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
+    principal_id: UUID
+    tenant_id: UUID
+    evidence: tuple[Evidence, ...] = Field(max_length=4_000)
+    searched_capabilities: tuple[str, ...] = Field(default=(), max_length=64)
+    unresolved_questions: tuple[str, ...] = Field(default=(), max_length=32)
+    cursor_evidence_by_capability: tuple[tuple[str, tuple[str, ...]], ...] = Field(
+        default=(), max_length=16
+    )
+
+    @model_validator(mode="after")
+    def cursor_references_are_checkpoint_evidence(self) -> InvestigationContinuation:
+        known = {item.evidence_id for item in self.evidence}
+        for _, cursor_ids in self.cursor_evidence_by_capability:
+            if not cursor_ids or any(item not in known for item in cursor_ids):
+                raise ValueError("continuation cursors must reference checkpoint evidence")
+        return self
+
+
 class InvestigationOutcome(_StrictModel):
-    """Result, status, and safe execution trace for one bounded investigation."""
+    """Bounded slice outcome; a continuation may resume unfinished investigation."""
 
     status: InvestigationStatus
     packet: ContextPacket
+    continuation: InvestigationContinuation | None = None
+    continuation_evidence_ids: tuple[str, ...] = Field(default=(), max_length=16)
     operations_executed: int = Field(ge=0, le=MAX_PLAN_CALLS)
     rounds: int = Field(ge=0, le=MAX_PLAN_ROUNDS)
     failures: tuple[str, ...] = Field(default=(), max_length=MAX_PLAN_CALLS)
@@ -179,6 +224,12 @@ class TextGenerator(Protocol):
     async def generate_text(
         self, request: ModelTextGenerationRequest
     ) -> ModelTextGenerationResponse: ...
+
+
+class NotebookOverviewReader(Protocol):
+    """First-read source; invoked before any normal investigation planning."""
+
+    async def read_overview(self, context: SecurityContext) -> NotebookOverview: ...
 
 
 class ModelInvestigationPlanner:
@@ -311,6 +362,7 @@ class InvestigationController:
         max_context_characters: int = MAX_CONTEXT_CHARACTERS,
         operation_timeout_seconds: float = MAX_OPERATION_TIMEOUT_SECONDS,
         planner_timeout_seconds: float = MAX_PLANNER_TIMEOUT_SECONDS,
+        notebook_reader: NotebookOverviewReader | None = None,
     ) -> None:
         if not callable(getattr(planner, "plan", None)):
             raise TypeError("planner must provide plan")
@@ -334,6 +386,7 @@ class InvestigationController:
         self._max_context_characters = max_context_characters
         self._operation_timeout_seconds = operation_timeout_seconds
         self._planner_timeout_seconds = planner_timeout_seconds
+        self._notebook_reader = notebook_reader
 
     @property
     def capabilities(self) -> tuple[CapabilityDescriptor, ...]:
@@ -344,22 +397,100 @@ class InvestigationController:
         self,
         request: InvestigationRequest,
         context: SecurityContext,
+        *,
+        continuation: InvestigationContinuation | None = None,
     ) -> InvestigationOutcome:
         """Run one investigation without allowing the planner to select its scope."""
         if not isinstance(request, InvestigationRequest):
             raise TypeError("request must be an InvestigationRequest")
         if not isinstance(context, SecurityContext):
             raise TypeError("context must be a SecurityContext")
-        evidence: list[Evidence] = []
-        searched: list[str] = []
+        resuming = continuation is not None
+        if continuation is not None:
+            if not isinstance(continuation, InvestigationContinuation):
+                raise TypeError("continuation must be an InvestigationContinuation")
+            if (continuation.principal_id, continuation.tenant_id) != (
+                context.principal_id,
+                context.tenant_id,
+            ):
+                raise PlanRejectedError("continuation belongs to a different trusted scope")
+            if (continuation.task, continuation.conversation_id) != (
+                request.task,
+                request.conversation_id,
+            ):
+                raise PlanRejectedError("continuation request does not match this investigation")
+        evidence: list[Evidence] = list(continuation.evidence) if continuation is not None else []
+        searched: list[str] = (
+            list(continuation.searched_capabilities) if continuation is not None else []
+        )
         unavailable: list[str] = []
         failures: list[str] = []
+        unresolved: tuple[str, ...] = (
+            continuation.unresolved_questions if continuation is not None else ()
+        )
+        continuation_by_capability: dict[str, tuple[str, ...]] = (
+            dict(continuation.cursor_evidence_by_capability) if continuation is not None else {}
+        )
+        status = (
+            InvestigationStatus.PARTIAL
+            if continuation is not None
+            else InvestigationStatus.NO_RETRIEVAL
+        )
+        if self._notebook_reader is not None:
+            evidence = [
+                item for item in evidence if item.kind is not EvidenceKind.NOTEBOOK_OVERVIEW
+            ]
+            try:
+                async with asyncio.timeout(self._operation_timeout_seconds):
+                    overview = await self._notebook_reader.read_overview(context)
+                if not isinstance(overview, NotebookOverview):
+                    raise TypeError("Notebook reader returned an invalid overview")
+                overview_id = (
+                    str(overview.notebook_id)
+                    if overview.notebook_id is not None
+                    else "uninitialized"
+                )
+                evidence.append(
+                    Evidence(
+                        evidence_id=f"student-notebook-overview:{overview_id}:v{overview.version}",
+                        source_system="student_notebook",
+                        source_id=overview_id,
+                        source_locator=f"overview:revision:{overview.version}",
+                        kind=EvidenceKind.NOTEBOOK_OVERVIEW,
+                        content=(
+                            overview.content
+                            if overview.content
+                            else f"Notebook state: {overview.status.value}; no overview text is recorded."
+                        ),
+                        recorded_at=overview.updated_at.isoformat(),
+                        retrieved_at=datetime.now(UTC).isoformat(),
+                        metadata={
+                            "notebook_status": overview.status.value,
+                            "notebook_version": str(overview.version),
+                            "entry_ids": ",".join(map(str, overview.entry_ids)),
+                        },
+                    )
+                )
+                if overview.status in {NotebookReadStatus.STALE, NotebookReadStatus.INCOMPLETE}:
+                    unresolved = (
+                        f"Notebook overview is {overview.status.value}; it may not reflect all current entries.",
+                    )
+                    status = InvestigationStatus.PARTIAL
+            except TimeoutError:
+                failures.append("notebook_timeout")
+                unresolved = (
+                    "Notebook could not be read before the timeout; it is not known to be empty.",
+                )
+                status = InvestigationStatus.PARTIAL
+            except Exception:
+                failures.append("notebook_unavailable")
+                unresolved = ("Notebook is unavailable; it is not known to be empty.",)
+                status = InvestigationStatus.PARTIAL
+
         call_fingerprints: set[str] = set()
         operations = 0
         rounds = 0
         selected: tuple[str, ...] = ()
-        unresolved: tuple[str, ...] = ()
-        status = InvestigationStatus.NO_RETRIEVAL
         total_result_bytes = 0
         had_retrieval = False
 
@@ -390,6 +521,8 @@ class InvestigationController:
                     )
                 elif not plan.sufficient:
                     status = InvestigationStatus.PARTIAL
+                elif resuming and not failures and not continuation_by_capability:
+                    status = InvestigationStatus.COMPLETED
                 break
             had_retrieval = True
             round_executed = False
@@ -443,11 +576,19 @@ class InvestigationController:
                     status = InvestigationStatus.LIMIT_REACHED
                     break
                 total_result_bytes += result_bytes
+                previous_cursor_ids = set(continuation_by_capability.get(call.capability, ()))
+                if previous_cursor_ids:
+                    evidence = [
+                        item for item in evidence if item.evidence_id not in previous_cursor_ids
+                    ]
+                continuation_by_capability.pop(call.capability, None)
                 existing = {item.evidence_id for item in evidence}
                 for item in result.evidence:
                     if item.evidence_id not in existing:
                         evidence.append(item)
                         existing.add(item.evidence_id)
+                if result.continuation_evidence_ids:
+                    continuation_by_capability[call.capability] = result.continuation_evidence_ids
                 if result.notes:
                     unresolved = tuple(dict.fromkeys((*unresolved, *result.notes)))
             if status is InvestigationStatus.LIMIT_REACHED:
@@ -459,6 +600,18 @@ class InvestigationController:
                 status = InvestigationStatus.LIMIT_REACHED
                 failures.append("round_limit")
 
+        continuation_ids = tuple(
+            item for values in continuation_by_capability.values() for item in values
+        )
+        if continuation_ids:
+            unresolved = tuple(
+                dict.fromkeys((
+                    *unresolved,
+                    "Some owner-scoped source pages remain unexamined; this investigation slice is partial.",
+                ))
+            )
+            if status in {InvestigationStatus.NO_RETRIEVAL, InvestigationStatus.COMPLETED}:
+                status = InvestigationStatus.PARTIAL
         selected_evidence = tuple(item for item in evidence if item.evidence_id in set(selected))
         rendered, included_evidence, omitted_evidence_ids = self._render(
             request.task, selected_evidence, unresolved
@@ -466,15 +619,44 @@ class InvestigationController:
         packet = ContextPacket(
             objective=request.task,
             evidence=included_evidence,
+            continuation_evidence_ids=continuation_ids,
             unresolved_questions=unresolved,
             searched_capabilities=tuple(searched),
             unavailable_capabilities=tuple(unavailable),
             omitted_evidence_ids=omitted_evidence_ids,
             rendered=rendered,
         )
+        continuation_value = None
+        if status in {InvestigationStatus.PARTIAL, InvestigationStatus.LIMIT_REACHED}:
+            cursor_ids = set(continuation_ids)
+            cursor_evidence = tuple(item for item in evidence if item.evidence_id in cursor_ids)
+            carried_by_id = {item.evidence_id: item for item in included_evidence}
+            carried_by_id.update({item.evidence_id: item for item in cursor_evidence})
+            carried_evidence = tuple(carried_by_id.values())
+            if len(carried_evidence) > 128:
+                carried_evidence = (
+                    tuple(cursor_evidence)
+                    + tuple(
+                        item for item in included_evidence if item.evidence_id not in cursor_ids
+                    )[: 128 - len(cursor_evidence)]
+                )
+            continuation_value = InvestigationContinuation(
+                task=request.task,
+                conversation_id=request.conversation_id,
+                principal_id=context.principal_id,
+                tenant_id=context.tenant_id,
+                evidence=carried_evidence,
+                searched_capabilities=tuple(searched),
+                unresolved_questions=unresolved,
+                cursor_evidence_by_capability=tuple(
+                    (name, ids) for name, ids in continuation_by_capability.items()
+                ),
+            )
         return InvestigationOutcome(
             status=status,
             packet=packet,
+            continuation=continuation_value,
+            continuation_evidence_ids=continuation_ids,
             operations_executed=operations,
             rounds=rounds,
             failures=tuple(failures),
@@ -560,6 +742,7 @@ __all__ = [
     "Evidence",
     "EvidenceKind",
     "InvestigationController",
+    "InvestigationContinuation",
     "InvestigationOutcome",
     "InvestigationPlanner",
     "InvestigationRequest",
