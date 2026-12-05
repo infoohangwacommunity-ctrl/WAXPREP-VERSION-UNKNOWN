@@ -668,6 +668,13 @@ async def test_controller_rejects_invalid_and_mismatched_continuations_and_reade
         await controller.investigate(
             InvestigationRequest(task="continue"), context, continuation=wrong_request
         )
+    clean_resume = InvestigationContinuation(
+        task="continue", principal_id=context.principal_id, tenant_id=context.tenant_id, evidence=()
+    )
+    completed = await controller.investigate(
+        InvestigationRequest(task="continue"), context, continuation=clean_resume
+    )
+    assert completed.status is InvestigationStatus.COMPLETED
 
     class BadReader:
         async def read_overview(self, context):
@@ -718,3 +725,27 @@ async def test_controller_notebook_timeout_and_oversized_continuation_evidence_a
     assert result.continuation is not None
     assert len(result.continuation.evidence) <= 128
     assert result.continuation.evidence[0].evidence_id == "cursor"
+
+
+@pytest.mark.asyncio
+async def test_stale_notebook_overview_makes_investigation_partial():
+    context = SecurityContext(uuid4(), uuid4())
+
+    class StaleReader:
+        async def read_overview(self, context):
+            return NotebookOverview(
+                notebook_id=uuid4(),
+                version=4,
+                status=NotebookReadStatus.STALE,
+                content="",
+                entry_ids=(),
+                updated_at=datetime(2026, 12, 5, tzinfo=UTC),
+            )
+
+    result = await InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), [], notebook_reader=StaleReader()
+    ).investigate(InvestigationRequest(task="read latest notes"), context)
+    assert result.status is InvestigationStatus.PARTIAL
+    assert result.packet.unresolved_questions == (
+        "Notebook overview is stale; it may not reflect all current entries.",
+    )

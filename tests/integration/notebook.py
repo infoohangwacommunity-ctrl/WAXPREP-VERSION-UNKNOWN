@@ -271,6 +271,28 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.STALE
         current_version = (await notebook.read_overview(owner_context)).version
+        archived_from_empty = await curator.change_entry_status(
+            owner_context,
+            operation_id=uuid4(),
+            entry_id=entry_id,
+            expected_notebook_version=current_version,
+            expected_entry_version=created.entry.version,
+            status=NotebookEntryStatus.ARCHIVED,
+        )
+        assert archived_from_empty.entry is not None
+        reactivated_from_empty = await curator.revise_entry(
+            owner_context,
+            operation_id=uuid4(),
+            entry_id=entry_id,
+            expected_notebook_version=archived_from_empty.notebook_version,
+            expected_entry_version=archived_from_empty.entry.version,
+            kind=NotebookEntryKind.OBSERVATION,
+            title="Reactivated evidence",
+            content="The note is active again after a new revision.",
+            source_references=(reference,),
+        )
+        assert reactivated_from_empty.entry is not None
+        current_version = reactivated_from_empty.notebook_version
         with pytest.raises(NotebookConflictError, match="current Notebook"):
             async with database.authorized_transaction(owner_context) as session:
                 await notebook._load_entry(
@@ -290,7 +312,7 @@ async def exercise_live_student_notebook(url: str) -> None:
             operation_id=op_id,
             entry_id=entry_id,
             expected_notebook_version=current_version,
-            expected_entry_version=created.entry.version,
+            expected_entry_version=reactivated_from_empty.entry.version,
             kind=NotebookEntryKind.OBSERVATION,
             title="Revised evidence",
             content="A revised observation grounded in the same source.",

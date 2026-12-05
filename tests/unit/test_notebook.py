@@ -376,6 +376,14 @@ async def test_curator_rejects_incomplete_ports_and_invalid_lifecycle_context():
             content="x" * 20_001,
             entry_ids=(),
         )
+    with pytest.raises(NotebookEvidenceError, match="must reference Notebook entries"):
+        await curator.update_overview(
+            SecurityContext(uuid4(), uuid4()),
+            operation_id=uuid4(),
+            expected_notebook_version=0,
+            content="unsupported overview",
+            entry_ids=(),
+        )
     with pytest.raises(NotebookEvidenceError, match="source references"):
         await curator._verify_references(
             SecurityContext(uuid4(), uuid4()), (), "x", require_student_statement=False

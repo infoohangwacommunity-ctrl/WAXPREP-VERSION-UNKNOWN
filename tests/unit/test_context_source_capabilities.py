@@ -358,6 +358,12 @@ def test_relevance_and_cross_source_tools_validate_all_references():
             request,
             (),
         )
+    with pytest.raises(PlanRejectedError, match="cursor is incomplete"):
+        relevance.validate_context(
+            RelevantAssertionsArguments(objective="Review", before_discovered_at=NOW),
+            request,
+            (),
+        )
     cursor = _cursor_evidence({
         "next_before_discovered_at": NOW.isoformat(),
         "next_before_assertion_id": str(assertion_id),

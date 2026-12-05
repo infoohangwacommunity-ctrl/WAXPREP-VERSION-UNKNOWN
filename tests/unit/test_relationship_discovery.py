@@ -1549,7 +1549,11 @@ def test_assertion_page_rejects_invalid_cursor_shapes_and_values():
 @pytest.mark.asyncio
 async def test_relevance_service_rejects_invalid_cursor_and_page_controls():
     service = RelationshipDiscoveryService(
-        FakeExtractor(ModelTextGenerationResponse(text='{"assertions":[]}')),
+        FakeExtractor(
+            ModelTextGenerationResponse(
+                text='{"assertion_ids":[]}', completion=ModelCompletion.COMPLETED
+            )
+        ),
         FakeRepository(),
     )
     context = SecurityContext(uuid4(), uuid4())
@@ -1578,3 +1582,86 @@ async def test_relevance_service_rejects_invalid_cursor_and_page_controls():
             before_discovered_at=NOW,
             before_assertion_id="wrong",  # type: ignore[arg-type]
         )
+    selected = make_assertion(tenant_id=context.tenant_id, owner_principal_id=context.principal_id)
+    repository = FakeRepository()
+    repository.recent_assertions = RelationshipAssertionPage(
+        (selected,), NOW, selected.assertion_id
+    )
+    cursor_service = RelationshipDiscoveryService(
+        FakeExtractor(
+            ModelTextGenerationResponse(
+                text=json.dumps({"assertion_ids": [str(selected.assertion_id)]}),
+                completion=ModelCompletion.COMPLETED,
+            )
+        ),
+        repository,
+    )
+    page = await cursor_service.find_relevant(
+        context, "objective", before_discovered_at=NOW, before_assertion_id=selected.assertion_id
+    )
+    assert page.assertions == (selected,)
+    assert page.next_before_assertion_id == selected.assertion_id
+
+
+def _extraction_response(source_text: str) -> ModelTextGenerationResponse:
+    return ModelTextGenerationResponse(
+        text=payload({
+            "subject": "student",
+            "predicate": "stated",
+            "object": "a study goal",
+            "evidence": source_text,
+            "model_confidence": 0.8,
+        }),
+        completion=ModelCompletion.COMPLETED,
+    )
+
+
+@pytest.mark.asyncio
+async def test_cross_source_discovery_rejects_oversized_and_nonadvancing_pages():
+    context = SecurityContext(uuid4(), uuid4())
+    source = make_source()
+    source_text = "I want to understand this study goal."
+    oversized = FakeRepository()
+    oversized.comparison_pool = RelationshipAssertionPage(
+        tuple(
+            make_assertion(tenant_id=context.tenant_id, owner_principal_id=context.principal_id)
+            for _ in range(21)
+        )
+    )
+    service = RelationshipDiscoveryService(
+        FakeExtractor(_extraction_response(source_text)), oversized
+    )
+    with pytest.raises(RelationshipExtractionError, match="exceeded its limit"):
+        await service.discover(context, source, source_text)
+
+    prior = make_assertion(tenant_id=context.tenant_id, owner_principal_id=context.principal_id)
+    same_page = RelationshipAssertionPage((prior,), NOW, prior.assertion_id)
+    repeated = FakeRepository()
+    repeated.comparison_pages = [same_page, same_page]
+    repeated_service = RelationshipDiscoveryService(
+        FakeExtractor((
+            _extraction_response(source_text),
+            ModelTextGenerationResponse(text='{"links":[]}', completion=ModelCompletion.COMPLETED),
+            ModelTextGenerationResponse(text='{"links":[]}', completion=ModelCompletion.COMPLETED),
+        )),
+        repeated,
+    )
+    with pytest.raises(RelationshipExtractionError, match="repeated without progress"):
+        await repeated_service.discover(context, source, source_text)
+
+
+@pytest.mark.asyncio
+async def test_cross_source_discovery_rejects_malformed_empty_cursor_page():
+    context = SecurityContext(uuid4(), uuid4())
+    source_text = "I want to understand this study goal."
+    malformed_page = object.__new__(RelationshipAssertionPage)
+    object.__setattr__(malformed_page, "assertions", ())
+    object.__setattr__(malformed_page, "next_before_discovered_at", NOW)
+    object.__setattr__(malformed_page, "next_before_assertion_id", uuid4())
+    repository = FakeRepository()
+    repository.comparison_pages = [malformed_page]  # type: ignore[list-item]
+    service = RelationshipDiscoveryService(
+        FakeExtractor(_extraction_response(source_text)), repository
+    )
+    with pytest.raises(RelationshipExtractionError, match="advanced without page results"):
+        await service.discover(context, make_source(), source_text)

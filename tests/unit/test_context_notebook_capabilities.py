@@ -130,6 +130,7 @@ def test_notebook_page_cursor_must_be_complete_and_returned_by_prior_evidence():
     request = InvestigationRequest(task="investigate")
     with pytest.raises(PlanRejectedError, match="arguments are invalid"):
         capability.validate_context(object(), request, ())  # type: ignore[arg-type]
+    capability.validate_context(NotebookEntryPageArguments(), request, ())
     with pytest.raises(PlanRejectedError, match="cursor is incomplete"):
         capability.validate_context(
             NotebookEntryPageArguments(before_entry_id=entry_id), request, ()

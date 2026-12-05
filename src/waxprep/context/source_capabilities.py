@@ -150,19 +150,17 @@ class ConversationDiscoveryCapability:
                 raise PlanRejectedError("conversation continuation cursor is required")
             del request
             return
-        if arguments.before_conversation_id is not None:
-            before_created_at = arguments.before_created_at
-            if before_created_at is None:
-                raise PlanRejectedError("conversation cursor is incomplete")
-            valid_cursor = any(
-                item.metadata.get("next_before_created_at") == before_created_at.isoformat()
-                and item.metadata.get("next_before_conversation_id")
-                == str(arguments.before_conversation_id)
-                for item in evidence
-                if "next_before_created_at" in item.metadata
-            )
-            if not valid_cursor:
-                raise PlanRejectedError("conversation cursor was not returned by earlier evidence")
+        before_created_at = arguments.before_created_at
+        assert before_created_at is not None
+        valid_cursor = any(
+            item.metadata.get("next_before_created_at") == before_created_at.isoformat()
+            and item.metadata.get("next_before_conversation_id")
+            == str(arguments.before_conversation_id)
+            for item in evidence
+            if "next_before_created_at" in item.metadata
+        )
+        if not valid_cursor:
+            raise PlanRejectedError("conversation cursor was not returned by earlier evidence")
         del request
 
     async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
