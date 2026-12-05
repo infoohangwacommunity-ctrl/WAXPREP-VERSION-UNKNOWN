@@ -135,6 +135,10 @@ notebook_revisions = Table(
         ondelete="CASCADE",
     ),
     UniqueConstraint("entry_id", "revision_number", name="uq_student_notebook_revision_number"),
+    UniqueConstraint(
+        "id", "entry_id", "notebook_id", "tenant_id", "owner_principal_id",
+        name="uq_student_notebook_revisions_scope",
+    ),
     UniqueConstraint("operation_id", name="uq_student_notebook_revision_operation"),
     schema=APPLICATION_SCHEMA,
 )
