@@ -398,6 +398,16 @@ async def exercise_live_student_notebook(url: str) -> None:
         current = await notebook.read_overview(owner_context)
         active = await notebook.get_entry(owner_context, entry_id)
         assert active is not None
+        await curator.update_overview(
+            owner_context,
+            operation_id=uuid4(),
+            expected_notebook_version=current.version,
+            content="",
+            entry_ids=(),
+        )
+        current = await notebook.read_overview(owner_context)
+        active = await notebook.get_entry(owner_context, entry_id)
+        assert active is not None and current.status is NotebookReadStatus.EMPTY
         with pytest.raises(NotebookConflictError, match="Notebook changed"):
             await notebook.change_entry_status(
                 owner_context,
@@ -437,7 +447,7 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         assert archive_replay.replayed and archive_replay.entry == archived.entry
         assert (await notebook.list_active_entries(owner_context)).entries == ()
-        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.STALE
+        assert (await notebook.read_overview(owner_context)).status is NotebookReadStatus.EMPTY
 
         # Re-activate by a new supported revision, then delete Notebook-only data.
         await curator.revise_entry(
