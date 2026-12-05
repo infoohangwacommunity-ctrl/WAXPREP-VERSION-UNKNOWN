@@ -342,7 +342,7 @@ async def exercise_live_student_notebook(url: str) -> None:
             source_references=(reference,),
         )
         revised = await curator.revise_entry(owner_context, **first_proposal)
-        assert revised.entry is not None and revised.entry.revision.revision_number == 3
+        assert revised.entry is not None and revised.entry.revision.revision_number == 4
         replay = await curator.revise_entry(owner_context, **first_proposal)
         assert replay.replayed is True and replay.entry == revised.entry
         with pytest.raises(NotebookConflictError, match="entry changed"):
