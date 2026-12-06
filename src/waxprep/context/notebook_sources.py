@@ -78,6 +78,10 @@ class CompositeNotebookKnowledgeVerifier(NotebookKnowledgeEvidenceVerifier):
     async def verify_evidence(
         self, context: SecurityContext, evidence: NotebookKnowledgeEvidence
     ) -> bool:
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        if not isinstance(evidence, NotebookKnowledgeEvidence):
+            raise TypeError("evidence must be a NotebookKnowledgeEvidence")
         for verifier in self._verifiers:
             if await verifier.verify_evidence(context, evidence):
                 return True

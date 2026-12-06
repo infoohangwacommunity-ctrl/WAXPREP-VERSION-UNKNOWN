@@ -573,6 +573,8 @@ class NotebookKnowledgeCapability:
 
     @staticmethod
     def _claim_evidence(claim: NotebookKnowledgeClaim) -> Evidence:
+        if not isinstance(claim, NotebookKnowledgeClaim):
+            raise TypeError("claim must be a NotebookKnowledgeClaim")
         source_references = [
             {
                 "source_system": item.source_reference.source_system,

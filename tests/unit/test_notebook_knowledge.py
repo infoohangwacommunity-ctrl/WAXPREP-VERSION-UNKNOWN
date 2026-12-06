@@ -335,7 +335,7 @@ def test_domain_contract_rejects_invalid_item_evidence_claim_and_page_values():
         make_claim(subject_label=None)
     with pytest.raises(TypeError, match="subject_notebook_entry_id"):
         make_claim(subject_notebook_entry_id="bad")
-    with pytest.raises(TypeError, match="predicate"):
+    with pytest.raises(ValueError, match="predicate"):
         make_claim(predicate=12)
     with pytest.raises(TypeError, match="KnowledgeClaimState"):
         make_claim(state="candidate")
@@ -631,10 +631,11 @@ async def test_repository_input_validation_fails_before_database_access():
         )  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="SecurityContext"):
         await repository.find_neighborhood(object(), (uuid4(),))  # type: ignore[arg-type]
+    duplicate_entry = uuid4()
     for entries, error, message in (
         ((), ValueError, "non-empty"),
         (("bad",), TypeError, "UUIDs"),
-        ((uuid4(), uuid4()), ValueError, "unique"),
+        ((duplicate_entry, duplicate_entry), ValueError, "unique"),
     ):
         with pytest.raises(error, match=message):
             await repository.find_neighborhood(context, entries)  # type: ignore[arg-type]
