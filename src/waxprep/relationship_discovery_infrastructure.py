@@ -746,7 +746,7 @@ class ModelBackedDiscoveryProcessor:
         candidate_generator: MultiStageCandidateGenerator,
         *,
         comparison_candidates_per_assertion: int = 50,
-        max_model_input_characters: int = 100_000,
+        max_model_input_characters: int = 120_000,
     ) -> None:
         if not callable(getattr(model, "generate_text", None)):
             raise TypeError("model must be the selected adapter with generate_text")
@@ -872,6 +872,10 @@ class ModelBackedDiscoveryProcessor:
                 raise DiscoveryInfrastructureError(
                     "configured model output did not match strict relationship schema"
                 ) from None
+            if len(result.links) > max_links:
+                raise DiscoveryInfrastructureError(
+                    "configured model relationship output exceeds the remaining run budget"
+                )
             prior_ids = {item.assertion_id for item in old_assertions}
             collected: list[CrossSourceRelationshipCandidate] = []
             seen: set[tuple[UUID, UUID, str]] = set()
@@ -972,7 +976,7 @@ class ModelBackedEvidenceVerifier:
 
     model: TextGenerationModelAdapter
     verifier_version: str
-    max_input_characters: int = 100_000
+    max_input_characters: int = 120_000
 
     def __post_init__(self) -> None:
         if not callable(getattr(self.model, "generate_text", None)):

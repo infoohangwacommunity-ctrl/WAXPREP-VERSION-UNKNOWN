@@ -401,12 +401,10 @@ async def exercise_live_relationship_discovery(url: str) -> None:
             "relationship_assertion",
             "relationship_link",
         }
-        assert (
-            await PostgresLifecycleDependencyRepository(database).find_dependencies(
-                context_peer, event_revision
-            )
-            == ()
+        peer_dependencies = await PostgresLifecycleDependencyRepository(database).find_dependencies(
+            context_peer, event_revision
         )
+        assert peer_dependencies == (), peer_dependencies
         graph = BoundedRelationshipGraph(PostgresRelationshipGraphRepository(database))
         path_result = await graph.traverse(
             context_owner,
