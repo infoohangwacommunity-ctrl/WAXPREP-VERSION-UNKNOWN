@@ -498,10 +498,10 @@ class NotebookKnowledgeCapability:
                 "subject_notebook_entry_id",
                 "object_notebook_entry_id",
             ):
-                value = item.metadata.get(key)
-                if value:
+                anchor_id = item.metadata.get(key)
+                if anchor_id:
                     try:
-                        known_entries.add(UUID(value))
+                        known_entries.add(UUID(anchor_id))
                     except ValueError:
                         continue
         if any(item not in known_entries for item in arguments.notebook_entry_ids):

@@ -867,6 +867,20 @@ async def exercise_live_student_notebook(url: str) -> None:
                 {"a": owner, "b": peer, "c": other},
             )
             await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_assertions WHERE tenant_id=:tenant "
+                    "AND owner_principal_id=:owner"
+                ),
+                {"tenant": tenant, "owner": owner},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_discoveries WHERE tenant_id=:tenant "
+                    "AND owner_principal_id=:owner"
+                ),
+                {"tenant": tenant, "owner": owner},
+            )
+            await connection.execute(
                 text("DELETE FROM waxprep.tenant_memberships WHERE principal_id IN (:a,:b,:c)"),
                 {"a": owner, "b": peer, "c": other},
             )

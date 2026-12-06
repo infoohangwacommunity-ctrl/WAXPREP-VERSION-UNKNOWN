@@ -463,7 +463,7 @@ class PostgresNotebookKnowledgeRepository:
             raise NotebookKnowledgeConflictError(
                 "Notebook knowledge operations require an initialized scoped Notebook"
             )
-        return notebook_id
+        return UUID(str(notebook_id))
 
     async def _touch_notebook(
         self, session: Any, context: SecurityContext, notebook_id: UUID
