@@ -6,6 +6,8 @@ import pytest
 from sqlalchemy.sql.elements import TextClause
 
 import waxprep.database.conversation_schema  # noqa: F401
+import waxprep.database.notebook_knowledge_schema  # noqa: F401
+import waxprep.database.notebook_schema  # noqa: F401
 import waxprep.database.object_schema  # noqa: F401
 import waxprep.database.relationship_discovery_schema  # noqa: F401
 from waxprep.database.identity_schema import (
@@ -77,6 +79,10 @@ def test_metadata_defines_shared_waxprep_schema_and_stable_naming_convention() -
         "waxprep.student_notebook_source_references",
         "waxprep.student_notebook_overview_revisions",
         "waxprep.student_notebook_operations",
+        "waxprep.student_notebook_knowledge_items",
+        "waxprep.student_notebook_knowledge_claims",
+        "waxprep.student_notebook_knowledge_evidence",
+        "waxprep.student_notebook_knowledge_decisions",
     }
     assert principals.c.id.primary_key
     assert tenants.c.id.primary_key

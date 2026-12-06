@@ -13,7 +13,11 @@ from waxprep.context.intelligence import (
     InvestigationRequest,
     PlanRejectedError,
 )
-from waxprep.context.notebook_sources import RelationshipDiscoveryNotebookVerifier
+from waxprep.context.notebook_sources import (
+    CompositeNotebookKnowledgeVerifier,
+    ConversationHistoryNotebookVerifier,
+    RelationshipDiscoveryNotebookVerifier,
+)
 from waxprep.context.source_capabilities import (
     NotebookKnowledgeArguments,
     NotebookKnowledgeCapability,
@@ -299,3 +303,484 @@ async def test_ci_neighborhood_is_one_hop_grounded_in_prior_notebook_entry_evide
                 ),
             ),
         )
+
+
+def test_domain_contract_rejects_invalid_item_evidence_claim_and_page_values():
+    from waxprep.notebook_knowledge import (
+        NotebookKnowledgeDecision,
+        NotebookKnowledgeEvidence,
+        NotebookKnowledgeItem,
+    )
+
+    with pytest.raises(TypeError, match="IDs must be UUIDs"):
+        NotebookKnowledgeItem("bad", uuid4(), "label", "kind", NOW)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="label"):
+        NotebookKnowledgeItem(uuid4(), uuid4(), " ", "kind", NOW)
+    with pytest.raises(ValueError, match="item_kind"):
+        NotebookKnowledgeItem(uuid4(), uuid4(), "label", " ", NOW)
+    with pytest.raises(ValueError, match="created_at"):
+        NotebookKnowledgeItem(uuid4(), uuid4(), "label", "kind", datetime(2026, 1, 1))
+    with pytest.raises(TypeError, match="source_reference"):
+        NotebookKnowledgeEvidence(object(), "excerpt")  # type: ignore[arg-type]
+    source_reference = make_claim().evidence[0].source_reference
+    with pytest.raises(ValueError, match="excerpt"):
+        NotebookKnowledgeEvidence(source_reference, " ")
+    with pytest.raises(TypeError, match="KnowledgeEvidenceRole"):
+        NotebookKnowledgeEvidence(source_reference, "excerpt", "supports")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="claim_id"):
+        make_claim(claim_id="bad")
+    with pytest.raises(TypeError, match="supersedes_claim_id"):
+        make_claim(supersedes_claim_id="bad")
+    with pytest.raises(TypeError, match="endpoint labels"):
+        make_claim(subject_label=None)
+    with pytest.raises(TypeError, match="subject_notebook_entry_id"):
+        make_claim(subject_notebook_entry_id="bad")
+    with pytest.raises(TypeError, match="predicate"):
+        make_claim(predicate=12)
+    with pytest.raises(TypeError, match="KnowledgeClaimState"):
+        make_claim(state="candidate")
+    with pytest.raises(ValueError, match="revision"):
+        make_claim(revision=0)
+    with pytest.raises(ValueError, match="20 evidence"):
+        make_claim(evidence=tuple(make_claim().evidence[0] for _ in range(21)))
+    with pytest.raises(TypeError, match="NotebookKnowledgeEvidence"):
+        make_claim(evidence=(object(),))
+    with pytest.raises(ValueError, match="valid_until"):
+        make_claim(valid_from=NOW, valid_until=datetime(2026, 12, 5, tzinfo=UTC))
+    with pytest.raises(ValueError, match="observed_at"):
+        make_claim(observed_at=datetime(2026, 1, 1))
+    for value in (True, float("inf"), -0.1, 1.1, "0.5"):
+        with pytest.raises(ValueError, match="confidence_uncalibrated"):
+            make_claim(confidence_uncalibrated=value)
+    claim = make_claim()
+    with pytest.raises(TypeError, match="decision and claim IDs"):
+        NotebookKnowledgeDecision(
+            "bad",
+            claim.claim_id,
+            1,
+            KnowledgeClaimState.CANDIDATE,
+            KnowledgeClaimState.RETAINED,
+            KnowledgeDecisionActor.CURATOR,
+            "reason",
+            NOW,
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="revision"):
+        NotebookKnowledgeDecision(
+            uuid4(),
+            claim.claim_id,
+            True,
+            KnowledgeClaimState.CANDIDATE,
+            KnowledgeClaimState.RETAINED,
+            KnowledgeDecisionActor.CURATOR,
+            "reason",
+            NOW,
+        )
+    with pytest.raises(TypeError, match="previous_state"):
+        NotebookKnowledgeDecision(
+            uuid4(),
+            claim.claim_id,
+            1,
+            "candidate",
+            KnowledgeClaimState.RETAINED,
+            KnowledgeDecisionActor.CURATOR,
+            "reason",
+            NOW,
+        )  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="new_state"):
+        NotebookKnowledgeDecision(
+            uuid4(),
+            claim.claim_id,
+            1,
+            KnowledgeClaimState.CANDIDATE,
+            "retained",
+            KnowledgeDecisionActor.CURATOR,
+            "reason",
+            NOW,
+        )  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="actor"):
+        NotebookKnowledgeDecision(
+            uuid4(),
+            claim.claim_id,
+            1,
+            KnowledgeClaimState.CANDIDATE,
+            KnowledgeClaimState.RETAINED,
+            "curator",
+            "reason",
+            NOW,
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="rationale"):
+        NotebookKnowledgeDecision(
+            uuid4(),
+            claim.claim_id,
+            1,
+            KnowledgeClaimState.CANDIDATE,
+            KnowledgeClaimState.RETAINED,
+            KnowledgeDecisionActor.CURATOR,
+            " ",
+            NOW,
+        )
+    with pytest.raises(ValueError, match="created_at"):
+        NotebookKnowledgeDecision(
+            uuid4(),
+            claim.claim_id,
+            1,
+            KnowledgeClaimState.CANDIDATE,
+            KnowledgeClaimState.RETAINED,
+            KnowledgeDecisionActor.CURATOR,
+            "reason",
+            datetime(2026, 1, 1),
+        )
+    with pytest.raises(TypeError, match="claims must be a tuple"):
+        NotebookKnowledgeClaimPage([claim])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="both be present"):
+        NotebookKnowledgeClaimPage((claim,), NOW, None)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        NotebookKnowledgeClaimPage((claim,), datetime(2026, 1, 1), claim.claim_id)
+    with pytest.raises(TypeError, match="must be a UUID"):
+        NotebookKnowledgeClaimPage((claim,), NOW, "bad")  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_source_verifiers_and_composition_fail_closed_on_invalid_sources():
+    context = SecurityContext(uuid4(), uuid4())
+    with pytest.raises(TypeError, match="relationship reader"):
+        RelationshipDiscoveryNotebookVerifier(object())  # type: ignore[arg-type]
+    verifier = RelationshipDiscoveryNotebookVerifier(
+        type("Reader", (), {"get_assertion_by_id": lambda self, *args: None})()
+    )
+    evidence = make_claim().evidence[0]
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await verifier.verify_evidence(object(), evidence)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="NotebookKnowledgeEvidence"):
+        await verifier.verify_evidence(context, object())  # type: ignore[arg-type]
+    assert not await verifier.verify_evidence(
+        context,
+        NotebookKnowledgeEvidence(NotebookSourceReference("other", str(uuid4())), "quote"),
+    )
+    assert not await verifier.verify_evidence(
+        context,
+        NotebookKnowledgeEvidence(
+            NotebookSourceReference("relationship_discovery", "bad-id"), "quote"
+        ),
+    )
+    with pytest.raises(ValueError, match="non-empty tuple"):
+        CompositeNotebookKnowledgeVerifier(())
+    with pytest.raises(TypeError, match="every source verifier"):
+        CompositeNotebookKnowledgeVerifier((object(),))  # type: ignore[arg-type]
+
+    class NoMatch:
+        async def verify_evidence(self, actual_context, actual_evidence):
+            return False
+
+    class Match:
+        async def verify_evidence(self, actual_context, actual_evidence):
+            return True
+
+    composite = CompositeNotebookKnowledgeVerifier((NoMatch(), Match()))
+    assert await composite.verify_evidence(context, evidence)
+    assert not await CompositeNotebookKnowledgeVerifier((NoMatch(),)).verify_evidence(
+        context, evidence
+    )
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await composite.verify_evidence(object(), evidence)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="NotebookKnowledgeEvidence"):
+        await composite.verify_evidence(context, object())  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_conversation_evidence_verifier_validates_exact_source_metadata_and_authorship():
+    from waxprep.conversation_history import ConversationRecord, ConversationSpeaker
+
+    context = SecurityContext(uuid4(), uuid4())
+    conversation_id, record_id = uuid4(), uuid4()
+    record = ConversationRecord(
+        record_id,
+        conversation_id,
+        1,
+        ConversationSpeaker.PARTICIPANT,
+        "The learner explicitly connects the example with understanding.",
+        NOW,
+    )
+
+    class History:
+        def __init__(self):
+            self.record = record
+            self.calls = []
+
+        async def get_record_by_id(self, actual_context, actual_id):
+            self.calls.append((actual_context, actual_id))
+            if actual_context != context or actual_id != record_id:
+                return None
+            return self.record
+
+    history = History()
+    with pytest.raises(TypeError, match="history repository"):
+        ConversationHistoryNotebookVerifier(object())  # type: ignore[arg-type]
+    verifier = ConversationHistoryNotebookVerifier(history)
+    reference = NotebookSourceReference(
+        "conversation_history",
+        str(record_id),
+        f"conversation:{conversation_id}:order:1",
+        NOW,
+    )
+    source_evidence = NotebookKnowledgeEvidence(reference, "explicitly connects the example")
+    assert await verifier.verify_evidence(context, source_evidence)
+    assert not await verifier.verify_evidence(
+        context, NotebookKnowledgeEvidence(reference, "not in source")
+    )
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await verifier.verify_evidence(object(), source_evidence)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="NotebookKnowledgeEvidence"):
+        await verifier.verify_evidence(context, object())  # type: ignore[arg-type]
+    assert not await verifier.verify_evidence(
+        SecurityContext(uuid4(), context.tenant_id), source_evidence
+    )
+    assert not await verifier.verify_evidence(
+        context,
+        NotebookKnowledgeEvidence(
+            NotebookSourceReference("conversation_history", "bad-id"), "quote"
+        ),
+    )
+    assert not await verifier.verify_evidence(
+        context,
+        NotebookKnowledgeEvidence(
+            NotebookSourceReference("conversation_history", str(record_id), "bad-locator"), "quote"
+        ),
+    )
+    assert not await verifier.verify_evidence(
+        context,
+        NotebookKnowledgeEvidence(
+            NotebookSourceReference(
+                "conversation_history",
+                str(record_id),
+                source_recorded_at=datetime(2026, 12, 7, tzinfo=UTC),
+            ),
+            "quote",
+        ),
+    )
+    assert not await verifier.verify_student_statement(context, reference, " ")
+    assert await verifier.verify_student_statement(context, reference, "explicitly connects")
+    history.record = ConversationRecord(
+        record_id, conversation_id, 1, ConversationSpeaker.ASSISTANT, record.content, NOW
+    )
+    assert not await verifier.verify_student_statement(context, reference, record.content)
+    history.record = None
+    assert not await verifier.verify_evidence(context, source_evidence)
+
+
+@pytest.mark.asyncio
+async def test_repository_input_validation_fails_before_database_access():
+    from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
+
+    repository = PostgresNotebookKnowledgeRepository(object())  # type: ignore[arg-type]
+    context = SecurityContext(uuid4(), uuid4())
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await repository.create_item(
+            object(), item_id=uuid4(), notebook_entry_id=uuid4(), label="x", item_kind="y"
+        )  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="IDs must be UUIDs"):
+        await repository.create_item(
+            context, item_id="bad", notebook_entry_id=uuid4(), label="x", item_kind="y"
+        )  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="claim must be"):
+        await repository.propose_claim(context, claim=object())  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="must enter as candidates"):
+        await repository.propose_claim(
+            context, claim=make_claim(state=KnowledgeClaimState.RETAINED)
+        )
+    with pytest.raises(TypeError, match="claim_id and operation_id"):
+        await repository.decide_claim(
+            context,
+            claim_id="bad",
+            expected_revision=1,
+            new_state=KnowledgeClaimState.RETAINED,
+            actor=KnowledgeDecisionActor.CURATOR,
+            rationale="reviewed",
+            operation_id=uuid4(),
+        )  # type: ignore[arg-type]
+    for bad in (True, 0, 1.5):
+        with pytest.raises(ValueError, match="expected_revision"):
+            await repository.decide_claim(
+                context,
+                claim_id=uuid4(),
+                expected_revision=bad,
+                new_state=KnowledgeClaimState.RETAINED,
+                actor=KnowledgeDecisionActor.CURATOR,
+                rationale="reviewed",
+                operation_id=uuid4(),
+            )  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="new_state"):
+        await repository.decide_claim(
+            context,
+            claim_id=uuid4(),
+            expected_revision=1,
+            new_state="bad",
+            actor=KnowledgeDecisionActor.CURATOR,
+            rationale="reviewed",
+            operation_id=uuid4(),
+        )  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="actor"):
+        await repository.decide_claim(
+            context,
+            claim_id=uuid4(),
+            expected_revision=1,
+            new_state=KnowledgeClaimState.RETAINED,
+            actor="bad",
+            rationale="reviewed",
+            operation_id=uuid4(),
+        )  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await repository.find_neighborhood(object(), (uuid4(),))  # type: ignore[arg-type]
+    for entries, error, message in (
+        ((), ValueError, "non-empty"),
+        (("bad",), TypeError, "UUIDs"),
+        ((uuid4(), uuid4()), ValueError, "unique"),
+    ):
+        with pytest.raises(error, match=message):
+            await repository.find_neighborhood(context, entries)  # type: ignore[arg-type]
+    for limit, error, message in (
+        (True, TypeError, "integer"),
+        (0, ValueError, "between"),
+        (21, ValueError, "between"),
+    ):
+        with pytest.raises(error, match=message):
+            await repository.find_neighborhood(context, (uuid4(),), limit=limit)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="cursor fields"):
+        await repository.find_neighborhood(context, (uuid4(),), before_claim_id=uuid4())
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await repository.find_neighborhood(
+            context, (uuid4(),), before_recorded_at=datetime(2026, 1, 1), before_claim_id=uuid4()
+        )
+    with pytest.raises(TypeError, match="before_claim_id"):
+        await repository.find_neighborhood(
+            context,
+            (uuid4(),),
+            before_recorded_at=NOW,
+            before_claim_id="bad",  # type: ignore[arg-type]
+        )
+
+
+def test_metadata_matches_stage36_shared_schema_registry():
+    import waxprep.database.notebook_knowledge_schema  # noqa: F401
+    from waxprep.database.schema import metadata
+
+    assert {
+        "waxprep.student_notebook_knowledge_items",
+        "waxprep.student_notebook_knowledge_claims",
+        "waxprep.student_notebook_knowledge_evidence",
+        "waxprep.student_notebook_knowledge_decisions",
+    } <= set(metadata.tables)
+
+
+@pytest.mark.asyncio
+async def test_neighborhood_capability_all_anchor_cursor_and_render_state_paths():
+    context = SecurityContext(uuid4(), uuid4())
+    entry_id = uuid4()
+    claim = make_claim(
+        subject_notebook_entry_id=entry_id,
+        object_notebook_entry_id=entry_id,
+        state=KnowledgeClaimState.RETAINED,
+        stance=KnowledgeClaimStance.ASSERTS,
+        evidence=(make_claim().evidence[0],),
+    )
+    cursor_time = NOW
+    with_cursor = NotebookKnowledgeClaimPage((claim,), cursor_time, claim.claim_id)
+
+    class Repository:
+        def __init__(self):
+            self.page = NotebookKnowledgeClaimPage((claim,))
+            self.calls = []
+
+        async def find_neighborhood(self, actual_context, ids, **kwargs):
+            self.calls.append((actual_context, ids, kwargs))
+            return self.page
+
+    repository = Repository()
+    capability = NotebookKnowledgeCapability(repository)
+    request = InvestigationRequest(task="read relationships")
+    anchor = Evidence(
+        evidence_id="entry",
+        source_system="student_notebook",
+        source_id=str(entry_id),
+        kind=EvidenceKind.NOTEBOOK_ENTRY,
+        content="entry",
+        retrieved_at=NOW.isoformat(),
+        metadata={"entry_ids": f"{entry_id},not-a-uuid"},
+    )
+    args = NotebookKnowledgeArguments(notebook_entry_ids=(entry_id,))
+    with pytest.raises(PlanRejectedError, match="arguments are invalid"):
+        capability.validate_context(object(), request, ())  # type: ignore[arg-type]
+    with pytest.raises(PlanRejectedError, match="anchors must come"):
+        capability.validate_context(
+            NotebookKnowledgeArguments(notebook_entry_ids=(uuid4(),)), request, (anchor,)
+        )
+    with pytest.raises(PlanRejectedError, match="cursor is incomplete"):
+        capability.validate_context(
+            NotebookKnowledgeArguments(notebook_entry_ids=(entry_id,), before_claim_id=uuid4()),
+            request,
+            (anchor,),
+        )
+    with pytest.raises(PlanRejectedError, match="cursor is incomplete"):
+        capability.validate_context(
+            NotebookKnowledgeArguments(notebook_entry_ids=(entry_id,), before_recorded_at=NOW),
+            request,
+            (anchor,),
+        )
+    with pytest.raises(PlanRejectedError, match="cursor is required"):
+        capability.validate_context(
+            args,
+            request,
+            (
+                anchor,
+                Evidence(
+                    evidence_id="cursor",
+                    source_system="student_notebook",
+                    source_id="c",
+                    kind=EvidenceKind.METADATA,
+                    content="cursor",
+                    retrieved_at=NOW.isoformat(),
+                    metadata={"next_before_recorded_at": NOW.isoformat()},
+                ),
+            ),
+        )
+    capability.validate_context(args, request, (anchor,))
+    one_page = await capability.execute(context, args)
+    rendered = one_page.evidence[0].content
+    assert "uncertainty" not in rendered
+    assert "disputed" not in rendered
+    assert "evidence about the relationship claim" in rendered
+    assert one_page.continuation_evidence_ids == ()
+    repository.page = with_cursor
+    page_cursor = with_cursor.next_before_claim_id
+    assert page_cursor is not None
+    resumed = NotebookKnowledgeArguments(
+        notebook_entry_ids=(entry_id,), before_recorded_at=cursor_time, before_claim_id=page_cursor
+    )
+    cursor_evidence = Evidence(
+        evidence_id="continuation",
+        source_system="student_notebook",
+        source_id=str(page_cursor),
+        kind=EvidenceKind.METADATA,
+        content="resume",
+        retrieved_at=NOW.isoformat(),
+        metadata={
+            "next_before_recorded_at": cursor_time.isoformat(),
+            "next_before_claim_id": str(page_cursor),
+        },
+    )
+    with pytest.raises(PlanRejectedError, match="cursor was not returned"):
+        capability.validate_context(resumed, request, (anchor,))
+    capability.validate_context(resumed, request, (anchor, cursor_evidence))
+    result = await capability.execute(context, resumed)
+    assert result.continuation_evidence_ids == (
+        f"student-notebook-knowledge-cursor:{claim.claim_id}",
+    )
+    assert repository.calls[-1] == (
+        context,
+        (entry_id,),
+        {"limit": 10, "before_recorded_at": cursor_time, "before_claim_id": page_cursor},
+    )
+    with pytest.raises(TypeError, match="NotebookKnowledgeArguments"):
+        await capability.execute(context, object())  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="NotebookKnowledgeClaim"):
+        capability._claim_evidence(object())  # type: ignore[arg-type]

@@ -163,6 +163,9 @@ async def exercise_live_student_notebook(url: str) -> None:
         notebook = PostgresNotebookRepository(database)
         curator = NotebookCurator(notebook, ConversationHistoryNotebookVerifier(history))
         knowledge_repository = PostgresNotebookKnowledgeRepository(database)
+        async with database.authorized_transaction(owner_context) as session:
+            with pytest.raises(NotebookKnowledgeConflictError, match="unavailable in this scope"):
+                await knowledge_repository._load_claim(session, owner_context, uuid4())
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)
         knowledge_curator = NotebookKnowledgeCurator(
             knowledge_repository,
@@ -171,6 +174,10 @@ async def exercise_live_student_notebook(url: str) -> None:
                 RelationshipDiscoveryNotebookVerifier(relationship_repository),
             )),
         )
+        with pytest.raises(NotebookKnowledgeConflictError, match="initialized scoped Notebook"):
+            await knowledge_curator.create_item(
+                peer_context, notebook_entry_id=uuid4(), label="no Notebook", item_kind="item"
+            )
         with pytest.raises(TypeError, match="SecurityContext"):
             await notebook.read_overview(object())  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="SecurityContext"):
