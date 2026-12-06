@@ -1,0 +1,890 @@
+"""Boundary tests for Stage 33B value objects and adapter error paths."""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from waxprep.contracts.envelopes import MessageEnvelope, MessageKind
+from waxprep.database.relationship_discovery_runs import (
+    _assert_current_lease,
+    _bounded_text,
+    _validate_context,
+    _validate_lease_token,
+    _validate_run_id,
+)
+from waxprep.database.relationship_graph import PostgresRelationshipGraphRepository
+from waxprep.relationship_discovery import (
+    CrossSourceRelationshipCandidate,
+    RelationshipAssertion,
+    RelationshipCandidate,
+    RelationshipSource,
+)
+from waxprep.relationship_discovery_events import (
+    DiscoveryOutboxDispatcher,
+    DiscoveryOutboxRepository,
+    RelationshipDiscoveryJobContributor,
+    SourceAvailableEvent,
+    SourceDiscoveryPayload,
+    insert_source_available_event,
+)
+from waxprep.relationship_discovery_infrastructure import (
+    AdjacentLinkPage,
+    AssertionAssessment,
+    BoundedRelationshipGraph,
+    CandidateReference,
+    CandidateSet,
+    ComparisonBatch,
+    ConfidenceLabel,
+    DiscoveryCheckpoint,
+    DiscoveryInfrastructureError,
+    DiscoveryRunKey,
+    DiscoveryRunState,
+    EntityMatchCandidate,
+    EntityMention,
+    EvidenceSpan,
+    EvidenceSupport,
+    GraphDirection,
+    GraphPath,
+    GraphTraversalRequest,
+    GraphTraversalResult,
+    LifecycleDependency,
+    ModelExecutionProvenance,
+    MultiStageCandidateGenerator,
+    ResolvedSourceSnapshot,
+    SourceOwnerResolverRegistry,
+    SourceRevision,
+    expected_calibration_error,
+    precision_recall_at_threshold,
+)
+from waxprep.security import SecurityContext
+
+NOW = datetime.now(UTC)
+OWNER, TENANT = uuid4(), uuid4()
+CTX = SecurityContext(OWNER, TENANT)
+TEXT = "The cells divide by mitosis."
+REV = SourceRevision(
+    RelationshipSource("conversation", uuid4()),
+    "rev-1",
+    sha256(TEXT.encode()).hexdigest(),
+    "conversation_record",
+)
+KEY = DiscoveryRunKey(REV, "event-1", "pipeline-1")
+CAND = RelationshipCandidate("cells", "divide by", "mitosis", "cells divide", 0.6)
+
+
+def test_source_and_snapshot_contract_errors() -> None:
+    with pytest.raises(TypeError, match="source"):
+        SourceRevision("bad", "r", "a" * 64, "text")
+    with pytest.raises(TypeError, match="source_text"):
+        REV.verify_text(None)
+    with pytest.raises(TypeError, match="revision"):
+        ResolvedSourceSnapshot("bad", TENANT, OWNER, TEXT)
+    with pytest.raises(TypeError, match="UUID scope"):
+        ResolvedSourceSnapshot(REV, "tenant", OWNER, TEXT)
+    with pytest.raises(ValueError, match="non-empty"):
+        ResolvedSourceSnapshot(REV, TENANT, OWNER, "")
+    with pytest.raises(DiscoveryInfrastructureError, match="different source revision"):
+
+        class WrongRevision:
+            async def resolve(self, context, revision):
+                return ResolvedSourceSnapshot(
+                    replace(REV, revision_id="other"), TENANT, OWNER, TEXT
+                )
+
+        asyncio.run(
+            SourceOwnerResolverRegistry({"conversation": WrongRevision()}).resolve(CTX, REV)
+        )
+
+
+def test_registry_and_evidence_boundaries() -> None:
+    with pytest.raises(ValueError, match="non-empty"):
+        SourceOwnerResolverRegistry({})
+    with pytest.raises(TypeError, match="provide resolve"):
+        SourceOwnerResolverRegistry({"conversation": object()})
+    with pytest.raises(ValueError, match="resolvers"):
+        SourceOwnerResolverRegistry([])
+    with pytest.raises(DiscoveryInfrastructureError, match="not present"):
+        EvidenceSpan.from_quote(REV, TEXT, "absent quote")
+    with pytest.raises(DiscoveryInfrastructureError, match="start offset"):
+        EvidenceSpan.from_quote(REV, TEXT, "cells divide", start_offset=True)
+    with pytest.raises(DiscoveryInfrastructureError, match="exactly"):
+        EvidenceSpan.from_quote(REV, TEXT, "cells divide", start_offset=1)
+    with pytest.raises(ValueError, match="segment_id"):
+        EvidenceSpan(REV.revision_id, REV.content_digest, "quote", 0, 5, segment_id=" ")
+
+
+def test_provenance_assessment_run_and_checkpoint_validation() -> None:
+    with pytest.raises(ValueError, match="prompt_digest"):
+        ModelExecutionProvenance("p", "s", "v", "Z" * 64)
+    with pytest.raises(TypeError, match="correlation_id"):
+        ModelExecutionProvenance("p", "s", "v", "a" * 64, correlation_id="id")
+    with pytest.raises(ValueError, match="output_tokens"):
+        ModelExecutionProvenance("p", "s", "v", "a" * 64, output_tokens=True)
+    with pytest.raises(TypeError, match="outcome"):
+        AssertionAssessment("supported", "v")
+    with pytest.raises(ValueError, match="score"):
+        AssertionAssessment(EvidenceSupport.SUPPORTED, "v", score=1.1)
+    with pytest.raises(TypeError, match="revision"):
+        DiscoveryRunKey("bad", "id", "pipeline")
+    with pytest.raises(TypeError, match="stage"):
+        DiscoveryCheckpoint("queued")
+    with pytest.raises(ValueError, match="comparison_cursor"):
+        DiscoveryCheckpoint(DiscoveryRunState.PARTIAL, "x" * 100000)
+    with pytest.raises(ValueError, match="completed_batches"):
+        DiscoveryCheckpoint(DiscoveryRunState.PARTIAL, completed_batches=-1)
+
+
+def test_run_key_candidate_and_comparison_value_boundaries() -> None:
+    with pytest.raises(ValueError, match="pipeline_version"):
+        DiscoveryRunKey(REV, "event", " ")
+    with pytest.raises(TypeError, match="assertion_id"):
+        CandidateReference("bad", "provider", "lexical", 1)
+    with pytest.raises(ValueError, match="provider"):
+        CandidateReference(uuid4(), " ", "lexical", 1)
+    with pytest.raises(ValueError, match="rank"):
+        CandidateReference(uuid4(), "p", "lexical", 0)
+    with pytest.raises(ValueError, match="score"):
+        CandidateReference(uuid4(), "p", "lexical", 1, float("nan"))
+    with pytest.raises(ValueError, match="provenance"):
+        CandidateSet(((uuid4(), ()),), True)
+    ref = CandidateReference(uuid4(), "provider", "lexical", 1)
+    with pytest.raises(ValueError, match="deduplicated"):
+        CandidateSet(((ref.assertion_id, (ref,)), (ref.assertion_id, (ref,))), True)
+    with pytest.raises(ValueError, match="partial reasons"):
+        CandidateSet((), True, ("reason",))
+    with pytest.raises(ValueError, match="explicit reasons"):
+        CandidateSet((), False, ())
+    a, b = uuid4(), uuid4()
+    link = CrossSourceRelationshipCandidate(
+        a, b, "related", 0.3, rationale="synthetic relationship rationale"
+    )
+    with pytest.raises(ValueError, match="batch_index"):
+        ComparisonBatch(True, (a,), (), None, True)
+    with pytest.raises(ValueError, match="unique"):
+        ComparisonBatch(0, (a, a), (), None, True)
+    with pytest.raises(ValueError, match="exact input batch"):
+        ComparisonBatch(0, (uuid4(),), (link,), None, True)
+    with pytest.raises(ValueError, match="cursor"):
+        ComparisonBatch(0, (a,), (), "x" * 100000, False)
+    with pytest.raises(ValueError, match="complete"):
+        ComparisonBatch(0, (a,), (), "cursor", True)
+
+
+def test_entity_graph_and_lifecycle_value_boundaries() -> None:
+    source_id = uuid4()
+    with pytest.raises(ValueError, match="non-empty text"):
+        EntityMention(uuid4(), source_id, "r", " ", 0, 1)
+    mention_a = EntityMention(uuid4(), source_id, "r1", "Cells", 0, 5)
+    mention_b = EntityMention(uuid4(), uuid4(), "r2", "cell", 0, 4)
+    with pytest.raises(ValueError, match="signals"):
+        EntityMatchCandidate(mention_a.mention_id, mention_b.mention_id, "same", (), 0.5)
+    with pytest.raises(ValueError, match="distinct"):
+        EntityMatchCandidate(mention_a.mention_id, mention_a.mention_id, "same", ("lexical",), 0.5)
+    with pytest.raises(ValueError, match="score"):
+        EntityMatchCandidate(mention_a.mention_id, mention_b.mention_id, "same", ("lexical",), 2)
+    with pytest.raises(ValueError, match="bounded UUID"):
+        GraphTraversalRequest(("bad",), max_depth=1)
+    with pytest.raises(ValueError, match="max_fanout"):
+        GraphTraversalRequest((uuid4(),), max_fanout=0)
+    with pytest.raises(ValueError, match="max_work"):
+        GraphTraversalRequest((uuid4(),), max_work=0)
+    with pytest.raises(ValueError, match="edge count"):
+        GraphPath((), (), True)
+    with pytest.raises(ValueError, match="at least one edge"):
+        GraphPath((uuid4(),), (), False)
+    with pytest.raises(TypeError, match="contains_cycle"):
+        GraphPath((uuid4(), uuid4()), (None,), "no")
+    with pytest.raises(TypeError, match="has_more"):
+        AdjacentLinkPage((), 1)
+    with pytest.raises(ValueError, match="complete traversal"):
+        GraphTraversalResult((), 0, 0, True, ("partial",))
+    with pytest.raises(TypeError, match="source_revision"):
+        LifecycleDependency("bad", "notebook_claim", uuid4(), None, OWNER, TENANT)
+    with pytest.raises(ValueError, match="dependent_kind"):
+        LifecycleDependency(REV, " ", uuid4(), None, OWNER, TENANT)
+
+
+def test_calibration_and_database_helper_errors() -> None:
+    with pytest.raises(ValueError, match="bins"):
+        expected_calibration_error((ConfidenceLabel(0.5, True),), bins=0)
+    with pytest.raises(ValueError, match="threshold"):
+        precision_recall_at_threshold((ConfidenceLabel(0.5, True),), threshold=1.1)
+    with pytest.raises(TypeError, match="lease_token"):
+        _validate_lease_token("bad")
+    with pytest.raises(TypeError, match="context"):
+        _validate_context(None)
+    with pytest.raises(TypeError, match="run_id"):
+        _validate_run_id("bad")
+    with pytest.raises(ValueError, match="non-empty"):
+        _bounded_text(" ", "x", 2)
+    with pytest.raises(ValueError, match="characters"):
+        _bounded_text("long", "x", 2)
+    token = uuid4()
+    with pytest.raises(DiscoveryInfrastructureError, match="lease was lost"):
+        _assert_current_lease(
+            {"lease_token": uuid4(), "lease_expires_at": NOW + timedelta(minutes=1)}, token
+        )
+    with pytest.raises(DiscoveryInfrastructureError, match="lease was lost"):
+        _assert_current_lease({"lease_token": token, "lease_expires_at": None}, token)
+    with pytest.raises(DiscoveryInfrastructureError, match="expired"):
+        _assert_current_lease(
+            {"lease_token": token, "lease_expires_at": NOW - timedelta(seconds=1)}, token
+        )
+    with pytest.raises(DiscoveryInfrastructureError, match="expired"):
+        _assert_current_lease({"lease_token": token, "lease_expires_at": datetime.now()}, token)
+
+
+@pytest.mark.asyncio
+async def test_graph_repository_rejects_invalid_request_before_database_access() -> None:
+    repo = PostgresRelationshipGraphRepository(object())
+
+    async def call(**kwargs):
+        return await repo.find_adjacent_links(**kwargs)
+
+    args = dict(
+        context=CTX,
+        assertion_id=uuid4(),
+        direction=GraphDirection.BOTH,
+        relationship_types=None,
+        source_systems=None,
+        limit=3,
+    )
+    with pytest.raises(TypeError, match="context"):
+        await call(**{**args, "context": None})
+    with pytest.raises(TypeError, match="assertion_id"):
+        await call(**{**args, "assertion_id": "id"})
+    with pytest.raises(TypeError, match="direction"):
+        await call(**{**args, "direction": "both"})
+    with pytest.raises(ValueError, match="limit"):
+        await call(**{**args, "limit": True})
+
+
+def event() -> SourceAvailableEvent:
+    return SourceAvailableEvent(uuid4(), CTX, REV, "event-key")
+
+
+class _Rows:
+    def __init__(self, rows=(), rowcount=1):
+        self._rows = rows
+        self.rowcount = rowcount
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self._rows
+
+
+class _Session:
+    def __init__(self, rows=(), rowcount=1):
+        self.rows = rows
+        self.rowcount = rowcount
+        self.calls = []
+
+    async def execute(self, statement):
+        self.calls.append(statement)
+        return _Rows(self.rows, self.rowcount)
+
+
+class _FakeDatabase:
+    def __init__(self, session):
+        self.session = session
+        self.contexts = []
+
+    @asynccontextmanager
+    async def authorized_transaction(self, context):
+        self.contexts.append(context)
+        yield self.session
+
+
+def _event_row(value: SourceAvailableEvent):
+    return {
+        "event_id": value.event_id,
+        "source_system": value.revision.source.source_system,
+        "source_id": value.revision.source.source_id,
+        "source_locator": value.revision.source.source_locator,
+        "source_revision_id": value.revision.revision_id,
+        "source_content_digest": value.revision.content_digest,
+        "source_type": value.revision.source_type,
+        "source_occurred_at": value.revision.occurred_at,
+        "source_created_at": value.revision.source_created_at,
+        "source_modified_at": value.revision.source_modified_at,
+        "idempotency_key": value.idempotency_key,
+    }
+
+
+@pytest.mark.asyncio
+async def test_outbox_insert_claim_and_owner_scoped_status_updates() -> None:
+    value = event()
+    session = _Session([_event_row(value)])
+    await insert_source_available_event(session, value)
+    assert len(session.calls) == 1
+    with pytest.raises(TypeError, match="SourceAvailableEvent"):
+        await insert_source_available_event(session, object())
+    with pytest.raises(TypeError, match="active SQLAlchemy"):
+        await insert_source_available_event(object(), value)
+    repository = DiscoveryOutboxRepository(_FakeDatabase(session))
+    assert await repository.claim(CTX) == (value,)
+    assert session.calls[-1] is not None
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await repository.claim(None)
+    for bad in (True, 0, 101):
+        with pytest.raises(ValueError, match="limit"):
+            await repository.claim(CTX, limit=bad)
+    for bad in (True, 0, 3601):
+        with pytest.raises(ValueError, match="lease_seconds"):
+            await repository.claim(CTX, lease_seconds=bad)
+    assert await repository.mark_enqueued(CTX, value.event_id, "job-1")
+    assert not await DiscoveryOutboxRepository(_FakeDatabase(_Session(rowcount=0))).mark_enqueued(
+        CTX, value.event_id, "job-1"
+    )
+    assert await repository.release_for_retry(CTX, value.event_id, delay_seconds=30)
+    assert not await DiscoveryOutboxRepository(
+        _FakeDatabase(_Session(rowcount=0))
+    ).release_for_retry(CTX, value.event_id, delay_seconds=30)
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await repository.mark_enqueued(None, value.event_id, "job")
+    with pytest.raises(TypeError, match="UUID"):
+        await repository.mark_enqueued(CTX, "bad", "job")
+    with pytest.raises(ValueError, match="job_id"):
+        await repository.mark_enqueued(CTX, value.event_id, " ")
+    with pytest.raises(ValueError, match="delay_seconds"):
+        await repository.release_for_retry(CTX, value.event_id, delay_seconds=True)
+    with pytest.raises(TypeError, match="authorized_transaction"):
+        DiscoveryOutboxRepository(object())
+
+
+def test_source_event_value_and_job_constructor_validation() -> None:
+    with pytest.raises(TypeError, match="event_id"):
+        SourceAvailableEvent("bad", CTX, REV, "key")
+    with pytest.raises(TypeError, match="context"):
+        SourceAvailableEvent(uuid4(), None, REV, "key")
+    with pytest.raises(TypeError, match="revision"):
+        SourceAvailableEvent(uuid4(), CTX, None, "key")
+    with pytest.raises(ValueError, match="idempotency_key"):
+        SourceAvailableEvent(uuid4(), CTX, REV, " ")
+    with pytest.raises(TypeError, match="worker"):
+        RelationshipDiscoveryJobContributor(object(), lambda payload: None)
+    with pytest.raises(TypeError, match="provenance_factory"):
+        RelationshipDiscoveryJobContributor(SimpleNamespace(process=lambda: None), None)
+    with pytest.raises(TypeError, match="continuation_submitter"):
+        RelationshipDiscoveryJobContributor(
+            SimpleNamespace(process=lambda: None),
+            lambda payload: None,
+            continuation_submitter=object(),
+        )
+
+
+def _payload(value: SourceAvailableEvent) -> SourceDiscoveryPayload:
+    return SourceDiscoveryPayload(
+        event_id=value.event_id,
+        source_system=value.revision.source.source_system,
+        source_id=value.revision.source.source_id,
+        source_locator=value.revision.source.source_locator,
+        source_revision_id=value.revision.revision_id,
+        source_content_digest=value.revision.content_digest,
+        source_type=value.revision.source_type,
+        occurred_at=value.revision.occurred_at,
+        source_created_at=value.revision.source_created_at,
+        source_modified_at=value.revision.source_modified_at,
+        idempotency_key=value.idempotency_key,
+        principal_id=OWNER,
+        tenant_id=TENANT,
+    )
+
+
+def _envelope(payload):
+    return MessageEnvelope[SourceDiscoveryPayload](
+        message_id=uuid4(),
+        message_kind=MessageKind.EVENT,
+        message_type="relationship.discovery.source.available",
+        contract_version="1.0.0",
+        correlation_id=uuid4(),
+        causation_id=payload.event_id,
+        created_at=NOW,
+        producer="unit-test",
+        payload=payload,
+    )
+
+
+@pytest.mark.asyncio
+async def test_job_contributor_success_deferred_and_continuation_paths() -> None:
+    value = event()
+
+    class Worker:
+        def __init__(self, complete):
+            self.complete = complete
+            self.calls = []
+
+        async def process(self, context, key, provenance, *, budget):
+            self.calls.append((context, key, provenance, budget))
+            return SimpleNamespace(run=SimpleNamespace(complete=self.complete))
+
+    class Submitter:
+        def __init__(self):
+            self.envelopes = []
+
+        async def submit(self, envelope):
+            self.envelopes.append(envelope)
+            return "queued"
+
+    execution = ModelExecutionProvenance("33b", "1", "prompt", "a" * 64)
+    worker = Worker(True)
+    contributor = RelationshipDiscoveryJobContributor(worker, lambda payload: execution)
+    result = await contributor._handle(_envelope(_payload(value)))
+    assert result.model_dump()["status"] == "success"
+    assert worker.calls[0][0] == CTX
+    submitter = Submitter()
+    deferred_worker = Worker(False)
+    deferred = RelationshipDiscoveryJobContributor(
+        deferred_worker, lambda payload: execution, continuation_submitter=submitter
+    )
+    queued = await deferred._handle(_envelope(_payload(value)))
+    assert queued.model_dump()["status"] == "success"
+    assert submitter.envelopes[0].payload == _payload(value)
+    deferred_no_submitter = await RelationshipDiscoveryJobContributor(
+        Worker(False), lambda payload: execution
+    )._handle(_envelope(_payload(value)))
+    assert deferred_no_submitter.model_dump()["status"] == "deferred"
+
+
+@pytest.mark.asyncio
+async def test_outbox_dispatcher_retries_failed_submit_and_marks_success() -> None:
+    value = event()
+
+    class Repo:
+        def __init__(self):
+            self.released = []
+            self.marked = []
+
+        async def claim(self, context, *, limit):
+            return (value,)
+
+        async def release_for_retry(self, context, event_id, *, delay_seconds):
+            self.released.append((event_id, delay_seconds))
+            return True
+
+        async def mark_enqueued(self, context, event_id, job_id):
+            self.marked.append((event_id, job_id))
+            return True
+
+    class Background:
+        def __init__(self, fail):
+            self.fail = fail
+            self.envelopes = []
+
+        async def submit(self, envelope):
+            self.envelopes.append(envelope)
+            if self.fail:
+                raise RuntimeError("broker down")
+            return "job-1"
+
+    repo = Repo()
+    failed = Background(True)
+    assert await DiscoveryOutboxDispatcher(repo, failed).dispatch(CTX) == 0
+    assert repo.released == [(value.event_id, 30)]
+    repo2 = Repo()
+    success = Background(False)
+    assert await DiscoveryOutboxDispatcher(repo2, success).dispatch(CTX) == 1
+    assert repo2.marked == [(value.event_id, "job-1")]
+    assert success.envelopes[0].payload.source_content_digest == REV.content_digest
+
+
+@pytest.mark.asyncio
+async def test_graph_postgres_adapter_maps_scoped_rows_and_filters() -> None:
+    from contextlib import asynccontextmanager
+
+    from waxprep.database.relationship_graph import PostgresRelationshipGraphRepository
+    from waxprep.relationship_discovery_infrastructure import GraphDirection
+
+    left_id, right_id = uuid4(), uuid4()
+
+    def row():
+        return {
+            "id": uuid4(),
+            "left_assertion_id": left_id,
+            "right_assertion_id": right_id,
+            "tenant_id": TENANT,
+            "owner_principal_id": OWNER,
+            "relationship": "extends",
+            "relationship_kind": "development",
+            "direction": "directed",
+            "rationale": "synthetic rationale",
+            "verification_outcome": "unassessed",
+            "model_confidence": 0.7,
+            "discovered_at": NOW,
+            "left_discovery_id": uuid4(),
+            "left_subject": "cells",
+            "left_predicate": "divide",
+            "left_object": "mitosis",
+            "left_evidence": "cells divide",
+            "left_confidence": 0.8,
+            "left_temporal_context": None,
+            "left_discovered_at": NOW,
+            "left_source_system": "conversation",
+            "left_source_id": uuid4(),
+            "left_source_locator": "record:a",
+            "right_discovery_id": uuid4(),
+            "right_subject": "mitosis",
+            "right_predicate": "supports",
+            "right_object": "division",
+            "right_evidence": "mitosis supports",
+            "right_confidence": 0.6,
+            "right_temporal_context": "later",
+            "right_discovered_at": NOW,
+            "right_source_system": "notebook",
+            "right_source_id": uuid4(),
+            "right_source_locator": None,
+        }
+
+    class Result:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self._rows
+
+    class Session:
+        async def execute(self, statement):
+            self.statement = statement
+            return Result([row(), row()])
+
+    class Db:
+        def __init__(self):
+            self.session = Session()
+
+        @asynccontextmanager
+        async def authorized_transaction(self, context):
+            yield self.session
+
+    db = Db()
+    repo = PostgresRelationshipGraphRepository(db)
+    page = await repo.find_adjacent_links(
+        CTX,
+        left_id,
+        GraphDirection.OUTGOING,
+        relationship_types=("development",),
+        source_systems=("conversation",),
+        limit=1,
+    )
+    assert page.has_more and len(page.links) == 1
+    assert page.links[0].left.assertion_id == left_id
+    assert page.links[0].right.source.source_system == "notebook"
+    for direction in (GraphDirection.INCOMING, GraphDirection.BOTH):
+        result = await repo.find_adjacent_links(
+            CTX, right_id, direction, relationship_types=None, source_systems=None, limit=5
+        )
+        assert len(result.links) == 2 and not result.has_more
+
+
+def test_relationship_value_object_error_branches() -> None:
+    with pytest.raises(ValueError, match="model_confidence"):
+        RelationshipCandidate("s", "p", "o", "evidence text", True)
+    with pytest.raises(ValueError, match="evidence_start_offset"):
+        RelationshipCandidate("s", "p", "o", "evidence text", 0.5, evidence_start_offset=True)
+    good = RelationshipCandidate("s", "p", "o", "evidence text", 0.5)
+    kwargs = dict(
+        assertion_id=uuid4(),
+        discovery_id=uuid4(),
+        tenant_id=TENANT,
+        owner_principal_id=OWNER,
+        source=RelationshipSource("conversation", uuid4()),
+        candidate=good,
+        discovered_at=NOW,
+    )
+    with pytest.raises(ValueError, match="source_content_digest"):
+        RelationshipAssertion(**kwargs, source_content_digest="invalid")
+    with pytest.raises(ValueError, match="both be present"):
+        RelationshipAssertion(**kwargs, evidence_start=0)
+    with pytest.raises(ValueError, match="exact evidence span"):
+        RelationshipAssertion(**kwargs, evidence_start=0, evidence_end=3)
+    with pytest.raises(ValueError, match="verification_outcome"):
+        RelationshipAssertion(**kwargs, verification_outcome="maybe")
+    with pytest.raises(ValueError, match="verification_score"):
+        RelationshipAssertion(**kwargs, verification_score=2)
+    with pytest.raises(ValueError, match="valid_from"):
+        RelationshipAssertion(**kwargs, valid_from=datetime(2026, 1, 1))
+    with pytest.raises(ValueError, match="valid_to"):
+        RelationshipAssertion(**kwargs, valid_from=NOW, valid_to=NOW - timedelta(days=1))
+    with pytest.raises(ValueError, match="temporal_origin"):
+        RelationshipAssertion(**kwargs, temporal_origin="guess")
+
+
+def test_remaining_run_and_batch_value_object_branches() -> None:
+    from waxprep.relationship_discovery_infrastructure import DiscoveryRun
+
+    base = dict(
+        run_id=uuid4(),
+        key=KEY,
+        tenant_id=TENANT,
+        owner_principal_id=OWNER,
+        status=DiscoveryRunState.QUEUED,
+        checkpoint=DiscoveryCheckpoint(DiscoveryRunState.QUEUED),
+        created_at=NOW,
+        updated_at=NOW,
+    )
+    for kwargs, error in [
+        ({"run_id": "bad"}, "run_id"),
+        ({"key": None}, "key"),
+        ({"tenant_id": "bad"}, "tenant_id"),
+        ({"status": "queued"}, "status"),
+        ({"checkpoint": None}, "checkpoint"),
+        ({"lease_token": "bad"}, "lease_token"),
+    ]:
+        with pytest.raises(TypeError, match=error):
+            DiscoveryRun(**(base | kwargs))
+    with pytest.raises(ValueError, match="requires a non-sensitive"):
+        DiscoveryRun(**(base | {"status": DiscoveryRunState.FAILED}))
+    with pytest.raises(TypeError, match="tuple of UUIDs"):
+        DiscoveryRun(**(base | {"staged_assertion_ids": [uuid4()]}))
+    repeated = uuid4()
+    with pytest.raises(ValueError, match="unique"):
+        DiscoveryRun(**(base | {"staged_assertion_ids": (repeated, repeated)}))
+    with pytest.raises(TypeError, match="candidates must be a tuple"):
+        CandidateSet([], True)
+    a, b = uuid4(), uuid4()
+    valid = CrossSourceRelationshipCandidate(
+        a, b, "related", 0.5, rationale="a sufficiently clear rationale"
+    )
+    with pytest.raises(TypeError, match="input_assertion_ids"):
+        ComparisonBatch(0, ("bad",), (), None, True)
+    with pytest.raises(ValueError, match="work bound"):
+        ComparisonBatch(0, tuple(uuid4() for _ in range(2000)), (), None, True)
+    with pytest.raises(TypeError, match="links must"):
+        ComparisonBatch(0, (a, b), [valid], None, True)
+    links = tuple(
+        CrossSourceRelationshipCandidate(
+            a, b, f"r{i}", 0.5, rationale="a sufficiently clear rationale"
+        )
+        for i in range(501)
+    )
+    with pytest.raises(ValueError, match="link batch bound"):
+        ComparisonBatch(0, (a, b), links, None, True)
+    with pytest.raises(ValueError, match="input_cursor"):
+        ComparisonBatch(0, (a,), (), None, True, input_cursor="x" * 100000)
+    with pytest.raises(TypeError, match="complete"):
+        ComparisonBatch(0, (a,), (), None, "yes")
+    with pytest.raises(ValueError, match="continuation cursor"):
+        ComparisonBatch(0, (a,), (), "next", True)
+    with pytest.raises(ValueError, match="advance its cursor"):
+        ComparisonBatch(0, (a,), (), "same", False, "same")
+
+
+def test_remaining_graph_entity_lifecycle_and_calibration_branches() -> None:
+    with pytest.raises(TypeError, match="UUIDs"):
+        EntityMention("bad", uuid4(), "r", "cells", 0, 5)
+    with pytest.raises(ValueError, match="half-open span"):
+        EntityMention(uuid4(), uuid4(), "r", "cells", 0, 0)
+    with pytest.raises(TypeError, match="mention IDs"):
+        EntityMatchCandidate("bad", uuid4(), "match", ("lexical",))
+    with pytest.raises(TypeError, match="GraphDirection"):
+        GraphTraversalRequest((uuid4(),), direction="both")
+    with pytest.raises(ValueError, match="relationship_types"):
+        GraphTraversalRequest((uuid4(),), relationship_types=())
+    with pytest.raises(TypeError, match="tuple of scoped link"):
+        AdjacentLinkPage((None,), False)
+    with pytest.raises(ValueError, match="explicit reason"):
+        GraphTraversalResult((), 0, 0, False, ())
+    with pytest.raises(TypeError, match="repository must provide"):
+        BoundedRelationshipGraph(object())
+
+    class EmptyGraphRepository:
+        async def find_adjacent_links(self, *args, **kwargs):
+            return AdjacentLinkPage((), False)
+
+    graph = BoundedRelationshipGraph(EmptyGraphRepository())
+    with pytest.raises(TypeError, match="context"):
+        asyncio.run(graph.traverse(None, GraphTraversalRequest((uuid4(),))))
+    with pytest.raises(TypeError, match="request"):
+        asyncio.run(graph.traverse(CTX, None))
+    with pytest.raises(TypeError, match="dependent_id"):
+        LifecycleDependency(REV, "kind", "bad", None, OWNER, TENANT)
+    with pytest.raises(TypeError, match="derivation_run_id"):
+        LifecycleDependency(REV, "kind", uuid4(), "bad", OWNER, TENANT)
+    with pytest.raises(ValueError, match="score"):
+        ConfidenceLabel(float("nan"), True)
+    with pytest.raises(TypeError, match="is_correct"):
+        ConfidenceLabel(0.5, 1)
+    with pytest.raises(ValueError, match="bins"):
+        expected_calibration_error((ConfidenceLabel(0.5, True),), bins=True)
+    with pytest.raises(ValueError, match="threshold"):
+        precision_recall_at_threshold((), threshold=float("inf"))
+
+
+def test_cursor_codec_and_text_validation() -> None:
+    from waxprep.relationship_discovery_infrastructure import (
+        _decode_assertion_cursor,
+        _encode_assertion_cursor,
+        utc_now,
+    )
+
+    assert _encode_assertion_cursor(2).endswith(":2")
+    with pytest.raises(ValueError, match="offset"):
+        _encode_assertion_cursor(True)
+    for bad in ("wrong", "stage33b-assertion-offset:x", "stage33b-assertion-offset:" + "1" * 7):
+        with pytest.raises(DiscoveryInfrastructureError):
+            _decode_assertion_cursor(bad)
+    assert _decode_assertion_cursor(None) == 0
+    assert utc_now().tzinfo is not None
+    from waxprep.relationship_discovery_infrastructure import _text
+
+    with pytest.raises(ValueError, match="non-empty"):
+        _text(" ", "field", 10)
+    with pytest.raises(ValueError, match="characters"):
+        _text("toolong", "field", 2)
+
+
+@pytest.mark.asyncio
+async def test_processor_constructor_invoke_and_cursor_error_contracts() -> None:
+    from waxprep.contracts.models.model_interaction import ModelCompletion
+    from waxprep.contracts.models.text_generation import ModelTextGenerationResponse
+    from waxprep.relationship_discovery_infrastructure import ModelBackedDiscoveryProcessor
+
+    class EmptyProvider:
+        provider_name = "stage37"
+
+        async def find_candidates(self, context, assertion, *, limit):
+            return ()
+
+    class EmptyResolver:
+        async def resolve_assertions(self, context, assertion_ids):
+            return ()
+
+    generator = MultiStageCandidateGenerator((EmptyProvider(),), EmptyResolver())
+    with pytest.raises(TypeError, match="selected adapter"):
+        ModelBackedDiscoveryProcessor(object(), generator)
+
+    class Adapter:
+        async def generate_text(self, request):
+            return ModelTextGenerationResponse(
+                text='{"assertions":[]}', completion=ModelCompletion.COMPLETED
+            )
+
+    with pytest.raises(ValueError, match="comparison_candidates_per_assertion"):
+        ModelBackedDiscoveryProcessor(
+            Adapter(), generator, comparison_candidates_per_assertion=True
+        )
+    with pytest.raises(ValueError, match="max_model_input_characters"):
+        ModelBackedDiscoveryProcessor(Adapter(), generator, max_model_input_characters=10)
+    processor = ModelBackedDiscoveryProcessor(Adapter(), generator)
+    with pytest.raises(TypeError, match="snapshot"):
+        await processor.extract(None, ModelExecutionProvenance("p", "s", "v", "a" * 64))
+    snapshot = ResolvedSourceSnapshot(REV, TENANT, OWNER, TEXT)
+    with pytest.raises(TypeError, match="provenance"):
+        await processor.extract(snapshot, None)
+    with pytest.raises(DiscoveryInfrastructureError, match="character bound"):
+        await ModelBackedDiscoveryProcessor(
+            Adapter(), generator, max_model_input_characters=1000
+        )._invoke("x" * 1001, "x")
+
+    class WrongAdapter:
+        async def generate_text(self, request):
+            return object()
+
+    with pytest.raises(TypeError, match="ModelTextGenerationResponse"):
+        await ModelBackedDiscoveryProcessor(WrongAdapter(), generator)._invoke("x", "y")
+
+    class IncompleteAdapter:
+        async def generate_text(self, request):
+            return ModelTextGenerationResponse(
+                text="partial", completion=ModelCompletion.INCOMPLETE
+            )
+
+    with pytest.raises(DiscoveryInfrastructureError, match="incomplete output"):
+        await ModelBackedDiscoveryProcessor(IncompleteAdapter(), generator)._invoke("x", "y")
+    from waxprep.relationship_discovery_infrastructure import DiscoveryRun
+
+    run = DiscoveryRun(
+        uuid4(),
+        KEY,
+        TENANT,
+        OWNER,
+        DiscoveryRunState.COMPARING,
+        DiscoveryCheckpoint(DiscoveryRunState.COMPARING),
+        NOW,
+        NOW,
+        staged_assertion_ids=(uuid4(),),
+    )
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await processor.compare_page(None, run, (CAND,), cursor=None, batch_index=0, max_links=1)
+    with pytest.raises(TypeError, match="DiscoveryRun"):
+        await processor.compare_page(CTX, None, (CAND,), cursor=None, batch_index=0, max_links=1)
+    with pytest.raises(ValueError, match="align"):
+        await processor.compare_page(CTX, run, (), cursor=None, batch_index=0, max_links=1)
+
+
+def test_postgres_run_repository_pre_database_validation_and_wire_helpers() -> None:
+    from waxprep.database.relationship_discovery_runs import (
+        PostgresDiscoveryRunRepository,
+        _assessment_json,
+        _candidate_from_json,
+        _candidate_json,
+        _checkpoint_json,
+        _evidence_json,
+        _provenance_json,
+    )
+
+    repo = PostgresDiscoveryRunRepository(object())
+    token = uuid4()
+    invalid_token = object()
+    run_id = uuid4()
+    provenance = ModelExecutionProvenance("pipeline", "schema", "prompt", "a" * 64)
+    span = EvidenceSpan(REV.revision_id, REV.content_digest, "cells", 0, 5)
+    assessment = AssertionAssessment(EvidenceSupport.SUPPORTED, "test")
+    assert _candidate_from_json(_candidate_json(CAND)) == CAND
+    assert _checkpoint_json(DiscoveryCheckpoint(DiscoveryRunState.QUEUED))["stage"] == "queued"
+    assert _evidence_json(span)["quote"] == "cells"
+    assert _assessment_json(assessment)["outcome"] == "supported"
+    assert _provenance_json(provenance)["pipeline_version"] == "pipeline"
+
+    async def validations():
+        with pytest.raises(TypeError, match="DiscoveryRunKey"):
+            await repo.create_or_get_run(CTX, None)
+        for bad in (True, 0, 3601):
+            with pytest.raises(ValueError, match="lease_seconds"):
+                await repo.claim_run(CTX, run_id, lease_seconds=bad)
+        with pytest.raises(TypeError, match="lease_token"):
+            await repo.renew_run_lease(CTX, run_id, lease_token=invalid_token, lease_seconds=20)
+        with pytest.raises(ValueError, match="lease_seconds"):
+            await repo.renew_run_lease(CTX, run_id, lease_token=token, lease_seconds=0)
+        for candidates, evidence, assessments in [
+            ([], (), ()),
+            ((), [], ()),
+            ((), (), []),
+            (("bad",), (), ()),
+        ]:
+            with pytest.raises(TypeError, match="candidate, evidence"):
+                await repo.save_extraction(
+                    CTX, run_id, candidates, evidence, assessments, provenance, lease_token=token
+                )
+        with pytest.raises(TypeError, match="EvidenceSpan"):
+            await repo.save_extraction(
+                CTX, run_id, (CAND,), ("bad",), (assessment,), provenance, lease_token=token
+            )
+        with pytest.raises(TypeError, match="AssertionAssessment"):
+            await repo.save_extraction(
+                CTX, run_id, (CAND,), (span,), ("bad",), provenance, lease_token=token
+            )
+        with pytest.raises(TypeError, match="ComparisonBatch"):
+            await repo.save_comparison_batch(CTX, run_id, None, lease_token=token)
+        with pytest.raises(ValueError, match="reason"):
+            await repo.mark_run_partial(CTX, run_id, reason=" ", lease_token=token)
+        with pytest.raises(TypeError, match="lease_token"):
+            await repo.publish_run(CTX, run_id, lease_token=invalid_token)
+        with pytest.raises(TypeError, match="lease_token"):
+            await repo.fail_run(CTX, run_id, error_code="error", lease_token=invalid_token)
+        with pytest.raises(TypeError, match="lease_token"):
+            await repo.cancel_run(CTX, run_id, lease_token=invalid_token)
+
+    asyncio.run(validations())

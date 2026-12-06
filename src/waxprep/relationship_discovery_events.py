@@ -261,7 +261,7 @@ class ContinuationSubmitter(Protocol):
 class RelationshipDiscoveryJobContributor(JobContributor):
     """Stage 19 worker registration for the owner-resolved durable run processor."""
 
-    task_name = "relationship_discovery.source_available"
+    task_name = "relationship.discovery.source.available"
 
     def __init__(
         self,
@@ -379,7 +379,7 @@ class DiscoveryOutboxDispatcher:
             envelope = MessageEnvelope[SourceDiscoveryPayload](
                 message_id=uuid4(),
                 message_kind=MessageKind.EVENT,
-                message_type="relationship_discovery.source_available",
+                message_type="relationship.discovery.source.available",
                 contract_version="1.0.0",
                 correlation_id=uuid4(),
                 causation_id=event.event_id,
