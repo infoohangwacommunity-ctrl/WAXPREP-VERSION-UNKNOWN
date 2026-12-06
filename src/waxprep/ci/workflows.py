@@ -514,6 +514,30 @@ def _required_dependencies() -> tuple[str, ...]:
     return tuple(sorted(dependencies))
 
 
+def _check_exploration_base_history(name: str, job_map: Mapping[str, Any]) -> list[AuditFinding]:
+    """The exploration and acceptance jobs need parent history when push.before is all zero."""
+    findings: list[AuditFinding] = []
+    for job_id in (
+        "exploration-changed-code",
+        "exploration-repository",
+        ACCEPTANCE_JOB,
+    ):
+        job = job_map.get(job_id)
+        checkout_blocks = (
+            _action_with_blocks(job, "actions/checkout") if isinstance(job, Mapping) else ()
+        )
+        if not any(block.get("fetch-depth") == 0 for block in checkout_blocks):
+            findings.append(
+                AuditFinding(
+                    name,
+                    "base-history-unavailable",
+                    f"job '{job_id}' must check out parent history so zero-before push events "
+                    "normalize the exploration base identically across producers and acceptance",
+                )
+            )
+    return findings
+
+
 def _check_acceptance_job(name: str, job_map: Mapping[str, Any]) -> list[AuditFinding]:
     acceptance = job_map.get(ACCEPTANCE_JOB)
     if not isinstance(acceptance, Mapping):
@@ -625,6 +649,7 @@ def _check_pipeline(name: str, document: Mapping[Any, Any]) -> list[AuditFinding
     findings.extend(_check_evidence_artifacts(name, job_map))
     findings.extend(_check_report_wiring(name, job_map))
     findings.extend(_check_acceptance_job(name, job_map))
+    findings.extend(_check_exploration_base_history(name, job_map))
     findings.extend(_check_timeouts(name, job_map))
     findings.extend(_check_registration(name, job_map))
     return findings
