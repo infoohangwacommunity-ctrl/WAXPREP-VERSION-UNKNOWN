@@ -872,7 +872,7 @@ async def test_curator_all_input_and_component_guards_are_exercised():
         await curator.create_item(
             context, notebook_entry_id=uuid4(), item_id="bad", label="x", item_kind="y"
         )  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="non-empty tuple"):
+    with pytest.raises(NotebookKnowledgeEvidenceError, match="require relationship evidence"):
         await curator.propose_claim(
             context,
             subject_item_id=uuid4(),
