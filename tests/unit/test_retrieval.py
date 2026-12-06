@@ -16,6 +16,7 @@ from waxprep.retrieval import (
     InvalidRetrievalCursorError,
     RetrievalHit,
     RetrievalMatchStrategy,
+    RetrievalMode,
     RetrievalPage,
     RetrievalRequest,
 )
@@ -107,6 +108,9 @@ def test_retrieval_request_validates_and_fingerprints_canonical_times() -> None:
     assert request.fingerprint() == same_moment.fingerprint()
     assert request.page_size == 20
     assert RetrievalRequest("phrase", page_size=100).page_size == 100
+    lexical = RetrievalRequest("mitocondria")
+    fuzzy = RetrievalRequest("mitocondria", mode=RetrievalMode.FUZZY_LEXICAL)
+    assert lexical.fingerprint() != fuzzy.fingerprint()
 
 
 @pytest.mark.parametrize(
@@ -127,7 +131,13 @@ def test_retrieval_request_validates_and_fingerprints_canonical_times() -> None:
         ),
         ({"query": "x", "cursor": 1}, TypeError, "cursor"),
         ({"query": "x", "cursor": ""}, ValueError, "cursor"),
-        ({"query": "x", "cursor": "x" * 4_097}, ValueError, "cursor"),
+        ({"query": "x", "cursor": "x" * 262_145}, ValueError, "cursor"),
+        ({"query": "x", "mode": "unknown"}, TypeError, "mode"),
+        ({"query": "x", "source_systems": []}, ValueError, "source_systems"),
+        ({"query": "x", "source_systems": ["conversation_history"]}, ValueError, "source_systems"),
+        ({"query": "x", "source_systems": ("",)}, ValueError, "non-empty source"),
+        ({"query": "x", "source_systems": ("same", "same")}, ValueError, "unique"),
+        ({"query": "x", "source_systems": ("s" * 129,)}, ValueError, "128 characters"),
     ],
 )
 def test_retrieval_request_rejects_invalid_values(kwargs, error, message) -> None:
@@ -150,6 +160,11 @@ def test_retrieval_request_rejects_invalid_values(kwargs, error, message) -> Non
         ({"score": "0.5"}, TypeError, "score"),
         ({"score": float("inf")}, ValueError, "finite"),
         ({"score": -0.1}, ValueError, "finite"),
+        ({"source_rank": -1}, ValueError, "positive integer"),
+        ({"source_rank": 1.5}, ValueError, "positive integer"),
+        ({"fusion_score": True}, ValueError, "fusion_score"),
+        ({"fusion_score": float("inf")}, ValueError, "fusion_score"),
+        ({"fusion_score": -1}, ValueError, "fusion_score"),
     ],
 )
 def test_retrieval_hit_rejects_invalid_values(kwargs, error, message) -> None:
@@ -180,7 +195,7 @@ def test_retrieval_hit_accepts_finite_nonnegative_source_local_scores() -> None:
         (["not a hit"], None, TypeError, "tuple of RetrievalHit"),
         ((), 3, TypeError, "next_cursor"),
         ((), "", ValueError, "next_cursor"),
-        ((), "x" * 4_097, ValueError, "next_cursor"),
+        ((), "x" * 262_145, ValueError, "next_cursor"),
         ((), "more", ValueError, "requires at least one hit"),
     ],
 )
@@ -254,6 +269,31 @@ def test_postgres_source_uses_ranked_keyset_cursor_and_inclusive_time_bounds() -
     assert "conversation_records.recorded_at >=" in sql
     assert "conversation_records.recorded_at <=" in sql
     assert "conversation_records.search_vector" in sql
+
+
+def test_postgres_source_executes_indexed_fuzzy_search_with_fixed_threshold() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    session = _Session([_row(score=0.61)])
+    source = PostgresConversationRetrievalSource(_Database(session))
+    page = asyncio.run(
+        source.search(
+            context,
+            RetrievalRequest("mitocondria", mode=RetrievalMode.FUZZY_LEXICAL),
+        )
+    )
+    assert page.hits[0].strategy is RetrievalMatchStrategy.FUZZY_LEXICAL
+    assert page.hits[0].score == 0.61
+    assert len(session.statements) == 2
+    query_sql = str(session.statements[-1].compile(dialect=postgresql.dialect()))
+    assert "word_similarity" in query_sql
+    assert "<%" in query_sql
+    threshold_sql = str(session.statements[0].compile(dialect=postgresql.dialect()))
+    assert "set_config" in threshold_sql
+
+
+def test_retrieval_page_rejects_invalid_notes() -> None:
+    with pytest.raises(TypeError, match="notes"):
+        RetrievalPage((), notes=["bad"])  # type: ignore[arg-type]
 
 
 def test_postgres_source_returns_empty_page_without_cursor() -> None:

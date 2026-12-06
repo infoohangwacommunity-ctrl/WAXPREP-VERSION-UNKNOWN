@@ -30,7 +30,7 @@ from waxprep.conversation_history import (
 from waxprep.database.conversation_history import PostgresConversationHistoryRepository
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.database.retrieval import PostgresConversationRetrievalSource
-from waxprep.retrieval import RetrievalRequest
+from waxprep.retrieval import RetrievalMode, RetrievalRequest
 from waxprep.security import SecurityContext
 
 
@@ -287,6 +287,16 @@ async def exercise_live_conversation_history(url: str) -> None:
         }
         assert all(item.source_system == "conversation_history" for item in owner_hits)
         assert all(item.strategy.value == "lexical" for item in owner_hits)
+        fuzzy_page = await retrieval.search(
+            context_owner,
+            RetrievalRequest("quasr orchid lexical", mode=RetrievalMode.FUZZY_LEXICAL),
+        )
+        assert fuzzy_page.hits
+        assert all(item.strategy.value == "fuzzy_lexical" for item in fuzzy_page.hits)
+        assert all(
+            item.source_id not in {str(peer_match.record_id), str(other_match.record_id)}
+            for item in fuzzy_page.hits
+        )
         assert await repository.get_record_by_id(context_owner, UUID(owner_hits[0].source_id))
         assert (await retrieval.search(context_peer, RetrievalRequest(search_query))).hits[
             0

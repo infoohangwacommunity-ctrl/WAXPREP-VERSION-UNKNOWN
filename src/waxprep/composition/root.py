@@ -47,13 +47,16 @@ from waxprep.context.notebook_sources import (
     RelationshipDiscoveryNotebookVerifier,
 )
 from waxprep.context.source_capabilities import (
+    AssertionResolutionCapability,
     ConversationDiscoveryCapability,
     ConversationRecordResolutionCapability,
     CrossSourceLinksCapability,
+    KnowledgeClaimResolutionCapability,
     LexicalSearchCapability,
     NotebookEntriesCapability,
     NotebookEntryReadCapability,
     NotebookKnowledgeCapability,
+    NotebookRevisionResolutionCapability,
     RecentConversationCapability,
     RelevantAssertionsCapability,
 )
@@ -491,10 +494,21 @@ class CompositionRoot:
         from waxprep.database.relationship_discovery import (
             PostgresRelationshipDiscoveryRepository,
         )
-        from waxprep.database.retrieval import PostgresConversationRetrievalSource
+        from waxprep.database.retrieval import (
+            PostgresConversationRetrievalSource,
+            postgres_notebook_knowledge_source,
+            postgres_notebook_revision_source,
+            postgres_relationship_assertion_source,
+        )
+        from waxprep.retrieval.federation import RetrievalFederator
 
         history = PostgresConversationHistoryRepository(database)
-        retrieval = PostgresConversationRetrievalSource(database)
+        retrieval = RetrievalFederator((
+            PostgresConversationRetrievalSource(database),
+            postgres_relationship_assertion_source(database),
+            postgres_notebook_revision_source(database),
+            postgres_notebook_knowledge_source(database),
+        ))
         notebook = PostgresNotebookRepository(database)
         notebook_knowledge = PostgresNotebookKnowledgeRepository(database)
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)
@@ -503,6 +517,9 @@ class CompositionRoot:
         )
         capabilities = (
             LexicalSearchCapability(retrieval),
+            AssertionResolutionCapability(relationship_repository),
+            NotebookRevisionResolutionCapability(notebook),
+            KnowledgeClaimResolutionCapability(notebook_knowledge),
             ConversationDiscoveryCapability(history),
             ConversationRecordResolutionCapability(history),
             NotebookEntriesCapability(notebook),

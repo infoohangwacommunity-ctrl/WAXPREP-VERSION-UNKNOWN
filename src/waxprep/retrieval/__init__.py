@@ -19,7 +19,7 @@ from waxprep.security import SecurityContext
 DEFAULT_RETRIEVAL_PAGE_SIZE = 20
 MAX_RETRIEVAL_PAGE_SIZE = 100
 MAX_RETRIEVAL_QUERY_LENGTH = 2_000
-MAX_RETRIEVAL_CURSOR_LENGTH = 4_096
+MAX_RETRIEVAL_CURSOR_LENGTH = 262_144
 
 
 class RetrievalError(Exception):
@@ -31,12 +31,23 @@ class InvalidRetrievalCursorError(RetrievalError):
 
 
 class RetrievalMatchStrategy(StrEnum):
-    """The implemented matching family that produced a candidate."""
+    """The matching family that produced a candidate."""
 
     LEXICAL = "lexical"
     FUZZY_LEXICAL = "fuzzy_lexical"
     SEMANTIC = "semantic"
     EXACT = "exact"
+
+
+class RetrievalMode(StrEnum):
+    """Request-selectable strategies implemented before Stage 38."""
+
+    LEXICAL = "lexical"
+    FUZZY_LEXICAL = "fuzzy_lexical"
+
+    @property
+    def match_strategy(self) -> RetrievalMatchStrategy:
+        return RetrievalMatchStrategy(self.value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +63,8 @@ class RetrievalRequest:
     recorded_after: datetime | None = None
     recorded_before: datetime | None = None
     cursor: str | None = None
+    source_systems: tuple[str, ...] | None = None
+    mode: RetrievalMode = RetrievalMode.LEXICAL
 
     def __post_init__(self) -> None:
         if not isinstance(self.query, str):
@@ -81,6 +94,17 @@ class RetrievalRequest:
                 raise TypeError("cursor must be text or None")
             if not self.cursor or len(self.cursor) > MAX_RETRIEVAL_CURSOR_LENGTH:
                 raise ValueError("cursor is empty or exceeds the supported length")
+        if not isinstance(self.mode, RetrievalMode):
+            raise TypeError("mode must be a RetrievalMode")
+        if self.source_systems is not None:
+            if not isinstance(self.source_systems, tuple) or not self.source_systems:
+                raise ValueError("source_systems must be a non-empty tuple or None")
+            if not all(isinstance(item, str) and item.strip() for item in self.source_systems):
+                raise ValueError("source_systems must contain non-empty source names")
+            if len(set(self.source_systems)) != len(self.source_systems):
+                raise ValueError("source_systems must be unique")
+            if any(len(item) > 128 for item in self.source_systems):
+                raise ValueError("source_systems values must be at most 128 characters")
 
     def fingerprint(self) -> str:
         """Return a stable digest binding a continuation to its query and filters."""
@@ -88,6 +112,8 @@ class RetrievalRequest:
             "query": self.query,
             "recorded_after": _canonical_time(self.recorded_after),
             "recorded_before": _canonical_time(self.recorded_before),
+            "source_systems": sorted(self.source_systems) if self.source_systems else None,
+            "mode": self.mode.value,
         }
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
         return hashlib.sha256(encoded).hexdigest()
@@ -109,6 +135,8 @@ class RetrievalHit:
     recorded_at: datetime | None
     strategy: RetrievalMatchStrategy
     score: float
+    source_rank: int | None = None
+    fusion_score: float | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.source_system, str) or not self.source_system.strip():
@@ -133,6 +161,19 @@ class RetrievalHit:
             raise TypeError("score must be a finite non-negative number")
         if not math.isfinite(self.score) or self.score < 0:
             raise ValueError("score must be a finite non-negative number")
+        if self.source_rank is not None and (
+            isinstance(self.source_rank, bool)
+            or not isinstance(self.source_rank, int)
+            or self.source_rank < 1
+        ):
+            raise ValueError("source_rank must be a positive integer or None")
+        if self.fusion_score is not None and (
+            isinstance(self.fusion_score, bool)
+            or not isinstance(self.fusion_score, (int, float))
+            or not math.isfinite(self.fusion_score)
+            or self.fusion_score < 0
+        ):
+            raise ValueError("fusion_score must be finite and non-negative or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +182,7 @@ class RetrievalPage:
 
     hits: tuple[RetrievalHit, ...]
     next_cursor: str | None = None
+    notes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.hits, tuple) or not all(
@@ -154,12 +196,17 @@ class RetrievalPage:
                 raise ValueError("next_cursor is empty or exceeds the supported length")
             if not self.hits:
                 raise ValueError("a continuation cursor requires at least one hit")
+        if not isinstance(self.notes, tuple) or not all(
+            isinstance(item, str) for item in self.notes
+        ):
+            raise TypeError("notes must be a tuple of strings")
 
 
 class RetrievalSource(Protocol):
     """One explicitly composed searchable source with owner-authorized reads."""
 
-    source_system: str
+    @property
+    def source_system(self) -> str: ...
 
     async def search(
         self, context: SecurityContext, request: RetrievalRequest
@@ -175,6 +222,7 @@ __all__ = [
     "RetrievalError",
     "RetrievalHit",
     "RetrievalMatchStrategy",
+    "RetrievalMode",
     "RetrievalPage",
     "RetrievalRequest",
     "RetrievalSource",

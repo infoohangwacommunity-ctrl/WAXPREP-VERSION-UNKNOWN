@@ -21,8 +21,7 @@ Notebook-first internal investigator with scope-bound slice continuations. Stage
 initial owner-scoped, open-vocabulary Student Notebook foundation with evidence-backed
 revisions, typed curation, forced RLS, source verification and Notebook-specific lifecycle.
 Stage 36 adds evidence-linked Notebook knowledge claims and a bounded one-hop CI read.
-Stage 37 adds an initial owner-scoped PostgreSQL lexical search source over conversation
-records; CI gets ranked source references, while original text remains source-owner resolved.
+Stage 37 adds provider-neutral lexical/fuzzy-lexical federation across source-owned conversation records, 33B assertions, active Notebook revisions and Stage 36 claims; CI gets fused references, then resolves original records through their owners.
 There is still no authenticated producer/ingress, production source population, durable
 historical backfill worker/checkpoint, Stage 32 budget contract, Teacher, public CI endpoint,
 or approved live student-data inference path. This is not a production student-memory flow.
@@ -43,7 +42,7 @@ metadata and data-lifecycle architecture. Phase 4 (Intelligence Infrastructure)
 has begun with Stage 29's completed provider-neutral model-interaction boundary and
 Stage 31's optional gateway adapter. The adapter requires explicit operator configuration
 and has no production caller in the repository; the default remains a deterministic fake.
-Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds private conversation-history persistence; Stage 33B adds source-linked relationship candidates and keyset-paged cross-source/relevance operations; Stage 34 composes a Notebook-first internal CI consumer with scope-bound continuation; Stage 35 adds the initial owner-scoped Student Notebook and typed curation boundary; Stage 36 adds Notebook-owned evidence-linked claims; Stage 37 adds an initial PostgreSQL lexical search source for conversation records, not multi-source or semantic retrieval. The Notebook and conversation history are not populated by a production source producer and have no durable historical backfill worker. No authenticated source producer, public route, production student records, or approved live student-data model flow is configured. The separate behavioral-assurance programme is numbered Phases
+Stage 28 remains documentation-only and adds no data policies or execution mechanisms. Stage 33 adds private conversation-history persistence; Stage 33B adds source-linked relationship candidates and keyset-paged cross-source/relevance operations; Stage 34 composes a Notebook-first internal CI consumer with scope-bound continuation; Stage 35 adds the initial owner-scoped Student Notebook and typed curation boundary; Stage 36 adds Notebook-owned evidence-linked claims; Stage 37 adds owner-scoped PostgreSQL lexical/fuzzy-lexical retrieval federated across conversation records, Stage 33B assertions, active Notebook revisions and Stage 36 claims; embeddings and semantic retrieval remain Stage 38. The Notebook and conversation history are not populated by a production source producer and have no durable historical backfill worker. No authenticated source producer, public route, production student records, or approved live student-data model flow is configured. The separate behavioral-assurance programme is numbered Phases
 1–10; those phases strengthen verification and are not construction stages. See
 [Current implementation status](#current-implementation-status) for what exists
 and what deliberately does not, and [`tests/README.md`](tests/README.md) for the
@@ -161,14 +160,14 @@ Verified against the code at this commit. Labels follow
 | Supply-chain: pip-audit, SBOM, trust report, dependency review | Implemented | `supplychain/`, `docs/security/` |
 | Product channel handlers (WhatsApp/Telegram) | **Not implemented** | — |
 | Object storage | Stage 27 owner-scoped metadata and finalization control plane implemented; no byte provider, bucket, signed transfer or upload/download API selected | `storage.py`, `database/object_storage.py`, `docs/STAGE_27_OBJECT_STORAGE_SPEC.md` |
-| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, Stage 33 history/RLS, Stage 33B candidate/link RLS, Stage 34 conversation index, Stage 35/36 Notebook/RLS and Stage 37 generated lexical search projection/GIN index | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
+| Schema/migration management | One reviewed Alembic history; Stage 22 namespace, Stage 25 identity, Stage 27 object metadata/RLS, Stage 33 history/RLS, Stage 33B candidate/link RLS, Stage 34 conversation index, Stage 35/36 Notebook/RLS and Stage 37 generated full-text/trigram projections plus GIN indexes across four sources | `migrations/`, `docs/DATABASE_MIGRATIONS.md` |
 | Data-access boundary, identity, scoped authorization, sources, Notebook and retrieval | Stages 23–27, 33–37; no verified authentication path, production producer/model caller, or selected object-byte provider | `docs/DATA_ACCESS.md`, `docs/DATA_TRANSACTIONS.md`, `docs/IDENTITY_AND_TENANCY.md`, `docs/DATA_SECURITY_AND_PRIVACY.md`, `docs/CONVERSATION_HISTORY.md`, `docs/RELATIONSHIP_DISCOVERY.md`, `docs/STAGE_35_STUDENT_NOTEBOOK.md`, `docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md`, `docs/SEARCH_RETRIEVAL.md` |
 | Data lifecycle | Stage 28 architecture only; no retention periods, data-family classifications, deletion rules, or lifecycle execution features | `docs/DATA_LIFECYCLE_MANAGEMENT.md` |
-| Conversation-history persistence | Stage 33 private text records, ordered append, bounded recent reads, owner-scoped metadata listing and exact source-record resolution; Stage 37 adds in-place lexical search with recorded-time bounds and ranked keyset pages; no authenticated producer, channel, public route, source-event idempotency/retry, or production records | `docs/CONVERSATION_HISTORY.md`, `docs/SEARCH_RETRIEVAL.md` |
+| Conversation-history persistence | Stage 33 private text records, ordered append, bounded recent reads, owner-scoped metadata listing and exact source-record resolution; Stage 37 adds in-place lexical/fuzzy search and recorded-time filtered federation; no authenticated producer, channel, public route, source-event idempotency/retry, or production records | `docs/CONVERSATION_HISTORY.md`, `docs/SEARCH_RETRIEVAL.md` |
 | Relationship discovery | Stage 33B model-assisted assertions; cross-source discovery traverses keyset pages, while relevance is evaluated per cursor-paged batch; all outputs remain unverified | `docs/RELATIONSHIP_DISCOVERY.md` |
 | Context Intelligence | Notebook-first bounded investigator with read-only source tools and scope-bound serializable continuation; per-slice limits remain operational safeguards and full-history completeness is not guaranteed in one slice | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
 | Student Notebook | Initial owner-scoped open-vocabulary overview, entries, revisions, provenance, CAS/idempotent writes, Notebook-only archive/delete and Stage 36 evidence-linked claims; no production producer or durable backfill | `docs/STAGE_35_STUDENT_NOTEBOOK.md`, `docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md` |
-| Search and retrieval | Initial source-owned PostgreSQL lexical search over conversation records; no external index, fuzzy/semantic retrieval, multi-source federation or production caller | `docs/SEARCH_RETRIEVAL.md` |
+| Search and retrieval | Provider-neutral, bounded lexical/fuzzy federation over four source-owned PostgreSQL datasets with RRF and owner-resolution; no external duplicate index or semantic/vector retrieval | `docs/SEARCH_RETRIEVAL.md` |
 | Context investigation/orchestration | Initial Stage 34 controller continues across bounded slices using owner/tenant-bound cursors; no public student route, production authentication, Stage 32 budget, Teacher or live student-data flow | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
 | Tutor/Teacher behavior and response delivery | **Not implemented**; CI returns context only | — |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
@@ -246,8 +245,8 @@ src/waxprep/
 ├── adapters/          # Fake adapter implementations (prove the architecture)
 ├── background/        # Job execution: registry, submission, Taskiq adapter
 ├── scheduling/        # Recurrence, occurrence identity, store seam, dispatch
-├── database/          # Optional PostgreSQL runtime, schema, source-owner persistence and lexical retrieval adapters
-├── retrieval/         # Provider-neutral bounded retrieval request/result/source contract
+├── database/          # Optional PostgreSQL runtime, source-owner persistence and full-text/trigram retrieval adapters
+├── retrieval/         # Provider-neutral bounded retrieval contracts, source federation and rank fusion
 ├── context/           # Internal bounded Context Intelligence investigation and source capabilities
 ├── storage.py         # Provider-neutral object metadata values and byte-provider contract
 ├── conversation_history.py # Provider-neutral original-text history values and persistence contract

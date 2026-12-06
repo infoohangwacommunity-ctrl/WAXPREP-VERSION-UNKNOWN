@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Column,
+    Computed,
     DateTime,
     Float,
     ForeignKeyConstraint,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 
 from waxprep.database.schema import APPLICATION_SCHEMA, metadata
 
@@ -30,6 +32,18 @@ knowledge_items = Table(
     Column("owner_principal_id", Uuid(as_uuid=True), nullable=False),
     Column("label", String(500), nullable=False),
     Column("item_kind", String(128), nullable=False),
+    Column(
+        "search_vector",
+        TSVECTOR(),
+        Computed("to_tsvector('simple'::regconfig, label || ' ' || item_kind)", persisted=True),
+        nullable=False,
+    ),
+    Column(
+        "search_text",
+        Text,
+        Computed("label || ' ' || item_kind", persisted=True),
+        nullable=False,
+    ),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     CheckConstraint("length(btrim(label)) > 0", name="label_nonempty"),
     CheckConstraint("length(btrim(item_kind)) > 0", name="item_kind_nonempty"),
@@ -60,6 +74,17 @@ knowledge_items = Table(
     schema=APPLICATION_SCHEMA,
 )
 Index(
+    "ix_student_notebook_knowledge_items_search_vector",
+    knowledge_items.c.search_vector,
+    postgresql_using="gin",
+)
+Index(
+    "ix_student_notebook_knowledge_items_search_text_trgm",
+    knowledge_items.c.search_text,
+    postgresql_using="gin",
+    postgresql_ops={"search_text": "gin_trgm_ops"},
+)
+Index(
     "ix_student_notebook_knowledge_items_entry",
     knowledge_items.c.tenant_id,
     knowledge_items.c.owner_principal_id,
@@ -75,6 +100,13 @@ knowledge_claims = Table(
     Column("owner_principal_id", Uuid(as_uuid=True), nullable=False),
     Column("subject_item_id", Uuid(as_uuid=True), nullable=False),
     Column("predicate", String(500), nullable=False),
+    Column(
+        "search_vector",
+        TSVECTOR(),
+        Computed("to_tsvector('simple'::regconfig, predicate)", persisted=True),
+        nullable=False,
+    ),
+    Column("search_text", String(500), Computed("predicate", persisted=True), nullable=False),
     Column("object_item_id", Uuid(as_uuid=True), nullable=False),
     Column("stance", String(16), nullable=False),
     Column("state", String(16), nullable=False, server_default="candidate"),
@@ -147,6 +179,17 @@ knowledge_claims = Table(
         "id", "notebook_id", "tenant_id", "owner_principal_id", name="uq_knowledge_claims_scope"
     ),
     schema=APPLICATION_SCHEMA,
+)
+Index(
+    "ix_student_notebook_knowledge_claims_search_text_trgm",
+    knowledge_claims.c.search_text,
+    postgresql_using="gin",
+    postgresql_ops={"search_text": "gin_trgm_ops"},
+)
+Index(
+    "ix_student_notebook_knowledge_claims_search_vector",
+    knowledge_claims.c.search_vector,
+    postgresql_using="gin",
 )
 Index(
     "ix_student_notebook_knowledge_claims_subject_recent",

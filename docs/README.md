@@ -56,7 +56,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md) | Stage 34 investigation controller, source tools, cursor-bound continuation, evidence provenance and availability limits | Authoritative |
 | [`docs/STAGE_35_STUDENT_NOTEBOOK.md`](STAGE_35_STUDENT_NOTEBOOK.md) | Stage 35 Notebook domain, provenance, owner-scoped revisions, CI-first reading, lifecycle and current implementation gaps | Authoritative |
 | [`docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md`](STAGE_36_NOTEBOOK_KNOWLEDGE.md) | Stage 36 Notebook-owned evidence-linked relationship claims, Stage 33B provenance seam, CI neighborhood read and explicit limitations | Authoritative |
-| [`docs/SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md) | Stage 37 provider-neutral retrieval contract, initial PostgreSQL conversation search source, boundaries, research and deferred work | Authoritative |
+| [`docs/SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md) | Stage 37 provider-neutral retrieval contract, four-source PostgreSQL lexical/fuzzy federation, RRF, owner resolution and remaining evaluation gaps | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |
@@ -87,9 +87,10 @@ scope-bound continuation and read-only sources. Stage 35 adds an owner-scoped,
 open-vocabulary Notebook with source-backed revisions, optimistic writes and
 Notebook-specific archive/delete. Stage 36 adds Notebook-owned, evidence-linked,
 open-vocabulary relationship claims and a bounded read-only CI neighborhood
-capability; a cited candidate is not canonical truth. Stage 37 adds the initial
-owner-scoped PostgreSQL lexical search source for conversation records, not
-multi-source or semantic retrieval. These stages do not add
+capability; a cited candidate is not canonical truth. Stage 37 adds owner-scoped
+PostgreSQL lexical/fuzzy-lexical federation across conversations, Stage 33B
+assertions, Notebook revisions and Stage 36 claims, with owner resolution and RRF.
+Semantic/embedding retrieval remains Stage 38. These stages do not add
 authenticated ingress, trusted production source population, a durable backfill
 worker, a Teacher, or a production student-data flow; they are internal foundations,
 not a complete production memory product. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md),
@@ -131,7 +132,7 @@ what currently runs.
 | [`STAGE_33_IMPLEMENTATION_REPORT.md`](STAGE_33_IMPLEMENTATION_REPORT.md) | Stage 33 private conversation-history persistence implementation, verification and explicit limits | Review |
 | [`STAGE_33B_IMPLEMENTATION_REPORT.md`](STAGE_33B_IMPLEMENTATION_REPORT.md) | Stage 33B relationship-candidate discovery scope, five-project research integration, verification and explicit limits | Review |
 | [`STAGE_33B_SEMANTIC_LINKS_REPORT.md`](STAGE_33B_SEMANTIC_LINKS_REPORT.md) | User-authorized model-mediated meaning links across source-backed assertions, bounded scope, tests and outstanding gates | Review |
-| [`STAGE_37_IMPLEMENTATION_REPORT.md`](STAGE_37_IMPLEMENTATION_REPORT.md) | Initial Stage 37 lexical retrieval implementation scope, research, verification and explicit limitations | Historical |
+| [`STAGE_37_IMPLEMENTATION_REPORT.md`](STAGE_37_IMPLEMENTATION_REPORT.md) | Stage 37 federated retrieval implementation scope, hosted acceptance history, current expansion and explicit limits | Authoritative |
 | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |

@@ -67,6 +67,9 @@ class TestCompositionRoot:
         assert isinstance(dependencies.notebook_knowledge_curator, NotebookKnowledgeCurator)
         assert {item.name for item in service.capabilities} == {
             "retrieval.search",
+            "relationship.resolve_assertion",
+            "notebook.resolve_revision",
+            "notebook_knowledge.resolve_claim",
             "conversation.list_metadata",
             "conversation.resolve_record",
             "student_notebook.list_entries",

@@ -32,6 +32,7 @@ from waxprep.conversation_history import (
 from waxprep.notebook import (
     NotebookEntry,
     NotebookRepository,
+    NotebookRevision,
 )
 from waxprep.notebook_knowledge import (
     KnowledgeClaimStance,
@@ -45,8 +46,9 @@ from waxprep.relationship_discovery import (
     CrossSourceRelationshipLinkPage,
     RelationshipAssertion,
     RelationshipAssertionPage,
+    RelationshipDiscoveryRepository,
 )
-from waxprep.retrieval import RetrievalRequest, RetrievalSource
+from waxprep.retrieval import RetrievalMode, RetrievalRequest, RetrievalSource
 from waxprep.security import SecurityContext
 
 
@@ -59,7 +61,9 @@ class SearchArguments(_Arguments):
     page_size: int = Field(default=20, ge=1, le=100)
     recorded_after: datetime | None = None
     recorded_before: datetime | None = None
-    cursor: str | None = Field(default=None, max_length=4_096)
+    source_systems: tuple[str, ...] | None = Field(default=None, min_length=1, max_length=8)
+    mode: RetrievalMode = RetrievalMode.LEXICAL
+    cursor: str | None = Field(default=None, max_length=262_144)
 
 
 class RecentConversationArguments(_Arguments):
@@ -150,10 +154,12 @@ class LexicalSearchCapability:
     argument_model = SearchArguments
     descriptor = _capability_descriptor(
         name,
-        "Search authorized source records with open-vocabulary lexical full-text matching "
-        "and optional recorded-time bounds. Results are ranked candidates, not semantic "
-        "matches or verified facts. Resolve a discovered record through its source owner. "
-        "Use the returned cursor to continue; a page is not an exhaustive result set.",
+        "Search selected or all registered, owner-authorized sources with open-vocabulary "
+        "lexical full-text matching and optional recorded-time bounds. Results are ranked "
+        "candidates, not semantic matches or verified facts. Select lexical or fuzzy-lexical "
+        "matching explicitly. Rank fusion uses reciprocal-rank fusion over source-local "
+        "ordering, never raw-score comparison. Resolve each result "
+        "through its source owner. Continue with the returned cursor; pages are bounded.",
         argument_model,
     )
 
@@ -169,6 +175,8 @@ class LexicalSearchCapability:
                 recorded_after=arguments.recorded_after,
                 recorded_before=arguments.recorded_before,
                 cursor=arguments.cursor,
+                source_systems=arguments.source_systems,
+                mode=arguments.mode,
             )
         except (TypeError, ValueError) as error:
             raise PlanRejectedError("retrieval search arguments are invalid") from error
@@ -223,11 +231,19 @@ class LexicalSearchCapability:
                     "retrieval_method": hit.strategy.value,
                     "retrieval_score": str(hit.score),
                     "retrieval_query_fingerprint": fingerprint,
+                    **(
+                        {"source_rank": str(hit.source_rank)} if hit.source_rank is not None else {}
+                    ),
+                    **(
+                        {"fusion_score": str(hit.fusion_score)}
+                        if hit.fusion_score is not None
+                        else {}
+                    ),
                 },
             )
             for hit in page.hits
         ]
-        notes: tuple[str, ...] = ()
+        notes: tuple[str, ...] = page.notes
         cursor_ids: tuple[str, ...] = ()
         if page.next_cursor is not None:
             cursor_digest = hashlib.sha256(page.next_cursor.encode("utf-8")).hexdigest()[:12]
@@ -255,6 +271,215 @@ class LexicalSearchCapability:
             evidence=tuple(evidence),
             notes=notes,
             continuation_evidence_ids=cursor_ids,
+        )
+
+
+class AssertionResolutionArguments(_Arguments):
+    assertion_id: UUID
+
+
+class NotebookRevisionResolutionArguments(_Arguments):
+    revision_id: UUID
+
+
+class KnowledgeClaimResolutionArguments(_Arguments):
+    claim_id: UUID
+
+
+def _validate_search_reference(
+    source_system: str,
+    source_id: UUID,
+    request: InvestigationRequest,
+    evidence: tuple[Evidence, ...],
+) -> None:
+    if not any(
+        item.source_system == source_system
+        and item.source_id == str(source_id)
+        and item.kind is EvidenceKind.SEARCH_RESULT
+        for item in evidence
+    ):
+        raise PlanRejectedError("source record must be discovered by earlier retrieval evidence")
+    del request
+
+
+class AssertionResolutionCapability:
+    """Resolve one Stage 33B candidate through its source-owning repository."""
+
+    name = "relationship.resolve_assertion"
+    argument_model = AssertionResolutionArguments
+    descriptor = _capability_descriptor(
+        name,
+        "Resolve a discovered Stage 33B assertion candidate. It remains an unverified "
+        "candidate; discovery or retrieval does not establish truth.",
+        argument_model,
+    )
+
+    def __init__(self, repository: RelationshipDiscoveryRepository) -> None:
+        self._repository = repository
+
+    def validate_context(
+        self, arguments: BaseModel, request: InvestigationRequest, evidence: tuple[Evidence, ...]
+    ) -> None:
+        if not isinstance(arguments, AssertionResolutionArguments):
+            raise PlanRejectedError("assertion-resolution arguments are invalid")
+        _validate_search_reference(
+            "relationship_discovery", arguments.assertion_id, request, evidence
+        )
+
+    async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
+        if not isinstance(arguments, AssertionResolutionArguments):
+            raise TypeError("arguments must be AssertionResolutionArguments")
+        item = await self._repository.get_assertion_by_id(context, arguments.assertion_id)
+        if item is None:
+            return ToolResult(
+                evidence=(), notes=("The assertion is no longer available in this owner scope.",)
+            )
+        candidate = item.candidate
+        content = (
+            f"Unverified relationship candidate: {candidate.subject} {candidate.predicate} "
+            f"{candidate.object}. Source excerpt: {candidate.evidence}"
+        )
+        if candidate.temporal_context:
+            content += f" Temporal context (un-normalized): {candidate.temporal_context}."
+        return ToolResult(
+            evidence=(
+                Evidence(
+                    evidence_id=f"relationship-assertion:{item.assertion_id}",
+                    source_system="relationship_discovery",
+                    source_id=str(item.assertion_id),
+                    source_locator=f"{item.source.source_system}:{item.source.source_id}:{item.source.source_locator or ''}",
+                    kind=EvidenceKind.DERIVED_CANDIDATE,
+                    content=content,
+                    recorded_at=item.discovered_at.isoformat(),
+                    retrieved_at=_now(),
+                    metadata={
+                        "discovery_id": str(item.discovery_id),
+                        "model_confidence_uncalibrated": str(candidate.model_confidence),
+                        "candidate_not_truth": "true",
+                    },
+                ),
+            )
+        )
+
+
+class NotebookRevisionResolutionCapability:
+    """Resolve the exact immutable active Notebook revision returned by search."""
+
+    name = "notebook.resolve_revision"
+    argument_model = NotebookRevisionResolutionArguments
+    descriptor = _capability_descriptor(
+        name,
+        "Resolve a discovered immutable Notebook revision, preserving its recorded, "
+        "observed and valid-time fields and source references.",
+        argument_model,
+    )
+
+    def __init__(self, repository: NotebookRepository) -> None:
+        self._repository = repository
+
+    def validate_context(
+        self, arguments: BaseModel, request: InvestigationRequest, evidence: tuple[Evidence, ...]
+    ) -> None:
+        if not isinstance(arguments, NotebookRevisionResolutionArguments):
+            raise PlanRejectedError("Notebook revision-resolution arguments are invalid")
+        _validate_search_reference(
+            "student_notebook_revision", arguments.revision_id, request, evidence
+        )
+
+    async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
+        if not isinstance(arguments, NotebookRevisionResolutionArguments):
+            raise TypeError("arguments must be NotebookRevisionResolutionArguments")
+        revision = await self._repository.get_revision_by_id(context, arguments.revision_id)
+        if revision is None:
+            return ToolResult(
+                evidence=(), notes=("The Notebook revision is no longer active or in scope.",)
+            )
+        return ToolResult(evidence=(self._revision_evidence(revision),))
+
+    @staticmethod
+    def _revision_evidence(revision: NotebookRevision) -> Evidence:
+        return Evidence(
+            evidence_id=f"student-notebook-revision:{revision.revision_id}",
+            source_system="student_notebook_revision",
+            source_id=str(revision.revision_id),
+            source_locator=f"entry:{revision.entry_id}:revision:{revision.revision_number}",
+            kind=EvidenceKind.NOTEBOOK_ENTRY,
+            content=f"{revision.title}\n{revision.content}",
+            recorded_at=revision.created_at.isoformat(),
+            retrieved_at=_now(),
+            metadata={
+                "entry_id": str(revision.entry_id),
+                "revision_number": str(revision.revision_number),
+                "entry_kind": revision.kind.value,
+                "observed_at": revision.observed_at.isoformat() if revision.observed_at else "",
+                "valid_from": revision.valid_from.isoformat() if revision.valid_from else "",
+                "valid_until": revision.valid_until.isoformat() if revision.valid_until else "",
+                "source_reference_count": str(len(revision.source_references)),
+            },
+        )
+
+
+class KnowledgeClaimResolutionCapability:
+    """Resolve a Stage 36 source-specific claim without adjudicating its truth."""
+
+    name = "notebook_knowledge.resolve_claim"
+    argument_model = KnowledgeClaimResolutionArguments
+    descriptor = _capability_descriptor(
+        name,
+        "Resolve a discovered Notebook knowledge claim, retaining its stance, curation "
+        "state, evidence roles and recorded/observed/valid times. This does not judge truth.",
+        argument_model,
+    )
+
+    def __init__(self, repository: NotebookKnowledgeRepository) -> None:
+        self._repository = repository
+
+    def validate_context(
+        self, arguments: BaseModel, request: InvestigationRequest, evidence: tuple[Evidence, ...]
+    ) -> None:
+        if not isinstance(arguments, KnowledgeClaimResolutionArguments):
+            raise PlanRejectedError("knowledge-claim resolution arguments are invalid")
+        _validate_search_reference(
+            "student_notebook_knowledge", arguments.claim_id, request, evidence
+        )
+
+    async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
+        if not isinstance(arguments, KnowledgeClaimResolutionArguments):
+            raise TypeError("arguments must be KnowledgeClaimResolutionArguments")
+        claim = await self._repository.get_claim_by_id(context, arguments.claim_id)
+        if claim is None:
+            return ToolResult(
+                evidence=(), notes=("The knowledge claim is unavailable in this owner scope.",)
+            )
+        evidence_lines = tuple(f"[{item.role.value}] {item.excerpt}" for item in claim.evidence)
+        content = (
+            f"Source-specific relationship candidate: {claim.subject_label} {claim.predicate} "
+            f"{claim.object_label}; stance={claim.stance.value}; state={claim.state.value}. "
+            "The claim's curation state and stance are not a truth adjudication. Evidence: "
+            + " | ".join(evidence_lines)
+        )
+        return ToolResult(
+            evidence=(
+                Evidence(
+                    evidence_id=f"notebook-knowledge-claim:{claim.claim_id}:r{claim.revision}",
+                    source_system="student_notebook_knowledge",
+                    source_id=str(claim.claim_id),
+                    source_locator=f"claim-revision:{claim.revision}",
+                    kind=EvidenceKind.DERIVED_CANDIDATE,
+                    content=content,
+                    recorded_at=claim.recorded_at.isoformat(),
+                    retrieved_at=_now(),
+                    metadata={
+                        "revision": str(claim.revision),
+                        "stance": claim.stance.value,
+                        "state": claim.state.value,
+                        "observed_at": claim.observed_at.isoformat() if claim.observed_at else "",
+                        "valid_from": claim.valid_from.isoformat() if claim.valid_from else "",
+                        "valid_until": claim.valid_until.isoformat() if claim.valid_until else "",
+                        "candidate_not_truth": "true",
+                    },
+                ),
+            )
         )
 
 

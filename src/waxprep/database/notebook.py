@@ -188,6 +188,76 @@ class PostgresNotebookRepository:
             )
             return None if row is None else await self._load_entry(session, row)
 
+    async def get_revision_by_id(
+        self, context: SecurityContext, revision_id: UUID
+    ) -> NotebookRevision | None:
+        """Resolve one active immutable revision inside its trusted Notebook scope."""
+        if not isinstance(context, SecurityContext) or not isinstance(revision_id, UUID):
+            raise TypeError("trusted context and revision UUID are required")
+        async with self._database.authorized_transaction(context) as session:
+            row = (
+                (
+                    await session.execute(
+                        select(notebook_revisions)
+                        .join(
+                            notebook_entries,
+                            and_(
+                                notebook_entries.c.id == notebook_revisions.c.entry_id,
+                                notebook_entries.c.notebook_id == notebook_revisions.c.notebook_id,
+                                notebook_entries.c.tenant_id == notebook_revisions.c.tenant_id,
+                                notebook_entries.c.owner_principal_id
+                                == notebook_revisions.c.owner_principal_id,
+                            ),
+                        )
+                        .where(
+                            notebook_revisions.c.id == revision_id,
+                            notebook_revisions.c.tenant_id == context.tenant_id,
+                            notebook_revisions.c.owner_principal_id == context.principal_id,
+                            notebook_entries.c.status == NotebookEntryStatus.ACTIVE.value,
+                        )
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                return None
+            refs = (
+                (
+                    await session.execute(
+                        select(notebook_source_references).where(
+                            notebook_source_references.c.revision_id == revision_id,
+                            notebook_source_references.c.tenant_id == context.tenant_id,
+                            notebook_source_references.c.owner_principal_id == context.principal_id,
+                        )
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            return NotebookRevision(
+                revision_id=row["id"],
+                entry_id=row["entry_id"],
+                revision_number=row["revision_number"],
+                kind=NotebookEntryKind(row["kind"]),
+                title=row["title"],
+                content=row["content"],
+                source_references=tuple(
+                    NotebookSourceReference(
+                        source_system=item["source_system"],
+                        source_id=item["source_id"],
+                        locator=item["source_locator"],
+                        source_recorded_at=item["source_recorded_at"],
+                    )
+                    for item in refs
+                ),
+                created_at=row["created_at"],
+                observed_at=row["observed_at"],
+                valid_from=row["valid_from"],
+                valid_until=row["valid_until"],
+                supersedes_revision_id=row["supersedes_revision_id"],
+            )
+
     async def create_entry(
         self,
         context: SecurityContext,

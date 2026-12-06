@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import (
     CheckConstraint,
     Column,
+    Computed,
     DateTime,
     Float,
     ForeignKeyConstraint,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 
 from waxprep.database.schema import APPLICATION_SCHEMA, metadata
 
@@ -58,6 +60,24 @@ relationship_assertions = Table(
     Column("object", Text, nullable=False),
     Column("object_key", Text, nullable=False),
     Column("evidence", Text, nullable=False),
+    Column(
+        "search_vector",
+        TSVECTOR(),
+        Computed(
+            "to_tsvector('simple'::regconfig, subject || ' ' || predicate || ' ' || object || ' ' || evidence || ' ' || coalesce(temporal_context, ''))",
+            persisted=True,
+        ),
+        nullable=False,
+    ),
+    Column(
+        "search_text",
+        Text,
+        Computed(
+            "subject || ' ' || predicate || ' ' || object || ' ' || evidence || ' ' || coalesce(temporal_context, '')",
+            persisted=True,
+        ),
+        nullable=False,
+    ),
     Column("model_confidence", Float, nullable=False),
     Column("temporal_context", Text, nullable=True),
     Column("discovered_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
@@ -95,6 +115,17 @@ Index(
     relationship_assertions.c.tenant_id,
     relationship_assertions.c.owner_principal_id,
     relationship_assertions.c.object_key,
+)
+Index(
+    "ix_relationship_assertions_search_text_trgm",
+    relationship_assertions.c.search_text,
+    postgresql_using="gin",
+    postgresql_ops={"search_text": "gin_trgm_ops"},
+)
+Index(
+    "ix_relationship_assertions_search_vector",
+    relationship_assertions.c.search_vector,
+    postgresql_using="gin",
 )
 Index(
     "ix_relationship_assertions_owner_recent",

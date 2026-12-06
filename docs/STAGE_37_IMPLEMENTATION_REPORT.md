@@ -1,42 +1,38 @@
-# Stage 37 Initial Implementation Report
+# Stage 37 Implementation Report
 
-**Status:** Historical — initial implementation record; current contract is [`SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md)  
-**Implementation scope:** Source-owned PostgreSQL lexical retrieval for conversation history  
+**Status:** Active — expanded source federation under implementation on the existing PR; hosted checks pending  
+**Implementation scope:** PostgreSQL lexical/fuzzy-lexical federation across four source owners; no Stage 38 embeddings  
 **Base main commit:** `758d6ce04da28cf3eff5c40571252ce1659f450c`  
 **Pull request:** #68  
-**Initial PR head:** `054ec5fa3cfb73335ef052c0ce4547bdcb29db8a`  
+**Previously accepted implementation head:** `a4ea85e1878fad99323e66e634d5a4f67109a7fd` (conversation-only slice)  
+**Expanded PR-head checks:** pending exact-head hosted results  
 **Report date:** 2026-12-06
 
 ## Delivered scope
 
-This Stage 37 implementation adds a provider-neutral retrieval request/result/source contract, a PostgreSQL full-text source adapter over existing Stage 33 conversation records, and one bounded read-only CI capability that returns candidate source references. A generated `tsvector` column and GIN index are added by Alembic revision `37a000000000`; source text is not copied to a second service or table. CI results must be resolved through the existing owner-controlled conversation-history path to load original text.
+Stage 37 now adds a provider-neutral retrieval contract and a registered multi-source federation coordinator for original Stage 33 conversation records, Stage 33B sourced assertions, active Stage 35 Notebook revisions and Stage 36 knowledge claims. Each PostgreSQL adapter searches its source-owned table in place; the source text and derived index are not copied to another service. Exact IDs are resolved only through each source owner's grounded capability.
 
-The adapter supports open-vocabulary lexical search, inclusive filters on database `recorded_at`, source-local ranking, deterministic keyset continuation and strict query-bound cursor validation. Every page repeats the trusted principal/tenant predicates in the database query and uses the existing authorized transaction/RLS boundary. Search output is explicitly a candidate, not semantic confirmation or factual truth.
+The request supports open-vocabulary lexical or explicit fuzzy-lexical mode, inclusive recorded-time filters, optional source selection, bounded pages and strict query/mode/scope-bound cursors. The coordinator concurrently requests each selected source page and merges by Reciprocal Rank Fusion over ordinal source ranks; raw source-local scores are never compared. Per-source continuation state and unreturned buffered candidates are carried in a bounded federated cursor. Source errors produce partial-result notes and do not become successful empty results. Each source page repeats trusted principal/tenant predicates and uses the existing authorized transaction/RLS boundary. Search output is a candidate, not semantic confirmation or factual truth.
 
 ## Design decisions and boundaries
 
-- PostgreSQL native text search is the initial backend because it is already the project's database foundation, keeps the derived index beside authoritative source records, and avoids a new content synchronization/deletion/authorization subsystem. The provider-neutral contract remains the application seam.
-- The initial adapter covers only conversation history. Stage 33B, Notebook, Stage 36, documents, media, and future source owners are not rewritten or silently indexed.
-- No third-party runtime dependency, database, external search service, MCP server, embedding model, vector store, graph system, `pg_trgm`, or new lifecycle/outbox worker was added.
+- PostgreSQL native full-text and `pg_trgm` word-similarity provide lexical and fuzzy lexical modes in the existing database. Generated projections/indexes remain beside each authoritative source, avoiding a duplicate corpus lifecycle. The provider-neutral source protocol and coordinator remain application seams.
+- Four existing source owners are explicitly adapted. Document/media and future sources remain future adapters; no content owner is rewritten or silently copied.
+- No third-party Python runtime dependency, new database, external search service, MCP server, embedding model, vector store, graph system, or external-index worker was added. PostgreSQL's existing `pg_trgm` extension is enabled by the migration for the explicit fuzzy lexical mode.
 - Search scores are source-local lexical ranking heuristics; they are not probabilities, cross-source comparable numbers, truth judgments or recall guarantees. Pages are not a stable multi-request snapshot.
 - The capability is internally composed only. There remains no authenticated student ingress, production source producer, public search API, Teacher/Judge consumer, real student-data flow, or production deployment.
 
 ## Research completed
 
-On 2026-12-06, PostgreSQL 18 primary documentation for full-text functions, GIN indexes, generated search vectors, `pg_trgm` and RLS was checked. Primary documentation/repositories for OpenSearch, ParadeDB, Meilisearch, Typesense and Tantivy were compared against the current WaxPrep persistence, tenant-scope, lifecycle and CI architecture. PostgreSQL native search was selected only for this initial, source-owned lexical use case. External search products remain evaluated candidates, not adopted technologies. Decision details and links are maintained in [`SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md).
+On 2026-12-06, PostgreSQL 18 primary documentation for full-text functions, GIN indexes, generated search vectors, `pg_trgm` word similarity and RLS was checked. Primary documentation/repositories for OpenSearch, ParadeDB, Meilisearch, Typesense and Tantivy were compared against WaxPrep's source ownership, scope, lifecycle and CI architecture. PostgreSQL full text plus pg_trgm were selected as owner-local lexical/fuzzy mechanisms; external search products remain evaluated candidates, not adopted technologies. Decision details and links are maintained in [`SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md).
 
 ## Verification record
 
-- Ruff lint: **passed** across `src/`, `tests/` and `migrations/`.
-- Ruff formatting check: **passed** across `src/`, `tests/` and `migrations/`.
-- Documentation integrity: **passed** (92 indexed Markdown docs; internal links/index/status roles verified).
-- Import Linter: **passed**, 12 contracts kept, 0 broken.
-- Strict mypy: **passed** for `src/` and `migrations/`.
-- Focused retrieval/composition/context/migration-graph tests: **92 passed**.
-- New provider-neutral retrieval contract and PostgreSQL adapter: **100% line and branch coverage** (focused unit suite).
-- Alembic offline SQL generation through revision `37a000000000`: **passed**.
-- Full local test suite and `make check`: **not completed successfully in this sandbox**. Existing Taskiq independent-worker and subprocess HTTP-startup integration tests could not communicate with their child processes here; the hosted full-suite result is authoritative.
+- Ruff lint and format, strict mypy (`src/`, `migrations/`), Import Linter (12 contracts), and documentation integrity: **passed** on the expanded local tree.
+- Focused retrieval, federation, adapter, resolution, context and composition tests: **127 passed**.
+- Provider-neutral retrieval contract, federator, and PostgreSQL retrieval adapters: **100% line and branch coverage** (focused suite).
+- Alembic offline SQL generation through `37a000000000`: **passed**; generated SQL adds `pg_trgm` and full-text/trigram indexes for four source datasets (five tables including Stage 36 endpoint labels).
+- Broader local suite: **1,270 passed, 7 skipped, 9 xfailed before stopping** because the sandbox lacks the `git` executable required by an existing regression test. The pre-existing Taskiq worker and subprocess HTTP integration tests also cannot communicate with child processes here; no full local `make check` is claimed.
+- Expanded-head PostgreSQL 18/19 live integrations, full-repository 100% coverage, blocking static analysis and independent CI acceptance: **pending hosted checks**.
 
-The initial PR head `054ec5fa3cfb73335ef052c0ce4547bdcb29db8a` failed blocking Semgrep WHD-005 due to string-key access into a cursor JSON mapping. The decoder was changed to validate a strict typed cursor envelope instead of suppressing the detector. On implementation head `9ae2cab8ebf74086f8f2de7ae89f14443eac169e`, hosted runs `47666315327` and `47666319115` completed successfully: blocking quality gate, PostgreSQL 18/19 and migrations (6 integration tests), full coverage (2,495 passed, 1 skipped, 9 xfailed; 100% line and branch), Dependency Review, and independent CI acceptance. Independent acceptance succeeded on both runs.
-
-This report update is documentation-only and advances the PR head beyond `9ae2cab8ebf74086f8f2de7ae89f14443e`. Therefore, the preceding hosted result is evidence for the implementation head, not a claim that this report-update commit has already passed. Use the latest PR #68 head and its attached required checks for final acceptance; do not merge until those exact-head checks succeed.
+The preceding conversation-only implementation passed hosted quality, PostgreSQL 18/19, 100% coverage and independent acceptance on PR head `a4ea85e1878fad99323e66e634d5a4f67109a7fd`. That evidence does **not** apply to the expanded source-federation changes described above. PR #68 remains unmerged; do not call the expanded Stage 37 work accepted until required checks pass on its exact head.

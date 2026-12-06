@@ -278,6 +278,10 @@ class NotebookKnowledgeRepository(Protocol):
         operation_id: UUID,
     ) -> tuple[NotebookKnowledgeClaim, NotebookKnowledgeDecision]: ...
 
+    async def get_claim_by_id(
+        self, context: SecurityContext, claim_id: UUID
+    ) -> NotebookKnowledgeClaim | None: ...
+
     async def find_neighborhood(
         self,
         context: SecurityContext,

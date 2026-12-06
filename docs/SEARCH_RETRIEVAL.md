@@ -1,88 +1,118 @@
 # Search and Retrieval Infrastructure
 
-**Status:** Active — initial lexical retrieval capability implemented; additional source types and strategies remain deferred  
-**Owner:** Provider-neutral search contracts, bounded query semantics and source-adapter integration  
+**Status:** Active — Stage 37 implementation with bounded, owner-authorized federation across four existing PostgreSQL sources
+**Owner:** Provider-neutral retrieval contracts, source registration/federation, and source-owned adapters
 **Research checked:** 2026-12-06 against PostgreSQL 18 and candidate-engine primary documentation
 
 ## Purpose and boundary
 
-Retrieval locates **candidates** in source-owned information. It does not decide whether a result is relevant to a task, prove that a claim is true, own original records, or replace a source repository. Context Intelligence (CI) may request a bounded search through an explicitly composed read capability, then resolve a discovered source ID through the source owner's existing authorization and resolution port.
+Retrieval locates candidates; it does not decide task relevance, establish truth, own source records, or replace source repositories. Context Intelligence may request a bounded search through an explicitly composed read capability, inspect provenance and partial-result notes, then resolve discovered IDs through the original owner. Retrieval can also be reused outside CI without making CI the search engine.
 
-The first implementation adds a provider-neutral request/result contract in `waxprep.retrieval` and one PostgreSQL source adapter in `waxprep.database.retrieval`. The adapter searches Stage 33 conversation text **in place**. It does not copy student text into an external service, create a second source of truth, or make CI depend on SQLAlchemy. Composition explicitly selects the adapter and exposes it to CI as a read-only capability. There is still no authenticated student ingress, production source producer, public search endpoint, Teacher caller, or production student-data flow.
+Stage 37 now composes four independent source adapters over the authoritative PostgreSQL records:
+
+- `conversation_history`: Stage 33 original conversation records.
+- `relationship_discovery`: Stage 33B sourced relationship assertions, retained as unverified candidates.
+- `student_notebook_revision`: immutable Stage 35 revisions for currently active Notebook entries, including prior revisions.
+- `student_notebook_knowledge`: Stage 36 source-specific relationship claims, retaining their state/stance rather than turning them into truth.
+
+No content is copied into a second search service. Each adapter repeats trusted tenant/principal predicates, uses an authorized transaction, and resolves original data through the source-owning repository. `SecurityContext` remains scope, not authentication.
 
 ```text
-trusted request scope ──▶ CI read capability ──▶ retrieval source contract
-                                                    │
-                                                    ▼
-                         PostgreSQL adapter ── owner-scoped source table/index
-                                                    │
-                                                    ▼
-                        ranked source references ──▶ source-owner resolution
+request + trusted scope
+        │
+        ▼
+provider-neutral RetrievalRequest
+        │
+        ▼
+RetrievalFederator ─── explicit composed source adapters
+        │                 ├── conversations ── source owner
+        │                 ├── 33B assertions ── source owner
+        │                 ├── Notebook revisions ── source owner
+        │                 └── Stage 36 claims ── source owner
+        ▼
+bounded candidates + provenance + partial notes + source-bound continuation
+        │
+        ▼
+CI relevance judgment / any other internal caller
+        │
+        ▼
+source-owner resolution of discovered IDs
 ```
 
-## Implemented initial slice
+## Provider-neutral contract and source registration
 
-### Request and result contract
+`waxprep.retrieval` contains bounded request, hit, page and source contracts. A request accepts an open-vocabulary query, a page size, inclusive recorded-time bounds, an optional list of source IDs, an explicit matching mode and an opaque continuation cursor. Unknown sources are rejected rather than silently ignored. The registered source count and cursor are bounded. The composition root explicitly wires source-owner adapters; adding another source implements the protocol and registers its adapter without changing source ownership or the federation algorithm.
 
-`RetrievalRequest` carries non-empty free-text query input, a bounded page size, optional inclusive `recorded_after`/`recorded_before` filters, and a source-owned opaque continuation cursor. Query length is capped at 2,000 characters; pages are capped at 100. Naive datetimes, reversed time ranges, empty query strings, and invalid page bounds are rejected. The request fingerprint binds a continuation to the exact query and recorded-time filters; page size may change between pages.
+The supported `RetrievalMode` values are:
 
-`RetrievalHit` preserves source system, source ID, optional locator, recorded timestamp, match strategy and a finite non-negative source-local rank score. It deliberately does not contain original text. Scores are not probabilities, truth values, or comparable across different sources/backends. `RetrievalPage` reports only a bounded page and an optional continuation, never an unverified total count.
+- `lexical`: PostgreSQL `websearch_to_tsquery`, `ts_rank_cd`, and GIN full-text projection.
+- `fuzzy_lexical`: PostgreSQL `pg_trgm` word similarity and GIN trigram projection, with a transaction-local fixed 0.3 word-similarity threshold.
 
-The cursor is a continuation position, **not an authorization credential**. It contains source-local rank/time/record-ID position and a query fingerprint. Every page opens a fresh `authorized_transaction` and reapplies trusted principal/tenant predicates; existing forced RLS remains in force. CI additionally requires the exact cursor to have appeared in earlier evidence in the same investigation. Direct source callers still must supply trusted scope; possession of a cursor never grants access.
+The strategy is explicit; fuzzy lexical similarity is character/word-shape similarity, not semantic similarity. No synonyms, language model, developer-maintained vocabulary, or embeddings are applied. `RetrievalMatchStrategy.SEMANTIC` remains a vocabulary value for future interoperation, not a callable mode in Stage 37. Stage 38 owns embedding generation/vector retrieval and is not implemented here.
 
-### PostgreSQL conversation source
+Every `RetrievalHit` carries source system, source ID, optional source locator, recorded time, match strategy, source-local score and, after federation, source rank and fusion score. It never contains original text. A score is not a probability and is not comparable across sources or modes. Every source page is bounded and avoids a fabricated global total.
 
-Migration `37a000000000` adds a stored generated `tsvector` projection of the original `conversation_records.content` using PostgreSQL's `simple` text-search configuration and a GIN index over that projection. The source row remains authoritative; the projection is maintained by PostgreSQL from its source column and is not a separately synchronized document store. The migration adds no extension, runtime dependency, external service, or new copied text table.
+## Federation, ranking and continuation
 
-The adapter uses `websearch_to_tsquery` for ordinary search-style query syntax, GIN-backed lexical matching, `ts_rank_cd` with normalization 32, and deterministic keyset order `(source-local rank DESC, recorded_at DESC, record_id DESC)`. The cursor carries that ordering tuple and rejects malformed or query-mismatched values. Recorded-time filters are inclusive and refer only to the database `recorded_at` field; this source has no provider event time or normalized validity time. The adapter searches across the caller's authorized conversations, not across another owner's rows.
+`RetrievalFederator` asks selected sources concurrently for bounded pages and merges by **Reciprocal Rank Fusion (RRF)** using the fixed constant 60. RRF uses each source's ordinal result position; it never compares PostgreSQL lexical ranks to trigram similarities or assumes scores share a scale. Ties resolve deterministically by source ID, source record ID and locator. Returned hits preserve their raw per-source score and source-local ordinal rank alongside the fusion score.
 
-The `simple` configuration is open-vocabulary in the sense that no WaxPrep-maintained list of student words, subjects, phrases, or actions is required. It is lexical, not semantic: it does not infer synonyms, stemming, Pidgin equivalence, code-switching, spelling correction, or meaning. PostgreSQL's returned rank is a retrieval heuristic, not evidence truth. Original record text is obtained only through the existing source-owned `get_record_by_id`/`conversation.resolve_record` path.
+A federated cursor contains strict typed per-source continuation state, already-fetched but not yet returned hits, source ranks, and the fingerprint of the query/mode/time bounds/source selection. It is bound to a digest of trusted principal and tenant scope. The cursor is continuation state, never an authorization token; each source rechecks authorization for every request. CI accepts only an exact cursor returned in earlier evidence in the same investigation. Cursor size and registered source count are bounded.
 
-### CI integration
+If a source fails, returns an invalid page, returns a hit labelled as another source, or exceeds the requested bound, the coordinator does not present its result as empty-success. It returns an explicit partial-result note and continues healthy sources. Failure state is preserved through later cursor pages. Cancellation is propagated. The coordinator does not retry a source, claim exhaustive semantic recall, or provide a cross-source MVCC snapshot. Concurrent writes can alter later pages; a returned source cursor is only as stable as that source's continuation contract.
 
-Composition exposes `retrieval.search` as a read-only capability when the same PostgreSQL and planner dependencies required by the existing CI service are composed. Its argument schema permits only query, page size, recorded-time bounds and an earlier-evidence cursor; the planner cannot submit SQL, change identity scope, select a database, or ask for arbitrary columns. Search evidence preserves the source ID, locator, recorded time, strategy and score while explicitly labeling the item as a search candidate. The source resolver remains the way to obtain original text.
+## PostgreSQL owner adapters and source resolution
 
-This capability is internally composed only; no student-facing route or production runtime caller exists. Search result pages are bounded and are not a stable multi-request MVCC snapshot. A page with a cursor is explicitly incomplete. Exhausting a source cursor means that adapter found no more rows for that query at the time of its final page; it is not a relevance/semantic recall guarantee.
+Alembic revision `37a000000000` adds stored generated search projections to the four source datasets (five tables, because Stage 36 endpoint labels are stored in `knowledge_items`): a `simple`-configuration `tsvector` and searchable-text projection, with a GIN full-text index and a `pg_trgm` GIN index. Generated projections update from the owner's row in the same database transaction and do not require an outbox or duplicate corpus. The migration enables `pg_trgm` with `CREATE EXTENSION IF NOT EXISTS`; downgrade removes Stage 37 indexes/columns but deliberately leaves the potentially shared extension installed.
 
-## Why this first backend
+- **Conversation history:** lexical query matches original record bodies; fuzzy query compares the open query against indexed source text with `word_similarity`. Recorded time means Stage 33 database acceptance time, not external message event time.
+- **Stage 33B:** searchable text includes subject, predicate, object, evidence excerpt and optional free-text temporal context. A result stays a model-generated candidate. `relationship.resolve_assertion` returns the owner’s candidate, source reference, uncalibrated confidence and temporal-context caveat.
+- **Notebook:** the source searches all immutable revisions whose entry is currently active. It returns the revision UUID and `entry:<id>:revision:<n>` locator; `notebook.resolve_revision` resolves exactly that revision under Notebook owner scope and returns its recorded/observed/valid times. Archived/deleted entries are unavailable, consistent with the existing Notebook owner API.
+- **Stage 36:** searchable text includes the open-vocabulary relation predicate and each independently owned endpoint's label/item kind (without merging endpoint identities). `notebook_knowledge.resolve_claim` returns the claim’s state, stance, relation-specific evidence and recorded/observed/valid times, without adjudicating truth.
 
-Research was checked against the current repository and official primary sources on 2026-12-06. The database is already the selected PostgreSQL 18/19 persistence foundation, and source records already have forced RLS, owner/tenant columns, composite scope constraints, a central Alembic stream, and a source-owned resolution contract. PostgreSQL native text search therefore meets the first concrete use case without the synchronization, duplicate-data lifecycle, authorization translation, availability, reindexing, and operations burden of a second search service.
+All results are discoverable addresses, not permission. Resolution uses independently composed source-owner ports; an absent, archived or out-of-scope result returns no source evidence. Stage 33B extraction/linking and Stage 36 curation remain separate from retrieval; retrieval does not run discovery, follow a graph, mutate a claim, or canonicalize identities.
 
-| Candidate | Relevant capability from its primary documentation | Current WaxPrep decision |
+## Temporal and structured filtering semantics
+
+The common request currently supports inclusive recorded-time lower and upper bounds. Each source maps that contract only to the timestamp it owns: conversation `recorded_at`, assertion `discovered_at`, Notebook revision `created_at`, and claim `recorded_at`. CI displays the source’s timestamp and source locator; it does not relabel it as event time or observation time. Notebook and Stage 36 owner records retain their additional observation/valid-time values for post-resolution interpretation, but the federation does not filter them yet. Stage 33B `temporal_context` remains unnormalized free text. Missing temporal values are never invented.
+
+Explicit source selection is supported. General arbitrary source-specific metadata filters, event-time filters, valid-time queries, status predicates exposed to callers, custom sorts, aggregations, and facets are not yet part of the provider-neutral request. The Notebook adapter itself excludes currently inactive entries.
+
+Exact retrieval remains the source-owner ID-based resolution operation, not a fuzzy keyword mode: Stage 33 conversation records, assertion IDs, Notebook revision IDs, and Stage 36 claim IDs are resolved by their owners only after a grounded reference is established. An identifier is an address, not an authorization credential.
+
+## Current boundaries and remaining work
+
+- Four adapters are registered now; future audio/document/image/text-extraction sources can implement the same protocol when a source owner, authorized resolver, timestamp semantics and persistence lifecycle are defined.
+- No external search engine/index, text-copying worker, synchronization queue, reconciliation process, delete-propagation system or cross-system backup is introduced. This respects Stage 28’s still-incomplete retention/erasure policy and the roadmap’s lifecycle/synchronization gates.
+- No benchmark corpus or human-judged relevance evaluation has been fabricated. Production-scale latency, recall/precision, ranking quality, index write overhead and language/code-switch behavior require representative reviewed data and measurement.
+- Fuzzy lexical matching is enabled as a separate, opt-in mode; the 0.3 threshold is a fixed engineering default, not a WaxPrep relevance judgment. Short queries, transliteration, code-switching and Pidgin variants need empirical evaluation.
+- Full-text uses PostgreSQL’s `simple` tokenization to avoid assuming one natural language; it does not stem words. Query parsing, fuzzy threshold and results should be measured for Nigerian English, Pidgin, abbreviations and spelling variation before production claims.
+- PostgreSQL 18/19 hosted upgrade, `alembic check`, downgrade and live source tests are required for repository acceptance. They do not prove production migration duration/locking at real data volume; review rollout and index-build cost before production.
+- Retrieval is read-only and internal. No authenticated ingress, public API, Teacher/Judge consumer, production student population, or live student-data model flow is wired.
+
+## Research decisions
+
+Primary documentation and repositories were compared on 2026-12-06. PostgreSQL native full-text plus `pg_trgm` is used because it can index authoritative source records under the existing database/RLS boundary without an additional copied data store. It is a reasoned initial engine choice, not a measured claim that it outperforms specialist products for every workload.
+
+| Candidate | Capability researched | Decision |
 |---|---|---|
-| PostgreSQL native text search | `tsvector`/`tsquery`, `websearch_to_tsquery`, GIN indexes, ranking, and generated search-vector columns; `pg_trgm` can support typo-oriented similarity | **Selected for the initial conversation slice.** It uses the existing DB and RLS boundary. This slice uses lexical full text only; it does not enable `pg_trgm`. |
-| ParadeDB / `pg_search` | PostgreSQL extension with BM25-oriented full text and filters in the existing database | Evaluated, not selected. Current community repository licensing is AGPL-3.0; extension/version support and PostgreSQL 18/19 compatibility have not been proven against WaxPrep's hosted matrix. |
-| OpenSearch | Standalone search engine with lexical/vector hybrid retrieval and score- or RRF-based fusion | Evaluated, not selected. Would introduce copied/indexed source content and synchronization, deletion, authorization, backup, rebuild, and additional operations requirements not currently established. |
-| Meilisearch | Self-hostable full-text/typo-tolerant and semantic search service; current project docs describe indexing and storing documents and embeddings | Evaluated, not selected. Requires an external index lifecycle and source authorization bridge; current license tree distinguishes MIT, OpenLDAP and BUSL-1.1 components, so exact feature/license scope needs review before adoption. |
-| Typesense | Search API offers multi-field queries, filters, sorting, typo tolerance, ranking and paged responses | Evaluated, not selected. Useful engine candidate if a concrete external-index workload and lifecycle contract justify a second service. |
-| Tantivy | Rust full-text search library with BM25, phrase queries, configurable tokenizers and incremental indexing | Evaluated, not selected. It is a library rather than a complete service; WaxPrep would own the persistence, process, update, access-control and operations layers around it. |
+| PostgreSQL native text search | `tsvector`/`tsquery`, `websearch_to_tsquery`, GIN, ranking and generated projections | Selected for lexical retrieval in source tables. |
+| PostgreSQL `pg_trgm` | GIN trigram matching, similarity and word-similarity | Selected for opt-in fuzzy lexical retrieval; does not imply semantic equivalence. |
+| ParadeDB / `pg_search` | PostgreSQL BM25-style search | Evaluated, not selected; extension/version compatibility and AGPL-3.0 community license need review. |
+| OpenSearch | BM25, filters, hybrid search/RRF, aliases and point-in-time search | Evaluated, not adopted; would require durable sync, deletion/lifecycle, auth translation and operations. |
+| Meilisearch | Full text, typo tolerance and service indexing | Evaluated, not adopted; extra service, copied corpus/lifecycle and component-license scope need review. |
+| Typesense | Multi-field query, filters, typo tolerance, sorting and paging | Evaluated, not adopted pending a measured second-service workload. |
+| Tantivy | Rust full-text library, BM25, phrase search, tokenizers and incremental indexing | Evaluated, not selected; a library, not a complete managed WaxPrep search service. |
 
-An MCP server is a tool interface, not a source-of-truth store, search index lifecycle, or authorization mechanism. No production MCP dependency is introduced. Stage 38 may later contribute an independent semantic retrieval source; it is not part of this implementation.
+An MCP server is an interface, not source ownership, indexing lifecycle or authorization. It is not introduced. Stage 38 may add an independent semantic/vector source later, but it is explicitly excluded here.
 
-## Explicitly deferred
+## Verification
 
-- Retrieval adapters for Stage 33B assertions, Notebook entries/revisions, Stage 36 claims, object metadata, documents, audio, images, and future source owners. The existing owner-specific read operations and semantics remain unchanged.
-- Federated multi-source execution, cross-source rank fusion/RRF, and global score comparability. The contract preserves source-local scores; a real multi-source workload and pagination/ranking semantics must precede a coordinator.
-- Fuzzy lexical retrieval, `pg_trgm`, word dictionaries generated from corpus contents, semantic/vector retrieval, embeddings, and external search engines.
-- General arbitrary metadata filters, source-provided event time, observation/valid time search, historical revisions beyond data actually stored, facets, aggregations, and exhaustive-recall claims.
-- Durable external indexing workers, outbox/change capture, checkpoints, reconciliation, reindex jobs, retention/deletion propagation, and lifecycle policy. No external index is written by this slice.
-- Production authentication, student ingress, real student source population, public search API, a Teacher/Judge consumer, search telemetry dashboards, and a production performance/recall benchmark.
+Unit and composition tests cover contract validation, cursor/query/mode binding, source federation, rank fusion, tie behavior, source selection, partial source failure, cursor scoping, owner-resolution grounding and evidence semantics. Hosted PostgreSQL tests exercise migration and live owner/tenant-scoped database operations on PostgreSQL 18 and 19. These tests establish implementation correctness under tested conditions, not relevance quality or production-scale capacity.
 
-The generated-column/index migration has not been exercised on a production-sized database. Before deployment to a populated production table, assess its table rewrite/index-build duration and locking/rollout strategy against measured data volume. Hosted PostgreSQL 18/19 migration tests remain the acceptance authority for repository compatibility, not a production migration performance proof.
+## Primary references
 
-## Verification design
-
-Unit tests cover strict request/result validation, query fingerprinting, cursor encoding/decoding and mismatch rejection, generated search SQL shape, rank/time/ID continuation, bounded result mapping, CI evidence conversion, earlier-evidence cursor grounding, and rejection of malformed planner arguments. Hosted PostgreSQL integration adds positive full-text lookup, multiple pages, inclusive recorded-time bounds, cross-owner/cross-tenant isolation with identical query text, and source-owner resolution under the restricted runtime role. Migration checks exercise upgrade, `alembic check`, and downgrade on PostgreSQL 18 and 19.
-
-Retrieval-quality acceptance is not equivalent to a query returning rows. Before expanding beyond this source/strategy, build human-reviewed query/relevance judgments and measure recall, precision, ranking quality, language/code-switching behavior, latency, index size/write overhead and owner isolation at representative historical scale. Do not claim that the first slice is exhaustive or production-ready.
-
-## Primary research references
-
-- PostgreSQL 18 [Full Text Search](https://www.postgresql.org/docs/18/textsearch.html), [text-search functions and operators](https://www.postgresql.org/docs/18/functions-textsearch.html), [tables and indexes](https://www.postgresql.org/docs/18/textsearch-tables.html), and [preferred text-search index types](https://www.postgresql.org/docs/18/textsearch-indexes.html): source for `websearch_to_tsquery`, generated vectors, GIN, and the requirement to use a stable named configuration in an expression/indexed projection.
-- PostgreSQL 18 [`pg_trgm`](https://www.postgresql.org/docs/18/pgtrgm.html): typo-oriented trigram functions/index support; researched but not adopted in this slice.
-- PostgreSQL 18 [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html): RLS behavior and the distinction between table-owner/superuser bypass and runtime-policy testing; source scope is also repeated explicitly in SQL.
-- [OpenSearch hybrid search documentation](https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/index/) and [Apache-2.0 project license](https://github.com/opensearch-project/OpenSearch/blob/main/LICENSE.txt): hybrid retrieval options and licensing reference; not a WaxPrep workload benchmark.
-- [ParadeDB repository and license](https://github.com/paradedb/paradedb): current `pg_search` scope and community AGPL-3.0 license.
-- [Meilisearch overview](https://www.meilisearch.com/docs/getting_started/overview) and [license tree](https://github.com/meilisearch/meilisearch/blob/main/LICENSE): service/index ownership and current component-license distinctions.
-- [Typesense 30.0 Search API](https://typesense.org/docs/30.0/api/search.html): query, filter, typo tolerance, ranking and pagination mechanisms; no WaxPrep workload performance claim is derived from vendor descriptions.
-- [Tantivy project](https://github.com/quickwit-oss/tantivy): library scope and implementation features, not a complete WaxPrep search service.
+- PostgreSQL 18 [Full Text Search](https://www.postgresql.org/docs/18/textsearch.html), [functions/operators](https://www.postgresql.org/docs/18/functions-textsearch.html), [tables/indexes](https://www.postgresql.org/docs/18/textsearch-tables.html), and [preferred text-search indexes](https://www.postgresql.org/docs/18/textsearch-indexes.html).
+- PostgreSQL 18 [`pg_trgm`](https://www.postgresql.org/docs/18/pgtrgm.html) for `word_similarity`, the word-similarity operators and GIN support.
+- PostgreSQL 18 [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
+- [OpenSearch hybrid-search docs](https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/index/) and [license](https://github.com/opensearch-project/OpenSearch/blob/main/LICENSE.txt).
+- [ParadeDB](https://github.com/paradedb/paradedb), [Meilisearch overview](https://www.meilisearch.com/docs/getting_started/overview) and [license tree](https://github.com/meilisearch/meilisearch/blob/main/LICENSE), [Typesense 30.0 search API](https://typesense.org/docs/30.0/api/search.html), and [Tantivy](https://github.com/quickwit-oss/tantivy).

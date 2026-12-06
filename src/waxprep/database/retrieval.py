@@ -8,18 +8,25 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal, or_, select
 
 from waxprep.conversation_history import CONVERSATION_HISTORY_SOURCE_SYSTEM
 from waxprep.database.conversation_schema import conversation_records
+from waxprep.database.notebook_knowledge_schema import knowledge_claims, knowledge_items
+from waxprep.database.notebook_schema import notebook_entries, notebook_revisions
 from waxprep.database.postgres import PostgresDatabase
+from waxprep.database.relationship_discovery_schema import (
+    relationship_assertions,
+    relationship_discoveries,
+)
 from waxprep.retrieval import (
     InvalidRetrievalCursorError,
     RetrievalHit,
-    RetrievalMatchStrategy,
+    RetrievalMode,
     RetrievalPage,
     RetrievalRequest,
 )
@@ -69,8 +76,17 @@ class PostgresConversationRetrievalSource:
             raise TypeError("request must be a RetrievalRequest")
         cursor = self._decode_cursor(request.cursor, request) if request.cursor else None
         vector = conversation_records.c.search_vector
+        text_column = conversation_records.c.search_text
         query = func.websearch_to_tsquery(_TEXT_SEARCH_CONFIGURATION, request.query)
-        score = func.ts_rank_cd(vector, query, 32)
+        fuzzy = request.mode is RetrievalMode.FUZZY_LEXICAL
+        score = (
+            func.word_similarity(request.query, text_column)
+            if fuzzy
+            else func.ts_rank_cd(vector, query, 32)
+        )
+        match_clause = (
+            literal(request.query).op("<%")(text_column) if fuzzy else vector.op("@@")(query)
+        )
         statement = select(
             conversation_records.c.id,
             conversation_records.c.conversation_id,
@@ -79,8 +95,8 @@ class PostgresConversationRetrievalSource:
             conversation_records.c.recorded_at,
             score.label("retrieval_score"),
         ).where(
-            vector.op("@@")(query),
-            func.numnode(query) > 0,
+            match_clause,
+            (score > 0) if fuzzy else (func.numnode(query) > 0),
             conversation_records.c.tenant_id == context.tenant_id,
             conversation_records.c.owner_principal_id == context.principal_id,
         )
@@ -114,6 +130,10 @@ class PostgresConversationRetrievalSource:
         ).limit(request.page_size + 1)
 
         async with self._database.authorized_transaction(context) as session:
+            if fuzzy:
+                await session.execute(
+                    select(func.set_config("pg_trgm.word_similarity_threshold", "0.3", True))
+                )
             result = await session.execute(statement)
             rows = result.mappings().all()
 
@@ -127,7 +147,7 @@ class PostgresConversationRetrievalSource:
                     f"conversation:{row['conversation_id']}:order:{row['order_number']}"
                 ),
                 recorded_at=row["recorded_at"],
-                strategy=RetrievalMatchStrategy.LEXICAL,
+                strategy=request.mode.match_strategy,
                 score=float(row["retrieval_score"]),
             )
             for row in visible
@@ -186,3 +206,239 @@ class PostgresConversationRetrievalSource:
         ) as error:
             raise InvalidRetrievalCursorError("retrieval cursor is invalid") from error
         return _CursorPosition(score, recorded_at, record_id)
+
+
+class PostgresLexicalTableSource(PostgresConversationRetrievalSource):
+    """Lexical adapter over one source-owned table or scoped join."""
+
+    def __init__(
+        self,
+        database: PostgresDatabase,
+        *,
+        source_system: str,
+        from_clause: Any,
+        id_column: Any,
+        recorded_at_column: Any,
+        search_vector_column: Any,
+        search_text_column: Any,
+        tenant_column: Any,
+        owner_column: Any,
+        locator_expression: Any,
+        source_predicates: tuple[Any, ...] = (),
+        additional_search_vector_columns: tuple[Any, ...] = (),
+        additional_search_text_columns: tuple[Any, ...] = (),
+    ) -> None:
+        if not source_system.strip() or len(source_system) > 128:
+            raise ValueError("source_system must be non-empty and at most 128 characters")
+        super().__init__(database)
+        self.source_system = source_system
+        self._from_clause = from_clause
+        self._id_column = id_column
+        self._recorded_at_column = recorded_at_column
+        self._search_vector_column = search_vector_column
+        self._search_text_column = search_text_column
+        self._tenant_column = tenant_column
+        self._owner_column = owner_column
+        self._locator_expression = locator_expression
+        self._source_predicates = source_predicates
+        self._additional_search_vector_columns = additional_search_vector_columns
+        self._additional_search_text_columns = additional_search_text_columns
+
+    async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
+        if not isinstance(context, SecurityContext) or not isinstance(request, RetrievalRequest):
+            raise TypeError("trusted context and RetrievalRequest are required")
+        cursor = self._decode_cursor(request.cursor, request) if request.cursor else None
+        query = func.websearch_to_tsquery(_TEXT_SEARCH_CONFIGURATION, request.query)
+        fuzzy = request.mode is RetrievalMode.FUZZY_LEXICAL
+        text_columns = (self._search_text_column, *self._additional_search_text_columns)
+        vector_columns = (self._search_vector_column, *self._additional_search_vector_columns)
+        score_components = (
+            tuple(func.word_similarity(request.query, column) for column in text_columns)
+            if fuzzy
+            else tuple(func.ts_rank_cd(column, query, 32) for column in vector_columns)
+        )
+        score = (
+            score_components[0] if len(score_components) == 1 else func.greatest(*score_components)
+        )
+        match_components = (
+            tuple(literal(request.query).op("<%")(column) for column in text_columns)
+            if fuzzy
+            else tuple(column.op("@@")(query) for column in vector_columns)
+        )
+        match_clause = match_components[0] if len(match_components) == 1 else or_(*match_components)
+        statement = (
+            select(
+                self._id_column.label("source_id"),
+                self._recorded_at_column.label("recorded_at"),
+                self._locator_expression.label("source_locator"),
+                score.label("retrieval_score"),
+            )
+            .select_from(self._from_clause)
+            .where(
+                match_clause,
+                (score > 0) if fuzzy else (func.numnode(query) > 0),
+                self._tenant_column == context.tenant_id,
+                self._owner_column == context.principal_id,
+                *self._source_predicates,
+            )
+        )
+        if request.recorded_after is not None:
+            statement = statement.where(self._recorded_at_column >= request.recorded_after)
+        if request.recorded_before is not None:
+            statement = statement.where(self._recorded_at_column <= request.recorded_before)
+        if cursor is not None:
+            statement = statement.where(
+                or_(
+                    score < cursor.score,
+                    and_(score == cursor.score, self._recorded_at_column < cursor.recorded_at),
+                    and_(
+                        score == cursor.score,
+                        self._recorded_at_column == cursor.recorded_at,
+                        self._id_column < cursor.record_id,
+                    ),
+                )
+            )
+        statement = statement.order_by(
+            score.desc(), self._recorded_at_column.desc(), self._id_column.desc()
+        ).limit(request.page_size + 1)
+        async with self._database.authorized_transaction(context) as session:
+            if fuzzy:
+                await session.execute(
+                    select(func.set_config("pg_trgm.word_similarity_threshold", "0.3", True))
+                )
+            rows = (await session.execute(statement)).mappings().all()
+        has_more = len(rows) > request.page_size
+        visible = rows[: request.page_size]
+        hits = tuple(
+            RetrievalHit(
+                source_system=self.source_system,
+                source_id=str(row["source_id"]),
+                source_locator=row["source_locator"],
+                recorded_at=row["recorded_at"],
+                strategy=request.mode.match_strategy,
+                score=float(row["retrieval_score"]),
+            )
+            for row in visible
+        )
+        next_cursor = None
+        if has_more and visible:
+            last = visible[-1]
+            next_cursor = self._encode_cursor(
+                _CursorPosition(
+                    float(last["retrieval_score"]),
+                    last["recorded_at"],
+                    UUID(str(last["source_id"])),
+                ),
+                request,
+            )
+        return RetrievalPage(hits, next_cursor)
+
+
+def postgres_relationship_assertion_source(
+    database: PostgresDatabase,
+) -> PostgresLexicalTableSource:
+    """Search sourced Stage 33B assertion candidates without promoting them to facts."""
+    join = relationship_assertions.join(
+        relationship_discoveries,
+        and_(
+            relationship_discoveries.c.id == relationship_assertions.c.discovery_id,
+            relationship_discoveries.c.tenant_id == relationship_assertions.c.tenant_id,
+            relationship_discoveries.c.owner_principal_id
+            == relationship_assertions.c.owner_principal_id,
+        ),
+    )
+    locator = func.concat(
+        "source:",
+        relationship_discoveries.c.source_system,
+        ":",
+        relationship_discoveries.c.source_id,
+        ":",
+        func.coalesce(relationship_discoveries.c.source_locator, ""),
+    )
+    return PostgresLexicalTableSource(
+        database,
+        source_system="relationship_discovery",
+        from_clause=join,
+        id_column=relationship_assertions.c.id,
+        recorded_at_column=relationship_assertions.c.discovered_at,
+        search_vector_column=relationship_assertions.c.search_vector,
+        search_text_column=relationship_assertions.c.search_text,
+        tenant_column=relationship_assertions.c.tenant_id,
+        owner_column=relationship_assertions.c.owner_principal_id,
+        locator_expression=locator,
+    )
+
+
+def postgres_notebook_revision_source(database: PostgresDatabase) -> PostgresLexicalTableSource:
+    """Search active Notebook revisions and preserve each immutable revision address."""
+    join = notebook_revisions.join(
+        notebook_entries,
+        and_(
+            notebook_entries.c.id == notebook_revisions.c.entry_id,
+            notebook_entries.c.notebook_id == notebook_revisions.c.notebook_id,
+            notebook_entries.c.tenant_id == notebook_revisions.c.tenant_id,
+            notebook_entries.c.owner_principal_id == notebook_revisions.c.owner_principal_id,
+        ),
+    )
+    locator = func.concat(
+        "entry:",
+        notebook_revisions.c.entry_id,
+        ":revision:",
+        notebook_revisions.c.revision_number,
+    )
+    return PostgresLexicalTableSource(
+        database,
+        source_system="student_notebook_revision",
+        from_clause=join,
+        id_column=notebook_revisions.c.id,
+        recorded_at_column=notebook_revisions.c.created_at,
+        search_vector_column=notebook_revisions.c.search_vector,
+        search_text_column=notebook_revisions.c.search_text,
+        tenant_column=notebook_revisions.c.tenant_id,
+        owner_column=notebook_revisions.c.owner_principal_id,
+        locator_expression=locator,
+        source_predicates=(notebook_entries.c.status == "active",),
+    )
+
+
+def postgres_notebook_knowledge_source(database: PostgresDatabase) -> PostgresLexicalTableSource:
+    """Search claim predicates and open-vocabulary endpoint labels without merging them."""
+    subject_item = knowledge_items.alias("retrieval_subject_knowledge_item")
+    object_item = knowledge_items.alias("retrieval_object_knowledge_item")
+    join = knowledge_claims.join(
+        subject_item,
+        and_(
+            subject_item.c.id == knowledge_claims.c.subject_item_id,
+            subject_item.c.notebook_id == knowledge_claims.c.notebook_id,
+            subject_item.c.tenant_id == knowledge_claims.c.tenant_id,
+            subject_item.c.owner_principal_id == knowledge_claims.c.owner_principal_id,
+        ),
+    ).join(
+        object_item,
+        and_(
+            object_item.c.id == knowledge_claims.c.object_item_id,
+            object_item.c.notebook_id == knowledge_claims.c.notebook_id,
+            object_item.c.tenant_id == knowledge_claims.c.tenant_id,
+            object_item.c.owner_principal_id == knowledge_claims.c.owner_principal_id,
+        ),
+    )
+    return PostgresLexicalTableSource(
+        database,
+        source_system="student_notebook_knowledge",
+        from_clause=join,
+        id_column=knowledge_claims.c.id,
+        recorded_at_column=knowledge_claims.c.recorded_at,
+        search_vector_column=knowledge_claims.c.search_vector,
+        search_text_column=knowledge_claims.c.search_text,
+        additional_search_vector_columns=(
+            subject_item.c.search_vector,
+            object_item.c.search_vector,
+        ),
+        additional_search_text_columns=(
+            subject_item.c.search_text,
+            object_item.c.search_text,
+        ),
+        tenant_column=knowledge_claims.c.tenant_id,
+        owner_column=knowledge_claims.c.owner_principal_id,
+        locator_expression=func.concat("claim-revision:", knowledge_claims.c.revision),
+    )

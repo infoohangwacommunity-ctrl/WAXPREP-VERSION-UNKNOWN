@@ -12,11 +12,13 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from waxprep.config import Settings
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.database.relationship_discovery import PostgresRelationshipDiscoveryRepository
+from waxprep.database.retrieval import postgres_relationship_assertion_source
 from waxprep.relationship_discovery import (
     CrossSourceRelationshipCandidate,
     RelationshipCandidate,
     RelationshipSource,
 )
+from waxprep.retrieval import RetrievalMode, RetrievalRequest
 from waxprep.security import SecurityContext
 
 
@@ -143,6 +145,32 @@ async def exercise_live_relationship_discovery(url: str) -> None:
             None,
         )
         first = await repository.save_candidates(context_owner, source_a, (candidate_a,))
+        search_source = postgres_relationship_assertion_source(database)
+        lexical_hits = await search_source.search(
+            context_owner, RetrievalRequest("structural component nervous system")
+        )
+        assert [hit.source_id for hit in lexical_hits.hits] == [
+            str(first.assertions[0].assertion_id)
+        ]
+        assert (
+            await repository.get_assertion_by_id(context_owner, first.assertions[0].assertion_id)
+            == first.assertions[0]
+        )
+        assert (
+            await repository.get_assertion_by_id(context_peer, first.assertions[0].assertion_id)
+            is None
+        )
+        fuzzy_hits = await search_source.search(
+            context_owner,
+            RetrievalRequest("neuronn", mode=RetrievalMode.FUZZY_LEXICAL),
+        )
+        assert str(first.assertions[0].assertion_id) in {hit.source_id for hit in fuzzy_hits.hits}
+        assert (
+            await search_source.search(context_peer, RetrievalRequest("structural component"))
+        ).hits == ()
+        assert (
+            await search_source.search(context_other, RetrievalRequest("structural component"))
+        ).hits == ()
         recent = await repository.find_recent_assertions(context_owner)
         assert tuple(item.assertion_id for item in recent.assertions) == (
             first.assertions[0].assertion_id,

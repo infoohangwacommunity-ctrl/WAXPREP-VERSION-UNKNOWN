@@ -68,6 +68,7 @@ conversation_records = Table(
         Computed("to_tsvector('simple'::regconfig, content)", persisted=True),
         nullable=False,
     ),
+    Column("search_text", Text, Computed("content", persisted=True), nullable=False),
     Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     ForeignKeyConstraint(
         ["conversation_id", "tenant_id", "owner_principal_id"],
@@ -94,6 +95,12 @@ Index(
     conversation_records.c.owner_principal_id,
     conversation_records.c.conversation_id,
     conversation_records.c.order_number,
+)
+Index(
+    "ix_conversation_records_search_text_trgm",
+    conversation_records.c.search_text,
+    postgresql_using="gin",
+    postgresql_ops={"search_text": "gin_trgm_ops"},
 )
 Index(
     "ix_conversation_records_search_vector",

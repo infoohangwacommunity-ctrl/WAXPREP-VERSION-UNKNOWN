@@ -77,7 +77,7 @@ The initial text history is potentially personal data. The repository does not d
 - Stage 34 now consumes bounded conversation metadata, known-conversation pages and exact record resolution. It does not add full-text or semantic search, change conversation records, or create an authenticated producer/public route. See [`STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md).
 - Notebook-derived memories, Teacher behavior, and response delivery remain separate capabilities.
 - Message grouping/burst handling, channel identity, external event idempotency, delivery retries, outbox and generalized idempotency remain later roadmap responsibilities.
-- Stage 37 now provides initial owner-scoped lexical conversation search and recorded-time filtering; general multi-source search, fuzzy matching and semantic retrieval remain incomplete. Embeddings remain Stage 38.
+- Stage 37 indexes original conversation text in place for owner-scoped lexical and opt-in fuzzy-lexical federation. It returns candidates, with original text resolved through this repository; recorded time is the database acceptance time, not provider event time. Embeddings/semantic retrieval remain Stage 38.
 - Object bytes and content processing remain outside this schema; Stage 27 currently has metadata only.
 - Stage 34 consumes the source-owned read operations internally. No production source producer, public endpoint, channel, authenticated caller, or real student-data flow is wired.
 
