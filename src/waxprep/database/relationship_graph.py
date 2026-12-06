@@ -182,7 +182,7 @@ class PostgresRelationshipGraphRepository(RelationshipGraphRepository):
 
     @staticmethod
     def _link_from_row(row: RowMapping, context: SecurityContext) -> CrossSourceRelationshipLink:
-        record = _GraphLinkRow.model_validate(row)
+        record = _GraphLinkRow.model_validate(dict(row))
 
         def assertion(prefix: str, assertion_id: UUID) -> RelationshipAssertion:
             return RelationshipAssertion(
