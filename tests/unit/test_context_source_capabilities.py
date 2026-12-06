@@ -207,6 +207,39 @@ async def test_conversation_source_resolution_returns_original_or_scoped_absence
 
 
 @pytest.mark.asyncio
+async def test_search_result_reference_can_be_resolved_by_its_conversation_owner():
+    context = SecurityContext(uuid4(), uuid4())
+    conversation_id, record_id = uuid4(), uuid4()
+    history = History()
+    history.resolved_record = ConversationRecord(
+        record_id, conversation_id, 2, ConversationSpeaker.PARTICIPANT, "original source", NOW
+    )
+    resolver = ConversationRecordResolutionCapability(history)
+    search_hit = Evidence(
+        evidence_id=f"retrieval-hit:conversation_history:{record_id}",
+        source_system="conversation_history",
+        source_id=str(record_id),
+        source_locator=f"conversation:{conversation_id}:order:2",
+        kind=EvidenceKind.SEARCH_RESULT,
+        content="Search candidate; original text not loaded.",
+        recorded_at=NOW.isoformat(),
+        retrieved_at=NOW.isoformat(),
+        metadata={"retrieval_method": "lexical"},
+    )
+    resolver.validate_context(
+        ConversationRecordResolutionArguments(record_id=record_id),
+        InvestigationRequest(task="resolve a search hit"),
+        (search_hit,),
+    )
+    result = await resolver.execute(
+        context, ConversationRecordResolutionArguments(record_id=record_id)
+    )
+    assert history.resolution_calls == [(context, record_id)]
+    assert result.evidence[0].kind is EvidenceKind.ORIGINAL
+    assert result.evidence[0].content == "original source"
+
+
+@pytest.mark.asyncio
 async def test_stage33b_relevance_read_preserves_candidate_uncertainty_and_scope():
     context = SecurityContext(uuid4(), uuid4())
     source = RelationshipSource("conversation_history", uuid4(), "record:9")

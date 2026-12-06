@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Column,
+    Computed,
     DateTime,
     ForeignKeyConstraint,
     Index,
@@ -16,7 +17,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 
 from waxprep.database.schema import APPLICATION_SCHEMA, metadata
 
@@ -105,6 +106,21 @@ notebook_revisions = Table(
     Column("kind", String(32), nullable=False),
     Column("title", String(500), nullable=False),
     Column("content", Text, nullable=False),
+    Column(
+        "search_vector",
+        TSVECTOR(),
+        Computed(
+            "(setweight(to_tsvector('simple'::regconfig, title), 'A') || setweight(to_tsvector('simple'::regconfig, content), 'B'))",
+            persisted=True,
+        ),
+        nullable=False,
+    ),
+    Column(
+        "search_text",
+        Text,
+        Computed("title || ' ' || content", persisted=True),
+        nullable=False,
+    ),
     Column("observed_at", DateTime(timezone=True), nullable=True),
     Column("valid_from", DateTime(timezone=True), nullable=True),
     Column("valid_until", DateTime(timezone=True), nullable=True),
@@ -145,6 +161,17 @@ notebook_revisions = Table(
     ),
     UniqueConstraint("operation_id", name="uq_student_notebook_revision_operation"),
     schema=APPLICATION_SCHEMA,
+)
+Index(
+    "ix_student_notebook_revisions_search_text_trgm",
+    notebook_revisions.c.search_text,
+    postgresql_using="gin",
+    postgresql_ops={"search_text": "gin_trgm_ops"},
+)
+Index(
+    "ix_student_notebook_revisions_search_vector",
+    notebook_revisions.c.search_vector,
+    postgresql_using="gin",
 )
 Index(
     "ix_student_notebook_revisions_owner_entry",

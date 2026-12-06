@@ -240,6 +240,7 @@ source_modules =
     waxprep.relationship_discovery
     waxprep.notebook
     waxprep.notebook_knowledge
+    waxprep.retrieval
 
 forbidden_modules =
     waxprep.database

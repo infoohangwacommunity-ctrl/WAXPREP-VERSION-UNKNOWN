@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 
+from waxprep.database.notebook import PostgresNotebookRepository
 from waxprep.notebook import (
     NotebookCurator,
     NotebookEntry,
@@ -75,6 +77,14 @@ class Verifier:
 
     async def verify_student_statement(self, context, reference, statement):
         return self.approved and self.student_statement
+
+
+def test_postgres_notebook_revision_resolver_rejects_bad_scope_arguments() -> None:
+    repository = PostgresNotebookRepository(object())  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="trusted context"):
+        asyncio.run(repository.get_revision_by_id(object(), uuid4()))  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="revision UUID"):
+        asyncio.run(repository.get_revision_by_id(SecurityContext(uuid4(), uuid4()), object()))  # type: ignore[arg-type]
 
 
 def reference():
