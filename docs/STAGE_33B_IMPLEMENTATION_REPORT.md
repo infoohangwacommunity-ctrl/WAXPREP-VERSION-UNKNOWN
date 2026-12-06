@@ -1,41 +1,38 @@
 # Stage 33B completion implementation report
 
-**Status:** Review — non-authoritative completion report; hosted checks pending  
-**Scope:** Source-versioned evidence/provenance, bounded durable processing, transactional outbox/Stage 19 seam, Stage 37 candidate reuse, owner-scoped entity-match candidates, bounded graph paths, lifecycle dependency contract, evaluation and documentation.  
+**Status:** Review — non-authoritative completion report; hosted coverage acceptance remains blocked  
+**Scope:** Source-versioned evidence/provenance, bounded durable processing, transactional outbox/Stage 19 seam, Stage 37 candidate reuse, entity-match data groundwork, bounded graph paths, lifecycle dependency contract, evaluation and documentation.  
 **Not a production activation:** No authenticated source producer, live student data, configured source-owner registry, approved model route, production broker, Stage 28 policy, or Stage 38 capability is deployed.
 
 ## Delivered
 
-- Added the authoritative `docs/STAGE_33B_SPECIFICATION.md` and reconciled current `RELATIONSHIP_DISCOVERY.md`, roadmap status references, README, architecture boundaries, Stage 34 and migration documentation. The Stage 33B proposal-only wording is superseded by an explicit current scope and honest external gates.
-- Added source revision identity, owner resolution and SHA-256 verification; evidence quotes with half-open source-revision offsets; execution/prompt/schema provenance; semantic support outcomes; explicit ambiguity/unassessed states; uncalibrated-only confidence; and optional valid-time fields. The model-backed processor sends extraction, cross-source comparison and evidence assessment through the existing `generate_text` model-adapter port, so `AdapterSelection.model` may be the configured real gateway API route; there is no keyword/deterministic semantic substitute. Reusing one configured profile for extraction and support assessment is explicitly **not** called independent verification.
-- Added durable run, idempotency, claim lease, persisted extraction stage, comparison batch identity, checkpoint/cursor, bounded invocation work, explicit partial/failure/cancellation and controlled publication. The previous synchronous API is now capped at 10 comparison pages by default (hard max 100) and refuses to claim a complete scan past its budget.
-- Added PostgreSQL persistence for durable runs, batches and provenance; Stage 19 typed job contributor; a tenant-scoped leased outbox and dispatcher contract; and a same-transaction source-event insertion helper that sends references/digests, never source text. Production event producers and broker setup remain intentionally unwired.
-- Added a Stage 37 lexical candidate adapter and a provider-neutral multi-stage candidate union contract that preserves provider/rank provenance, combines ordinal ranks without comparing raw scores, resolves every result through its source owner, and marks provider/owner-resolution failures partial. Stage 38 remains a future semantic provider; no embedding/vector dependency was added.
-- Added anchored entity-mention and unaccepted entity-match contracts/tables. No identity or concept is merged and no Stage 25 identity decision is made.
-- Added a PostgreSQL owner-scoped adjacency adapter and bounded multi-hop breadth-first path capability with direction/type/source filters, cycle detection, path-edge provenance, and work/depth/fanout/result ceilings. Paths do not become new transitive facts.
-- Added lifecycle dependency and independent verifier ports without making retention, deletion, correction, legal-erasure, calibration or truth decisions. Added Brier, ECE and selective precision/recall utilities for human-reviewed data only.
-- Added additive Alembic revision `33d000000000` following Stage 37 (`37a000000000`) and forced owner-scoped RLS/composite scope FKs for new tables.
+- Added the authoritative `docs/STAGE_33B_SPECIFICATION.md` and reconciled current relationship-discovery, roadmap-status, README, architecture-boundary, Stage 34 and migration documentation.
+- Added source revision identity, owner resolution and SHA-256 verification; evidence quotes with half-open source-revision offsets, including exact-offset handling for repeated quotes; execution/prompt/schema provenance; semantic support outcomes; explicit ambiguity/unassessed states; uncalibrated-only confidence; and optional valid-time fields.
+- The model-backed processor sends extraction, cross-source comparison and evidence assessment through the existing `generate_text` model-adapter port. The selected `AdapterSelection.model` is used; no deterministic keyword or overlap heuristic substitutes for semantic reasoning. Reusing one configured model profile for extraction and assessment is explicitly **not** independent verification.
+- Added durable run, idempotency, expiring claim lease, persisted extraction, comparison batch identity, checkpoint/cursor, bounded invocation work, explicit partial/failure/cancellation and controlled publication. The previous synchronous API is capped at 10 comparison pages by default (hard max 100) and refuses to claim a complete scan past its budget.
+- Fixed expired outbox lease recovery: a dispatcher can reclaim an expired `leased` event without a manual status reset. Added a hosted integration scenario for a crash after claim and before submit.
+- Fixed empty-extraction handling: a valid empty result transitions directly to ready-to-publish and can be published with zero assertions, links and comparison batches.
+- Excluded assertions from the current source before the semantic comparison call, in addition to persistence-layer validation.
+- Added PostgreSQL persistence for durable runs, batches and provenance; Stage 19 typed job contributor; tenant-scoped outbox/dispatcher contract; and same-transaction source-event insertion that emits references/digests, not source text.
+- Added a Stage 37 lexical candidate adapter and provider-neutral candidate union. It preserves provider/rank provenance, combines ordinal ranks without comparing raw scores, resolves candidate IDs through the source-owner repository, and marks provider/owner-resolution failures partial. Stage 38 remains future work.
+- Added anchored entity-mention and possible-match contracts/tables **only**. No mention extractor, match generator or end-to-end entity-matching persistence pipeline is implemented; no identity or concept is merged.
+- Added an owner-scoped PostgreSQL adjacency adapter and bounded multi-hop path capability. Stage 34 currently registers selected read capabilities, not this multi-hop graph traversal, lifecycle dependency enumeration or entity-match groundwork.
+- Added lifecycle dependency enumeration and independent-verifier ports without making retention, deletion, correction, legal-erasure, calibration or truth decisions.
+- Added additive Alembic revision `33d000000000` following Stage 37 (`37a000000000`) with forced owner-scoped RLS and composite scope FKs for new tables.
 
 ## Validation
 
-- Local Ruff lint and formatting: passed.
-- Strict mypy over source and migrations: passed.
-- Focused Stage 33B/retrieval/context tests: **169 passed**.
-- New Stage 33B infrastructure tests: **20 passed**, including resumable budgeted run, source digest/span integrity, owner scope, path/cycle/budget behavior and calibration metrics.
-- Offline Alembic SQL generation through `33d000000000`: passed.
-- Full local suite and hosted PostgreSQL 18/19 migration/owner-RLS acceptance are pending for the exact PR head. No full-suite or hosted claim is made until these complete.
+- Local Ruff lint/format, strict mypy, import-boundary contracts, documentation integrity, and offline migration upgrade/downgrade SQL generation: passed before the latest review fix updates; rerun before final hosted acceptance.
+- After the review fixes, focused local Stage 33B tests: **73 passed**.
+- Prior broad local suite: **2,406 passed, 7 skipped, 2 deselected, 9 xfailed**, with sandbox-only exclusions.
+- Prior hosted PostgreSQL 18/19 integration and blocking static checks passed after earlier fixes. The latest hosted full-coverage result was **97.10% versus the required 100%** (2,605 passed, 1 skipped, 9 xfailed); coverage and independent acceptance therefore did not pass. Current follow-up fixes need fresh exact-head hosted verification.
 
-## Research and architecture decisions
+## Known remaining hardening and gates
 
-Primary-source review covered W3C PROV-O, PostgreSQL recursive queries and RLS, Temporal durable-execution semantics, pgvector filtering/approximate recall, Phoenix's OpenTelemetry/OpenInference evaluation functions, plus the team-provided Graphiti/Context7/LongMemEval/LoCoMo references. PostgreSQL stays authoritative; PROV-O is a relational design guide, not an RDF runtime. PostgreSQL bounded adjacency is used before considering recursive SQL or external graph products. Taskiq/Stage 19 is the integration seam; Temporal is not adopted without measured need. Phoenix is an opt-in synthetic/redacted development/evaluation tool only. Graphify/Context7 are engineering-time tools; no MCP runtime dependency is added.
+- Run claims have an expiration/reclaim mechanism, but the worker does not renew the lease while long model calls are in flight and writes are not fenced against an expired worker after another worker claims the run. Add renewal/fencing and a competing-worker test before enabling long-running production model work.
+- Hosted full-suite coverage must meet the repository's 100% line and branch gate and independent evidence acceptance must pass on the exact final head.
+- Human-adjudicated extraction, relationship, entity, temporal and abstention examples; representative quality/performance measurements and any confidence calibration remain external.
+- Approved Stage 25/26 authentication, trusted source producers/resolvers, production broker/model route, Stage 32 route-aware token budgeting, Stage 28 lifecycle policy and authorized downstream propagation remain external.
+- Stage 38 semantic retrieval and filtered approximate-index recall; eventual Stage 39 typed consumer integration; and Phoenix privacy approval/deployment remain external.
 
-## Genuine remaining gates
-
-- Hosted full-suite, schema metadata check, PostgreSQL 18/19 restricted-role migration/run/outbox/graph integration and all blocking static analysis at the final head.
-- Human-adjudicated extraction, relationship, entity, temporal and abstention examples; representative quality/performance measurements and any confidence calibration.
-- Approved Stage 25/26 authentication and trusted source producers/resolvers; production broker/model route; Stage 32 route-aware token budgeting.
-- Stage 28 retention/correction/deletion/erasure policy and authorized downstream propagation.
-- Stage 38 semantic retrieval and filtered approximate-index recall; eventual Stage 39 typed consumer integration.
-- Phoenix privacy approval and operational deployment.
-
-These do not prevent the technical foundation from being ready for team review, but they do prevent claims of real-student production readiness or measured semantic quality. PR #68 Stage 37 remains merged; this Stage 33B PR will be left open and unmerged for review.
+These gates prevent claims of real-student production readiness or measured semantic quality. PR #68 Stage 37 remains merged. PR #69 must remain open until correctness fixes, exact-head hosted tests, full coverage and independent acceptance all pass; no merge should occur while a required gate fails.

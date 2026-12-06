@@ -295,10 +295,13 @@ class _FakeRunRepository:
     ):
         self.candidates = candidates
         ids = tuple(uuid4() for _ in candidates)
+        stage = (
+            DiscoveryRunState.READY_TO_PUBLISH if not candidates else DiscoveryRunState.COMPARING
+        )
         self.run = replace_run(
             self.run,
-            status=DiscoveryRunState.COMPARING,
-            checkpoint=DiscoveryCheckpoint(DiscoveryRunState.COMPARING),
+            status=stage,
+            checkpoint=DiscoveryCheckpoint(stage),
             staged_assertion_ids=ids,
         )
         return self.run
@@ -626,3 +629,40 @@ def test_link_candidate_carries_own_rationale_and_direction() -> None:
     assert link.direction == "undirected"
     with pytest.raises(ValueError, match="direction"):
         CrossSourceRelationshipCandidate(uuid4(), uuid4(), "related", 0.2, direction="sideways")
+
+
+@pytest.mark.asyncio
+async def test_empty_extraction_is_published_without_comparison_batch() -> None:
+    revision = make_revision()
+    snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
+    repository = _FakeRunRepository()
+
+    class AbstainingProcessor(_FakeProcessor):
+        async def extract(self, snapshot, model_provenance):
+            return ()
+
+        async def compare_page(self, *args, **kwargs):
+            raise AssertionError("empty extraction must not compare a nonexistent candidate")
+
+    outcome = await DurableDiscoveryWorker(
+        repository, _FakeOwner(snapshot), AbstainingProcessor()
+    ).process(
+        CONTEXT,
+        DiscoveryRunKey(revision, "event-empty", "33b-v2"),
+        provenance(),
+    )
+    assert outcome.run.status is DiscoveryRunState.PUBLISHED
+    assert outcome.run.staged_assertion_ids == ()
+    assert repository.batches == []
+    assert outcome.pages_this_invocation == 0
+
+
+def test_evidence_quote_occurring_more_than_once_requires_exact_offset() -> None:
+    text = "First: cells divide. Later: cells divide."
+    revision = make_revision(text)
+    with pytest.raises(DiscoveryInfrastructureError, match="ambiguous"):
+        EvidenceSpan.from_quote(revision, text, "cells divide")
+    offset = text.rindex("cells divide")
+    span = EvidenceSpan.from_quote(revision, text, "cells divide", start_offset=offset)
+    assert span.start_offset == offset
+    assert text[span.start_offset : span.end_offset] == span.quote

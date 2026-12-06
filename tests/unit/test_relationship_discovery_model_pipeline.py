@@ -304,3 +304,91 @@ async def test_model_evidence_verifier_uses_existing_model_route_and_marks_indep
     assert assessment.outcome is EvidenceSupport.PARTIAL
     assert assessment.method.endswith("unconfirmed_independence")
     assert "configured existing WaxPrep model adapter" in adapter.requests[0].system_instructions
+
+
+@pytest.mark.asyncio
+async def test_model_comparison_excludes_assertions_from_same_source_before_model_call():
+    snapshot = source_snapshot()
+    same_source = make_assertion(snapshot.revision.source)
+    new_id = uuid4()
+    candidate = RelationshipCandidate("cells", "divide by", "mitosis", "cells divide", 0.4)
+
+    class Provider:
+        provider_name = "stage37"
+
+        async def find_candidates(self, context, assertion, *, limit):
+            return (CandidateReference(same_source.assertion_id, "stage37", "lexical", 1),)
+
+    class Resolver:
+        async def resolve_assertions(self, context, assertion_ids):
+            return (same_source,)
+
+    adapter = CapturingModelAdapter('{"links":[]}')
+    run = DiscoveryRun(
+        uuid4(),
+        DiscoveryRunKey(snapshot.revision, "event", "p"),
+        TENANT,
+        OWNER,
+        DiscoveryRunState.COMPARING,
+        DiscoveryCheckpoint(DiscoveryRunState.COMPARING),
+        NOW,
+        NOW,
+        staged_assertion_ids=(new_id,),
+    )
+    batch = await ModelBackedDiscoveryProcessor(
+        adapter, MultiStageCandidateGenerator((Provider(),), Resolver())
+    ).compare_page(CONTEXT, run, (candidate,), cursor=None, batch_index=0, max_links=5)
+    assert batch.complete
+    assert batch.input_assertion_ids == (new_id,)
+    assert batch.links == ()
+    assert adapter.requests == []
+
+
+@pytest.mark.asyncio
+async def test_model_extraction_anchors_duplicate_quote_at_validated_offset():
+    quote = "cells divide"
+    repeated_text = f"Earlier {quote}; later {quote}."
+    revision = SourceRevision(
+        RelationshipSource("conversation_history", uuid4(), "record:repeated"),
+        "revision:repeated",
+        sha256(repeated_text.encode()).hexdigest(),
+        "conversation_record",
+    )
+    repeated = ResolvedSourceSnapshot(revision, TENANT, OWNER, repeated_text)
+    position = repeated_text.rindex(quote)
+
+    class EmptyProvider:
+        provider_name = "stage37"
+
+        async def find_candidates(self, context, assertion, *, limit):
+            return ()
+
+    class EmptyResolver:
+        async def resolve_assertions(self, context, assertion_ids):
+            return ()
+
+    adapter = CapturingModelAdapter(
+        json.dumps({
+            "assertions": [
+                {
+                    "subject": "cells",
+                    "predicate": "divide",
+                    "object": "mitosis",
+                    "evidence": quote,
+                    "evidence_start_offset": position,
+                    "model_confidence": 0.5,
+                }
+            ]
+        })
+    )
+    extracted = await ModelBackedDiscoveryProcessor(
+        adapter, MultiStageCandidateGenerator((EmptyProvider(),), EmptyResolver())
+    ).extract(repeated, provenance())
+    assert extracted[0].evidence_start_offset == position
+    span = EvidenceSpan.from_quote(
+        repeated.revision,
+        repeated.text,
+        extracted[0].evidence,
+        start_offset=extracted[0].evidence_start_offset,
+    )
+    assert span.start_offset == position

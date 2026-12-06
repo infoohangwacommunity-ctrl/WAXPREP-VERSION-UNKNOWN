@@ -151,8 +151,10 @@ class DiscoveryOutboxRepository:
                 .where(
                     relationship_discovery_outbox.c.tenant_id == context.tenant_id,
                     relationship_discovery_outbox.c.owner_principal_id == context.principal_id,
-                    relationship_discovery_outbox.c.status == "pending",
+                    relationship_discovery_outbox.c.status.in_(("pending", "leased")),
                     relationship_discovery_outbox.c.available_at <= func.now(),
+                    (relationship_discovery_outbox.c.status == "pending")
+                    | (relationship_discovery_outbox.c.lease_expires_at <= func.now()),
                     (relationship_discovery_outbox.c.lease_expires_at.is_(None))
                     | (relationship_discovery_outbox.c.lease_expires_at <= func.now()),
                 )

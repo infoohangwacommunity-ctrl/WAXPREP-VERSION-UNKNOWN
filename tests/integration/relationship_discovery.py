@@ -316,6 +316,17 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         assert len(claimed_events) == 1
         assert claimed_events[0].revision == event_revision
         assert await outbox.claim(context_peer, limit=1) == ()
+        # Simulate process death after claim and before submit: the expired leased
+        # row must be claimable again without first being manually reset to pending.
+        async with database.authorized_transaction(context_owner) as session:
+            await session.execute(
+                text(
+                    "UPDATE waxprep.relationship_discovery_outbox SET lease_expires_at=now() - interval '1 second' WHERE event_id=:event_id"
+                ),
+                {"event_id": event.event_id},
+            )
+        reclaimed = await outbox.claim(context_owner, limit=1)
+        assert tuple(item.event_id for item in reclaimed) == (event.event_id,)
         assert await outbox.release_for_retry(context_owner, event.event_id, delay_seconds=0)
         reclaimed = await outbox.claim(context_owner, limit=1)
         assert tuple(item.event_id for item in reclaimed) == (event.event_id,)
@@ -423,6 +434,27 @@ async def exercise_live_relationship_discovery(url: str) -> None:
                 GraphTraversalRequest((staged_id,), max_depth=2, direction=GraphDirection.BOTH),
             )
         ).paths == ()
+
+        # Empty extraction is a valid abstention and must publish a completed
+        # discovery with no assertion or comparison-batch rows.
+        empty_revision = SourceRevision(
+            RelationshipSource("conversation_history", uuid4(), "record:empty"),
+            "revision:empty-1",
+            sha256(b"No supported relationship here.").hexdigest(),
+            "conversation_record",
+        )
+        empty_run = await runs.create_or_get_run(
+            context_owner, DiscoveryRunKey(empty_revision, "event:empty", "33b-v2")
+        )
+        assert await runs.claim_run(context_owner, empty_run.run_id, lease_seconds=30) is not None
+        empty_staged = await runs.save_extraction(
+            context_owner, empty_run.run_id, (), (), (), execution
+        )
+        assert empty_staged.status is DiscoveryRunState.READY_TO_PUBLISH
+        empty_published = await runs.publish_run(context_owner, empty_run.run_id)
+        assert empty_published.status is DiscoveryRunState.PUBLISHED
+        assert empty_published.staged_assertion_ids == ()
+        assert await runs.load_staged_candidates(context_owner, empty_run.run_id) == ()
 
         # Seed enough separately sourced assertions to cross one complete recent
         # page. Older candidates remain addressable via keyset continuation.

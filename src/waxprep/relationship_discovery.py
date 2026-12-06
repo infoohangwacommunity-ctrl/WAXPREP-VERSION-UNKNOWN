@@ -75,6 +75,7 @@ class RelationshipCandidate:
     evidence: str
     model_confidence: float
     temporal_context: str | None = None
+    evidence_start_offset: int | None = None
 
     def __post_init__(self) -> None:
         _require_text(self.subject, "subject", maximum=1000)
@@ -90,6 +91,12 @@ class RelationshipCandidate:
             raise ValueError("model_confidence must be a finite number between 0 and 1")
         if self.temporal_context is not None:
             _require_text(self.temporal_context, "temporal_context", maximum=1000)
+        if self.evidence_start_offset is not None and (
+            isinstance(self.evidence_start_offset, bool)
+            or not isinstance(self.evidence_start_offset, int)
+            or self.evidence_start_offset < 0
+        ):
+            raise ValueError("evidence_start_offset must be a non-negative integer or None")
 
 
 @dataclass(frozen=True, slots=True)

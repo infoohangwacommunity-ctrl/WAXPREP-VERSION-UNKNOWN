@@ -223,14 +223,19 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
             current = self._to_run(row)
             if current.staged_assertion_ids:
                 return current
-            checkpoint = DiscoveryCheckpoint(DiscoveryRunState.COMPARING)
+            next_stage = (
+                DiscoveryRunState.READY_TO_PUBLISH
+                if not candidates
+                else DiscoveryRunState.COMPARING
+            )
+            checkpoint = DiscoveryCheckpoint(next_stage)
             result = await session.execute(
                 update(relationship_discovery_runs)
                 .where(relationship_discovery_runs.c.id == run_id)
                 .values(
                     staged_candidates=staged,
                     provenance=_provenance_json(provenance),
-                    status=DiscoveryRunState.COMPARING.value,
+                    status=next_stage.value,
                     checkpoint=_checkpoint_json(checkpoint),
                     updated_at=func.now(),
                 )
@@ -439,9 +444,14 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                 .mappings()
                 .all()
             )
-            if not batches or not batches[-1]["complete"]:
-                raise DiscoveryInfrastructureError("durable comparison batches are incomplete")
             payload = row["staged_candidates"]
+            if payload:
+                if not batches or not batches[-1]["complete"]:
+                    raise DiscoveryInfrastructureError("durable comparison batches are incomplete")
+            elif batches:
+                raise DiscoveryInfrastructureError(
+                    "an empty extraction cannot have comparison batches"
+                )
             source = run.key.revision
             await session.execute(
                 insert(relationship_discoveries).values(
@@ -756,6 +766,7 @@ def _candidate_json(candidate: RelationshipCandidate) -> dict[str, object]:
         "evidence": candidate.evidence,
         "model_confidence": candidate.model_confidence,
         "temporal_context": candidate.temporal_context,
+        "evidence_start_offset": candidate.evidence_start_offset,
     }
 
 
@@ -767,6 +778,7 @@ def _candidate_from_json(value: dict[str, Any]) -> RelationshipCandidate:
         evidence=value["evidence"],
         model_confidence=value["model_confidence"],
         temporal_context=value.get("temporal_context"),
+        evidence_start_offset=value.get("evidence_start_offset"),
     )
 
 
