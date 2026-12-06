@@ -1,45 +1,38 @@
-# Stage 33B — Relationship Discovery Implementation Report
+# Stage 33B completion implementation report
 
-**Status:** Review — non-authoritative; exact-head hosted acceptance required  
-**Implementation date:** 2026-12-05  
-**Base:** canonical `main` `f5635432fc4b9280222d7a36af4408ba8c0d8027`
+**Status:** Review — non-authoritative completion report; hosted coverage acceptance remains blocked  
+**Scope:** Source-versioned evidence/provenance, bounded durable processing, transactional outbox/Stage 19 seam, Stage 37 candidate reuse, entity-match data groundwork, bounded graph paths, lifecycle dependency contract, evaluation and documentation.  
+**Not a production activation:** No authenticated source producer, live student data, configured source-owner registry, approved model route, production broker, Stage 28 policy, or Stage 38 capability is deployed.
 
-## Scope implemented
+## Delivered
 
-Stage 33B adds a first WaxPrep-owned cross-domain relationship-candidate layer, informed by independent official-source research across Graphiti, Cognee, LightRAG, Microsoft GraphRAG and Neo4j GraphRAG. It does not install or wrap those frameworks. Because the five candidate projects substantially overlap in graph extraction, databases, embeddings and search, combining all five would create competing subsystems rather than independent quality checks. `docs/RELATIONSHIP_DISCOVERY.md` records the comparison, official citations, integration choice and stage boundaries.
+- Added the authoritative `docs/STAGE_33B_SPECIFICATION.md` and reconciled current relationship-discovery, roadmap-status, README, architecture-boundary, Stage 34 and migration documentation.
+- Added source revision identity, owner resolution and SHA-256 verification; evidence quotes with half-open source-revision offsets, including exact-offset handling for repeated quotes; execution/prompt/schema provenance; semantic support outcomes; explicit ambiguity/unassessed states; uncalibrated-only confidence; and optional valid-time fields.
+- The model-backed processor sends extraction, cross-source comparison and evidence assessment through the existing `generate_text` model-adapter port. The selected `AdapterSelection.model` is used; no deterministic keyword or overlap heuristic substitutes for semantic reasoning. Reusing one configured model profile for extraction and assessment is explicitly **not** independent verification.
+- Added durable run, idempotency, expiring claim lease, persisted extraction, comparison batch identity, checkpoint/cursor, bounded invocation work, explicit partial/failure/cancellation and controlled publication. The previous synchronous API is capped at 10 comparison pages by default (hard max 100) and refuses to claim a complete scan past its budget.
+- Fixed expired outbox lease recovery: a dispatcher can reclaim an expired `leased` event without a manual status reset. Added a hosted integration scenario for a crash after claim and before submit.
+- Fixed empty-extraction handling: a valid empty result transitions directly to ready-to-publish and can be published with zero assertions, links and comparison batches.
+- Excluded assertions from the current source before the semantic comparison call, in addition to persistence-layer validation.
+- Added PostgreSQL persistence for durable runs, batches and provenance; Stage 19 typed job contributor; tenant-scoped outbox/dispatcher contract; and same-transaction source-event insertion that emits references/digests, not source text.
+- Added a Stage 37 lexical candidate adapter and provider-neutral candidate union. It preserves provider/rank provenance, combines ordinal ranks without comparing raw scores, resolves candidate IDs through the source-owner repository, and marks provider/owner-resolution failures partial. Stage 38 remains future work.
+- Added anchored entity-mention and possible-match contracts/tables **only**. No mention extractor, match generator or end-to-end entity-matching persistence pipeline is implemented; no identity or concept is merged.
+- Added an owner-scoped PostgreSQL adjacency adapter and bounded multi-hop path capability. Stage 34 currently registers selected read capabilities, not this multi-hop graph traversal, lifecycle dependency enumeration or entity-match groundwork.
+- Added lifecycle dependency enumeration and independent-verifier ports without making retention, deletion, correction, legal-erasure, calibration or truth decisions.
+- Added additive Alembic revision `33d000000000` following Stage 37 (`37a000000000`) with forced owner-scoped RLS and composite scope FKs for new tables.
 
-The implementation includes:
+## Validation
 
-- Generic, immutable non-streaming model text request/response values with distinct system instructions and source input. The existing gateway adapter implements this additional operation using its current configured route/client; the Teacher-specific request/response contract remains unchanged.
-- A provider-neutral source-reference, open-vocabulary relationship-candidate, extraction-run, assertion-page and repository contract.
-- Model-assisted extraction with untrusted-source instructions, typed response validation, a 50-candidate bound, rejection of incomplete/malformed output, and a strict exact-verbatim source-evidence check. Confidence is explicitly uncalibrated model self-assessment, not probability or truth.
-- Owner/tenant-scoped PostgreSQL discovery-run and candidate assertion tables, with composite scope foreign keys, checks, lookup indexes, forced RLS, atomic batch save using one bounded multi-row assertion insert, and bounded exact case-folded mention lookup.
-- Restricted-role live PostgreSQL coverage for RLS, source evidence/persistence, matching across independently sourced candidate rows, and same-tenant/different-owner and cross-tenant denial.
-- Updated central migration graph, architecture dependency contract, docs authority/index, data/security/lifecycle/transaction/README/test references, and the live `the task` to record the user's Stage 33B research/implementation authorization.
+- After the lease-fencing follow-up, local Ruff lint/format, strict mypy, import-boundary contracts, documentation integrity and offline Alembic upgrade/downgrade SQL generation: passed.
+- After the review fixes and lease-fencing change, focused local Stage 33B, migration-graph, lifecycle and static-task-ownership tests: **89 passed**.
+- Broad local suite: **2,412 passed, 7 skipped, 2 deselected, 9 xfailed**, with sandbox-only exclusions.
+- Prior hosted full-coverage result was **97.10% versus the required 100%** (2,605 passed, 1 skipped, 9 xfailed); coverage and independent acceptance did not pass on that earlier head. The review-fix and fencing changes require fresh exact-head PostgreSQL 18/19, static, exploration, full-coverage and independent-acceptance checks before merge.
 
-## Deliberate limits
+## Known remaining hardening and gates
 
-- The layer stores source references and evidence snippets, not a duplicate full source document or conversation.
-- Candidate assertions are not validated or canonical facts. Contradictions can coexist; model score does not establish a probability; exact substring proves quotation only, not semantic support.
-- Exact case-folded mention matching can retrieve repeated labels but does not establish entity identity, merge records, or perform fuzzy/semantic search.
-- No graph database, graph framework, vector store, embedding service, search subsystem, community detection, knowledge ontology, automatic entity resolver, graph traversal, corrections, conflict adjudicator, evaluation framework, semantic ranking, or generic RAG stack was added.
-- No source producer, composition caller, worker job, authenticated endpoint, student data, configured gateway, production model call, or production deployment exists.
-- Stage 34 CI, Stage 35 Notebook, Stage 36 canonical knowledge, Stage 37 general retrieval, Stage 38 embeddings, Teacher/Judge/channels and lifecycle decisions remain outside scope.
-- No retention/deletion policy, retry/idempotency guarantee, outbox, source synchronization or derived-copy cascade is established. A repeated input creates another discovery run by design; lifecycle semantics await the owning stage and real producer.
+- Durable run leases now renew during long calls; a fresh UUID fencing token is checked for extraction, batch writes and publication, and workers stop if the token is lost. PostgreSQL 18/19 restricted-role integration must still verify renewal/reclaim and stale-token rejection on the hosted exact head before acceptance.
+- Hosted full-suite coverage must meet the repository's 100% line and branch gate and independent evidence acceptance must pass on the exact final head.
+- Human-adjudicated extraction, relationship, entity, temporal and abstention examples; representative quality/performance measurements and any confidence calibration remain external.
+- Approved Stage 25/26 authentication, trusted source producers/resolvers, production broker/model route, Stage 32 route-aware token budgeting, Stage 28 lifecycle policy and authorized downstream propagation remain external.
+- Stage 38 semantic retrieval and filtered approximate-index recall; eventual Stage 39 typed consumer integration; and Phoenix privacy approval/deployment remain external.
 
-## Local verification actually completed
-
-- Focused tests: **64 passed** across Stage 33B unit tests, model-gateway adapter tests, migration metadata/lock tests and the existing model-interaction contract tests.
-- Stage 33B unit suite: **7 passed**, **100% line and branch coverage** for `waxprep.relationship_discovery` and `waxprep.database.relationship_discovery` (211 statements, 82 branches).
-- Ruff lint passed and changed Python files were Ruff-formatted.
-- Strict mypy passed on the six new/changed production source modules.
-- Alembic graph has one head `33b000000000`, parent `33a000000000`.
-- Offline `upgrade head --sql` generated the full migration chain including both new tables, forced RLS on both, and the four owner-scoped SELECT/INSERT policies.
-- `scripts/check_documentation.py` passed for **86 Markdown files**, verifying local links, docs-index completeness and status/role metadata.
-- No local PostgreSQL service URL was available, so live PostgreSQL 18/19 integration was not run in the implementation workspace. It is required hosted acceptance evidence; offline SQL is not an integration pass.
-
-## Acceptance record
-
-The first hosted PostgreSQL 18/19 run found a test-fixture expectation that treated exact lexical lookup as if it plural-normalized `neuron` to `neurons`. That expectation was incorrect for the deliberately exact contract; follow-up commit `a35864bbf6ea01cdad92ff44abe9003cb2ab3cee` changed the test to provide both exact mentions. The initial independent evidence run also reported the new-branch all-zero base-SHA limitation on the first push; after the PR established its base, follow-up evidence used the real base.
-
-**Verified hosted result for code head `a35864bbf6ea01cdad92ff44abe9003cb2ab3cee` on PR #63: 39/39 check runs succeeded.** This includes PostgreSQL 18/19 integration (`145667158542`), the full 100% coverage gate (`145667158521`), and independent CI Acceptance (`145667678542`) in workflow [47517782747](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/47517782747). A second fresh workflow on the same exact head also passed all 39 checks, PostgreSQL integration (`145667157929`), coverage (`145667157813`) and independent acceptance (`145667581867`) in [47517788562](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/actions/runs/47517788562). This verifies code head `a35864…`; a later report-only commit still requires its own exact-head check run before merge. No production database or student data has been touched.
+These gates prevent claims of real-student production readiness or measured semantic quality. PR #68 Stage 37 remains merged. PR #69 must remain open until correctness fixes, exact-head hosted tests, full coverage and independent acceptance all pass; no merge should occur while a required gate fails.

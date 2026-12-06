@@ -6,8 +6,12 @@ import asyncio
 
 import pytest
 
+from waxprep.adapters.fake_channel import FakeChannelAdapter
+from waxprep.adapters.fake_model import FakeModelAdapter
+from waxprep.adapters.fake_tool import FakeTool
 from waxprep.composition import CompositionRoot
 from waxprep.composition.application import _start_database, register_application_components
+from waxprep.composition.bundles import AdapterSelection
 from waxprep.composition.errors import CompositionError
 from waxprep.composition.state import AppState
 from waxprep.config import Settings
@@ -224,3 +228,46 @@ def test_enabled_database_cannot_be_silently_omitted_by_override() -> None:
             await lifecycle.start()
 
     asyncio.run(scenario())
+
+
+def test_stage33b_pipeline_uses_the_selected_model_adapter_without_local_semantic_fallback() -> (
+    None
+):
+    adapter = FakeModelAdapter()
+    root = CompositionRoot(
+        Settings(_env_file=None),
+        adapters=AdapterSelection(
+            channel=FakeChannelAdapter(),
+            model=adapter,
+            tool=FakeTool(),
+        ),
+    )
+    # Composition owns this concrete provider; keeping it unstarted proves that
+    # building ports does not call the model, database or source owner.
+    root._database_resource = PostgresDatabase.__new__(PostgresDatabase)
+    processor, verifier = root.build_relationship_discovery_model_pipeline()
+    assert processor._model is adapter
+    assert verifier.model is adapter
+    assert processor.provider_name == "configured_waxprep_model_adapter"
+
+
+def test_stage33b_model_pipeline_requires_composed_database_and_text_adapter() -> None:
+    root = CompositionRoot(Settings(_env_file=None))
+    with pytest.raises(DatabaseConfigurationError, match="composed PostgreSQL"):
+        root.build_relationship_discovery_model_pipeline()
+
+    root._database_resource = PostgresDatabase.__new__(PostgresDatabase)
+
+    class NoTextModel:
+        name = "no-text-model"
+
+        async def generate(self, request):
+            return None
+
+    root._adapters = AdapterSelection(
+        channel=FakeChannelAdapter(),
+        model=NoTextModel(),
+        tool=FakeTool(),
+    )
+    with pytest.raises(TypeError, match="text-generation port"):
+        root.build_relationship_discovery_model_pipeline()

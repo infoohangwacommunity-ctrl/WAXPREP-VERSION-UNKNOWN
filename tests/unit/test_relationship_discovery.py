@@ -426,15 +426,15 @@ async def test_hundred_session_history_can_reach_candidate_beyond_two_hundred_pa
             )
 
     extractor = LongHistoryExtractor()
-    result = await RelationshipDiscoveryService(extractor, repository).discover(
-        context, current_source, "I am still pursuing that early study goal."
-    )
-    assert result.comparison_pages_examined == 201
-    assert result.comparison_exhausted is True
-    assert extractor.cross_pages == 201
-    assert any(
-        link.right.assertion_id == older_target.assertion_id for link in result.cross_source_links
-    )
+    with pytest.raises(RelationshipExtractionError, match="page budget"):
+        await RelationshipDiscoveryService(extractor, repository).discover(
+            context,
+            current_source,
+            "I am still pursuing that early study goal.",
+            max_comparison_pages=2,
+        )
+    assert extractor.cross_pages == 2
+    assert repository.saved == []
 
 
 @pytest.mark.asyncio
