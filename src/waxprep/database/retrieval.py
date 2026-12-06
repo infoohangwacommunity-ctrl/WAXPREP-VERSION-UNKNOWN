@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import and_, func, or_, select
 
 from waxprep.conversation_history import CONVERSATION_HISTORY_SOURCE_SYSTEM
@@ -26,6 +27,19 @@ from waxprep.security import SecurityContext
 
 _TEXT_SEARCH_CONFIGURATION = "simple"
 _CURSOR_VERSION = 1
+
+
+class _CursorPayload(BaseModel):
+    """Strict, versioned cursor serialization envelope."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    version: int
+    source_system: str
+    fingerprint: str
+    score: float
+    recorded_at: str
+    record_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,34 +163,26 @@ class PostgresConversationRetrievalSource:
         try:
             padded = value + "=" * (-len(value) % 4)
             raw = base64.b64decode(padded, altchars=b"-_", validate=True)
-            payload = json.loads(raw.decode("utf-8"))
-            if not isinstance(payload, dict) or set(payload) != {
-                "version",
-                "source_system",
-                "fingerprint",
-                "score",
-                "recorded_at",
-                "record_id",
-            }:
-                raise ValueError("unexpected cursor fields")
+            payload = _CursorPayload.model_validate_json(raw)
             if (
-                isinstance(payload["version"], bool)
-                or not isinstance(payload["version"], int)
-                or payload["version"] != _CURSOR_VERSION
-                or payload["source_system"] != self.source_system
-                or payload["fingerprint"] != request.fingerprint()
+                payload.version != _CURSOR_VERSION
+                or payload.source_system != self.source_system
+                or payload.fingerprint != request.fingerprint()
             ):
                 raise ValueError("cursor does not match this search")
-            score_value = payload["score"]
-            if isinstance(score_value, bool) or not isinstance(score_value, (int, float)):
-                raise ValueError("invalid rank")
-            score = float(score_value)
+            score = payload.score
             if not math.isfinite(score) or score < 0:
                 raise ValueError("invalid rank")
-            recorded_at = datetime.fromisoformat(payload["recorded_at"])
+            recorded_at = datetime.fromisoformat(payload.recorded_at)
             if recorded_at.utcoffset() is None:
                 raise ValueError("recorded time is not timezone-aware")
-            record_id = UUID(payload["record_id"])
-        except (ValueError, TypeError, KeyError, UnicodeDecodeError, binascii.Error) as error:
+            record_id = UUID(payload.record_id)
+        except (
+            ValueError,
+            TypeError,
+            UnicodeDecodeError,
+            binascii.Error,
+            ValidationError,
+        ) as error:
             raise InvalidRetrievalCursorError("retrieval cursor is invalid") from error
         return _CursorPosition(score, recorded_at, record_id)
