@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -150,6 +151,8 @@ def test_assertion_resolution_requires_search_grounding_and_preserves_uncertaint
     args = AssertionResolutionArguments(assertion_id=item.assertion_id)
     grounded = search_evidence("relationship_discovery", str(item.assertion_id))
     capability.validate_context(args, REQUEST, (grounded,))
+    with pytest.raises(PlanRejectedError, match="assertion-resolution arguments"):
+        capability.validate_context(object(), REQUEST, (grounded,))  # type: ignore[arg-type]
     with pytest.raises(PlanRejectedError, match="earlier retrieval evidence"):
         capability.validate_context(args, REQUEST, ())
     result = asyncio.run(capability.execute(context, args))
@@ -158,6 +161,10 @@ def test_assertion_resolution_requires_search_grounding_and_preserves_uncertaint
     assert evidence.kind is EvidenceKind.DERIVED_CANDIDATE
     assert "Unverified relationship candidate" in evidence.content
     assert evidence.metadata["candidate_not_truth"] == "true"
+    repository.value = replace(item, candidate=replace(item.candidate, temporal_context=None))
+    assert (
+        "Temporal context" not in asyncio.run(capability.execute(context, args)).evidence[0].content
+    )
     repository.value = None
     assert asyncio.run(capability.execute(context, args)).evidence == ()
     with pytest.raises(TypeError, match="AssertionResolutionArguments"):
@@ -174,6 +181,12 @@ def test_notebook_revision_resolution_returns_the_exact_owner_revision() -> None
         args, REQUEST, (search_evidence("student_notebook_revision", str(item.revision_id)),)
     )
     evidence = asyncio.run(capability.execute(context, args)).evidence[0]
+    with pytest.raises(PlanRejectedError, match="Notebook revision-resolution arguments"):
+        capability.validate_context(
+            object(),
+            REQUEST,
+            (search_evidence("student_notebook_revision", str(item.revision_id)),),
+        )  # type: ignore[arg-type]
     assert repository.calls == [(context, item.revision_id)]
     assert evidence.kind is EvidenceKind.NOTEBOOK_ENTRY
     assert evidence.source_locator.endswith(f"revision:{item.revision_number}")
@@ -198,6 +211,10 @@ def test_knowledge_claim_resolution_preserves_state_stance_and_times() -> None:
         args, REQUEST, (search_evidence("student_notebook_knowledge", str(item.claim_id)),)
     )
     evidence = asyncio.run(capability.execute(context, args)).evidence[0]
+    with pytest.raises(PlanRejectedError, match="knowledge-claim resolution arguments"):
+        capability.validate_context(
+            object(), REQUEST, (search_evidence("student_notebook_knowledge", str(item.claim_id)),)
+        )  # type: ignore[arg-type]
     assert repository.calls == [(context, item.claim_id)]
     assert evidence.kind is EvidenceKind.DERIVED_CANDIDATE
     assert "stance=uncertain" in evidence.content
