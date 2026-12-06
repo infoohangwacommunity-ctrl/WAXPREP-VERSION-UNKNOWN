@@ -1,11 +1,11 @@
 # Stage 37 Implementation Report
 
-**Status:** Active — expanded source federation under implementation on the existing PR; hosted checks pending  
+**Status:** Active — expanded source federation implemented; final hosted checks passed on the implementation head  
 **Implementation scope:** PostgreSQL lexical/fuzzy-lexical federation across four source owners; no Stage 38 embeddings  
 **Base main commit:** `758d6ce04da28cf3eff5c40571252ce1659f450c`  
 **Pull request:** #68  
 **Previously accepted implementation head:** `a4ea85e1878fad99323e66e634d5a4f67109a7fd` (conversation-only slice)  
-**Expanded PR-head checks:** pending exact-head hosted results  
+**Accepted implementation head:** `21c0e0b38fff30ed60036e65b53308f0afad190f`  
 **Report date:** 2026-12-06
 
 ## Delivered scope
@@ -33,8 +33,8 @@ On 2026-12-06, PostgreSQL 18 primary documentation for full-text functions, GIN 
 - Provider-neutral retrieval contract, federator, and PostgreSQL retrieval adapters: **100% line and branch coverage** (focused suite).
 - Alembic offline SQL generation through `37a000000000`: **passed**; generated SQL adds `pg_trgm` and full-text/trigram indexes for four source datasets (five tables including Stage 36 endpoint labels).
 - The first hosted PostgreSQL 18/19 run found `alembic check` schema drift on Stage 36 claim search-text column type (`TEXT` in migration versus `VARCHAR(500)` in metadata). The migration now matches the mapped type, and the hosted PostgreSQL 18/19 job passed on head `76d5d46a34481fb28fd7ae963220db8bb10f4397`.
-- The full hosted suite on that head reported 2,529 passed, 1 skipped, 9 xfailed, but coverage was 99.93% because three fail-closed argument-validation branches and one optional temporal-context branch in the new source-resolution capabilities were not exercised. Tests were added for those branches. New exact-head full-suite coverage/independent acceptance is pending.
+- The first full hosted suite on head `76d5d46a34481fb28fd7ae963220db8bb10f4397` reported 2,529 passed, 1 skipped, 9 xfailed, but coverage was 99.93% because source-resolution guard branches were not exercised. Tests were added for invalid owner resolver inputs and optional temporal context.
 - Broader local suite: **1,270 passed, 7 skipped, 9 xfailed before stopping** because the sandbox lacks the `git` executable required by an existing regression test. The pre-existing Taskiq worker and subprocess HTTP integration tests also cannot communicate with child processes here; no full local `make check` is claimed.
-- Expanded-head PostgreSQL 18/19 live integrations, full-repository 100% coverage, blocking static analysis and independent CI acceptance: **pending hosted checks**.
+- On implementation head `21c0e0b38fff30ed60036e65b53308f0afad190f`, the hosted quality-gate run `47670982935` passed: blocking static analysis, PostgreSQL 18/19 migration/source integration (6 passed), and full coverage (**2,531 passed, 1 skipped, 9 xfailed; 100% line and branch coverage**). Independent CI acceptance passed on both runs `47670982935` and `47670976826`; Dependency Review passed as well.
 
-The preceding conversation-only implementation passed hosted quality, PostgreSQL 18/19, 100% coverage and independent acceptance on PR head `a4ea85e1878fad99323e66e634d5a4f67109a7fd`. That evidence does **not** apply to the expanded source-federation changes described above. PR #68 remains unmerged; do not call the expanded Stage 37 work accepted until required checks pass on its exact head.
+The earlier conversation-only implementation head `a4ea85e1878fad99323e66e634d5a4f67109a7fd` is superseded. The expanded implementation passed the hosted quality, PostgreSQL 18/19, full-coverage and independent-acceptance gates on exact code head `21c0e0b38fff30ed60036e65b53308f0afad190f`. This report-only update advances the PR head; verify its latest hosted checks before treating the PR as fully accepted. PR #68 remains open and unmerged.
