@@ -178,6 +178,20 @@ async def exercise_live_student_notebook(url: str) -> None:
             await knowledge_curator.create_item(
                 peer_context, notebook_entry_id=uuid4(), label="no Notebook", item_kind="item"
             )
+        with pytest.raises(TypeError, match="claim must be"):
+            await knowledge_repository.propose_claim(owner_context, claim=object())  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="SecurityContext"):
+            await knowledge_repository.propose_claim(object(), claim=object())  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="SecurityContext"):
+            await knowledge_repository.decide_claim(
+                object(),
+                claim_id=uuid4(),
+                expected_revision=1,
+                new_state=KnowledgeClaimState.RETAINED,
+                actor=KnowledgeDecisionActor.CURATOR,
+                rationale="review",
+                operation_id=uuid4(),
+            )  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="SecurityContext"):
             await notebook.read_overview(object())  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="SecurityContext"):
@@ -391,8 +405,28 @@ async def exercise_live_student_notebook(url: str) -> None:
                 rationale="Unknown claim must fail closed.",
                 operation_id=uuid4(),
             )
-        page = await knowledge_repository.find_neighborhood(owner_context, (entry_id,), limit=10)
-        assert page.claims == (claim,)
+        second_claim = await knowledge_curator.propose_claim(
+            owner_context,
+            subject_item_id=concept_item.item_id,
+            predicate="may illustrate",
+            object_item_id=idea_item.item_id,
+            stance=KnowledgeClaimStance.UNCERTAIN,
+            evidence=(claim_evidence,),
+        )
+        page = await knowledge_repository.find_neighborhood(owner_context, (entry_id,), limit=1)
+        assert len(page.claims) == 1 and page.next_before_claim_id is not None
+        older_page = await knowledge_repository.find_neighborhood(
+            owner_context,
+            (entry_id,),
+            limit=1,
+            before_recorded_at=page.next_before_recorded_at,
+            before_claim_id=page.next_before_claim_id,
+        )
+        assert len(older_page.claims) == 1 and older_page.next_before_claim_id is None
+        assert {page.claims[0].claim_id, older_page.claims[0].claim_id} == {
+            claim.claim_id,
+            second_claim.claim_id,
+        }
         peer_page = await knowledge_repository.find_neighborhood(peer_context, (entry_id,))
         assert peer_page.claims == ()
         other_page = await knowledge_repository.find_neighborhood(other_context, (entry_id,))
@@ -449,6 +483,16 @@ async def exercise_live_student_notebook(url: str) -> None:
             actor=KnowledgeDecisionActor.CURATOR,
         )
         assert replayed_decision == decision and replayed.state is KnowledgeClaimState.RETAINED
+        with pytest.raises(NotebookKnowledgeConflictError, match="different knowledge decision"):
+            await knowledge_curator.decide_claim(
+                owner_context,
+                claim_id=claim.claim_id,
+                expected_revision=claim.revision,
+                new_state=KnowledgeClaimState.RETAINED,
+                rationale="Same operation token but altered request.",
+                operation_id=decision_operation_id,
+                actor=KnowledgeDecisionActor.CURATOR,
+            )
         superseded, superseded_decision = await knowledge_curator.decide_claim(
             owner_context,
             claim_id=claim.claim_id,
@@ -699,6 +743,15 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         assert archived.entry is not None
         assert archived.entry.status is NotebookEntryStatus.ARCHIVED
+        with pytest.raises(NotebookKnowledgeConflictError, match="active Notebook entries"):
+            await knowledge_curator.propose_claim(
+                owner_context,
+                subject_item_id=concept_item.item_id,
+                predicate="cannot be promoted while archived",
+                object_item_id=idea_item.item_id,
+                stance=KnowledgeClaimStance.ASSERTS,
+                evidence=(claim_evidence,),
+            )
         archive_replay = await curator.change_entry_status(
             owner_context,
             operation_id=archive_operation_id,
