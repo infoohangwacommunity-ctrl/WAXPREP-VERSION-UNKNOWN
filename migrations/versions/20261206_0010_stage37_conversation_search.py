@@ -69,11 +69,12 @@ def upgrade() -> None:
             ),
             schema=SCHEMA,
         )
+        text_type = sa.String(500) if table == "student_notebook_knowledge_claims" else sa.Text()
         op.add_column(
             table,
             sa.Column(
                 "search_text",
-                sa.Text(),
+                text_type,
                 sa.Computed(text_expression, persisted=True),
                 nullable=False,
             ),

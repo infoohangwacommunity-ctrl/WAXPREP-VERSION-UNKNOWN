@@ -32,6 +32,7 @@ On 2026-12-06, PostgreSQL 18 primary documentation for full-text functions, GIN 
 - Focused retrieval, federation, adapter, resolution, context and composition tests: **126 passed**.
 - Provider-neutral retrieval contract, federator, and PostgreSQL retrieval adapters: **100% line and branch coverage** (focused suite).
 - Alembic offline SQL generation through `37a000000000`: **passed**; generated SQL adds `pg_trgm` and full-text/trigram indexes for four source datasets (five tables including Stage 36 endpoint labels).
+- The first hosted PostgreSQL 18/19 run found `alembic check` schema drift on Stage 36 claim search-text column type (`TEXT` in migration versus `VARCHAR(500)` in metadata). The migration now matches the mapped type; a new exact-head PostgreSQL 18/19 run is required to verify the correction.
 - Broader local suite: **1,270 passed, 7 skipped, 9 xfailed before stopping** because the sandbox lacks the `git` executable required by an existing regression test. The pre-existing Taskiq worker and subprocess HTTP integration tests also cannot communicate with child processes here; no full local `make check` is claimed.
 - Expanded-head PostgreSQL 18/19 live integrations, full-repository 100% coverage, blocking static analysis and independent CI acceptance: **pending hosted checks**.
 
