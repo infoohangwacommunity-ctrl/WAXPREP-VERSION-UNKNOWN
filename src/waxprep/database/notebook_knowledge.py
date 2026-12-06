@@ -319,6 +319,18 @@ class PostgresNotebookKnowledgeRepository:
                 created_at=decision_time,
             )
 
+    async def get_claim_by_id(
+        self, context: SecurityContext, claim_id: UUID
+    ) -> NotebookKnowledgeClaim | None:
+        """Resolve a source-owned claim without treating it as canonical truth."""
+        if not isinstance(context, SecurityContext) or not isinstance(claim_id, UUID):
+            raise TypeError("trusted context and claim UUID are required")
+        async with self._database.authorized_transaction(context) as session:
+            try:
+                return await self._load_claim(session, context, claim_id)
+            except NotebookKnowledgeConflictError:
+                return None
+
     async def find_neighborhood(
         self,
         context: SecurityContext,

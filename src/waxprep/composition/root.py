@@ -47,12 +47,16 @@ from waxprep.context.notebook_sources import (
     RelationshipDiscoveryNotebookVerifier,
 )
 from waxprep.context.source_capabilities import (
+    AssertionResolutionCapability,
     ConversationDiscoveryCapability,
     ConversationRecordResolutionCapability,
     CrossSourceLinksCapability,
+    KnowledgeClaimResolutionCapability,
+    LexicalSearchCapability,
     NotebookEntriesCapability,
     NotebookEntryReadCapability,
     NotebookKnowledgeCapability,
+    NotebookRevisionResolutionCapability,
     RecentConversationCapability,
     RelevantAssertionsCapability,
 )
@@ -61,6 +65,7 @@ from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.notebook import NotebookCurator
 from waxprep.notebook_knowledge import NotebookKnowledgeCurator
+from waxprep.observability.metrics import metrics
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelAdapter, ModelRegistry
 from waxprep.registries.tool import ToolRegistry
@@ -490,8 +495,24 @@ class CompositionRoot:
         from waxprep.database.relationship_discovery import (
             PostgresRelationshipDiscoveryRepository,
         )
+        from waxprep.database.retrieval import (
+            PostgresConversationRetrievalSource,
+            postgres_notebook_knowledge_source,
+            postgres_notebook_revision_source,
+            postgres_relationship_assertion_source,
+        )
+        from waxprep.retrieval.federation import RetrievalFederator
 
         history = PostgresConversationHistoryRepository(database)
+        retrieval = RetrievalFederator(
+            (
+                PostgresConversationRetrievalSource(database),
+                postgres_relationship_assertion_source(database),
+                postgres_notebook_revision_source(database),
+                postgres_notebook_knowledge_source(database),
+            ),
+            observer=metrics.record_retrieval,
+        )
         notebook = PostgresNotebookRepository(database)
         notebook_knowledge = PostgresNotebookKnowledgeRepository(database)
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)
@@ -499,6 +520,10 @@ class CompositionRoot:
             cast(RelationshipExtractor, generator), relationship_repository
         )
         capabilities = (
+            LexicalSearchCapability(retrieval),
+            AssertionResolutionCapability(relationship_repository),
+            NotebookRevisionResolutionCapability(notebook),
+            KnowledgeClaimResolutionCapability(notebook_knowledge),
             ConversationDiscoveryCapability(history),
             ConversationRecordResolutionCapability(history),
             NotebookEntriesCapability(notebook),

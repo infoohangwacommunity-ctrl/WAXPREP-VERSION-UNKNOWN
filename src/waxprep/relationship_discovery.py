@@ -279,6 +279,10 @@ class RelationshipExtractor(Protocol):
 class RelationshipDiscoveryRepository(Protocol):
     """Persistence port for scoped candidate assertions and bounded exact lookup."""
 
+    async def get_assertion_by_id(
+        self, context: SecurityContext, assertion_id: UUID
+    ) -> RelationshipAssertion | None: ...
+
     async def save_candidates(
         self,
         context: SecurityContext,

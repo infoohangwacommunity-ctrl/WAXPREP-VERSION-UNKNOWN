@@ -24,6 +24,10 @@ from waxprep.database.notebook import PostgresNotebookRepository
 from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.database.relationship_discovery import PostgresRelationshipDiscoveryRepository
+from waxprep.database.retrieval import (
+    postgres_notebook_knowledge_source,
+    postgres_notebook_revision_source,
+)
 from waxprep.notebook import (
     NotebookConflictError,
     NotebookCurator,
@@ -45,6 +49,12 @@ from waxprep.notebook_knowledge import (
     NotebookKnowledgeEvidenceError,
 )
 from waxprep.relationship_discovery import RelationshipCandidate, RelationshipSource
+from waxprep.retrieval import (
+    RetrievalFilter,
+    RetrievalFilterOperator,
+    RetrievalMode,
+    RetrievalRequest,
+)
 from waxprep.security import SecurityContext
 
 
@@ -161,8 +171,12 @@ async def exercise_live_student_notebook(url: str) -> None:
         await database.start()
         history = PostgresConversationHistoryRepository(database)
         notebook = PostgresNotebookRepository(database)
+        with pytest.raises(TypeError, match="revision UUID"):
+            await notebook.get_revision_by_id(owner_context, object())  # type: ignore[arg-type]
         curator = NotebookCurator(notebook, ConversationHistoryNotebookVerifier(history))
         knowledge_repository = PostgresNotebookKnowledgeRepository(database)
+        with pytest.raises(TypeError, match="claim UUID"):
+            await knowledge_repository.get_claim_by_id(owner_context, object())  # type: ignore[arg-type]
         async with database.authorized_transaction(owner_context) as session:
             with pytest.raises(NotebookKnowledgeConflictError, match="unavailable in this scope"):
                 await knowledge_repository._load_claim(session, owner_context, uuid4())
@@ -345,6 +359,28 @@ async def exercise_live_student_notebook(url: str) -> None:
         entry_id = created.entry.entry_id
         assert created.entry.revision.kind is NotebookEntryKind.DIRECT_STATEMENT
         assert created.entry.revision.source_references == (reference,)
+        revision_search = postgres_notebook_revision_source(database)
+        revision_hits = await revision_search.search(
+            owner_context,
+            RetrievalRequest("worked example first", mode=RetrievalMode.EXACT),
+        )
+        revision_hit = next(
+            hit
+            for hit in revision_hits.hits
+            if hit.source_id == str(created.entry.revision.revision_id)
+        )
+        assert revision_hit.source_locator == f"entry:{entry_id}:revision:1"
+        assert (
+            await notebook.get_revision_by_id(owner_context, created.entry.revision.revision_id)
+            == created.entry.revision
+        )
+        assert (
+            await notebook.get_revision_by_id(peer_context, created.entry.revision.revision_id)
+            is None
+        )
+        assert (
+            await revision_search.search(peer_context, RetrievalRequest("worked example first"))
+        ).hits == ()
         concept_item = await knowledge_curator.create_item(
             owner_context,
             notebook_entry_id=entry_id,
@@ -374,6 +410,37 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert claim.state is KnowledgeClaimState.CANDIDATE
         assert claim.subject_label == "worked examples"
         assert claim.object_label == "difficult ideas"
+        claim_search = postgres_notebook_knowledge_source(database)
+        claim_hits = await claim_search.search(
+            owner_context,
+            RetrievalRequest(
+                "helps the learner understand",
+                filters=(
+                    RetrievalFilter(
+                        "student_notebook_knowledge.state",
+                        RetrievalFilterOperator.EQ,
+                        "candidate",
+                    ),
+                    RetrievalFilter(
+                        "student_notebook_knowledge.valid_at",
+                        RetrievalFilterOperator.VALID_AT,
+                        record.recorded_at.isoformat(),
+                    ),
+                ),
+            ),
+        )
+        assert str(claim.claim_id) in {hit.source_id for hit in claim_hits.hits}
+        endpoint_label_hits = await claim_search.search(
+            owner_context, RetrievalRequest("worked examples")
+        )
+        assert str(claim.claim_id) in {hit.source_id for hit in endpoint_label_hits.hits}
+        assert await knowledge_repository.get_claim_by_id(owner_context, claim.claim_id) == claim
+        assert await knowledge_repository.get_claim_by_id(peer_context, claim.claim_id) is None
+        assert (
+            await claim_search.search(
+                peer_context, RetrievalRequest("helps the learner understand")
+            )
+        ).hits == ()
         with pytest.raises(NotebookKnowledgeEvidenceError, match="not verified"):
             await knowledge_curator.propose_claim(
                 owner_context,

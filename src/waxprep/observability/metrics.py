@@ -38,6 +38,9 @@ class Metrics:
         self.request_duration: Any = null_instrument
         self.error_count: Any = null_instrument
         self.readiness_checks: Any = null_instrument
+        self.retrieval_count: Any = null_instrument
+        self.retrieval_duration: Any = null_instrument
+        self.retrieval_hits: Any = null_instrument
         self._active = False
 
     @property
@@ -56,6 +59,9 @@ class Metrics:
         self.request_duration = null_instrument
         self.error_count = null_instrument
         self.readiness_checks = null_instrument
+        self.retrieval_count = null_instrument
+        self.retrieval_duration = null_instrument
+        self.retrieval_hits = null_instrument
         self._active = False
 
     def configure(self, *, service_name: str = "waxprep", meter_provider: Any = None) -> bool:
@@ -99,6 +105,21 @@ class Metrics:
             description="Readiness probe outcomes",
             unit="1",
         )
+        self.retrieval_count = meter.create_counter(
+            name="waxprep.retrieval.count",
+            description="Federated retrieval requests by matching mode and completeness",
+            unit="1",
+        )
+        self.retrieval_duration = meter.create_histogram(
+            name="waxprep.retrieval.duration",
+            description="Federated retrieval duration",
+            unit="ms",
+        )
+        self.retrieval_hits = meter.create_histogram(
+            name="waxprep.retrieval.hits",
+            description="Hits returned by federated retrieval",
+            unit="1",
+        )
         self._active = True
         return True
 
@@ -126,6 +147,16 @@ class Metrics:
     def record_readiness(self, *, ready: bool) -> None:
         """Record a readiness outcome."""
         self.readiness_checks.add(1, {"outcome": "ready" if ready else "not_ready"})
+
+    def record_retrieval(self, observation: Any) -> None:
+        """Record privacy-safe retrieval counts/timing without query or identity labels."""
+        attributes = {
+            "retrieval.mode": observation.mode.value,
+            "retrieval.partial": "true" if observation.partial else "false",
+        }
+        self.retrieval_count.add(1, attributes)
+        self.retrieval_duration.record(observation.duration_ms, attributes)
+        self.retrieval_hits.record(observation.returned_hit_count, attributes)
 
 
 metrics = Metrics()

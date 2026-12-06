@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from secrets import token_hex
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import SecretStr
@@ -28,6 +29,8 @@ from waxprep.conversation_history import (
 )
 from waxprep.database.conversation_history import PostgresConversationHistoryRepository
 from waxprep.database.postgres import PostgresDatabase
+from waxprep.database.retrieval import PostgresConversationRetrievalSource
+from waxprep.retrieval import RetrievalMode, RetrievalRequest
 from waxprep.security import SecurityContext
 
 
@@ -228,6 +231,88 @@ async def exercise_live_conversation_history(url: str) -> None:
                 {"id": conversation_id},
             )
             assert len(result.all()) == 18
+
+        # The generated search projection is indexed in the source table; every
+        # page still applies its trusted owner/tenant scope and exposes no text.
+        shared_terms = "quasar orchid open vocabulary lexical retrieval"
+        owner_matches = tuple([
+            await repository.append_record(
+                context_owner,
+                conversation_id,
+                ConversationSpeaker.PARTICIPANT,
+                f"{shared_terms} owner record {index}",
+            )
+            for index in range(3)
+        ])
+        peer_conversation = await repository.create_conversation(context_peer)
+        peer_match = await repository.append_record(
+            context_peer,
+            peer_conversation.conversation_id,
+            ConversationSpeaker.PARTICIPANT,
+            f"{shared_terms} peer-only record",
+        )
+        other_conversation = await repository.create_conversation(context_other)
+        other_match = await repository.append_record(
+            context_other,
+            other_conversation.conversation_id,
+            ConversationSpeaker.PARTICIPANT,
+            f"{shared_terms} other-tenant record",
+        )
+        retrieval = PostgresConversationRetrievalSource(database)
+        search_query = "quasar orchid lexical"
+        query_page = await retrieval.search(
+            context_owner,
+            RetrievalRequest(
+                search_query,
+                page_size=1,
+                recorded_after=owner_matches[0].recorded_at,
+                recorded_before=owner_matches[-1].recorded_at,
+            ),
+        )
+        owner_hits = list(query_page.hits)
+        while query_page.next_cursor is not None:
+            query_page = await retrieval.search(
+                context_owner,
+                RetrievalRequest(
+                    search_query,
+                    page_size=1,
+                    recorded_after=owner_matches[0].recorded_at,
+                    recorded_before=owner_matches[-1].recorded_at,
+                    cursor=query_page.next_cursor,
+                ),
+            )
+            owner_hits.extend(query_page.hits)
+        assert {item.source_id for item in owner_hits} == {
+            str(item.record_id) for item in owner_matches
+        }
+        assert all(item.source_system == "conversation_history" for item in owner_hits)
+        assert all(item.strategy.value == "lexical" for item in owner_hits)
+        fuzzy_page = await retrieval.search(
+            context_owner,
+            RetrievalRequest("quasr orchid lexical", mode=RetrievalMode.FUZZY_LEXICAL),
+        )
+        assert fuzzy_page.hits
+        assert all(item.strategy.value == "fuzzy_lexical" for item in fuzzy_page.hits)
+        assert all(
+            item.source_id not in {str(peer_match.record_id), str(other_match.record_id)}
+            for item in fuzzy_page.hits
+        )
+        assert await repository.get_record_by_id(context_owner, UUID(owner_hits[0].source_id))
+        assert (await retrieval.search(context_peer, RetrievalRequest(search_query))).hits[
+            0
+        ].source_id == str(peer_match.record_id)
+        assert (await retrieval.search(context_other, RetrievalRequest(search_query))).hits[
+            0
+        ].source_id == str(other_match.record_id)
+        assert (
+            await retrieval.search(
+                context_owner,
+                RetrievalRequest(
+                    search_query,
+                    recorded_after=owner_matches[-1].recorded_at + timedelta(days=1),
+                ),
+            )
+        ).hits == ()
     finally:
         if database is not None:
             await database.stop()
@@ -243,12 +328,15 @@ async def exercise_live_conversation_history(url: str) -> None:
                     {"id": conversation_id},
                 )
             await connection.execute(
-                text("DELETE FROM waxprep.conversation_records WHERE owner_principal_id=:id"),
-                {"id": owner},
+                text(
+                    "DELETE FROM waxprep.conversation_records "
+                    "WHERE owner_principal_id IN (:a, :b, :c)"
+                ),
+                {"a": owner, "b": peer, "c": other},
             )
             await connection.execute(
-                text("DELETE FROM waxprep.conversations WHERE owner_principal_id=:id"),
-                {"id": owner},
+                text("DELETE FROM waxprep.conversations WHERE owner_principal_id IN (:a, :b, :c)"),
+                {"a": owner, "b": peer, "c": other},
             )
             await connection.execute(
                 text("DELETE FROM waxprep.tenant_memberships WHERE principal_id IN (:a, :b, :c)"),

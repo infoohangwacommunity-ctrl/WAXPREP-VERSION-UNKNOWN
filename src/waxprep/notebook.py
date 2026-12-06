@@ -254,6 +254,10 @@ class NotebookRepository(Protocol):
 
     async def get_entry(self, context: SecurityContext, entry_id: UUID) -> NotebookEntry | None: ...
 
+    async def get_revision_by_id(
+        self, context: SecurityContext, revision_id: UUID
+    ) -> NotebookRevision | None: ...
+
     async def create_entry(
         self,
         context: SecurityContext,
