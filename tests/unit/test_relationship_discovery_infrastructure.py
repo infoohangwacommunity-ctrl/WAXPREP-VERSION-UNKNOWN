@@ -259,8 +259,15 @@ class _FakeProcessor:
 
 
 class _FakeTaskSupervisor:
+    def __init__(self) -> None:
+        self.names: list[str] = []
+        self.tasks: list[asyncio.Task] = []
+
     def start(self, name, coro):
-        return asyncio.create_task(coro, name=name)
+        self.names.append(name)
+        task = asyncio.create_task(coro, name=name)
+        self.tasks.append(task)
+        return task
 
 
 class _FakeRunRepository:
@@ -763,3 +770,21 @@ async def test_durable_worker_stops_before_persisting_after_fencing_token_is_rep
     assert repository.renewals >= 1
     assert repository.candidates == ()
     assert repository.batches == []
+
+
+@pytest.mark.asyncio
+async def test_durable_worker_starts_scoped_heartbeat_through_lifecycle_supervisor() -> None:
+    revision = make_revision()
+    snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
+    repository = _FakeRunRepository()
+    supervisor = _FakeTaskSupervisor()
+    outcome = await DurableDiscoveryWorker(
+        repository,
+        _FakeOwner(snapshot),
+        _FakeProcessor(),
+        task_supervisor=supervisor,
+    ).process(CONTEXT, DiscoveryRunKey(revision, "supervised-event", "33b-v2"), provenance())
+    assert outcome.run.status is DiscoveryRunState.PUBLISHED
+    assert len(supervisor.tasks) == 1
+    assert supervisor.names == [f"stage33b-lease-{outcome.run.run_id}"]
+    assert supervisor.tasks[0].done()
