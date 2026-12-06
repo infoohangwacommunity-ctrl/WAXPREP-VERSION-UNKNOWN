@@ -3,6 +3,8 @@
 **Status:** Historical — initial implementation record; current contract is [`SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md)  
 **Implementation scope:** Source-owned PostgreSQL lexical retrieval for conversation history  
 **Base main commit:** `758d6ce04da28cf3eff5c40571252ce1659f450c`  
+**Pull request:** #68  
+**Initial PR head:** `054ec5fa3cfb73335ef052c0ce4547bdcb29db8a`  
 **Report date:** 2026-12-06
 
 ## Delivered scope
@@ -33,10 +35,8 @@ On 2026-12-06, PostgreSQL 18 primary documentation for full-text functions, GIN 
 - Focused retrieval/composition/context/migration-graph tests: **92 passed**.
 - New provider-neutral retrieval contract and PostgreSQL adapter: **100% line and branch coverage** (focused unit suite).
 - Alembic offline SQL generation through revision `37a000000000`: **passed**.
-- Full local test suite: **not accepted**. In this sandbox, the existing independent-worker Taskiq integration timed out without executing its marker job, and the existing subprocess HTTP startup test could not connect to its child server. A later full run stopped at the startup test; the earlier attempt also hit the turn timeout. These tests do not exercise the new retrieval slice, but hosted CI remains required to establish the complete result.
-- Full `make check`: **not completed locally**; hosted exact-commit quality and independent acceptance are pending.
-- PostgreSQL 18/19 migration upgrade/check/downgrade and live RLS-backed retrieval integration: **pending hosted CI**.
-- Exact-final-commit independent CI acceptance: **pending**.
-- PR number/head and final merge state: **to be recorded after publication and hosted checks**.
+- Full local test suite and `make check`: **not completed successfully in this sandbox**. Existing Taskiq independent-worker and subprocess HTTP-startup integration tests could not communicate with their child processes here; the hosted full-suite result is authoritative.
 
-Do not treat this report or focused green tests as Stage 37 completion or acceptance. The hosted acceptance decision on the exact final PR head is authoritative. Any implementation limitation or failed/pending gate must be reported plainly and updated here before calling the work accepted.
+The initial PR head `054ec5fa3cfb73335ef052c0ce4547bdcb29db8a` failed blocking Semgrep WHD-005 due to string-key access into a cursor JSON mapping. The decoder was changed to validate a strict typed cursor envelope instead of suppressing the detector. On implementation head `9ae2cab8ebf74086f8f2de7ae89f14443eac169e`, hosted runs `47666315327` and `47666319115` completed successfully: blocking quality gate, PostgreSQL 18/19 and migrations (6 integration tests), full coverage (2,495 passed, 1 skipped, 9 xfailed; 100% line and branch), Dependency Review, and independent CI acceptance. Independent acceptance succeeded on both runs.
+
+This report update is documentation-only and advances the PR head beyond `9ae2cab8ebf74086f8f2de7ae89f14443e`. Therefore, the preceding hosted result is evidence for the implementation head, not a claim that this report-update commit has already passed. Use the latest PR #68 head and its attached required checks for final acceptance; do not merge until those exact-head checks succeed.
