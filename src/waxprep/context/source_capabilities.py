@@ -6,6 +6,7 @@ context evidence. They neither write source data nor establish authentication.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from typing import Protocol
@@ -45,11 +46,20 @@ from waxprep.relationship_discovery import (
     RelationshipAssertion,
     RelationshipAssertionPage,
 )
+from waxprep.retrieval import RetrievalRequest, RetrievalSource
 from waxprep.security import SecurityContext
 
 
 class _Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+class SearchArguments(_Arguments):
+    query: str = Field(min_length=1, max_length=2_000)
+    page_size: int = Field(default=20, ge=1, le=100)
+    recorded_after: datetime | None = None
+    recorded_before: datetime | None = None
+    cursor: str | None = Field(default=None, max_length=4_096)
 
 
 class RecentConversationArguments(_Arguments):
@@ -131,6 +141,121 @@ def _capability_descriptor(name: str, purpose: str, model: type[BaseModel]) -> C
         max_result_bytes=MAX_RESULT_BYTES,
         read_only=True,
     )
+
+
+class LexicalSearchCapability:
+    """Discover owner-scoped lexical candidates without loading original text."""
+
+    name = "retrieval.search"
+    argument_model = SearchArguments
+    descriptor = _capability_descriptor(
+        name,
+        "Search authorized source records with open-vocabulary lexical full-text matching "
+        "and optional recorded-time bounds. Results are ranked candidates, not semantic "
+        "matches or verified facts. Resolve a discovered record through its source owner. "
+        "Use the returned cursor to continue; a page is not an exhaustive result set.",
+        argument_model,
+    )
+
+    def __init__(self, source: RetrievalSource) -> None:
+        self._source = source
+
+    @staticmethod
+    def _request(arguments: SearchArguments) -> RetrievalRequest:
+        try:
+            return RetrievalRequest(
+                query=arguments.query,
+                page_size=arguments.page_size,
+                recorded_after=arguments.recorded_after,
+                recorded_before=arguments.recorded_before,
+                cursor=arguments.cursor,
+            )
+        except (TypeError, ValueError) as error:
+            raise PlanRejectedError("retrieval search arguments are invalid") from error
+
+    def validate_context(
+        self,
+        arguments: BaseModel,
+        request: InvestigationRequest,
+        evidence: tuple[Evidence, ...],
+    ) -> None:
+        if not isinstance(arguments, SearchArguments):
+            raise PlanRejectedError("retrieval search arguments are invalid")
+        search = self._request(arguments)
+        fingerprint = search.fingerprint()
+        cursors = [
+            item.metadata
+            for item in evidence
+            if item.metadata.get("retrieval_query_fingerprint") == fingerprint
+            and "retrieval_cursor" in item.metadata
+        ]
+        if search.cursor is None and cursors:
+            raise PlanRejectedError("retrieval continuation cursor is required")
+        if search.cursor is not None and not any(
+            item.get("retrieval_cursor") == search.cursor for item in cursors
+        ):
+            raise PlanRejectedError("retrieval cursor was not returned by earlier evidence")
+        del request
+
+    async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
+        if not isinstance(arguments, SearchArguments):
+            raise TypeError("arguments must be SearchArguments")
+        request = self._request(arguments)
+        page = await self._source.search(context, request)
+        fingerprint = request.fingerprint()
+        retrieved_at = _now()
+        evidence = [
+            Evidence(
+                evidence_id=f"retrieval-hit:{hit.source_system}:{hit.source_id}",
+                source_system=hit.source_system,
+                source_id=hit.source_id,
+                source_locator=hit.source_locator,
+                kind=EvidenceKind.SEARCH_RESULT,
+                content=(
+                    f"Lexical retrieval candidate (strategy={hit.strategy.value}, "
+                    f"source-local score={hit.score!r}). This is a search match, not "
+                    "semantic confirmation or proof of factual truth; resolve the original "
+                    "record through its source owner."
+                ),
+                recorded_at=hit.recorded_at.isoformat() if hit.recorded_at else None,
+                retrieved_at=retrieved_at,
+                metadata={
+                    "retrieval_method": hit.strategy.value,
+                    "retrieval_score": str(hit.score),
+                    "retrieval_query_fingerprint": fingerprint,
+                },
+            )
+            for hit in page.hits
+        ]
+        notes: tuple[str, ...] = ()
+        cursor_ids: tuple[str, ...] = ()
+        if page.next_cursor is not None:
+            cursor_digest = hashlib.sha256(page.next_cursor.encode("utf-8")).hexdigest()[:12]
+            cursor_id = f"retrieval-cursor:{fingerprint[:24]}:{cursor_digest}"
+            evidence.append(
+                Evidence(
+                    evidence_id=cursor_id,
+                    source_system="retrieval",
+                    source_id=self._source.source_system,
+                    source_locator=None,
+                    kind=EvidenceKind.METADATA,
+                    content="More matching candidates may be read by continuing this search.",
+                    retrieved_at=retrieved_at,
+                    metadata={
+                        "retrieval_query_fingerprint": fingerprint,
+                        "retrieval_cursor": page.next_cursor,
+                    },
+                )
+            )
+            notes = (
+                "This page is incomplete; continue with the returned cursor to inspect more candidates.",
+            )
+            cursor_ids = (cursor_id,)
+        return ToolResult(
+            evidence=tuple(evidence),
+            notes=notes,
+            continuation_evidence_ids=cursor_ids,
+        )
 
 
 class ConversationDiscoveryCapability:
@@ -259,7 +384,12 @@ class ConversationRecordResolutionCapability:
             item.source_id
             for item in evidence
             if item.source_system == CONVERSATION_HISTORY_SOURCE_SYSTEM
-            and item.kind in {EvidenceKind.ORIGINAL, EvidenceKind.DERIVED_CANDIDATE}
+            and item.kind
+            in {
+                EvidenceKind.ORIGINAL,
+                EvidenceKind.DERIVED_CANDIDATE,
+                EvidenceKind.SEARCH_RESULT,
+            }
         }
         for item in evidence:
             if item.kind is EvidenceKind.RELATIONSHIP_CANDIDATE:
@@ -949,6 +1079,8 @@ class CrossSourceLinksCapability:
 
 
 __all__ = [
+    "SearchArguments",
+    "LexicalSearchCapability",
     "ConversationDiscoveryArguments",
     "ConversationDiscoveryCapability",
     "ConversationRecordResolutionArguments",

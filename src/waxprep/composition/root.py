@@ -50,6 +50,7 @@ from waxprep.context.source_capabilities import (
     ConversationDiscoveryCapability,
     ConversationRecordResolutionCapability,
     CrossSourceLinksCapability,
+    LexicalSearchCapability,
     NotebookEntriesCapability,
     NotebookEntryReadCapability,
     NotebookKnowledgeCapability,
@@ -490,8 +491,10 @@ class CompositionRoot:
         from waxprep.database.relationship_discovery import (
             PostgresRelationshipDiscoveryRepository,
         )
+        from waxprep.database.retrieval import PostgresConversationRetrievalSource
 
         history = PostgresConversationHistoryRepository(database)
+        retrieval = PostgresConversationRetrievalSource(database)
         notebook = PostgresNotebookRepository(database)
         notebook_knowledge = PostgresNotebookKnowledgeRepository(database)
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)
@@ -499,6 +502,7 @@ class CompositionRoot:
             cast(RelationshipExtractor, generator), relationship_repository
         )
         capabilities = (
+            LexicalSearchCapability(retrieval),
             ConversationDiscoveryCapability(history),
             ConversationRecordResolutionCapability(history),
             NotebookEntriesCapability(notebook),

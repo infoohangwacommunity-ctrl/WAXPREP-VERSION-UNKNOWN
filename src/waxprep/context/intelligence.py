@@ -56,6 +56,7 @@ class EvidenceKind(StrEnum):
     NOTEBOOK_OVERVIEW = "notebook_overview"
     NOTEBOOK_ENTRY = "notebook_entry"
     NOTEBOOK_KNOWLEDGE = "notebook_knowledge"
+    SEARCH_RESULT = "search_result"
 
 
 class InvestigationStatus(StrEnum):

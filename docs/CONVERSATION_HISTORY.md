@@ -46,6 +46,16 @@ Pagination is a sequence of bounded reads, not a single MVCC snapshot across req
 
 An unknown or differently owned conversation produces an empty read page; append reports `ConversationNotFoundError`. This avoids disclosing whether another principal's conversation identifier exists. Invalid inputs are rejected before database work.
 
+## Stage 37 lexical retrieval
+
+The independent retrieval contract lives in `waxprep.retrieval`; the concrete PostgreSQL adapter lives in `waxprep.database.retrieval`. Stage 37 adds a generated `tsvector` projection from `content` and a GIN index on the source-owned `conversation_records` table. This does not copy conversation text into another database or make the index authoritative. The projection is maintained from the original source column by PostgreSQL.
+
+`PostgresConversationRetrievalSource.search` searches the authenticated internal caller's entire authorized conversation-record scope with open-vocabulary PostgreSQL `websearch_to_tsquery` lexical matching and source-local `ts_rank_cd` ranking. It supports inclusive database-recorded-time bounds and deterministic `(rank, recorded_at, record_id)` keyset pages. Each page uses a fresh `authorized_transaction`, explicit tenant/principal predicates and the existing forced RLS policies. A cursor is query-bound continuation state, not an authorization credential; authorization is repeated on every page.
+
+Search returns source references, locators, recorded time, strategy and score, not original record content. CI can resolve a search-discovered record only through the existing `conversation.resolve_record` source-owner capability. A lexical hit is not semantic relevance or truth, and the rank is not a probability. The first implementation does not correct spelling, infer synonyms, stem language, guarantee complete recall, or provide a stable snapshot across page requests. Its timestamp filter means `recorded_at`, not source event time, observation time or validity time.
+
+The adapter and CI capability are internally composed. There remains no authenticated ingress, production source producer, public search route, or production conversation corpus. See [`SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md) for the Stage 37 current contract, backend comparison and deferred work.
+
 ## Security and access control
 
 Both tables have `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`. Policies scope rows to the transaction-local principal and tenant established by `authorized_transaction`. Conversation records have only owner-scoped SELECT and INSERT policies; no UPDATE or DELETE row policy is created. The conversation row supports owner-scoped SELECT, INSERT and UPDATE for the atomic order counter. The repository exposes no edit/delete methods.
@@ -67,7 +77,7 @@ The initial text history is potentially personal data. The repository does not d
 - Stage 34 now consumes bounded conversation metadata, known-conversation pages and exact record resolution. It does not add full-text or semantic search, change conversation records, or create an authenticated producer/public route. See [`STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md).
 - Notebook-derived memories, Teacher behavior, and response delivery remain separate capabilities.
 - Message grouping/burst handling, channel identity, external event idempotency, delivery retries, outbox and generalized idempotency remain later roadmap responsibilities.
-- General search, historical filtering, semantic retrieval and embeddings remain Stages 37–38.
+- Stage 37 now provides initial owner-scoped lexical conversation search and recorded-time filtering; general multi-source search, fuzzy matching and semantic retrieval remain incomplete. Embeddings remain Stage 38.
 - Object bytes and content processing remain outside this schema; Stage 27 currently has metadata only.
 - Stage 34 consumes the source-owned read operations internally. No production source producer, public endpoint, channel, authenticated caller, or real student-data flow is wired.
 

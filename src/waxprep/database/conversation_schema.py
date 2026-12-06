@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Column,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 
 from waxprep.database.schema import APPLICATION_SCHEMA, metadata
 
@@ -60,6 +62,12 @@ conversation_records = Table(
     Column("order_number", BigInteger, nullable=False),
     Column("speaker", String(16), nullable=False),
     Column("content", Text, nullable=False),
+    Column(
+        "search_vector",
+        TSVECTOR(),
+        Computed("to_tsvector('simple'::regconfig, content)", persisted=True),
+        nullable=False,
+    ),
     Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     ForeignKeyConstraint(
         ["conversation_id", "tenant_id", "owner_principal_id"],
@@ -86,4 +94,9 @@ Index(
     conversation_records.c.owner_principal_id,
     conversation_records.c.conversation_id,
     conversation_records.c.order_number,
+)
+Index(
+    "ix_conversation_records_search_vector",
+    conversation_records.c.search_vector,
+    postgresql_using="gin",
 )
