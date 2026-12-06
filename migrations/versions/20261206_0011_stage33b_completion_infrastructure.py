@@ -627,26 +627,26 @@ def downgrade() -> None:
     ):
         op.drop_table(table, schema=SCHEMA)
     op.drop_constraint(
-        "fk_relationship_cross_source_links_discovery_run_scope",
+        op.f("fk_relationship_cross_source_links_discovery_run_scope"),
         "relationship_cross_source_links",
         schema=SCHEMA,
         type_="foreignkey",
     )
     op.drop_constraint(
-        "fk_relationship_discoveries_discovery_run_scope",
+        op.f("fk_relationship_discoveries_discovery_run_scope"),
         "relationship_discoveries",
         schema=SCHEMA,
         type_="foreignkey",
     )
     op.drop_table("relationship_discovery_runs", schema=SCHEMA)
     op.drop_constraint(
-        "ck_relationship_cross_source_links_verification_outcome_valid",
+        op.f("ck_relationship_cross_source_links_verification_outcome_valid"),
         "relationship_cross_source_links",
         schema=SCHEMA,
         type_="check",
     )
     op.drop_constraint(
-        "ck_relationship_cross_source_links_direction_valid",
+        op.f("ck_relationship_cross_source_links_direction_valid"),
         "relationship_cross_source_links",
         schema=SCHEMA,
         type_="check",
@@ -660,7 +660,7 @@ def downgrade() -> None:
         "ck_relationship_discoveries_source_digest_sha256",
     ):
         table = "relationship_discoveries" if "discoveries" in name else "relationship_assertions"
-        op.drop_constraint(name, table, schema=SCHEMA, type_="check")
+        op.drop_constraint(op.f(name), table, schema=SCHEMA, type_="check")
     for name in (
         "discovery_run_id",
         "provenance",
