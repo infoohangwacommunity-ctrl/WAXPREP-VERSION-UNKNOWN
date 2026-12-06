@@ -10,6 +10,7 @@ import json
 import zlib
 from dataclasses import dataclass
 from datetime import datetime
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -80,6 +81,7 @@ class RetrievalFederator:
     """
 
     sources: tuple[RetrievalSource, ...]
+    source_system: ClassVar[str] = "retrieval_federation"
 
     def __post_init__(self) -> None:
         if not isinstance(self.sources, tuple) or not self.sources:
@@ -89,11 +91,6 @@ class RetrievalFederator:
         names = tuple(source.source_system for source in self.sources)
         if len(set(names)) != len(names) or any(not name.strip() for name in names):
             raise ValueError("retrieval source names must be non-empty and unique")
-
-    @property
-    def source_system(self) -> str:
-        """Stable coordinator identifier used by the CI capability."""
-        return "retrieval_federation"
 
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
         if not isinstance(context, SecurityContext):

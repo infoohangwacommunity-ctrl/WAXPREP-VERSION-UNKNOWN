@@ -29,7 +29,7 @@ On 2026-12-06, PostgreSQL 18 primary documentation for full-text functions, GIN 
 ## Verification record
 
 - Ruff lint and format, strict mypy (`src/`, `migrations/`), Import Linter (12 contracts), and documentation integrity: **passed** on the expanded local tree.
-- Focused retrieval, federation, adapter, resolution, context and composition tests: **127 passed**.
+- Focused retrieval, federation, adapter, resolution, context and composition tests: **126 passed**.
 - Provider-neutral retrieval contract, federator, and PostgreSQL retrieval adapters: **100% line and branch coverage** (focused suite).
 - Alembic offline SQL generation through `37a000000000`: **passed**; generated SQL adds `pg_trgm` and full-text/trigram indexes for four source datasets (five tables including Stage 36 endpoint labels).
 - Broader local suite: **1,270 passed, 7 skipped, 9 xfailed before stopping** because the sandbox lacks the `git` executable required by an existing regression test. The pre-existing Taskiq worker and subprocess HTTP integration tests also cannot communicate with child processes here; no full local `make check` is claimed.
