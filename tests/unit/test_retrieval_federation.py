@@ -167,6 +167,30 @@ def test_federator_applies_newest_first_order_across_sources() -> None:
     assert [item.source_id for item in page.hits] == ["two", "one"]
 
 
+def test_relevance_rank_fusion_interleaves_sources_and_ties_ignore_raw_scores() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    source_a = Source(
+        "alpha",
+        {None: RetrievalPage((hit("alpha", "z-high-score", 0.01), hit("alpha", "a-second", 0.99)))},
+    )
+    source_b = Source(
+        "beta",
+        {None: RetrievalPage((hit("beta", "a-low-score", 0.99), hit("beta", "z-second", 0.01)))},
+    )
+    page = asyncio.run(
+        RetrievalFederator((source_b, source_a)).search(
+            context, RetrievalRequest("query", page_size=4)
+        )
+    )
+    assert [(item.source_system, item.source_id) for item in page.hits] == [
+        ("alpha", "z-high-score"),
+        ("beta", "a-low-score"),
+        ("alpha", "a-second"),
+        ("beta", "z-second"),
+    ]
+    assert [item.fusion_score for item in page.hits] == [1 / 61, 1 / 61, 1 / 62, 1 / 62]
+
+
 def test_federator_merges_registered_sources_with_rank_fusion_and_continuation() -> None:
     context = SecurityContext(uuid4(), uuid4())
     conversation = Source(
