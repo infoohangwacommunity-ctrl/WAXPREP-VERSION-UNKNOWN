@@ -1826,12 +1826,8 @@ class BoundedRelationshipGraph:
             assertion_path, link_path = queue.popleft()
             depth = len(link_path)
             if depth >= request.max_depth:
-                if depth > 0:
-                    partial.add("depth_limit")
+                partial.add("depth_limit")
                 continue
-            if work >= request.max_work:
-                partial.add("work_limit")
-                break
             remaining = request.max_work - work
             page_limit = min(request.max_fanout + 1, remaining)
             page = await self._repository.find_adjacent_links(
