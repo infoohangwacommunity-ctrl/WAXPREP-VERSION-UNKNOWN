@@ -7,6 +7,7 @@ from hashlib import sha256
 from secrets import token_hex
 from uuid import uuid4
 
+import pytest
 from pydantic import SecretStr
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -97,7 +98,7 @@ async def exercise_live_relationship_discovery(url: str) -> None:
                     source_id, source_locator, source_revision_id, source_content_digest,
                     source_type, source_occurred_at, source_created_at, source_modified_at,
                     status, checkpoint, staged_candidates, provenance, comparison_pages,
-                    compared_candidates, staged_links, lease_expires_at, error_code,
+                    compared_candidates, staged_links, lease_expires_at, lease_token, error_code,
                     created_at, updated_at, published_at, idempotency_key)
                     ON waxprep.relationship_discovery_runs TO "{role}"'''
                 )
@@ -343,6 +344,22 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         assert peer_run != created_run
         claimed_run = await runs.claim_run(context_owner, created_run.run_id, lease_seconds=30)
         assert claimed_run is not None
+        assert claimed_run.lease_token is not None
+        stale_lease_token = claimed_run.lease_token
+        assert await runs.claim_run(context_owner, created_run.run_id, lease_seconds=30) is None
+        async with database.authorized_transaction(context_owner) as session:
+            await session.execute(
+                text(
+                    "UPDATE waxprep.relationship_discovery_runs SET lease_expires_at=now() - interval '1 second' WHERE id=:run_id"
+                ),
+                {"run_id": created_run.run_id},
+            )
+        claimed_run = await runs.claim_run(context_owner, created_run.run_id, lease_seconds=30)
+        assert claimed_run is not None and claimed_run.lease_token is not None
+        assert claimed_run.lease_token != stale_lease_token
+        assert not await runs.renew_run_lease(
+            context_owner, created_run.run_id, lease_token=stale_lease_token, lease_seconds=30
+        )
         assert claimed_run.status is DiscoveryRunState.EXTRACTING
         new_candidate = RelationshipCandidate(
             "neurons",
@@ -363,6 +380,16 @@ async def exercise_live_relationship_discovery(url: str) -> None:
             model_profile="synthetic",
             model_version="v1",
         )
+        with pytest.raises(Exception, match="lease"):
+            await runs.save_extraction(
+                context_owner,
+                created_run.run_id,
+                (new_candidate,),
+                (new_span,),
+                (AssertionAssessment(EvidenceSupport.SUPPORTED, "synthetic-test"),),
+                execution,
+                lease_token=stale_lease_token,
+            )
         staged = await runs.save_extraction(
             context_owner,
             created_run.run_id,
@@ -370,6 +397,7 @@ async def exercise_live_relationship_discovery(url: str) -> None:
             (new_span,),
             (AssertionAssessment(EvidenceSupport.SUPPORTED, "synthetic-test"),),
             execution,
+            lease_token=claimed_run.lease_token,
         )
         assert len(staged.staged_assertion_ids) == 1
         staged_id = staged.staged_assertion_ids[0]
@@ -392,9 +420,12 @@ async def exercise_live_relationship_discovery(url: str) -> None:
                 None,
                 True,
             ),
+            lease_token=claimed_run.lease_token,
         )
         assert saved_batch.status is DiscoveryRunState.READY_TO_PUBLISH
-        published = await runs.publish_run(context_owner, created_run.run_id)
+        published = await runs.publish_run(
+            context_owner, created_run.run_id, lease_token=claimed_run.lease_token
+        )
         assert published.complete
         discovered = await repository.get_assertion_by_id(context_owner, staged_id)
         assert discovered is not None
@@ -446,12 +477,21 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         empty_run = await runs.create_or_get_run(
             context_owner, DiscoveryRunKey(empty_revision, "event:empty", "33b-v2")
         )
-        assert await runs.claim_run(context_owner, empty_run.run_id, lease_seconds=30) is not None
+        empty_claim = await runs.claim_run(context_owner, empty_run.run_id, lease_seconds=30)
+        assert empty_claim is not None and empty_claim.lease_token is not None
         empty_staged = await runs.save_extraction(
-            context_owner, empty_run.run_id, (), (), (), execution
+            context_owner,
+            empty_run.run_id,
+            (),
+            (),
+            (),
+            execution,
+            lease_token=empty_claim.lease_token,
         )
         assert empty_staged.status is DiscoveryRunState.READY_TO_PUBLISH
-        empty_published = await runs.publish_run(context_owner, empty_run.run_id)
+        empty_published = await runs.publish_run(
+            context_owner, empty_run.run_id, lease_token=empty_claim.lease_token
+        )
         assert empty_published.status is DiscoveryRunState.PUBLISHED
         assert empty_published.staged_assertion_ids == ()
         assert await runs.load_staged_candidates(context_owner, empty_run.run_id) == ()

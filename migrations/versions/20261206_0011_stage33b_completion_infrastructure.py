@@ -300,6 +300,7 @@ def upgrade() -> None:
         sa.Column("compared_candidates", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("staged_links", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("lease_expires_at", sa.DateTime(timezone=True)),
+        sa.Column("lease_token", sa.Uuid(as_uuid=True)),
         sa.Column("error_code", sa.String(128)),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()

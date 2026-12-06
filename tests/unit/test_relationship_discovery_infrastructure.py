@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID, uuid4
@@ -257,12 +258,19 @@ class _FakeProcessor:
         return ComparisonBatch(batch_index, ids, (), None, True, cursor)
 
 
+class _FakeTaskSupervisor:
+    def start(self, name, coro):
+        return asyncio.create_task(coro, name=name)
+
+
 class _FakeRunRepository:
     def __init__(self) -> None:
         self.run: DiscoveryRun | None = None
         self.candidates: tuple[RelationshipCandidate, ...] = ()
         self.batches: list[ComparisonBatch] = []
         self.counter = 0
+        self.renewals = 0
+        self.simulate_lease_loss = False
 
     async def create_or_get_run(self, context, key):
         if self.run is None:
@@ -280,19 +288,35 @@ class _FakeRunRepository:
         return self.run
 
     async def claim_run(self, context, run_id, *, lease_seconds):
-        if self.run.status is DiscoveryRunState.PUBLISHED:
+        if self.run.status is DiscoveryRunState.PUBLISHED or self.run.lease_token is not None:
             return None
         status = (
             DiscoveryRunState.EXTRACTING
             if self.run.status is DiscoveryRunState.QUEUED
             else DiscoveryRunState.COMPARING
         )
-        self.run = replace_run(self.run, status=status)
+        self.run = replace_run(self.run, status=status, lease_token=uuid4())
         return self.run
 
+    async def renew_run_lease(self, context, run_id, *, lease_token, lease_seconds):
+        self.renewals += 1
+        if self.simulate_lease_loss:
+            self.run = replace_run(self.run, lease_token=uuid4())
+            return False
+        return self.run.lease_token == lease_token
+
     async def save_extraction(
-        self, context, run_id, candidates, evidence_spans, assessments, model_provenance
+        self,
+        context,
+        run_id,
+        candidates,
+        evidence_spans,
+        assessments,
+        model_provenance,
+        *,
+        lease_token,
     ):
+        assert self.run.lease_token == lease_token
         self.candidates = candidates
         ids = tuple(uuid4() for _ in candidates)
         stage = (
@@ -309,7 +333,8 @@ class _FakeRunRepository:
     async def load_staged_candidates(self, context, run_id):
         return self.candidates
 
-    async def save_comparison_batch(self, context, run_id, batch):
+    async def save_comparison_batch(self, context, run_id, batch, *, lease_token):
+        assert self.run.lease_token == lease_token
         self.batches.append(batch)
         self.counter += 1
         self.run = replace_run(
@@ -329,7 +354,8 @@ class _FakeRunRepository:
         )
         return self.run
 
-    async def mark_run_partial(self, context, run_id, *, reason):
+    async def mark_run_partial(self, context, run_id, *, reason, lease_token):
+        assert self.run.lease_token == lease_token
         self.run = replace_run(
             self.run,
             status=DiscoveryRunState.PARTIAL,
@@ -341,19 +367,29 @@ class _FakeRunRepository:
                 self.run.checkpoint.generated_links,
             ),
             error_code=reason,
+            lease_token=None,
         )
         return self.run
 
-    async def publish_run(self, context, run_id):
-        self.run = replace_run(self.run, status=DiscoveryRunState.PUBLISHED, published_at=NOW)
+    async def publish_run(self, context, run_id, *, lease_token):
+        assert self.run.lease_token == lease_token
+        self.run = replace_run(
+            self.run, status=DiscoveryRunState.PUBLISHED, published_at=NOW, lease_token=None
+        )
         return self.run
 
-    async def fail_run(self, context, run_id, *, error_code):
-        self.run = replace_run(self.run, status=DiscoveryRunState.FAILED, error_code=error_code)
+    async def fail_run(self, context, run_id, *, error_code, lease_token):
+        if self.run.lease_token != lease_token:
+            raise DiscoveryInfrastructureError("discovery run lease was lost")
+        self.run = replace_run(
+            self.run, status=DiscoveryRunState.FAILED, error_code=error_code, lease_token=None
+        )
         return self.run
 
-    async def cancel_run(self, context, run_id):
-        self.run = replace_run(self.run, status=DiscoveryRunState.CANCELLED)
+    async def cancel_run(self, context, run_id, *, lease_token):
+        if self.run.lease_token != lease_token:
+            raise DiscoveryInfrastructureError("discovery run lease was lost")
+        self.run = replace_run(self.run, status=DiscoveryRunState.CANCELLED, lease_token=None)
         return self.run
 
 
@@ -370,6 +406,7 @@ def replace_run(run: DiscoveryRun, **values) -> DiscoveryRun:
         "error_code": run.error_code,
         "published_at": run.published_at,
         "staged_assertion_ids": run.staged_assertion_ids,
+        "lease_token": run.lease_token,
     }
     fields.update(values)
     return DiscoveryRun(**fields)
@@ -381,7 +418,9 @@ async def test_durable_worker_stops_at_budget_and_resumes_from_saved_cursor() ->
     snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
     repository = _FakeRunRepository()
     processor = _FakeProcessor()
-    worker = DurableDiscoveryWorker(repository, _FakeOwner(snapshot), processor)
+    worker = DurableDiscoveryWorker(
+        repository, _FakeOwner(snapshot), processor, task_supervisor=_FakeTaskSupervisor()
+    )
     first = await worker.process(
         CONTEXT,
         DiscoveryRunKey(revision, "event-1", "33b-v2"),
@@ -406,7 +445,12 @@ async def test_durable_worker_stops_at_budget_and_resumes_from_saved_cursor() ->
 async def test_worker_rejects_owner_scope_or_digest_mismatch() -> None:
     revision = make_revision()
     snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
-    worker = DurableDiscoveryWorker(_FakeRunRepository(), _FakeOwner(snapshot), _FakeProcessor())
+    worker = DurableDiscoveryWorker(
+        _FakeRunRepository(),
+        _FakeOwner(snapshot),
+        _FakeProcessor(),
+        task_supervisor=_FakeTaskSupervisor(),
+    )
     with pytest.raises(DiscoveryInfrastructureError, match="scope"):
         await worker.process(
             SecurityContext(uuid4(), TENANT),
@@ -645,7 +689,10 @@ async def test_empty_extraction_is_published_without_comparison_batch() -> None:
             raise AssertionError("empty extraction must not compare a nonexistent candidate")
 
     outcome = await DurableDiscoveryWorker(
-        repository, _FakeOwner(snapshot), AbstainingProcessor()
+        repository,
+        _FakeOwner(snapshot),
+        AbstainingProcessor(),
+        task_supervisor=_FakeTaskSupervisor(),
     ).process(
         CONTEXT,
         DiscoveryRunKey(revision, "event-empty", "33b-v2"),
@@ -666,3 +713,53 @@ def test_evidence_quote_occurring_more_than_once_requires_exact_offset() -> None
     span = EvidenceSpan.from_quote(revision, text, "cells divide", start_offset=offset)
     assert span.start_offset == offset
     assert text[span.start_offset : span.end_offset] == span.quote
+
+
+@pytest.mark.asyncio
+async def test_durable_worker_renews_lease_during_long_model_call() -> None:
+    revision = make_revision()
+    snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
+    repository = _FakeRunRepository()
+
+    class SlowProcessor(_FakeProcessor):
+        async def extract(self, snapshot, model_provenance):
+            await asyncio.sleep(0.45)
+            return await super().extract(snapshot, model_provenance)
+
+    outcome = await DurableDiscoveryWorker(
+        repository,
+        _FakeOwner(snapshot),
+        SlowProcessor(),
+        task_supervisor=_FakeTaskSupervisor(),
+        lease_seconds=1,
+    ).process(CONTEXT, DiscoveryRunKey(revision, "slow-event", "33b-v2"), provenance())
+    assert outcome.run.status is DiscoveryRunState.PUBLISHED
+    assert repository.renewals >= 1
+
+
+@pytest.mark.asyncio
+async def test_durable_worker_stops_before_persisting_after_fencing_token_is_replaced() -> None:
+    revision = make_revision()
+    snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
+    repository = _FakeRunRepository()
+    repository.simulate_lease_loss = True
+
+    class SlowProcessor(_FakeProcessor):
+        async def extract(self, snapshot, model_provenance):
+            await asyncio.sleep(0.45)
+            return await super().extract(snapshot, model_provenance)
+
+    worker = DurableDiscoveryWorker(
+        repository,
+        _FakeOwner(snapshot),
+        SlowProcessor(),
+        task_supervisor=_FakeTaskSupervisor(),
+        lease_seconds=1,
+    )
+    with pytest.raises(DiscoveryInfrastructureError, match="lease was lost"):
+        await worker.process(
+            CONTEXT, DiscoveryRunKey(revision, "stale-event", "33b-v2"), provenance()
+        )
+    assert repository.renewals >= 1
+    assert repository.candidates == ()
+    assert repository.batches == []

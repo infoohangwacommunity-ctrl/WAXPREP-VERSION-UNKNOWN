@@ -13,10 +13,11 @@ import hashlib
 import json
 import math
 from collections import deque
+from collections.abc import Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -368,6 +369,7 @@ class DiscoveryRun:
     error_code: str | None = None
     published_at: datetime | None = None
     staged_assertion_ids: tuple[UUID, ...] = ()
+    lease_token: UUID | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.run_id, UUID):
@@ -395,6 +397,8 @@ class DiscoveryRun:
             raise TypeError("staged_assertion_ids must be a tuple of UUIDs")
         if len(set(self.staged_assertion_ids)) != len(self.staged_assertion_ids):
             raise ValueError("staged_assertion_ids must be unique")
+        if self.lease_token is not None and not isinstance(self.lease_token, UUID):
+            raise TypeError("lease_token must be a UUID or None")
 
     @property
     def complete(self) -> bool:
@@ -521,6 +525,12 @@ class RelationshipAssertionRepositoryPort(Protocol):
     ) -> RelationshipAssertion | None: ...
 
 
+class DiscoveryTaskSupervisor(Protocol):
+    """Lifecycle-owned task creation used for scoped lease heartbeats."""
+
+    def start(self, name: str, coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any]: ...
+
+
 class SemanticEvidenceVerifier(Protocol):
     """Independent evidence-support check; implementations may abstain."""
 
@@ -544,6 +554,15 @@ class DiscoveryRunRepository(Protocol):
         self, context: SecurityContext, run_id: UUID, *, lease_seconds: int
     ) -> DiscoveryRun | None: ...
 
+    async def renew_run_lease(
+        self,
+        context: SecurityContext,
+        run_id: UUID,
+        *,
+        lease_token: UUID,
+        lease_seconds: int,
+    ) -> bool: ...
+
     async def load_staged_candidates(
         self, context: SecurityContext, run_id: UUID
     ) -> tuple[RelationshipCandidate, ...]: ...
@@ -556,6 +575,8 @@ class DiscoveryRunRepository(Protocol):
         evidence_spans: tuple[EvidenceSpan, ...],
         assessments: tuple[AssertionAssessment, ...],
         provenance: ModelExecutionProvenance,
+        *,
+        lease_token: UUID,
     ) -> DiscoveryRun: ...
 
     async def save_comparison_batch(
@@ -563,13 +584,17 @@ class DiscoveryRunRepository(Protocol):
         context: SecurityContext,
         run_id: UUID,
         batch: ComparisonBatch,
+        *,
+        lease_token: UUID,
     ) -> DiscoveryRun: ...
 
     async def mark_run_partial(
-        self, context: SecurityContext, run_id: UUID, *, reason: str
+        self, context: SecurityContext, run_id: UUID, *, reason: str, lease_token: UUID
     ) -> DiscoveryRun: ...
 
-    async def publish_run(self, context: SecurityContext, run_id: UUID) -> DiscoveryRun: ...
+    async def publish_run(
+        self, context: SecurityContext, run_id: UUID, *, lease_token: UUID
+    ) -> DiscoveryRun: ...
 
     async def fail_run(
         self,
@@ -577,9 +602,12 @@ class DiscoveryRunRepository(Protocol):
         run_id: UUID,
         *,
         error_code: str,
+        lease_token: UUID,
     ) -> DiscoveryRun: ...
 
-    async def cancel_run(self, context: SecurityContext, run_id: UUID) -> DiscoveryRun: ...
+    async def cancel_run(
+        self, context: SecurityContext, run_id: UUID, *, lease_token: UUID
+    ) -> DiscoveryRun: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -1093,6 +1121,7 @@ class DurableDiscoveryWorker:
         source_owner: SourceOwnerResolver,
         processor: DiscoveryRunProcessor,
         *,
+        task_supervisor: DiscoveryTaskSupervisor,
         verifier: SemanticEvidenceVerifier | None = None,
         lease_seconds: int = 120,
     ) -> None:
@@ -1112,6 +1141,9 @@ class DurableDiscoveryWorker:
         self._repository = repository
         self._source_owner = source_owner
         self._processor = processor
+        if not callable(getattr(task_supervisor, "start", None)):
+            raise TypeError("task_supervisor must provide lifecycle-owned start")
+        self._task_supervisor = task_supervisor
         if verifier is not None and not callable(getattr(verifier, "assess", None)):
             raise TypeError("verifier must provide assess")
         self._verifier = verifier
@@ -1138,16 +1170,38 @@ class DurableDiscoveryWorker:
         if claimed is None:
             return DiscoveryRunOutcome(run, 0, True)
         run = claimed
+        lease_token = run.lease_token
+        if lease_token is None:
+            raise DiscoveryInfrastructureError("claimed run has no fencing token")
+        lease_lost = asyncio.Event()
+        heartbeat = self._task_supervisor.start(
+            f"stage33b-lease-{run.run_id}",
+            self._maintain_lease(context, run.run_id, lease_token, lease_lost),
+        )
+
+        def require_lease() -> None:
+            if lease_lost.is_set():
+                raise DiscoveryInfrastructureError("discovery run lease was lost")
+
         try:
             if run.checkpoint.stage is DiscoveryRunState.READY_TO_PUBLISH:
+                require_lease()
                 return DiscoveryRunOutcome(
-                    await self._repository.publish_run(context, run.run_id), 0, False
+                    await self._repository.publish_run(
+                        context, run.run_id, lease_token=lease_token
+                    ),
+                    0,
+                    False,
                 )
             snapshot = await self._source_owner.resolve(context, key.revision)
+            require_lease()
             if snapshot is None:
                 return DiscoveryRunOutcome(
                     await self._repository.fail_run(
-                        context, run.run_id, error_code="source_unavailable"
+                        context,
+                        run.run_id,
+                        error_code="source_unavailable",
+                        lease_token=lease_token,
                     ),
                     0,
                     False,
@@ -1155,11 +1209,9 @@ class DurableDiscoveryWorker:
             snapshot.require_scope(context)
             if snapshot.revision != key.revision:
                 raise DiscoveryInfrastructureError("source owner returned a different revision")
-            if run.checkpoint.stage in (
-                DiscoveryRunState.QUEUED,
-                DiscoveryRunState.EXTRACTING,
-            ):
+            if run.checkpoint.stage in (DiscoveryRunState.QUEUED, DiscoveryRunState.EXTRACTING):
                 candidates = await self._processor.extract(snapshot, provenance)
+                require_lease()
                 if not isinstance(candidates, tuple) or len(candidates) > MAX_ASSERTIONS_PER_SOURCE:
                     raise DiscoveryInfrastructureError("extraction exceeded its candidate contract")
                 evidence_spans: list[EvidenceSpan] = []
@@ -1181,6 +1233,7 @@ class DurableDiscoveryWorker:
                         if self._verifier is not None
                         else AssertionAssessment(EvidenceSupport.UNASSESSED, "not_configured")
                     )
+                    require_lease()
                     if not isinstance(assessment, AssertionAssessment):
                         raise DiscoveryInfrastructureError(
                             "verifier returned an invalid assessment"
@@ -1193,20 +1246,26 @@ class DurableDiscoveryWorker:
                     tuple(evidence_spans),
                     tuple(assessments),
                     provenance,
+                    lease_token=lease_token,
                 )
             candidates = await self._repository.load_staged_candidates(context, run.run_id)
+            require_lease()
             if not candidates:
                 if run.checkpoint.stage is not DiscoveryRunState.READY_TO_PUBLISH:
                     raise DiscoveryInfrastructureError(
-                        "empty extraction must be durably marked ready to publish"
+                        "empty extraction must be durably ready to publish"
                     )
                 return DiscoveryRunOutcome(
-                    await self._repository.publish_run(context, run.run_id), 0, False
+                    await self._repository.publish_run(
+                        context, run.run_id, lease_token=lease_token
+                    ),
+                    0,
+                    False,
                 )
             if len(candidates) > budget.max_candidates:
                 return DiscoveryRunOutcome(
                     await self._repository.mark_run_partial(
-                        context, run.run_id, reason="candidate_budget"
+                        context, run.run_id, reason="candidate_budget", lease_token=lease_token
                     ),
                     0,
                     True,
@@ -1218,7 +1277,7 @@ class DurableDiscoveryWorker:
                 if run.checkpoint.completed_batches >= budget.max_total_pages:
                     return DiscoveryRunOutcome(
                         await self._repository.mark_run_partial(
-                            context, run.run_id, reason="total_page_budget"
+                            context, run.run_id, reason="total_page_budget", lease_token=lease_token
                         ),
                         pages,
                         True,
@@ -1226,7 +1285,7 @@ class DurableDiscoveryWorker:
                 if run.checkpoint.compared_candidates >= budget.max_candidates:
                     return DiscoveryRunOutcome(
                         await self._repository.mark_run_partial(
-                            context, run.run_id, reason="candidate_budget"
+                            context, run.run_id, reason="candidate_budget", lease_token=lease_token
                         ),
                         pages,
                         True,
@@ -1235,7 +1294,7 @@ class DurableDiscoveryWorker:
                 if links_remaining <= 0:
                     return DiscoveryRunOutcome(
                         await self._repository.mark_run_partial(
-                            context, run.run_id, reason="link_budget"
+                            context, run.run_id, reason="link_budget", lease_token=lease_token
                         ),
                         pages,
                         True,
@@ -1248,6 +1307,7 @@ class DurableDiscoveryWorker:
                     batch_index=batch_index,
                     max_links=links_remaining,
                 )
+                require_lease()
                 if (
                     not isinstance(batch, ComparisonBatch)
                     or batch.batch_index != batch_index
@@ -1260,29 +1320,67 @@ class DurableDiscoveryWorker:
                     raise DiscoveryInfrastructureError(
                         "comparison output exceeded the run link budget"
                     )
-                run = await self._repository.save_comparison_batch(context, run.run_id, batch)
+                run = await self._repository.save_comparison_batch(
+                    context, run.run_id, batch, lease_token=lease_token
+                )
                 pages += 1
                 batch_index += 1
                 cursor = batch.next_cursor
                 if batch.complete:
                     return DiscoveryRunOutcome(
-                        await self._repository.publish_run(context, run.run_id), pages, False
+                        await self._repository.publish_run(
+                            context, run.run_id, lease_token=lease_token
+                        ),
+                        pages,
+                        False,
                     )
             return DiscoveryRunOutcome(
                 await self._repository.mark_run_partial(
-                    context, run.run_id, reason="invocation_page_budget"
+                    context, run.run_id, reason="invocation_page_budget", lease_token=lease_token
                 ),
                 pages,
                 True,
             )
         except asyncio.CancelledError:
-            await self._repository.cancel_run(context, run.run_id)
+            try:
+                await self._repository.cancel_run(context, run.run_id, lease_token=lease_token)
+            except DiscoveryInfrastructureError:
+                pass
             raise
         except Exception as error:
-            await self._repository.fail_run(
-                context, run.run_id, error_code=f"{type(error).__name__}"[:128]
-            )
+            try:
+                await self._repository.fail_run(
+                    context,
+                    run.run_id,
+                    error_code=f"{type(error).__name__}"[:128],
+                    lease_token=lease_token,
+                )
+            except DiscoveryInfrastructureError:
+                pass
             raise
+        finally:
+            heartbeat.cancel()
+            try:
+                await heartbeat
+            except asyncio.CancelledError:
+                pass
+
+    async def _maintain_lease(
+        self, context: SecurityContext, run_id: UUID, lease_token: UUID, lease_lost: asyncio.Event
+    ) -> None:
+        interval = max(0.1, self._lease_seconds / 3)
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                renewed = await self._repository.renew_run_lease(
+                    context, run_id, lease_token=lease_token, lease_seconds=self._lease_seconds
+                )
+            except Exception:
+                lease_lost.set()
+                return
+            if not renewed:
+                lease_lost.set()
+                return
 
 
 class Stage37Retrieval(Protocol):

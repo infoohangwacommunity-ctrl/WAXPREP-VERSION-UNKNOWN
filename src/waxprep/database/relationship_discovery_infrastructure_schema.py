@@ -52,6 +52,7 @@ relationship_discovery_runs = Table(
     Column("compared_candidates", Integer, nullable=False, server_default="0"),
     Column("staged_links", Integer, nullable=False, server_default="0"),
     Column("lease_expires_at", DateTime(timezone=True), nullable=True),
+    Column("lease_token", Uuid(as_uuid=True), nullable=True),
     Column("error_code", String(128), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),

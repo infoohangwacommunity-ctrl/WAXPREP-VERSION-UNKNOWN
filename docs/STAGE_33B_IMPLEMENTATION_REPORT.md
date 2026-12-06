@@ -22,14 +22,14 @@
 
 ## Validation
 
-- Local Ruff lint/format, strict mypy, import-boundary contracts, documentation integrity, and offline migration upgrade/downgrade SQL generation: passed before the latest review fix updates; rerun before final hosted acceptance.
-- After the review fixes, focused local Stage 33B tests: **73 passed**.
-- Prior broad local suite: **2,406 passed, 7 skipped, 2 deselected, 9 xfailed**, with sandbox-only exclusions.
-- Prior hosted PostgreSQL 18/19 integration and blocking static checks passed after earlier fixes. The latest hosted full-coverage result was **97.10% versus the required 100%** (2,605 passed, 1 skipped, 9 xfailed); coverage and independent acceptance therefore did not pass. Current follow-up fixes need fresh exact-head hosted verification.
+- After the lease-fencing follow-up, local Ruff lint/format, strict mypy, import-boundary contracts, documentation integrity and offline Alembic upgrade/downgrade SQL generation: passed.
+- After the review fixes and lease-fencing change, focused local Stage 33B, migration-graph, lifecycle and static-task-ownership tests: **89 passed**.
+- Broad local suite: **2,412 passed, 7 skipped, 2 deselected, 9 xfailed**, with sandbox-only exclusions.
+- Prior hosted full-coverage result was **97.10% versus the required 100%** (2,605 passed, 1 skipped, 9 xfailed); coverage and independent acceptance did not pass on that earlier head. The review-fix and fencing changes require fresh exact-head PostgreSQL 18/19, static, exploration, full-coverage and independent-acceptance checks before merge.
 
 ## Known remaining hardening and gates
 
-- Run claims have an expiration/reclaim mechanism, but the worker does not renew the lease while long model calls are in flight and writes are not fenced against an expired worker after another worker claims the run. Add renewal/fencing and a competing-worker test before enabling long-running production model work.
+- Durable run leases now renew during long calls; a fresh UUID fencing token is checked for extraction, batch writes and publication, and workers stop if the token is lost. PostgreSQL 18/19 restricted-role integration must still verify renewal/reclaim and stale-token rejection on the hosted exact head before acceptance.
 - Hosted full-suite coverage must meet the repository's 100% line and branch gate and independent evidence acceptance must pass on the exact final head.
 - Human-adjudicated extraction, relationship, entity, temporal and abstention examples; representative quality/performance measurements and any confidence calibration remain external.
 - Approved Stage 25/26 authentication, trusted source producers/resolvers, production broker/model route, Stage 32 route-aware token budgeting, Stage 28 lifecycle policy and authorized downstream propagation remain external.

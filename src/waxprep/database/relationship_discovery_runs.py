@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -106,6 +106,7 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
         ):
             raise ValueError("lease_seconds must be between 1 and 3600")
         now = func.now()
+        lease_token = uuid4()
         async with self._database.authorized_transaction(context) as session:
             row = (
                 (
@@ -149,6 +150,7 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                                 else_=DiscoveryRunState.COMPARING.value,
                             ),
                             lease_expires_at=now + timedelta(seconds=lease_seconds),
+                            lease_token=lease_token,
                             updated_at=now,
                         )
                         .returning(relationship_discovery_runs)
@@ -158,6 +160,46 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                 .first()
             )
         return None if row is None else self._to_run(row)
+
+    async def renew_run_lease(
+        self,
+        context: SecurityContext,
+        run_id: UUID,
+        *,
+        lease_token: UUID,
+        lease_seconds: int,
+    ) -> bool:
+        _validate_context(context)
+        _validate_run_id(run_id)
+        _validate_lease_token(lease_token)
+        if (
+            isinstance(lease_seconds, bool)
+            or not isinstance(lease_seconds, int)
+            or not 1 <= lease_seconds <= 3_600
+        ):
+            raise ValueError("lease_seconds must be between 1 and 3600")
+        async with self._database.authorized_transaction(context) as session:
+            result = await session.execute(
+                update(relationship_discovery_runs)
+                .where(
+                    relationship_discovery_runs.c.id == run_id,
+                    relationship_discovery_runs.c.tenant_id == context.tenant_id,
+                    relationship_discovery_runs.c.owner_principal_id == context.principal_id,
+                    relationship_discovery_runs.c.lease_token == lease_token,
+                    relationship_discovery_runs.c.lease_expires_at > func.now(),
+                    relationship_discovery_runs.c.status.in_((
+                        DiscoveryRunState.EXTRACTING.value,
+                        DiscoveryRunState.COMPARING.value,
+                        DiscoveryRunState.PARTIAL.value,
+                        DiscoveryRunState.READY_TO_PUBLISH.value,
+                    )),
+                )
+                .values(
+                    lease_expires_at=func.now() + timedelta(seconds=lease_seconds),
+                    updated_at=func.now(),
+                )
+            )
+            return bool(result.rowcount)
 
     async def load_staged_candidates(
         self, context: SecurityContext, run_id: UUID
@@ -173,9 +215,12 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
         evidence_spans: tuple[EvidenceSpan, ...],
         assessments: tuple[AssertionAssessment, ...],
         provenance: ModelExecutionProvenance,
+        *,
+        lease_token: UUID,
     ) -> DiscoveryRun:
         _validate_context(context)
         _validate_run_id(run_id)
+        _validate_lease_token(lease_token)
         if (
             not isinstance(candidates, tuple)
             or not isinstance(evidence_spans, tuple)
@@ -220,6 +265,7 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
             )
             if row is None:
                 raise DiscoveryInfrastructureError("discovery run is unavailable")
+            _assert_current_lease(row, lease_token)
             current = self._to_run(row)
             if current.staged_assertion_ids:
                 return current
@@ -245,10 +291,16 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
         return self._to_run(updated)
 
     async def save_comparison_batch(
-        self, context: SecurityContext, run_id: UUID, batch: ComparisonBatch
+        self,
+        context: SecurityContext,
+        run_id: UUID,
+        batch: ComparisonBatch,
+        *,
+        lease_token: UUID,
     ) -> DiscoveryRun:
         _validate_context(context)
         _validate_run_id(run_id)
+        _validate_lease_token(lease_token)
         if not isinstance(batch, ComparisonBatch):
             raise TypeError("batch must be a ComparisonBatch")
         async with self._database.authorized_transaction(context) as session:
@@ -270,6 +322,7 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
             )
             if row is None:
                 raise DiscoveryInfrastructureError("discovery run is unavailable")
+            _assert_current_lease(row, lease_token)
             run = self._to_run(row)
             checkpoint = run.checkpoint
             if batch.batch_index < checkpoint.completed_batches:
@@ -371,9 +424,6 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                     comparison_pages=checkpoint.completed_batches + 1,
                     compared_candidates=next_checkpoint.compared_candidates,
                     staged_links=next_checkpoint.generated_links,
-                    lease_expires_at=None
-                    if batch.complete
-                    else relationship_discovery_runs.c.lease_expires_at,
                     updated_at=func.now(),
                 )
                 .returning(relationship_discovery_runs)
@@ -382,13 +432,15 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
         return self._to_run(updated)
 
     async def mark_run_partial(
-        self, context: SecurityContext, run_id: UUID, *, reason: str
+        self, context: SecurityContext, run_id: UUID, *, reason: str, lease_token: UUID
     ) -> DiscoveryRun:
         _validate_context(context)
         _validate_run_id(run_id)
         _bounded_text(reason, "reason", 128)
+        _validate_lease_token(lease_token)
         async with self._database.authorized_transaction(context) as session:
             row = await self._locked_row(session, context, run_id)
+            _assert_current_lease(row, lease_token)
             checkpoint = self._to_checkpoint(row["checkpoint"])
             updated_checkpoint = DiscoveryCheckpoint(
                 DiscoveryRunState.PARTIAL,
@@ -407,6 +459,7 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                             checkpoint=_checkpoint_json(updated_checkpoint),
                             error_code=reason,
                             lease_expires_at=None,
+                            lease_token=None,
                             updated_at=func.now(),
                         )
                         .returning(relationship_discovery_runs)
@@ -417,15 +470,19 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
             )
         return self._to_run(updated)
 
-    async def publish_run(self, context: SecurityContext, run_id: UUID) -> DiscoveryRun:
+    async def publish_run(
+        self, context: SecurityContext, run_id: UUID, *, lease_token: UUID
+    ) -> DiscoveryRun:
         """Atomically publish every staged assertion and edge only after full scan."""
         _validate_context(context)
         _validate_run_id(run_id)
+        _validate_lease_token(lease_token)
         async with self._database.authorized_transaction(context) as session:
             row = await self._locked_row(session, context, run_id)
             run = self._to_run(row)
             if run.status is DiscoveryRunState.PUBLISHED:
                 return run
+            _assert_current_lease(row, lease_token)
             if run.status is not DiscoveryRunState.READY_TO_PUBLISH:
                 raise DiscoveryInfrastructureError("only a complete run can be published")
             batches = (
@@ -602,6 +659,7 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                             checkpoint=_checkpoint_json(checkpoint),
                             published_at=func.now(),
                             lease_expires_at=None,
+                            lease_token=None,
                             error_code=None,
                             updated_at=func.now(),
                         )
@@ -614,12 +672,18 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
         return self._to_run(updated)
 
     async def fail_run(
-        self, context: SecurityContext, run_id: UUID, *, error_code: str
+        self, context: SecurityContext, run_id: UUID, *, error_code: str, lease_token: UUID
     ) -> DiscoveryRun:
-        return await self._set_terminal(context, run_id, DiscoveryRunState.FAILED, error_code)
+        return await self._set_terminal(
+            context, run_id, DiscoveryRunState.FAILED, error_code, lease_token
+        )
 
-    async def cancel_run(self, context: SecurityContext, run_id: UUID) -> DiscoveryRun:
-        return await self._set_terminal(context, run_id, DiscoveryRunState.CANCELLED, None)
+    async def cancel_run(
+        self, context: SecurityContext, run_id: UUID, *, lease_token: UUID
+    ) -> DiscoveryRun:
+        return await self._set_terminal(
+            context, run_id, DiscoveryRunState.CANCELLED, None, lease_token
+        )
 
     async def _set_terminal(
         self,
@@ -627,11 +691,14 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
         run_id: UUID,
         status: DiscoveryRunState,
         error_code: str | None,
+        lease_token: UUID,
     ) -> DiscoveryRun:
         _validate_context(context)
         _validate_run_id(run_id)
+        _validate_lease_token(lease_token)
         async with self._database.authorized_transaction(context) as session:
             row = await self._locked_row(session, context, run_id)
+            _assert_current_lease(row, lease_token)
             old = self._to_checkpoint(row["checkpoint"])
             checkpoint = (
                 old
@@ -654,6 +721,7 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                             checkpoint=_checkpoint_json(checkpoint),
                             error_code=error_code,
                             lease_expires_at=None,
+                            lease_token=None,
                             updated_at=func.now(),
                         )
                         .returning(relationship_discovery_runs)
@@ -735,6 +803,7 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
             error_code=row["error_code"],
             published_at=row["published_at"],
             staged_assertion_ids=tuple(UUID(item["assertion_id"]) for item in staged),
+            lease_token=row.get("lease_token"),
         )
 
     @staticmethod
@@ -818,6 +887,20 @@ def _provenance_json(value: ModelExecutionProvenance) -> dict[str, object]:
         "input_tokens": value.input_tokens,
         "output_tokens": value.output_tokens,
     }
+
+
+def _validate_lease_token(token: UUID) -> None:
+    if not isinstance(token, UUID):
+        raise TypeError("lease_token must be a UUID")
+
+
+def _assert_current_lease(row: RowMapping, token: UUID) -> None:
+    _validate_lease_token(token)
+    expires = row.get("lease_expires_at")
+    if row.get("lease_token") != token or not isinstance(expires, datetime):
+        raise DiscoveryInfrastructureError("discovery run lease was lost")
+    if expires.tzinfo is None or expires <= datetime.now(UTC):
+        raise DiscoveryInfrastructureError("discovery run lease expired before commit")
 
 
 def _validate_context(context: SecurityContext) -> None:
