@@ -439,6 +439,14 @@ async def test_job_contributor_success_deferred_and_continuation_paths() -> None
     execution = ModelExecutionProvenance("33b", "1", "prompt", "a" * 64)
     worker = Worker(True)
     contributor = RelationshipDiscoveryJobContributor(worker, lambda payload: execution)
+
+    class Registry:
+        def register(self, handler):
+            self.handler = handler
+
+    registry = Registry()
+    contributor.register_jobs(registry)
+    assert registry.handler.task_name == contributor.task_name
     result = await contributor._handle(_envelope(_payload(value)))
     assert result.model_dump()["status"] == "success"
     assert worker.calls[0][0] == CTX
@@ -888,3 +896,403 @@ def test_postgres_run_repository_pre_database_validation_and_wire_helpers() -> N
             await repo.cancel_run(CTX, run_id, lease_token=invalid_token)
 
     asyncio.run(validations())
+
+
+@pytest.mark.asyncio
+async def test_selected_model_processor_and_evidence_verifier_error_paths() -> None:
+    import json
+
+    from waxprep.contracts.models.model_interaction import ModelCompletion
+    from waxprep.contracts.models.text_generation import ModelTextGenerationResponse
+    from waxprep.relationship_discovery_infrastructure import (
+        DiscoveryRun,
+        ModelBackedDiscoveryProcessor,
+        ModelBackedEvidenceVerifier,
+    )
+
+    class Provider:
+        provider_name = "stage37"
+
+        async def find_candidates(self, context, assertion, *, limit):
+            return ()
+
+    class Resolver:
+        async def resolve_assertions(self, context, ids):
+            return ()
+
+    gen = MultiStageCandidateGenerator((Provider(),), Resolver())
+    with pytest.raises(TypeError, match="candidate_generator"):
+        ModelBackedDiscoveryProcessor(SimpleNamespace(generate_text=lambda: None), object())
+
+    class Adapter:
+        def __init__(self, text='{"assertions":[]}', completion=ModelCompletion.COMPLETED):
+            self.text = text
+            self.completion = completion
+
+        async def generate_text(self, request):
+            return ModelTextGenerationResponse(text=self.text, completion=self.completion)
+
+    snapshot = ResolvedSourceSnapshot(REV, TENANT, OWNER, TEXT)
+    processor = ModelBackedDiscoveryProcessor(Adapter(), gen)
+    run = DiscoveryRun(
+        uuid4(),
+        KEY,
+        TENANT,
+        OWNER,
+        DiscoveryRunState.COMPARING,
+        DiscoveryCheckpoint(DiscoveryRunState.COMPARING),
+        NOW,
+        NOW,
+        staged_assertion_ids=(uuid4(),),
+    )
+    with pytest.raises(DiscoveryInfrastructureError, match="past the staged"):
+        await processor.compare_page(
+            CTX, run, (CAND,), cursor="stage33b-assertion-offset:1", batch_index=0, max_links=1
+        )
+    assert (
+        await processor.compare_page(CTX, run, (CAND,), cursor=None, batch_index=0, max_links=0)
+    ).complete
+    old = RelationshipAssertion(
+        uuid4(), uuid4(), TENANT, OWNER, RelationshipSource("notebook", uuid4()), CAND, NOW
+    )
+
+    class OldProvider:
+        provider_name = "old"
+
+        async def find_candidates(self, context, assertion, *, limit):
+            return (CandidateReference(old.assertion_id, "old", "lexical", 1),)
+
+    class OldResolver:
+        async def resolve_assertions(self, context, ids):
+            return (old,)
+
+    out = {
+        "links": [
+            {
+                "left_assertion_id": str(run.staged_assertion_ids[0]),
+                "right_assertion_id": str(old.assertion_id),
+                "relationship": "related",
+                "model_confidence": 0.4,
+                "rationale": "a sufficiently clear rationale",
+            }
+        ]
+        * 2
+    }
+    compared = ModelBackedDiscoveryProcessor(
+        Adapter(json.dumps(out)), MultiStageCandidateGenerator((OldProvider(),), OldResolver())
+    )
+    assert (
+        len(
+            (
+                await compared.compare_page(
+                    CTX, run, (CAND,), cursor=None, batch_index=0, max_links=2
+                )
+            ).links
+        )
+        == 1
+    )
+    with pytest.raises(DiscoveryInfrastructureError, match="remaining run budget"):
+        await ModelBackedDiscoveryProcessor(
+            Adapter(json.dumps(out)), MultiStageCandidateGenerator((OldProvider(),), OldResolver())
+        ).compare_page(CTX, run, (CAND,), cursor=None, batch_index=0, max_links=1)
+    verifier = ModelBackedEvidenceVerifier(
+        Adapter('{"outcome":"supported","rationale":"clear","uncalibrated_score":0.8}'), "v1"
+    )
+    span = EvidenceSpan.from_quote(REV, TEXT, "cells divide")
+    assert (await verifier.assess(CTX, snapshot, CAND, span)).outcome is EvidenceSupport.SUPPORTED
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await verifier.assess(None, snapshot, CAND, span)
+    with pytest.raises(DiscoveryInfrastructureError, match="source revision"):
+        await verifier.assess(
+            CTX, snapshot, CAND, EvidenceSpan("other", REV.content_digest, "cells", 0, 5)
+        )
+    with pytest.raises(DiscoveryInfrastructureError, match="offsets"):
+        await verifier.assess(
+            CTX, snapshot, CAND, EvidenceSpan(REV.revision_id, REV.content_digest, "xxxxx", 0, 5)
+        )
+    with pytest.raises(DiscoveryInfrastructureError, match="input exceeds"):
+        await ModelBackedEvidenceVerifier(Adapter(), "v", max_input_characters=1000).assess(
+            CTX, snapshot, CAND, span
+        )
+
+    class Wrong:
+        async def generate_text(self, request):
+            return object()
+
+    with pytest.raises(TypeError, match="ModelTextGenerationResponse"):
+        await ModelBackedEvidenceVerifier(Wrong(), "v").assess(CTX, snapshot, CAND, span)
+
+    class Incomplete:
+        async def generate_text(self, request):
+            return ModelTextGenerationResponse(
+                text="partial", completion=ModelCompletion.INCOMPLETE
+            )
+
+    with pytest.raises(DiscoveryInfrastructureError, match="incomplete"):
+        await ModelBackedEvidenceVerifier(Incomplete(), "v").assess(CTX, snapshot, CAND, span)
+    with pytest.raises(DiscoveryInfrastructureError, match="strict evidence"):
+        await ModelBackedEvidenceVerifier(Adapter("bad json"), "v").assess(
+            CTX, snapshot, CAND, span
+        )
+
+
+@pytest.mark.asyncio
+async def test_worker_early_states_and_constructor_guards() -> None:
+    from tests.unit.test_relationship_discovery_infrastructure import (
+        _FakeOwner,
+        _FakeProcessor,
+        _FakeRunRepository,
+        _FakeTaskSupervisor,
+        provenance,
+        replace_run,
+    )
+    from waxprep.relationship_discovery_infrastructure import DurableDiscoveryWorker
+
+    with pytest.raises(TypeError, match="repository is required"):
+        DurableDiscoveryWorker(
+            None,
+            _FakeOwner(ResolvedSourceSnapshot(REV, TENANT, OWNER, TEXT)),
+            _FakeProcessor(),
+            task_supervisor=_FakeTaskSupervisor(),
+        )
+    with pytest.raises(ValueError, match="lease_seconds"):
+        DurableDiscoveryWorker(
+            _FakeRunRepository(),
+            _FakeOwner(ResolvedSourceSnapshot(REV, TENANT, OWNER, TEXT)),
+            _FakeProcessor(),
+            task_supervisor=_FakeTaskSupervisor(),
+            lease_seconds=True,
+        )
+    with pytest.raises(TypeError, match="task_supervisor"):
+        DurableDiscoveryWorker(
+            _FakeRunRepository(),
+            _FakeOwner(ResolvedSourceSnapshot(REV, TENANT, OWNER, TEXT)),
+            _FakeProcessor(),
+            task_supervisor=None,
+        )
+    with pytest.raises(TypeError, match="verifier"):
+        DurableDiscoveryWorker(
+            _FakeRunRepository(),
+            _FakeOwner(ResolvedSourceSnapshot(REV, TENANT, OWNER, TEXT)),
+            _FakeProcessor(),
+            task_supervisor=_FakeTaskSupervisor(),
+            verifier=object(),
+        )
+    key = DiscoveryRunKey(REV, "worker-edge", "pipeline")
+    repo = _FakeRunRepository()
+    prov = provenance()
+    snapshot = ResolvedSourceSnapshot(REV, TENANT, OWNER, TEXT)
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await DurableDiscoveryWorker(
+            repo, _FakeOwner(snapshot), _FakeProcessor(), task_supervisor=_FakeTaskSupervisor()
+        ).process(None, key, prov)
+    published = await repo.create_or_get_run(CTX, key)
+    repo.run = replace_run(
+        published,
+        status=DiscoveryRunState.PUBLISHED,
+        checkpoint=DiscoveryCheckpoint(DiscoveryRunState.PUBLISHED),
+        published_at=NOW,
+    )
+    assert (
+        await DurableDiscoveryWorker(
+            repo, _FakeOwner(snapshot), _FakeProcessor(), task_supervisor=_FakeTaskSupervisor()
+        ).process(CTX, key, prov)
+    ).run.complete
+    busy = _FakeRunRepository()
+    busy.run = replace_run(await busy.create_or_get_run(CTX, key), lease_token=uuid4())
+    assert (
+        await DurableDiscoveryWorker(
+            busy, _FakeOwner(snapshot), _FakeProcessor(), task_supervisor=_FakeTaskSupervisor()
+        ).process(CTX, key, prov)
+    ).work_budget_reached
+
+    class NoToken(_FakeRunRepository):
+        async def claim_run(self, context, run_id, *, lease_seconds):
+            return replace_run(self.run, status=DiscoveryRunState.EXTRACTING, lease_token=None)
+
+    with pytest.raises(DiscoveryInfrastructureError, match="no fencing token"):
+        await DurableDiscoveryWorker(
+            NoToken(), _FakeOwner(snapshot), _FakeProcessor(), task_supervisor=_FakeTaskSupervisor()
+        ).process(CTX, key, prov)
+    ready = _FakeRunRepository()
+    ready.run = replace_run(
+        await ready.create_or_get_run(CTX, key),
+        status=DiscoveryRunState.READY_TO_PUBLISH,
+        checkpoint=DiscoveryCheckpoint(DiscoveryRunState.READY_TO_PUBLISH),
+    )
+    assert (
+        await DurableDiscoveryWorker(
+            ready, _FakeOwner(snapshot), _FakeProcessor(), task_supervisor=_FakeTaskSupervisor()
+        ).process(CTX, key, prov)
+    ).run.complete
+
+    class MissingOwner:
+        async def resolve(self, context, revision):
+            return None
+
+    missing = await DurableDiscoveryWorker(
+        _FakeRunRepository(),
+        MissingOwner(),
+        _FakeProcessor(),
+        task_supervisor=_FakeTaskSupervisor(),
+    ).process(CTX, key, prov)
+    assert missing.run.status is DiscoveryRunState.FAILED
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_malformed_comparison_and_fences_renewal_error() -> None:
+    from tests.unit.test_relationship_discovery_infrastructure import (
+        _FakeOwner,
+        _FakeProcessor,
+        _FakeRunRepository,
+        _FakeTaskSupervisor,
+        make_revision,
+        provenance,
+        source_text,
+    )
+    from waxprep.relationship_discovery import RelationshipCandidate
+    from waxprep.relationship_discovery_infrastructure import DurableDiscoveryWorker
+
+    revision = make_revision()
+    snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
+    key = DiscoveryRunKey(revision, "worker-bad-page", "33b")
+    prov = provenance()
+
+    class BadPage(_FakeProcessor):
+        async def compare_page(self, *args, **kwargs):
+            return object()
+
+    with pytest.raises(DiscoveryInfrastructureError, match="mismatched comparison page"):
+        await DurableDiscoveryWorker(
+            _FakeRunRepository(),
+            _FakeOwner(snapshot),
+            BadPage(),
+            task_supervisor=_FakeTaskSupervisor(),
+        ).process(CTX, key, prov)
+
+    class RenewalFails(_FakeRunRepository):
+        async def renew_run_lease(self, *args, **kwargs):
+            raise RuntimeError("database unavailable")
+
+    class Slow(_FakeProcessor):
+        async def extract(self, snapshot, model_provenance):
+            await asyncio.sleep(0.45)
+            return (RelationshipCandidate("cells", "divide", "mitosis", "cells divide", 0.5),)
+
+    with pytest.raises(DiscoveryInfrastructureError, match="lease was lost"):
+        await DurableDiscoveryWorker(
+            RenewalFails(),
+            _FakeOwner(snapshot),
+            Slow(),
+            task_supervisor=_FakeTaskSupervisor(),
+            lease_seconds=1,
+        ).process(CTX, key, prov)
+
+
+def test_stage37_provider_rejects_malformed_owner_references() -> None:
+    from waxprep.relationship_discovery_infrastructure import Stage37LexicalCandidateProvider
+
+    assertion = RelationshipAssertion(
+        uuid4(), uuid4(), TENANT, OWNER, RelationshipSource("notebook", uuid4()), CAND, NOW
+    )
+
+    class Retrieval:
+        async def search(self, context, request):
+            return SimpleNamespace(
+                hits=(
+                    SimpleNamespace(
+                        source_id="not-uuid",
+                        strategy=SimpleNamespace(value="lexical"),
+                        source_rank=1,
+                        score=0.2,
+                    ),
+                )
+            )
+
+    with pytest.raises(DiscoveryInfrastructureError, match="malformed owner reference"):
+        asyncio.run(
+            Stage37LexicalCandidateProvider(Retrieval()).find_candidates(CTX, assertion, limit=1)
+        )
+
+
+@pytest.mark.asyncio
+async def test_bounded_graph_depth_work_results_and_unmatched_directions() -> None:
+    from waxprep.relationship_discovery_infrastructure import _other_endpoint
+
+    a = RelationshipAssertion(
+        uuid4(), uuid4(), TENANT, OWNER, RelationshipSource("one", uuid4()), CAND, NOW
+    )
+    b = RelationshipAssertion(
+        uuid4(), uuid4(), TENANT, OWNER, RelationshipSource("two", uuid4()), CAND, NOW
+    )
+    c = RelationshipAssertion(
+        uuid4(), uuid4(), TENANT, OWNER, RelationshipSource("three", uuid4()), CAND, NOW
+    )
+    from waxprep.relationship_discovery import CrossSourceRelationshipLink
+
+    persisted = CrossSourceRelationshipLink(
+        uuid4(),
+        TENANT,
+        OWNER,
+        a,
+        b,
+        "related",
+        0.3,
+        NOW,
+        rationale="a sufficiently clear rationale",
+    )
+    assert _other_endpoint(persisted, a.assertion_id, GraphDirection.OUTGOING) == b.assertion_id
+    assert _other_endpoint(persisted, b.assertion_id, GraphDirection.OUTGOING) is None
+    assert _other_endpoint(persisted, b.assertion_id, GraphDirection.INCOMING) == a.assertion_id
+    assert _other_endpoint(persisted, a.assertion_id, GraphDirection.INCOMING) is None
+    assert _other_endpoint(persisted, uuid4(), GraphDirection.BOTH) is None
+    link2 = CrossSourceRelationshipLink(
+        uuid4(),
+        TENANT,
+        OWNER,
+        b,
+        c,
+        "related",
+        0.3,
+        NOW,
+        rationale="a sufficiently clear rationale",
+    )
+
+    class Repo:
+        def __init__(self, values):
+            self.values = values
+
+        async def find_adjacent_links(
+            self, context, assertion_id, direction, *, relationship_types, source_systems, limit
+        ):
+            vals = tuple(
+                x
+                for x in self.values
+                if x.left.assertion_id == assertion_id or x.right.assertion_id == assertion_id
+            )
+            return AdjacentLinkPage(vals[:limit], len(vals) > limit)
+
+    repo = Repo((persisted, link2))
+    depth = await BoundedRelationshipGraph(repo).traverse(
+        CTX, GraphTraversalRequest((a.assertion_id,), max_depth=1, direction=GraphDirection.BOTH)
+    )
+    assert "depth_limit" in depth.partial_reasons
+    work = await BoundedRelationshipGraph(repo).traverse(
+        CTX,
+        GraphTraversalRequest(
+            (a.assertion_id,), max_depth=3, max_work=1, direction=GraphDirection.BOTH
+        ),
+    )
+    assert "work_limit" in work.partial_reasons
+    result = await BoundedRelationshipGraph(repo).traverse(
+        CTX,
+        GraphTraversalRequest(
+            (a.assertion_id,), max_depth=3, max_results=1, direction=GraphDirection.BOTH
+        ),
+    )
+    assert "result_limit" in result.partial_reasons
+    diamond = Repo((persisted, persisted))
+    repeated = await BoundedRelationshipGraph(diamond).traverse(
+        CTX, GraphTraversalRequest((a.assertion_id,), max_depth=2, direction=GraphDirection.BOTH)
+    )
+    assert repeated.work_items == 4
