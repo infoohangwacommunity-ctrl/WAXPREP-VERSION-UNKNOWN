@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from hashlib import sha256
 from secrets import token_hex
 from uuid import uuid4
 
@@ -10,13 +12,34 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from waxprep.config import Settings
+from waxprep.database.lifecycle_dependencies import PostgresLifecycleDependencyRepository
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.database.relationship_discovery import PostgresRelationshipDiscoveryRepository
+from waxprep.database.relationship_discovery_runs import PostgresDiscoveryRunRepository
+from waxprep.database.relationship_graph import PostgresRelationshipGraphRepository
 from waxprep.database.retrieval import postgres_relationship_assertion_source
 from waxprep.relationship_discovery import (
     CrossSourceRelationshipCandidate,
     RelationshipCandidate,
     RelationshipSource,
+)
+from waxprep.relationship_discovery_events import (
+    DiscoveryOutboxRepository,
+    SourceAvailableEvent,
+    insert_source_available_event,
+)
+from waxprep.relationship_discovery_infrastructure import (
+    AssertionAssessment,
+    BoundedRelationshipGraph,
+    ComparisonBatch,
+    DiscoveryRunKey,
+    DiscoveryRunState,
+    EvidenceSpan,
+    EvidenceSupport,
+    GraphDirection,
+    GraphTraversalRequest,
+    ModelExecutionProvenance,
+    SourceRevision,
 )
 from waxprep.retrieval import RetrievalMode, RetrievalRequest
 from waxprep.security import SecurityContext
@@ -52,6 +75,43 @@ async def exercise_live_relationship_discovery(url: str) -> None:
             await connection.execute(
                 text(f'GRANT SELECT, INSERT ON waxprep.relationship_cross_source_links TO "{role}"')
             )
+            for table in (
+                "relationship_discovery_runs",
+                "relationship_discovery_outbox",
+            ):
+                await connection.execute(
+                    text(f'GRANT SELECT, INSERT, UPDATE ON waxprep.{table} TO "{role}"')
+                )
+            for table in (
+                "relationship_discovery_run_batches",
+                "relationship_entity_mentions",
+                "relationship_entity_match_candidates",
+                "student_notebook_knowledge_evidence",
+            ):
+                await connection.execute(
+                    text(f'GRANT SELECT, INSERT ON waxprep.{table} TO "{role}"')
+                )
+            await connection.execute(
+                text(
+                    f'''GRANT SELECT (id, tenant_id, owner_principal_id, source_system,
+                    source_id, source_locator, source_revision_id, source_content_digest,
+                    source_type, source_occurred_at, source_created_at, source_modified_at,
+                    status, checkpoint, staged_candidates, provenance, comparison_pages,
+                    compared_candidates, staged_links, lease_expires_at, error_code,
+                    created_at, updated_at, published_at, idempotency_key)
+                    ON waxprep.relationship_discovery_runs TO "{role}"'''
+                )
+            )
+            await connection.execute(
+                text(
+                    f'''GRANT SELECT (event_id, tenant_id, owner_principal_id, source_system,
+                    source_id, source_locator, source_revision_id, source_content_digest,
+                    source_type, source_occurred_at, source_created_at, source_modified_at,
+                    idempotency_key, status, attempts, available_at, lease_expires_at,
+                    run_id, job_id, created_at)
+                    ON waxprep.relationship_discovery_outbox TO "{role}"'''
+                )
+            )
             await connection.execute(
                 text(f'GRANT SELECT (id, status) ON waxprep.principals TO "{role}"')
             )
@@ -81,13 +141,23 @@ async def exercise_live_relationship_discovery(url: str) -> None:
                     "FROM pg_class WHERE oid IN "
                     "('waxprep.relationship_discoveries'::regclass, "
                     "'waxprep.relationship_assertions'::regclass, "
-                    "'waxprep.relationship_cross_source_links'::regclass) ORDER BY relname"
+                    "'waxprep.relationship_cross_source_links'::regclass, "
+                    "'waxprep.relationship_discovery_runs'::regclass, "
+                    "'waxprep.relationship_discovery_run_batches'::regclass, "
+                    "'waxprep.relationship_discovery_outbox'::regclass, "
+                    "'waxprep.relationship_entity_mentions'::regclass, "
+                    "'waxprep.relationship_entity_match_candidates'::regclass) ORDER BY relname"
                 )
             )
             assert security.all() == [
                 ("relationship_assertions", True, True),
                 ("relationship_cross_source_links", True, True),
                 ("relationship_discoveries", True, True),
+                ("relationship_discovery_outbox", True, True),
+                ("relationship_discovery_run_batches", True, True),
+                ("relationship_discovery_runs", True, True),
+                ("relationship_entity_match_candidates", True, True),
+                ("relationship_entity_mentions", True, True),
             ]
             await connection.execute(
                 text("INSERT INTO waxprep.principals (id, status) VALUES (:id, 'active')"),
@@ -226,6 +296,132 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         assert (await repository.find_related(context_peer, ("neuron",))).assertions == ()
         assert (await repository.find_related(context_other, ("neuron",))).assertions == ()
 
+        # Transactional source notification contains only a source reference/digest;
+        # repeated dispatch remains safe through the run idempotency key.
+        source_event_text = "I now understand how neurons transmit signals."
+        event_revision = SourceRevision(
+            RelationshipSource("conversation_history", uuid4(), "record:event"),
+            "revision:event-1",
+            sha256(source_event_text.encode()).hexdigest(),
+            "conversation_record",
+            occurred_at=datetime.now(UTC),
+        )
+        event = SourceAvailableEvent(
+            uuid4(), context_owner, event_revision, "event:revision:event-1"
+        )
+        async with database.authorized_transaction(context_owner) as session:
+            await insert_source_available_event(session, event)
+        outbox = DiscoveryOutboxRepository(database)
+        claimed_events = await outbox.claim(context_owner, limit=1)
+        assert len(claimed_events) == 1
+        assert claimed_events[0].revision == event_revision
+        assert await outbox.claim(context_peer, limit=1) == ()
+        assert await outbox.release_for_retry(context_owner, event.event_id, delay_seconds=0)
+        reclaimed = await outbox.claim(context_owner, limit=1)
+        assert tuple(item.event_id for item in reclaimed) == (event.event_id,)
+        assert await outbox.mark_enqueued(context_owner, event.event_id, "job:test-1")
+        assert await outbox.claim(context_owner, limit=1) == ()
+
+        # A complete run stages output, checkpoints one bounded batch and only
+        # exposes the assertion and candidate edge after atomic publication.
+        runs = PostgresDiscoveryRunRepository(database)
+        run_key = DiscoveryRunKey(event_revision, "event:revision:event-1", "33b-v2")
+        created_run = await runs.create_or_get_run(context_owner, run_key)
+        assert await runs.create_or_get_run(context_owner, run_key) == created_run
+        assert await runs.create_or_get_run(context_peer, run_key) != created_run
+        claimed_run = await runs.claim_run(context_owner, created_run.run_id, lease_seconds=30)
+        assert claimed_run is not None
+        assert claimed_run.status is DiscoveryRunState.EXTRACTING
+        new_candidate = RelationshipCandidate(
+            "neurons",
+            "transmit signals through",
+            "electrical and chemical processes",
+            "neurons transmit signals",
+            0.72,
+        )
+        new_span = EvidenceSpan.from_quote(
+            event_revision, source_event_text, new_candidate.evidence
+        )
+        execution = ModelExecutionProvenance(
+            "33b-v2",
+            "assertion-v2",
+            "prompt-v3",
+            "c" * 64,
+            model_provider="test",
+            model_profile="synthetic",
+            model_version="v1",
+        )
+        staged = await runs.save_extraction(
+            context_owner,
+            created_run.run_id,
+            (new_candidate,),
+            (new_span,),
+            (AssertionAssessment(EvidenceSupport.SUPPORTED, "synthetic-test"),),
+            execution,
+        )
+        assert len(staged.staged_assertion_ids) == 1
+        staged_id = staged.staged_assertion_ids[0]
+        edge_candidate = CrossSourceRelationshipCandidate(
+            staged_id,
+            first.assertions[0].assertion_id,
+            "extends an earlier sourced observation",
+            0.61,
+            "temporal_development",
+            "directed",
+            "The new source describes subsequent understanding of the same concept.",
+        )
+        saved_batch = await runs.save_comparison_batch(
+            context_owner,
+            created_run.run_id,
+            ComparisonBatch(
+                0,
+                (staged_id, first.assertions[0].assertion_id),
+                (edge_candidate,),
+                None,
+                True,
+            ),
+        )
+        assert saved_batch.status is DiscoveryRunState.READY_TO_PUBLISH
+        published = await runs.publish_run(context_owner, created_run.run_id)
+        assert published.complete
+        discovered = await repository.get_assertion_by_id(context_owner, staged_id)
+        assert discovered is not None
+        assert discovered.source_revision_id == event_revision.revision_id
+        assert discovered.source_content_digest == event_revision.content_digest
+        assert discovered.evidence_start == source_event_text.index(new_candidate.evidence)
+        assert discovered.verification_outcome == EvidenceSupport.SUPPORTED.value
+        assert await repository.get_assertion_by_id(context_peer, staged_id) is None
+        dependencies = await PostgresLifecycleDependencyRepository(database).find_dependencies(
+            context_owner, event_revision
+        )
+        assert {item.dependent_kind for item in dependencies} >= {
+            "source_event",
+            "discovery_run",
+            "discovery_record",
+            "relationship_assertion",
+            "relationship_link",
+        }
+        assert (
+            await PostgresLifecycleDependencyRepository(database).find_dependencies(
+                context_peer, event_revision
+            )
+            == ()
+        )
+        graph = BoundedRelationshipGraph(PostgresRelationshipGraphRepository(database))
+        path_result = await graph.traverse(
+            context_owner,
+            GraphTraversalRequest((staged_id,), max_depth=2, direction=GraphDirection.BOTH),
+        )
+        assert any(
+            path.links[0].rationale == edge_candidate.rationale for path in path_result.paths
+        )
+        assert (
+            await BoundedRelationshipGraph(PostgresRelationshipGraphRepository(database)).traverse(
+                context_peer,
+                GraphTraversalRequest((staged_id,), max_depth=2, direction=GraphDirection.BOTH),
+            )
+        ).paths == ()
+
         # Seed enough separately sourced assertions to cross one complete recent
         # page. Older candidates remain addressable via keyset continuation.
         for index in range(22):
@@ -286,12 +482,43 @@ async def exercise_live_relationship_discovery(url: str) -> None:
                 {"id": owner},
             )
             await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_entity_match_candidates WHERE owner_principal_id=:id"
+                ),
+                {"id": owner},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_entity_mentions WHERE owner_principal_id=:id"
+                ),
+                {"id": owner},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_discovery_run_batches WHERE owner_principal_id=:id"
+                ),
+                {"id": owner},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_discovery_outbox WHERE owner_principal_id=:id"
+                ),
+                {"id": owner},
+            )
+            await connection.execute(
                 text("DELETE FROM waxprep.relationship_assertions WHERE owner_principal_id=:id"),
                 {"id": owner},
             )
             await connection.execute(
                 text("DELETE FROM waxprep.relationship_discoveries WHERE owner_principal_id=:id"),
                 {"id": owner},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_discovery_runs "
+                    "WHERE owner_principal_id IN (:a, :b, :c)"
+                ),
+                {"a": owner, "b": peer, "c": other},
             )
             await connection.execute(
                 text("DELETE FROM waxprep.tenant_memberships WHERE principal_id IN (:a, :b, :c)"),

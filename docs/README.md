@@ -52,7 +52,8 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/DATA_SECURITY_AND_PRIVACY.md`](DATA_SECURITY_AND_PRIVACY.md) | Stage 26 data inventory, authorization scope, PostgreSQL/RLS boundaries and privacy engineering | Authoritative |
 | [`docs/DATA_LIFECYCLE_MANAGEMENT.md`](DATA_LIFECYCLE_MANAGEMENT.md) | Stage 28 lifecycle terminology, decision authority and future integration boundaries; no lifecycle policy or mechanism | Authoritative |
 | [`docs/CONVERSATION_HISTORY.md`](CONVERSATION_HISTORY.md) | Stage 33 private original-text history, per-conversation ordering, durable append and bounded exact retrieval; no authentication or delivery integration | Authoritative |
-| [`docs/RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md) | Stage 33B model-derived candidates, meaning-based cross-source links and bounded relevance selection, evidence and tenant scope | Authoritative |
+| [`STAGE_33B_SPECIFICATION.md`](STAGE_33B_SPECIFICATION.md) | Reconciled authoritative purpose, source/provenance/security contracts, durable processing, graph/candidate interfaces, lifecycle boundaries and open gates | Authoritative |
+| [`docs/RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md) | Initial Stage 33B domain/service research and compatibility details; read with the newer completion specification | Historical |
 | [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md) | Stage 34 investigation controller, source tools, cursor-bound continuation, evidence provenance and availability limits | Authoritative |
 | [`docs/STAGE_35_STUDENT_NOTEBOOK.md`](STAGE_35_STUDENT_NOTEBOOK.md) | Stage 35 Notebook domain, provenance, owner-scoped revisions, CI-first reading, lifecycle and current implementation gaps | Authoritative |
 | [`docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md`](STAGE_36_NOTEBOOK_KNOWLEDGE.md) | Stage 36 Notebook-owned evidence-linked relationship claims, Stage 33B provenance seam, CI neighborhood read and explicit limitations | Authoritative |
@@ -80,9 +81,7 @@ architecture. Those foundations by themselves did not implement product history.
 **Phase 4 (Intelligence Infrastructure)** began with Stage 29's typed,
 provider-neutral model-interaction boundary. Stage 31 adds an opt-in gateway
 adapter; the default remains deterministic fake, and there is no configured live
-inference service. Stage 33 provides private conversation history; Stage 33B
-provides sourced assertions, cursor-paged cross-source comparison and cursor-paged
-model relevance. Stage 34 composes a Notebook-first bounded investigator with
+inference service. Stage 33 provides private conversation history; Stage 33B provides sourced assertions, bounded synchronous compatibility discovery, source-versioned durable runs, transactional outbox/worker contracts, evidence assessments, Stage 37 candidate reuse, entity-match candidates and bounded multi-hop provenance paths. Its canonical purpose and external gates are in [`STAGE_33B_SPECIFICATION.md`](STAGE_33B_SPECIFICATION.md). Stage 34 composes a Notebook-first bounded investigator with
 scope-bound continuation and read-only sources. Stage 35 adds an owner-scoped,
 open-vocabulary Notebook with source-backed revisions, optimistic writes and
 Notebook-specific archive/delete. Stage 36 adds Notebook-owned, evidence-linked,
@@ -130,8 +129,8 @@ what currently runs.
 | [`STAGE_29_IMPLEMENTATION_REPORT.md`](STAGE_29_IMPLEMENTATION_REPORT.md) | Stage 29 typed model invocation boundary implementation evidence, verification and explicit limitations | Historical |
 | [`STAGE_31_IMPLEMENTATION_REPORT.md`](STAGE_31_IMPLEMENTATION_REPORT.md) | Stage 31 optional provider-neutral gateway adapter scope, verification, configuration, and remaining deployment/privacy gates | Review |
 | [`STAGE_33_IMPLEMENTATION_REPORT.md`](STAGE_33_IMPLEMENTATION_REPORT.md) | Stage 33 private conversation-history persistence implementation, verification and explicit limits | Review |
-| [`STAGE_33B_IMPLEMENTATION_REPORT.md`](STAGE_33B_IMPLEMENTATION_REPORT.md) | Stage 33B relationship-candidate discovery scope, five-project research integration, verification and explicit limits | Review |
-| [`STAGE_33B_SEMANTIC_LINKS_REPORT.md`](STAGE_33B_SEMANTIC_LINKS_REPORT.md) | User-authorized model-mediated meaning links across source-backed assertions, bounded scope, tests and outstanding gates | Review |
+| [`STAGE_33B_IMPLEMENTATION_REPORT.md`](STAGE_33B_IMPLEMENTATION_REPORT.md) | Stage 33B completion PR scope, verification evidence and remaining external gates | Review |
+| [`STAGE_33B_SEMANTIC_LINKS_REPORT.md`](STAGE_33B_SEMANTIC_LINKS_REPORT.md) | Earlier Stage 33B meaning-link implementation and compatibility history | Historical review |
 | [`STAGE_37_IMPLEMENTATION_REPORT.md`](STAGE_37_IMPLEMENTATION_REPORT.md) | Stage 37 federated retrieval implementation scope, hosted acceptance history, current expansion and explicit limits | Authoritative |
 | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |

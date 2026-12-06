@@ -1,6 +1,6 @@
 # Stage 33B Follow-up — Model-Mediated Cross-Source Links
 
-**Status:** Review — non-authoritative implementation draft; hosted acceptance pending  
+**Status:** Historical — non-authoritative record of an earlier implementation slice; superseded by `STAGE_33B_SPECIFICATION.md`  
 **Date:** 2026-12-05  
 **Base:** canonical `main` `aae80b6b03d1bff2f8f2b42f8b7387513f235149`
 

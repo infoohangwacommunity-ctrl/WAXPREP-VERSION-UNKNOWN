@@ -568,6 +568,64 @@ class CompositionRoot:
             contributor.register_jobs(registry)
         return registry
 
+    def build_relationship_discovery_model_pipeline(
+        self,
+        *,
+        additional_candidate_providers: tuple[Any, ...] = (),
+        verifier_version: str = "configured-model-verifier-v1",
+    ) -> tuple[Any, Any]:
+        """Build Stage 33B reasoning with the exact model adapter selected by WaxPrep.
+
+        The returned processor and verifier do not invoke a model until a worker
+        handles an approved source event. When the model gateway is enabled, the
+        selected adapter is ``GatewayModelAdapter`` and the calls use its
+        configured API route. This method does not invent a source producer or
+        auto-register student-data ingestion.
+        """
+        from waxprep.database.postgres import PostgresDatabase
+        from waxprep.database.relationship_discovery import (
+            PostgresRelationshipDiscoveryRepository,
+        )
+        from waxprep.database.retrieval import (
+            PostgresConversationRetrievalSource,
+            postgres_notebook_knowledge_source,
+            postgres_notebook_revision_source,
+            postgres_relationship_assertion_source,
+        )
+        from waxprep.relationship_discovery_infrastructure import (
+            TextGenerationModelAdapter,
+            build_model_backed_discovery_processor,
+        )
+        from waxprep.retrieval.federation import RetrievalFederator
+
+        database = self._database_resource
+        if not isinstance(database, PostgresDatabase):
+            raise DatabaseConfigurationError(
+                "Stage 33B model processing requires the composed PostgreSQL database"
+            )
+        adapter = self._select_adapters().model
+        if not callable(getattr(adapter, "generate_text", None)):
+            raise TypeError(
+                "the selected WaxPrep model adapter must implement the generic text-generation port"
+            )
+        retrieval = RetrievalFederator(
+            (
+                PostgresConversationRetrievalSource(database),
+                postgres_relationship_assertion_source(database),
+                postgres_notebook_revision_source(database),
+                postgres_notebook_knowledge_source(database),
+            ),
+            observer=metrics.record_retrieval,
+        )
+        repository = PostgresRelationshipDiscoveryRepository(database)
+        return build_model_backed_discovery_processor(
+            cast(TextGenerationModelAdapter, adapter),
+            retrieval,
+            repository,
+            additional_candidate_providers=additional_candidate_providers,
+            verifier_version=verifier_version,
+        )
+
     def _select_adapters(self) -> AdapterSelection:
         if self._adapters is not None:
             return self._adapters
