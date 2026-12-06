@@ -248,6 +248,7 @@ not redefine.
 | Scheduling contract and current design | `docs/SCHEDULING.md` | Technical authority for the scheduler |
 | Stage 33 conversation-history contract and current design | `docs/CONVERSATION_HISTORY.md` | Technical authority for original private history records and exact retrieval |
 | Stage 33B relationship-discovery contract and current design | `docs/RELATIONSHIP_DISCOVERY.md` | Technical authority for model-derived source-linked relationship candidates and exact-mention lookup |
+| Stage 36 Notebook knowledge relationships | `docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md` | Technical authority for Notebook-owned source-specific relationship claims, independent evidence, bounded CI reads and explicit limits |
 | Background execution contract and design | `docs/BACKGROUND_EXECUTION.md` | Technical authority for worker/job execution |
 | Lifecycle and startup/shutdown behaviour | `docs/LIFECYCLE_OPERATIONS.md` | Technical authority for lifecycle operations |
 | Operational diagnosis and response | `docs/OPERATIONS_RUNBOOK.md` | Procedures; links to the technical authorities |

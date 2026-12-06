@@ -13,11 +13,17 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from waxprep.config import Settings
-from waxprep.context.notebook_sources import ConversationHistoryNotebookVerifier
+from waxprep.context.notebook_sources import (
+    CompositeNotebookKnowledgeVerifier,
+    ConversationHistoryNotebookVerifier,
+    RelationshipDiscoveryNotebookVerifier,
+)
 from waxprep.conversation_history import ConversationSpeaker
 from waxprep.database.conversation_history import PostgresConversationHistoryRepository
 from waxprep.database.notebook import PostgresNotebookRepository
+from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
 from waxprep.database.postgres import PostgresDatabase
+from waxprep.database.relationship_discovery import PostgresRelationshipDiscoveryRepository
 from waxprep.notebook import (
     NotebookConflictError,
     NotebookCurator,
@@ -28,6 +34,17 @@ from waxprep.notebook import (
     NotebookReadStatus,
     NotebookSourceReference,
 )
+from waxprep.notebook_knowledge import (
+    KnowledgeClaimStance,
+    KnowledgeClaimState,
+    KnowledgeDecisionActor,
+    KnowledgeEvidenceRole,
+    NotebookKnowledgeConflictError,
+    NotebookKnowledgeCurator,
+    NotebookKnowledgeEvidence,
+    NotebookKnowledgeEvidenceError,
+)
+from waxprep.relationship_discovery import RelationshipCandidate, RelationshipSource
 from waxprep.security import SecurityContext
 
 
@@ -60,9 +77,17 @@ async def exercise_live_student_notebook(url: str) -> None:
                 "student_notebook_source_references",
                 "student_notebook_overview_revisions",
                 "student_notebook_operations",
+                "student_notebook_knowledge_items",
+                "student_notebook_knowledge_claims",
+                "student_notebook_knowledge_evidence",
+                "student_notebook_knowledge_decisions",
             ):
                 await connection.execute(
                     text(f'GRANT SELECT, INSERT, UPDATE, DELETE ON waxprep.{table} TO "{role}"')
+                )
+            for table in ("relationship_discoveries", "relationship_assertions"):
+                await connection.execute(
+                    text(f'GRANT SELECT, INSERT ON waxprep.{table} TO "{role}"')
                 )
             await connection.execute(
                 text(f'GRANT SELECT, INSERT ON waxprep.conversations TO "{role}"')
@@ -110,7 +135,11 @@ async def exercise_live_student_notebook(url: str) -> None:
                     "'waxprep.student_notebook_revisions'::regclass, "
                     "'waxprep.student_notebook_source_references'::regclass, "
                     "'waxprep.student_notebook_overview_revisions'::regclass, "
-                    "'waxprep.student_notebook_operations'::regclass) ORDER BY relname"
+                    "'waxprep.student_notebook_operations'::regclass, "
+                    "'waxprep.student_notebook_knowledge_items'::regclass, "
+                    "'waxprep.student_notebook_knowledge_claims'::regclass, "
+                    "'waxprep.student_notebook_knowledge_evidence'::regclass, "
+                    "'waxprep.student_notebook_knowledge_decisions'::regclass) ORDER BY relname"
                 )
             )
             assert all(enabled and forced for _, enabled, forced in rls.all())
@@ -133,6 +162,36 @@ async def exercise_live_student_notebook(url: str) -> None:
         history = PostgresConversationHistoryRepository(database)
         notebook = PostgresNotebookRepository(database)
         curator = NotebookCurator(notebook, ConversationHistoryNotebookVerifier(history))
+        knowledge_repository = PostgresNotebookKnowledgeRepository(database)
+        async with database.authorized_transaction(owner_context) as session:
+            with pytest.raises(NotebookKnowledgeConflictError, match="unavailable in this scope"):
+                await knowledge_repository._load_claim(session, owner_context, uuid4())
+        relationship_repository = PostgresRelationshipDiscoveryRepository(database)
+        knowledge_curator = NotebookKnowledgeCurator(
+            knowledge_repository,
+            CompositeNotebookKnowledgeVerifier((
+                ConversationHistoryNotebookVerifier(history),
+                RelationshipDiscoveryNotebookVerifier(relationship_repository),
+            )),
+        )
+        with pytest.raises(NotebookKnowledgeConflictError, match="initialized scoped Notebook"):
+            await knowledge_curator.create_item(
+                peer_context, notebook_entry_id=uuid4(), label="no Notebook", item_kind="item"
+            )
+        with pytest.raises(TypeError, match="claim must be"):
+            await knowledge_repository.propose_claim(owner_context, claim=object())  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="SecurityContext"):
+            await knowledge_repository.propose_claim(object(), claim=object())  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="SecurityContext"):
+            await knowledge_repository.decide_claim(
+                object(),
+                claim_id=uuid4(),
+                expected_revision=1,
+                new_state=KnowledgeClaimState.RETAINED,
+                actor=KnowledgeDecisionActor.CURATOR,
+                rationale="review",
+                operation_id=uuid4(),
+            )  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="SecurityContext"):
             await notebook.read_overview(object())  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="SecurityContext"):
@@ -217,6 +276,52 @@ async def exercise_live_student_notebook(url: str) -> None:
             ConversationSpeaker.PARTICIPANT,
             "I understand difficult ideas better when I see a worked example first.",
         )
+        relationship_repository = PostgresRelationshipDiscoveryRepository(database)
+        stage33b_result = await relationship_repository.save_candidates(
+            owner_context,
+            RelationshipSource(
+                "conversation_history",
+                conversation_id,
+                f"conversation:{conversation_id}:order:{record.order_number}",
+            ),
+            (
+                RelationshipCandidate(
+                    subject="worked examples",
+                    predicate="help explain",
+                    object="difficult ideas",
+                    evidence=record.content,
+                    model_confidence=0.55,
+                ),
+            ),
+        )
+        stage33b_assertion = stage33b_result.assertions[0]
+        assert (
+            await relationship_repository.get_assertion_by_id(
+                owner_context, stage33b_assertion.assertion_id
+            )
+            == stage33b_assertion
+        )
+        assert (
+            await relationship_repository.get_assertion_by_id(
+                peer_context, stage33b_assertion.assertion_id
+            )
+            is None
+        )
+        with pytest.raises(TypeError, match="context"):
+            await relationship_repository.get_assertion_by_id(
+                object(), stage33b_assertion.assertion_id
+            )  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="assertion_id"):
+            await relationship_repository.get_assertion_by_id(
+                owner_context,
+                "bad",  # type: ignore[arg-type]
+            )
+        stage33b_reference = NotebookSourceReference(
+            "relationship_discovery",
+            str(stage33b_assertion.assertion_id),
+            f"assertion:{stage33b_assertion.assertion_id}",
+            stage33b_assertion.discovered_at,
+        )
         reference = NotebookSourceReference(
             "conversation_history",
             str(record.record_id),
@@ -240,14 +345,192 @@ async def exercise_live_student_notebook(url: str) -> None:
         entry_id = created.entry.entry_id
         assert created.entry.revision.kind is NotebookEntryKind.DIRECT_STATEMENT
         assert created.entry.revision.source_references == (reference,)
+        concept_item = await knowledge_curator.create_item(
+            owner_context,
+            notebook_entry_id=entry_id,
+            label="worked examples",
+            item_kind="learning strategy",
+        )
+        idea_item = await knowledge_curator.create_item(
+            owner_context,
+            notebook_entry_id=entry_id,
+            label="difficult ideas",
+            item_kind="learning topic",
+        )
+        claim_evidence = NotebookKnowledgeEvidence(
+            stage33b_reference,
+            record.content,
+            KnowledgeEvidenceRole.CONTEXTUALIZES_RELATIONSHIP,
+        )
+        claim = await knowledge_curator.propose_claim(
+            owner_context,
+            subject_item_id=concept_item.item_id,
+            predicate="helps the learner understand",
+            object_item_id=idea_item.item_id,
+            stance=KnowledgeClaimStance.ASSERTS,
+            evidence=(claim_evidence,),
+            observed_at=record.recorded_at,
+        )
+        assert claim.state is KnowledgeClaimState.CANDIDATE
+        assert claim.subject_label == "worked examples"
+        assert claim.object_label == "difficult ideas"
+        with pytest.raises(NotebookKnowledgeEvidenceError, match="not verified"):
+            await knowledge_curator.propose_claim(
+                owner_context,
+                subject_item_id=concept_item.item_id,
+                predicate="unsupported relation",
+                object_item_id=idea_item.item_id,
+                stance=KnowledgeClaimStance.ASSERTS,
+                evidence=(NotebookKnowledgeEvidence(reference, "not in source"),),
+            )
+        with pytest.raises(NotebookKnowledgeConflictError, match="same scoped Notebook"):
+            await knowledge_curator.propose_claim(
+                owner_context,
+                subject_item_id=uuid4(),
+                predicate="unknown endpoint",
+                object_item_id=idea_item.item_id,
+                stance=KnowledgeClaimStance.ASSERTS,
+                evidence=(claim_evidence,),
+            )
+        with pytest.raises(NotebookKnowledgeConflictError, match="active in-scope"):
+            await knowledge_curator.create_item(
+                owner_context, notebook_entry_id=uuid4(), label="out of scope", item_kind="unknown"
+            )
+        with pytest.raises(NotebookKnowledgeConflictError, match="unavailable in this scope"):
+            await knowledge_curator.decide_claim(
+                owner_context,
+                claim_id=uuid4(),
+                expected_revision=1,
+                new_state=KnowledgeClaimState.RETAINED,
+                rationale="Unknown claim must fail closed.",
+                operation_id=uuid4(),
+            )
+        second_claim = await knowledge_curator.propose_claim(
+            owner_context,
+            subject_item_id=concept_item.item_id,
+            predicate="may illustrate",
+            object_item_id=idea_item.item_id,
+            stance=KnowledgeClaimStance.UNCERTAIN,
+            evidence=(claim_evidence,),
+        )
+        page = await knowledge_repository.find_neighborhood(owner_context, (entry_id,), limit=1)
+        assert len(page.claims) == 1 and page.next_before_claim_id is not None
+        older_page = await knowledge_repository.find_neighborhood(
+            owner_context,
+            (entry_id,),
+            limit=1,
+            before_recorded_at=page.next_before_recorded_at,
+            before_claim_id=page.next_before_claim_id,
+        )
+        assert len(older_page.claims) == 1 and older_page.next_before_claim_id is None
+        assert {page.claims[0].claim_id, older_page.claims[0].claim_id} == {
+            claim.claim_id,
+            second_claim.claim_id,
+        }
+        peer_page = await knowledge_repository.find_neighborhood(peer_context, (entry_id,))
+        assert peer_page.claims == ()
+        other_page = await knowledge_repository.find_neighborhood(other_context, (entry_id,))
+        assert other_page.claims == ()
+        with pytest.raises(TypeError, match="SecurityContext"):
+            await knowledge_repository.find_neighborhood(object(), (entry_id,))  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="non-empty tuple"):
+            await knowledge_repository.find_neighborhood(owner_context, ())
+        with pytest.raises(TypeError, match="must contain UUIDs"):
+            await knowledge_repository.find_neighborhood(owner_context, ("bad",))  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="unique"):
+            await knowledge_repository.find_neighborhood(owner_context, (entry_id, entry_id))
+        with pytest.raises(TypeError, match="integer"):
+            await knowledge_repository.find_neighborhood(owner_context, (entry_id,), limit=True)
+        with pytest.raises(ValueError, match="between"):
+            await knowledge_repository.find_neighborhood(owner_context, (entry_id,), limit=21)
+        with pytest.raises(ValueError, match="cursor fields"):
+            await knowledge_repository.find_neighborhood(
+                owner_context, (entry_id,), before_claim_id=uuid4()
+            )
+        with pytest.raises(ValueError, match="timezone-aware"):
+            await knowledge_repository.find_neighborhood(
+                owner_context,
+                (entry_id,),
+                before_recorded_at=datetime(2026, 1, 1),
+                before_claim_id=uuid4(),
+            )
+        with pytest.raises(TypeError, match="before_claim_id"):
+            await knowledge_repository.find_neighborhood(
+                owner_context,
+                (entry_id,),
+                before_recorded_at=record.recorded_at,
+                before_claim_id="bad",  # type: ignore[arg-type]
+            )
+        decision_operation_id = uuid4()
+        retained, decision = await knowledge_curator.decide_claim(
+            owner_context,
+            claim_id=claim.claim_id,
+            expected_revision=claim.revision,
+            new_state=KnowledgeClaimState.RETAINED,
+            rationale="Retained as a useful, source-backed relationship claim; not a truth finding.",
+            operation_id=decision_operation_id,
+            actor=KnowledgeDecisionActor.CURATOR,
+        )
+        assert retained.state is KnowledgeClaimState.RETAINED
+        assert decision.previous_state is KnowledgeClaimState.CANDIDATE
+        replayed, replayed_decision = await knowledge_curator.decide_claim(
+            owner_context,
+            claim_id=claim.claim_id,
+            expected_revision=claim.revision,
+            new_state=KnowledgeClaimState.RETAINED,
+            rationale="Retained as a useful, source-backed relationship claim; not a truth finding.",
+            operation_id=decision_operation_id,
+            actor=KnowledgeDecisionActor.CURATOR,
+        )
+        assert replayed_decision == decision and replayed.state is KnowledgeClaimState.RETAINED
+        with pytest.raises(NotebookKnowledgeConflictError, match="different knowledge decision"):
+            await knowledge_curator.decide_claim(
+                owner_context,
+                claim_id=claim.claim_id,
+                expected_revision=claim.revision,
+                new_state=KnowledgeClaimState.RETAINED,
+                rationale="Same operation token but altered request.",
+                operation_id=decision_operation_id,
+                actor=KnowledgeDecisionActor.CURATOR,
+            )
+        superseded, superseded_decision = await knowledge_curator.decide_claim(
+            owner_context,
+            claim_id=claim.claim_id,
+            expected_revision=retained.revision,
+            new_state=KnowledgeClaimState.SUPERSEDED,
+            rationale="A later claim will replace this relationship candidate.",
+            operation_id=uuid4(),
+            actor=KnowledgeDecisionActor.SYSTEM,
+        )
+        assert superseded.state is KnowledgeClaimState.SUPERSEDED
+        assert superseded_decision.actor is KnowledgeDecisionActor.SYSTEM
+        with pytest.raises(NotebookKnowledgeConflictError, match="transition"):
+            await knowledge_curator.decide_claim(
+                owner_context,
+                claim_id=claim.claim_id,
+                expected_revision=superseded.revision,
+                new_state=KnowledgeClaimState.RETAINED,
+                rationale="A terminal superseded claim cannot become retained again.",
+                operation_id=uuid4(),
+            )
+        with pytest.raises(NotebookKnowledgeConflictError, match="changed since it was read"):
+            await knowledge_curator.decide_claim(
+                owner_context,
+                claim_id=claim.claim_id,
+                expected_revision=claim.revision,
+                new_state=KnowledgeClaimState.DISPUTED,
+                rationale="Stale revision must not overwrite the retained decision.",
+                operation_id=uuid4(),
+            )
         async with database.authorized_transaction(owner_context) as session:
             persisted = await notebook._get_or_create(session, owner_context)
             assert persisted["owner_principal_id"] == owner
+        current_notebook = await notebook.read_overview(owner_context)
         with pytest.raises(NotebookEvidenceError, match="student-authored"):
             await curator.create_entry(
                 owner_context,
                 operation_id=uuid4(),
-                expected_notebook_version=created.notebook_version,
+                expected_notebook_version=current_notebook.version,
                 kind=NotebookEntryKind.DIRECT_STATEMENT,
                 title="Fabricated attribution",
                 content="The student says they dislike mathematics, which is unsupported.",
@@ -460,6 +743,15 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         assert archived.entry is not None
         assert archived.entry.status is NotebookEntryStatus.ARCHIVED
+        with pytest.raises(NotebookKnowledgeConflictError, match="active Notebook entries"):
+            await knowledge_curator.propose_claim(
+                owner_context,
+                subject_item_id=concept_item.item_id,
+                predicate="cannot be promoted while archived",
+                object_item_id=idea_item.item_id,
+                stance=KnowledgeClaimStance.ASSERTS,
+                evidence=(claim_evidence,),
+            )
         archive_replay = await curator.change_entry_status(
             owner_context,
             operation_id=archive_operation_id,
@@ -536,6 +828,21 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert deleted_read.content == "" and deleted_read.entry_ids == ()
         assert await notebook.get_entry(owner_context, entry_id) is None
         assert (await notebook.list_active_entries(owner_context)).entries == ()
+        deleted_knowledge = await knowledge_repository.find_neighborhood(owner_context, (entry_id,))
+        assert deleted_knowledge.claims == ()
+        async with database.authorized_transaction(owner_context) as session:
+            remaining_claims = await session.scalar(
+                text("SELECT count(*) FROM waxprep.student_notebook_knowledge_claims WHERE id=:id"),
+                {"id": claim.claim_id},
+            )
+            remaining_items = await session.scalar(
+                text(
+                    "SELECT count(*) FROM waxprep.student_notebook_knowledge_items "
+                    "WHERE notebook_entry_id=:id"
+                ),
+                {"id": entry_id},
+            )
+            assert remaining_claims == 0 and remaining_items == 0
         async with database.authorized_transaction(owner_context) as session:
             revisions = await session.scalar(
                 text("SELECT count(*) FROM waxprep.student_notebook_revisions WHERE entry_id=:id"),
@@ -618,6 +925,20 @@ async def exercise_live_student_notebook(url: str) -> None:
                     "DELETE FROM waxprep.student_notebooks WHERE owner_principal_id IN (:a,:b,:c)"
                 ),
                 {"a": owner, "b": peer, "c": other},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_assertions WHERE tenant_id=:tenant "
+                    "AND owner_principal_id=:owner"
+                ),
+                {"tenant": tenant, "owner": owner},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.relationship_discoveries WHERE tenant_id=:tenant "
+                    "AND owner_principal_id=:owner"
+                ),
+                {"tenant": tenant, "owner": owner},
             )
             await connection.execute(
                 text("DELETE FROM waxprep.tenant_memberships WHERE principal_id IN (:a,:b,:c)"),

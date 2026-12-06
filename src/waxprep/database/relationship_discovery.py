@@ -41,6 +41,45 @@ class PostgresRelationshipDiscoveryRepository(RelationshipDiscoveryRepository):
     def __init__(self, database: PostgresDatabase) -> None:
         self._database = database
 
+    async def get_assertion_by_id(
+        self, context: SecurityContext, assertion_id: UUID
+    ) -> RelationshipAssertion | None:
+        """Resolve one source-linked candidate for a downstream provenance check."""
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        if not isinstance(assertion_id, UUID):
+            raise TypeError("assertion_id must be a UUID")
+        statement = (
+            select(
+                relationship_assertions.c.id,
+                relationship_assertions.c.discovery_id,
+                relationship_assertions.c.tenant_id,
+                relationship_assertions.c.owner_principal_id,
+                relationship_assertions.c.subject,
+                relationship_assertions.c.predicate,
+                relationship_assertions.c.object,
+                relationship_assertions.c.evidence,
+                relationship_assertions.c.model_confidence,
+                relationship_assertions.c.temporal_context,
+                relationship_assertions.c.discovered_at,
+                relationship_discoveries.c.source_system,
+                relationship_discoveries.c.source_id,
+                relationship_discoveries.c.source_locator,
+            )
+            .join(
+                relationship_discoveries,
+                relationship_discoveries.c.id == relationship_assertions.c.discovery_id,
+            )
+            .where(
+                relationship_assertions.c.id == assertion_id,
+                relationship_assertions.c.tenant_id == context.tenant_id,
+                relationship_assertions.c.owner_principal_id == context.principal_id,
+            )
+        )
+        async with self._database.authorized_transaction(context) as session:
+            row = (await session.execute(statement)).mappings().first()
+        return None if row is None else self._to_assertion(row)
+
     async def save_candidates(
         self,
         context: SecurityContext,

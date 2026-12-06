@@ -92,6 +92,19 @@ def test_dependency_review_grants_the_required_pull_request_read_permission() ->
     assert document["permissions"] == {"contents": "read", "pull-requests": "read"}
 
 
+@pytest.mark.parametrize(
+    "job_id", ["exploration-changed-code", "exploration-repository", "ci-acceptance"]
+)
+def test_exploration_and_acceptance_keep_parent_history_for_zero_before_push_events(
+    tmp_path: Path, job_id: str
+) -> None:
+    def mutate(document: dict[str, Any]) -> None:
+        step_containing(document, job_id, "actions/checkout")["with"]["fetch-depth"] = 1
+
+    findings = audit_mutation(tmp_path, mutate)
+    assert "base-history-unavailable" in {finding.rule for finding in findings}
+
+
 def test_parsed_and_redumped_workflow_passes(tmp_path: Path) -> None:
     write_document(tmp_path, workflow_document())
 

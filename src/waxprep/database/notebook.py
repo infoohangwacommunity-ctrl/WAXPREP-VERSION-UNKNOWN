@@ -8,10 +8,14 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, func, insert, or_, select, update
+from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
+from waxprep.database.notebook_knowledge_schema import (
+    knowledge_claims,
+    knowledge_items,
+)
 from waxprep.database.notebook_schema import (
     notebook_entries,
     notebook_operations,
@@ -480,6 +484,33 @@ class PostgresNotebookRepository:
             if row is None or row["version"] != expected_entry_version:
                 raise NotebookConflictError("Notebook entry changed or is unavailable")
             if status is NotebookEntryStatus.DELETED:
+                # Stage 36 claims are Notebook-derived too. Remove each relationship
+                # touching an item anchored to this entry before its endpoint row goes.
+                item_ids = select(knowledge_items.c.id).where(
+                    knowledge_items.c.notebook_entry_id == entry_id,
+                    knowledge_items.c.notebook_id == notebook["id"],
+                    knowledge_items.c.tenant_id == context.tenant_id,
+                    knowledge_items.c.owner_principal_id == context.principal_id,
+                )
+                await session.execute(
+                    delete(knowledge_claims).where(
+                        knowledge_claims.c.notebook_id == notebook["id"],
+                        knowledge_claims.c.tenant_id == context.tenant_id,
+                        knowledge_claims.c.owner_principal_id == context.principal_id,
+                        or_(
+                            knowledge_claims.c.subject_item_id.in_(item_ids),
+                            knowledge_claims.c.object_item_id.in_(item_ids),
+                        ),
+                    )
+                )
+                await session.execute(
+                    delete(knowledge_items).where(
+                        knowledge_items.c.notebook_entry_id == entry_id,
+                        knowledge_items.c.notebook_id == notebook["id"],
+                        knowledge_items.c.tenant_id == context.tenant_id,
+                        knowledge_items.c.owner_principal_id == context.principal_id,
+                    )
+                )
                 # Remove all note/revision/provenance content; retain only a content-free
                 # tombstone preventing stale overview or retried work from resurrecting it.
                 await session.execute(

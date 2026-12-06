@@ -86,7 +86,10 @@ attempt, timestamp, optional exit code, execution phase. Per assessment: coverag
 XML, SBOM and two exploration bundles, validated by content. Exploration records
 bind to the full source commit, exact workflow run/attempt, lane/policy version,
 registered engine and version, target inventory, runtime, configured budget and
-seed. Each run retains both the orchestration report and engine-native report;
+seed. For a newly-created push ref whose `before` SHA is all zeros, exploration
+normalizes the comparison base to the pushed commit's first parent; the
+exploration producers and acceptance verifier must all have that parent in their
+checkout so they derive the same base. Each run retains both the orchestration report and engine-native report;
 referenced corpora/finding inputs are copied once into bounded artifacts and
 verified by path, size and SHA-256. The source inventory identity is the
 immutable Git tree object ID and tracked-entry count for that commit, not the

@@ -32,6 +32,12 @@ from waxprep.notebook import (
     NotebookEntry,
     NotebookRepository,
 )
+from waxprep.notebook_knowledge import (
+    KnowledgeClaimStance,
+    KnowledgeClaimState,
+    NotebookKnowledgeClaim,
+    NotebookKnowledgeRepository,
+)
 from waxprep.relationship_discovery import (
     DEFAULT_CROSS_SOURCE_LINKS,
     CrossSourceRelationshipLink,
@@ -70,6 +76,13 @@ class NotebookEntryPageArguments(_Arguments):
 
 class NotebookEntryReadArguments(_Arguments):
     entry_id: UUID
+
+
+class NotebookKnowledgeArguments(_Arguments):
+    notebook_entry_ids: tuple[UUID, ...] = Field(min_length=1, max_length=10)
+    limit: int = Field(default=10, ge=1, le=20)
+    before_recorded_at: datetime | None = None
+    before_claim_id: UUID | None = None
 
 
 class RelevantAssertionsArguments(_Arguments):
@@ -385,6 +398,7 @@ class NotebookEntriesCapability:
             recorded_at=revision.created_at.isoformat(),
             retrieved_at=_now(),
             metadata={
+                "entry_id": str(entry.entry_id),
                 "title": revision.title,
                 "entry_kind": revision.kind.value,
                 "entry_status": entry.status.value,
@@ -443,6 +457,194 @@ class NotebookEntryReadCapability:
                 evidence=(), notes=("Notebook entry is no longer active or available in scope.",)
             )
         return ToolResult(evidence=(NotebookEntriesCapability._entry_evidence(entry),))
+
+
+class NotebookKnowledgeCapability:
+    """Read one bounded, owner-scoped relationship neighborhood from known entries."""
+
+    name = "student_notebook.find_knowledge_neighborhood"
+    argument_model = NotebookKnowledgeArguments
+    descriptor = _capability_descriptor(
+        name,
+        "Read one bounded page of evidence-linked Notebook relationship claims adjacent "
+        "to Notebook entries already present in this investigation. Claims can be disputed "
+        "or uncertain and are not canonical truth; this is a one-hop read, not graph search.",
+        argument_model,
+    )
+
+    def __init__(self, repository: NotebookKnowledgeRepository) -> None:
+        if not callable(getattr(repository, "find_neighborhood", None)):
+            raise TypeError("repository must provide Notebook knowledge neighborhood reads")
+        self._repository = repository
+
+    def validate_context(
+        self,
+        arguments: BaseModel,
+        request: InvestigationRequest,
+        evidence: tuple[Evidence, ...],
+    ) -> None:
+        if not isinstance(arguments, NotebookKnowledgeArguments):
+            raise PlanRejectedError("Notebook knowledge arguments are invalid")
+        known_entries: set[UUID] = set()
+        for item in evidence:
+            for value in item.metadata.get("entry_ids", "").split(","):
+                if value:
+                    try:
+                        known_entries.add(UUID(value))
+                    except ValueError:
+                        continue
+            for key in (
+                "entry_id",
+                "subject_notebook_entry_id",
+                "object_notebook_entry_id",
+            ):
+                anchor_id = item.metadata.get(key)
+                if anchor_id:
+                    try:
+                        known_entries.add(UUID(anchor_id))
+                    except ValueError:
+                        continue
+        if any(item not in known_entries for item in arguments.notebook_entry_ids):
+            raise PlanRejectedError(
+                "Notebook knowledge anchors must come from earlier Notebook evidence"
+            )
+        if (arguments.before_recorded_at is None) != (arguments.before_claim_id is None):
+            raise PlanRejectedError("Notebook knowledge cursor is incomplete")
+        cursor_values = [
+            item.metadata for item in evidence if "next_before_recorded_at" in item.metadata
+        ]
+        if arguments.before_recorded_at is None:
+            if cursor_values:
+                raise PlanRejectedError("Notebook knowledge continuation cursor is required")
+            return
+        valid_cursor = any(
+            value.get("next_before_recorded_at") == arguments.before_recorded_at.isoformat()
+            and value.get("next_before_claim_id") == str(arguments.before_claim_id)
+            for value in cursor_values
+        )
+        if not valid_cursor:
+            raise PlanRejectedError(
+                "Notebook knowledge cursor was not returned by earlier evidence"
+            )
+        del request
+
+    async def execute(self, context: SecurityContext, arguments: BaseModel) -> ToolResult:
+        if not isinstance(arguments, NotebookKnowledgeArguments):
+            raise TypeError("arguments must be NotebookKnowledgeArguments")
+        if arguments.before_recorded_at is None:
+            page = await self._repository.find_neighborhood(
+                context, arguments.notebook_entry_ids, limit=arguments.limit
+            )
+        else:
+            page = await self._repository.find_neighborhood(
+                context,
+                arguments.notebook_entry_ids,
+                limit=arguments.limit,
+                before_recorded_at=arguments.before_recorded_at,
+                before_claim_id=arguments.before_claim_id,
+            )
+        evidence = [self._claim_evidence(claim) for claim in page.claims]
+        notes: tuple[str, ...] = ()
+        if page.next_before_recorded_at is not None and page.next_before_claim_id is not None:
+            evidence.append(
+                Evidence(
+                    evidence_id=f"student-notebook-knowledge-cursor:{page.next_before_claim_id}",
+                    source_system="student_notebook",
+                    source_id=str(page.next_before_claim_id),
+                    source_locator="knowledge-claims:older-page",
+                    kind=EvidenceKind.METADATA,
+                    content="Continuation cursor; older related Notebook claims remain unexamined.",
+                    retrieved_at=_now(),
+                    metadata={
+                        "next_before_recorded_at": page.next_before_recorded_at.isoformat(),
+                        "next_before_claim_id": str(page.next_before_claim_id),
+                    },
+                )
+            )
+            notes = ("Older related Notebook claims remain available through this cursor.",)
+        cursor_ids = tuple(
+            item.evidence_id
+            for item in evidence
+            if item.evidence_id.startswith("student-notebook-knowledge-cursor:")
+        )
+        return ToolResult(
+            evidence=tuple(evidence), notes=notes, continuation_evidence_ids=cursor_ids
+        )
+
+    @staticmethod
+    def _claim_evidence(claim: NotebookKnowledgeClaim) -> Evidence:
+        if not isinstance(claim, NotebookKnowledgeClaim):
+            raise TypeError("claim must be a NotebookKnowledgeClaim")
+        source_references = [
+            {
+                "source_system": item.source_reference.source_system,
+                "source_id": item.source_reference.source_id,
+                "locator": item.source_reference.locator,
+                "source_recorded_at": (
+                    item.source_reference.source_recorded_at.isoformat()
+                    if item.source_reference.source_recorded_at is not None
+                    else None
+                ),
+                "role": item.role.value,
+                "excerpt": item.excerpt,
+            }
+            for item in claim.evidence
+        ]
+        evidence_text = " ".join(
+            f"[{item.role.value}; {item.source_reference.source_system}:"
+            f"{item.source_reference.source_id}; locator={item.source_reference.locator or 'unspecified'}] "
+            f'"{item.excerpt}"'
+            for item in claim.evidence
+        )
+        content = (
+            f"Notebook relationship claim ({claim.state.value}; stance={claim.stance.value}): "
+            f"{claim.subject_label or claim.subject_item_id} — {claim.predicate} — "
+            f"{claim.object_label or claim.object_item_id}. This is not verified truth. "
+            "The attached excerpts are evidence about the relationship claim, not proof "
+            f"that either endpoint is true. Relationship evidence: {evidence_text}"
+        )
+        if claim.state is KnowledgeClaimState.DISPUTED:
+            content += " The relationship is disputed; preserve competing interpretations."
+        if claim.stance is KnowledgeClaimStance.UNCERTAIN:
+            content += " The source or curator records uncertainty."
+        return Evidence(
+            evidence_id=f"student-notebook-knowledge-claim:{claim.claim_id}:r{claim.revision}",
+            source_system="student_notebook",
+            source_id=str(claim.claim_id),
+            source_locator=f"knowledge-claim:revision:{claim.revision}",
+            kind=EvidenceKind.NOTEBOOK_KNOWLEDGE,
+            content=content,
+            recorded_at=claim.recorded_at.isoformat(),
+            retrieved_at=_now(),
+            metadata={
+                "knowledge_claim_id": str(claim.claim_id),
+                "subject_item_id": str(claim.subject_item_id),
+                "object_item_id": str(claim.object_item_id),
+                "subject_notebook_entry_id": (
+                    str(claim.subject_notebook_entry_id)
+                    if claim.subject_notebook_entry_id is not None
+                    else ""
+                ),
+                "object_notebook_entry_id": (
+                    str(claim.object_notebook_entry_id)
+                    if claim.object_notebook_entry_id is not None
+                    else ""
+                ),
+                "stance": claim.stance.value,
+                "curation_state": claim.state.value,
+                "confidence_uncalibrated": (
+                    str(claim.confidence_uncalibrated)
+                    if claim.confidence_uncalibrated is not None
+                    else ""
+                ),
+                "observed_at": claim.observed_at.isoformat() if claim.observed_at else "",
+                "valid_from": claim.valid_from.isoformat() if claim.valid_from else "",
+                "valid_until": claim.valid_until.isoformat() if claim.valid_until else "",
+                "source_references": json.dumps(
+                    source_references, ensure_ascii=False, separators=(",", ":")
+                ),
+            },
+        )
 
 
 class RecentConversationCapability:
@@ -755,6 +957,8 @@ __all__ = [
     "NotebookEntryPageArguments",
     "NotebookEntryReadArguments",
     "NotebookEntryReadCapability",
+    "NotebookKnowledgeArguments",
+    "NotebookKnowledgeCapability",
     "CrossSourceLinksArguments",
     "CrossSourceLinksCapability",
     "RecentConversationArguments",

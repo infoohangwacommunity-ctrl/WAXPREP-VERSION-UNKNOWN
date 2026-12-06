@@ -57,8 +57,9 @@ layer diagram:
 | `waxprep.relationship_discovery` | Stage 33B sourced candidates, model-mediated cross-source links, bounded candidate reads and model-mediated relevance selection | No database, SQLAlchemy, graph provider, search/embedding engine, identity merge, or Context Intelligence imports |
 | `waxprep.context` | Stage 34 request-scoped investigation planning, mandatory initial Notebook overview read, controlled read-capability execution, evidence selection and scope-bound continuation | Does not own source data, authentication, lifecycle policy, model routing, general search/embeddings, teaching, or database adapters |
 | `waxprep.notebook` | Stage 35 open-vocabulary Notebook values, revisions, source references and separate curation port | No database/provider imports; direct statements require source-verifier support; Notebook writes are not planner tools |
-| `waxprep.context.notebook_sources` | Stage 35 verifier for conversation-history references and student-authored records | Reads only through Stage 33's source-owned repository; no SQL, source-copy or authentication behavior |
-| `waxprep.database` | PostgreSQL runtime, transaction scope, membership recheck, identity, stored-object metadata, Stage 33 history, and Stage 33B candidate/link persistence and candidate-window reads | Infrastructure adapter only; trusted auth is external; protected data uses `authorized_transaction`; Alembic remains explicit |
+| `waxprep.notebook_knowledge` | Stage 36 open-vocabulary Notebook knowledge-item references, evidence-bearing relationship claims, temporal context and separate curator port | No database/provider imports, automatic identity merge, truth oracle or planner write tools |
+| `waxprep.context.notebook_sources` | Stage 35/36 source-owner verifiers for conversation-history evidence and Stage 33B assertion references | Scoped reads only through source-owned repositories; excerpt identity is not semantic truth |
+| `waxprep.database` | PostgreSQL runtime, transaction scope, membership recheck, identity, stored-object metadata, Stage 33 history, Stage 33B candidate/link persistence and candidate-window reads, and Stage 35/36 Notebook-owned persistence | Infrastructure adapter only; trusted auth is external; protected data uses `authorized_transaction`; Alembic remains explicit |
 | `waxprep.config`, `waxprep.main`, `waxprep.middleware` | Validated settings and secrets, ASGI application entrypoint, request middleware | HTTP/application edge; composition owns assembly and middleware does not own domain work |
 | `waxprep.errors`, `waxprep.observability`, `waxprep.secrets` | Shared error taxonomy/retry classification, telemetry/logging, secret handling and redaction | Cross-cutting primitives; use their subsystem contracts rather than duplicating policy |
 | `waxprep.supplychain`, `waxprep.detector` | Dependency trust/security checks and source hardcoding detector | Engineering-time tooling, not tutoring runtime features |
@@ -122,9 +123,9 @@ configuration is the source of truth for the exact forbidden-import lists.
 | 9 | Background package cannot import composition or the ASGI entrypoint |
 | 10–11 | Scheduling isolation from listed outer packages; scheduler entrypoint cannot import the ASGI application |
 | 12 | CI acceptance tooling cannot import application layers |
-| 13 | Application/domain capabilities (including `waxprep.identity`, `waxprep.security` and `waxprep.storage`) cannot import database providers |
+| 13 | Application/domain capabilities (including `waxprep.identity`, `waxprep.security`, `waxprep.storage`, `waxprep.notebook` and `waxprep.notebook_knowledge`) cannot import database providers |
 
-Contract 13 includes `waxprep.identity`, `waxprep.security` and `waxprep.storage`, keeping identity, request-scope and object contracts provider-neutral. Some architectural statements are also covered by focused tests or review rather
+Contract 13 includes `waxprep.identity`, `waxprep.security`, `waxprep.storage`, `waxprep.notebook` and `waxprep.notebook_knowledge`, keeping identity, request-scope, object, Notebook and relationship-claim contracts provider-neutral. Some architectural statements are also covered by focused tests or review rather
 than Import Linter. Do not infer that an unlisted edge has been mechanically
 prohibited. When a package boundary changes, update this document, `.importlinter`,
 the relevant architecture tests and the documentation index together.
