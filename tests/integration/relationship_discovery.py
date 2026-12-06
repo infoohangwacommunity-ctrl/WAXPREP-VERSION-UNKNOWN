@@ -328,7 +328,8 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         run_key = DiscoveryRunKey(event_revision, "event:revision:event-1", "33b-v2")
         created_run = await runs.create_or_get_run(context_owner, run_key)
         assert await runs.create_or_get_run(context_owner, run_key) == created_run
-        assert await runs.create_or_get_run(context_peer, run_key) != created_run
+        peer_run = await runs.create_or_get_run(context_peer, run_key)
+        assert peer_run != created_run
         claimed_run = await runs.claim_run(context_owner, created_run.run_id, lease_seconds=30)
         assert claimed_run is not None
         assert claimed_run.status is DiscoveryRunState.EXTRACTING
@@ -404,7 +405,10 @@ async def exercise_live_relationship_discovery(url: str) -> None:
         peer_dependencies = await PostgresLifecycleDependencyRepository(database).find_dependencies(
             context_peer, event_revision
         )
-        assert peer_dependencies == (), peer_dependencies
+        assert tuple(item.dependent_id for item in peer_dependencies) == (peer_run.run_id,)
+        assert {item.dependent_kind for item in peer_dependencies} == {"discovery_run"}
+        assert all(item.owner_principal_id == peer for item in peer_dependencies)
+        assert all(item.dependent_id != created_run.run_id for item in peer_dependencies)
         graph = BoundedRelationshipGraph(PostgresRelationshipGraphRepository(database))
         path_result = await graph.traverse(
             context_owner,
