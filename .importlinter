@@ -238,6 +238,8 @@ source_modules =
     waxprep.storage
     waxprep.conversation_history
     waxprep.relationship_discovery
+    waxprep.notebook
+    waxprep.notebook_knowledge
 
 forbidden_modules =
     waxprep.database

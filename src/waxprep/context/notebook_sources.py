@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Protocol
 from uuid import UUID
 
 from waxprep.conversation_history import (
@@ -11,7 +12,76 @@ from waxprep.conversation_history import (
     ConversationSpeaker,
 )
 from waxprep.notebook import NotebookSourceReference
+from waxprep.notebook_knowledge import (
+    NotebookKnowledgeEvidence,
+    NotebookKnowledgeEvidenceVerifier,
+)
+from waxprep.relationship_discovery import RelationshipAssertion
 from waxprep.security import SecurityContext
+
+RELATIONSHIP_DISCOVERY_SOURCE_SYSTEM = "relationship_discovery"
+
+
+class RelationshipAssertionReader(Protocol):
+    """Source-owned scoped lookup for one Stage 33B candidate assertion."""
+
+    async def get_assertion_by_id(
+        self, context: SecurityContext, assertion_id: UUID
+    ) -> RelationshipAssertion | None: ...
+
+
+class RelationshipDiscoveryNotebookVerifier:
+    """Verify a Stage 33B reference and exact excerpt, not its semantic truth."""
+
+    def __init__(self, reader: RelationshipAssertionReader) -> None:
+        if not callable(getattr(reader, "get_assertion_by_id", None)):
+            raise TypeError("relationship reader must resolve scoped assertion IDs")
+        self._reader = reader
+
+    async def verify_evidence(
+        self, context: SecurityContext, evidence: NotebookKnowledgeEvidence
+    ) -> bool:
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        if not isinstance(evidence, NotebookKnowledgeEvidence):
+            raise TypeError("evidence must be a NotebookKnowledgeEvidence")
+        reference = evidence.source_reference
+        if reference.source_system != RELATIONSHIP_DISCOVERY_SOURCE_SYSTEM:
+            return False
+        try:
+            assertion_id = UUID(reference.source_id)
+        except ValueError:
+            return False
+        if reference.locator not in (None, f"assertion:{assertion_id}"):
+            return False
+        assertion = await self._reader.get_assertion_by_id(context, assertion_id)
+        if assertion is None:
+            return False
+        if (
+            reference.source_recorded_at is not None
+            and reference.source_recorded_at != assertion.discovered_at
+        ):
+            return False
+        return evidence.excerpt in assertion.candidate.evidence
+
+
+class CompositeNotebookKnowledgeVerifier(NotebookKnowledgeEvidenceVerifier):
+    """Dispatch source verification to its owner; unsupported sources fail closed."""
+
+    def __init__(self, verifiers: tuple[NotebookKnowledgeEvidenceVerifier, ...]) -> None:
+        if not isinstance(verifiers, tuple) or not verifiers:
+            raise ValueError("verifiers must be a non-empty tuple")
+        if not all(callable(getattr(item, "verify_evidence", None)) for item in verifiers):
+            raise TypeError("every source verifier must implement verify_evidence")
+        self._verifiers = verifiers
+
+    async def verify_evidence(
+        self, context: SecurityContext, evidence: NotebookKnowledgeEvidence
+    ) -> bool:
+        for verifier in self._verifiers:
+            if await verifier.verify_evidence(context, evidence):
+                return True
+        return False
 
 
 class ConversationHistoryNotebookVerifier:
@@ -28,6 +98,16 @@ class ConversationHistoryNotebookVerifier:
         if not isinstance(reference, NotebookSourceReference):
             raise TypeError("reference must be a NotebookSourceReference")
         return await self._resolve(context, reference) is not None
+
+    async def verify_evidence(
+        self, context: SecurityContext, evidence: NotebookKnowledgeEvidence
+    ) -> bool:
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        if not isinstance(evidence, NotebookKnowledgeEvidence):
+            raise TypeError("evidence must be a NotebookKnowledgeEvidence")
+        record = await self._resolve(context, evidence.source_reference)
+        return record is not None and evidence.excerpt in record.content
 
     async def verify_student_statement(
         self, context: SecurityContext, reference: NotebookSourceReference, statement: str

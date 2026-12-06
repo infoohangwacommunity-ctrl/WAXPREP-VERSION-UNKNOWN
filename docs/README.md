@@ -55,6 +55,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/RELATIONSHIP_DISCOVERY.md`](RELATIONSHIP_DISCOVERY.md) | Stage 33B model-derived candidates, meaning-based cross-source links and bounded relevance selection, evidence and tenant scope | Authoritative |
 | [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md) | Stage 34 investigation controller, source tools, cursor-bound continuation, evidence provenance and availability limits | Authoritative |
 | [`docs/STAGE_35_STUDENT_NOTEBOOK.md`](STAGE_35_STUDENT_NOTEBOOK.md) | Stage 35 Notebook domain, provenance, owner-scoped revisions, CI-first reading, lifecycle and current implementation gaps | Authoritative |
+| [`docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md`](STAGE_36_NOTEBOOK_KNOWLEDGE.md) | Stage 36 Notebook-owned evidence-linked relationship claims, Stage 33B provenance seam, CI neighborhood read and explicit limitations | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |
@@ -83,10 +84,12 @@ provides sourced assertions, cursor-paged cross-source comparison and cursor-pag
 model relevance. Stage 34 composes a Notebook-first bounded investigator with
 scope-bound continuation and read-only sources. Stage 35 adds an owner-scoped,
 open-vocabulary Notebook with source-backed revisions, optimistic writes and
-Notebook-specific archive/delete. It does not add authenticated ingress, trusted
-production source population, a durable backfill worker, a Teacher, or a production
-student-data flow; Stage 35 is an initial internal foundation, not a complete
-production memory product. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md),
+Notebook-specific archive/delete. Stage 36 adds Notebook-owned, evidence-linked,
+open-vocabulary relationship claims and a bounded read-only CI neighborhood
+capability; a cited candidate is not canonical truth. These stages do not add
+authenticated ingress, trusted production source population, a durable backfill
+worker, a Teacher, or a production student-data flow; they are internal foundations,
+not a complete production memory product. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md),
 [Stage 31 implementation report](STAGE_31_IMPLEMENTATION_REPORT.md), [Stage 33
 implementation report](STAGE_33_IMPLEMENTATION_REPORT.md), [Stage 34
 specification](STAGE_34_CONTEXT_INTELLIGENCE.md), and [Stage 35 specification](STAGE_35_STUDENT_NOTEBOOK.md)

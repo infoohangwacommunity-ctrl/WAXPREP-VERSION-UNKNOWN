@@ -22,6 +22,7 @@ from waxprep.config import Settings, settings
 from waxprep.context.intelligence import InvestigationController
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.main import create_app
+from waxprep.notebook_knowledge import NotebookKnowledgeCurator
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelRegistry
 from waxprep.registries.tool import ToolRegistry
@@ -49,6 +50,7 @@ class TestCompositionRoot:
         assert isinstance(dependencies.adapters.model, FakeModelAdapter)
         assert isinstance(dependencies.adapters.tool, FakeTool)
         assert dependencies.context_intelligence is None
+        assert dependencies.notebook_knowledge_curator is None
         assert isinstance(dependencies.lifecycle, ApplicationLifecycle)
         assert isinstance(dependencies.supervisor, BackgroundTaskSupervisor)
         assert dependencies.channel_registry.list_all() == []
@@ -62,11 +64,13 @@ class TestCompositionRoot:
         dependencies = build_dependencies(CompositionRoot(app_settings))
         service = dependencies.context_intelligence
         assert isinstance(service, InvestigationController)
+        assert isinstance(dependencies.notebook_knowledge_curator, NotebookKnowledgeCurator)
         assert {item.name for item in service.capabilities} == {
             "conversation.list_metadata",
             "conversation.resolve_record",
             "student_notebook.list_entries",
             "student_notebook.read_entry",
+            "student_notebook.find_knowledge_neighborhood",
             "conversation.read_recent",
             "relationship_discovery.find_relevant",
             "relationship_discovery.find_cross_source_links",

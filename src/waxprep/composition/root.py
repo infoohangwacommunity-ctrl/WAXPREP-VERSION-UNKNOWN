@@ -41,13 +41,18 @@ from waxprep.context.intelligence import (
     ReadCapability,
     TextGenerator,
 )
-from waxprep.context.notebook_sources import ConversationHistoryNotebookVerifier
+from waxprep.context.notebook_sources import (
+    CompositeNotebookKnowledgeVerifier,
+    ConversationHistoryNotebookVerifier,
+    RelationshipDiscoveryNotebookVerifier,
+)
 from waxprep.context.source_capabilities import (
     ConversationDiscoveryCapability,
     ConversationRecordResolutionCapability,
     CrossSourceLinksCapability,
     NotebookEntriesCapability,
     NotebookEntryReadCapability,
+    NotebookKnowledgeCapability,
     RecentConversationCapability,
     RelevantAssertionsCapability,
 )
@@ -55,6 +60,7 @@ from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.notebook import NotebookCurator
+from waxprep.notebook_knowledge import NotebookKnowledgeCurator
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelAdapter, ModelRegistry
 from waxprep.registries.tool import ToolRegistry
@@ -184,6 +190,15 @@ class CompositionRoot:
         )
         graph.register(
             ProviderSpec(
+                NotebookKnowledgeCurator,
+                self._build_notebook_knowledge_curator,
+                dependencies=(DatabaseRuntime,),
+                lifetime=Lifetime.APPLICATION,
+                name="student-notebook-knowledge-curator",
+            )
+        )
+        graph.register(
+            ProviderSpec(
                 JobRegistry,
                 self._new_job_registry,
                 lifetime=Lifetime.APPLICATION,
@@ -228,6 +243,7 @@ class CompositionRoot:
                     DatabaseRuntime,
                     InvestigationController,
                     NotebookCurator,
+                    NotebookKnowledgeCurator,
                     ApplicationLifecycle,
                     BackgroundTaskSupervisor,
                     BackgroundRuntime,
@@ -431,6 +447,29 @@ class CompositionRoot:
         repository = PostgresNotebookRepository(database)
         return NotebookCurator(repository, ConversationHistoryNotebookVerifier(history))
 
+    def _build_notebook_knowledge_curator(
+        self, _database: DatabaseRuntime | None
+    ) -> NotebookKnowledgeCurator | None:
+        """Compose the separate Stage 36 curation boundary and source verifiers."""
+        from waxprep.database.postgres import PostgresDatabase
+
+        database = self._database_resource
+        if not isinstance(database, PostgresDatabase):
+            return None
+        from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+        from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
+        from waxprep.database.relationship_discovery import (
+            PostgresRelationshipDiscoveryRepository,
+        )
+
+        history = PostgresConversationHistoryRepository(database)
+        relationships = PostgresRelationshipDiscoveryRepository(database)
+        verifier = CompositeNotebookKnowledgeVerifier((
+            ConversationHistoryNotebookVerifier(history),
+            RelationshipDiscoveryNotebookVerifier(relationships),
+        ))
+        return NotebookKnowledgeCurator(PostgresNotebookKnowledgeRepository(database), verifier)
+
     def _build_context_intelligence(
         self,
         _database: DatabaseRuntime | None,
@@ -447,12 +486,14 @@ class CompositionRoot:
             return None
         from waxprep.database.conversation_history import PostgresConversationHistoryRepository
         from waxprep.database.notebook import PostgresNotebookRepository
+        from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
         from waxprep.database.relationship_discovery import (
             PostgresRelationshipDiscoveryRepository,
         )
 
         history = PostgresConversationHistoryRepository(database)
         notebook = PostgresNotebookRepository(database)
+        notebook_knowledge = PostgresNotebookKnowledgeRepository(database)
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)
         relationships = RelationshipDiscoveryService(
             cast(RelationshipExtractor, generator), relationship_repository
@@ -462,6 +503,7 @@ class CompositionRoot:
             ConversationRecordResolutionCapability(history),
             NotebookEntriesCapability(notebook),
             NotebookEntryReadCapability(notebook),
+            NotebookKnowledgeCapability(notebook_knowledge),
             RecentConversationCapability(history),
             RelevantAssertionsCapability(relationships),
             CrossSourceLinksCapability(relationships),
