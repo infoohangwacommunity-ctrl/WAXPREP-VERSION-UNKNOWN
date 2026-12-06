@@ -190,37 +190,37 @@ def upgrade() -> None:
         "relationship_assertions", sa.Column("temporal_origin", sa.String(32)), schema=SCHEMA
     )
     op.create_check_constraint(
-        "ck_relationship_assertions_evidence_span_valid",
+        op.f("ck_relationship_assertions_evidence_span_valid"),
         "relationship_assertions",
         "(evidence_start IS NULL AND evidence_end IS NULL) OR (evidence_start >= 0 AND evidence_end > evidence_start AND evidence_end - evidence_start = length(evidence))",
         schema=SCHEMA,
     )
     op.create_check_constraint(
-        "ck_relationship_assertions_verification_outcome_valid",
+        op.f("ck_relationship_assertions_verification_outcome_valid"),
         "relationship_assertions",
         "verification_outcome IN ('unassessed','supported','partial','ambiguous','contradicted','unsupported','insufficient')",
         schema=SCHEMA,
     )
     op.create_check_constraint(
-        "ck_relationship_assertions_verification_score_unit_interval",
+        op.f("ck_relationship_assertions_verification_score_unit_interval"),
         "relationship_assertions",
         "verification_score IS NULL OR (verification_score >= 0 AND verification_score <= 1)",
         schema=SCHEMA,
     )
     op.create_check_constraint(
-        "ck_relationship_assertions_valid_interval_ordered",
+        op.f("ck_relationship_assertions_valid_interval_ordered"),
         "relationship_assertions",
         "valid_from IS NULL OR valid_to IS NULL OR valid_to >= valid_from",
         schema=SCHEMA,
     )
     op.create_check_constraint(
-        "ck_relationship_assertions_temporal_origin_valid",
+        op.f("ck_relationship_assertions_temporal_origin_valid"),
         "relationship_assertions",
         "temporal_origin IS NULL OR temporal_origin IN ('source_explicit','model_inferred','curator_supplied')",
         schema=SCHEMA,
     )
     op.create_check_constraint(
-        "ck_relationship_discoveries_source_digest_sha256",
+        op.f("ck_relationship_discoveries_source_digest_sha256"),
         "relationship_discoveries",
         "source_content_digest IS NULL OR source_content_digest ~ '^[0-9a-f]{64}$'",
         schema=SCHEMA,
@@ -257,13 +257,13 @@ def upgrade() -> None:
         schema=SCHEMA,
     )
     op.create_check_constraint(
-        "ck_relationship_cross_source_links_direction_valid",
+        op.f("ck_relationship_cross_source_links_direction_valid"),
         "relationship_cross_source_links",
         "direction IN ('directed','undirected')",
         schema=SCHEMA,
     )
     op.create_check_constraint(
-        "ck_relationship_cross_source_links_verification_outcome_valid",
+        op.f("ck_relationship_cross_source_links_verification_outcome_valid"),
         "relationship_cross_source_links",
         "verification_outcome IN ('unassessed','supported','partial','ambiguous','contradicted','unsupported','insufficient')",
         schema=SCHEMA,
@@ -310,35 +310,35 @@ def upgrade() -> None:
         sa.Column("published_at", sa.DateTime(timezone=True)),
         sa.CheckConstraint(
             "length(btrim(source_system)) > 0",
-            name="ck_relationship_discovery_runs_source_system_nonempty",
+            name=op.f("ck_relationship_discovery_runs_source_system_nonempty"),
         ),
         sa.CheckConstraint(
             "length(btrim(source_revision_id)) > 0",
-            name="ck_relationship_discovery_runs_source_revision_nonempty",
+            name=op.f("ck_relationship_discovery_runs_source_revision_nonempty"),
         ),
         sa.CheckConstraint(
             "source_content_digest ~ '^[0-9a-f]{64}$'",
-            name="ck_relationship_discovery_runs_source_digest_sha256",
+            name=op.f("ck_relationship_discovery_runs_source_digest_sha256"),
         ),
         sa.CheckConstraint(
             "length(btrim(source_type)) > 0",
-            name="ck_relationship_discovery_runs_source_type_nonempty",
+            name=op.f("ck_relationship_discovery_runs_source_type_nonempty"),
         ),
         sa.CheckConstraint(
             "length(btrim(idempotency_key)) > 0",
-            name="ck_relationship_discovery_runs_idempotency_key_nonempty",
+            name=op.f("ck_relationship_discovery_runs_idempotency_key_nonempty"),
         ),
         sa.CheckConstraint(
             "length(btrim(pipeline_version)) > 0",
-            name="ck_relationship_discovery_runs_pipeline_version_nonempty",
+            name=op.f("ck_relationship_discovery_runs_pipeline_version_nonempty"),
         ),
         sa.CheckConstraint(
             "status IN ('queued','extracting','comparing','partial','ready_to_publish','published','failed','cancelled')",
-            name="ck_relationship_discovery_runs_status_valid",
+            name=op.f("ck_relationship_discovery_runs_status_valid"),
         ),
         sa.CheckConstraint(
             "comparison_pages >= 0 AND compared_candidates >= 0 AND staged_links >= 0",
-            name="ck_relationship_discovery_runs_counters_nonnegative",
+            name=op.f("ck_relationship_discovery_runs_counters_nonnegative"),
         ),
         sa.ForeignKeyConstraint(
             _SCOPE, _SCOPE_REF, name="fk_relationship_discovery_runs_scope", ondelete="RESTRICT"
@@ -397,7 +397,8 @@ def upgrade() -> None:
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
         ),
         sa.CheckConstraint(
-            "batch_index >= 0", name="ck_relationship_discovery_run_batches_batch_index_nonnegative"
+            "batch_index >= 0",
+            name=op.f("ck_relationship_discovery_run_batches_batch_index_nonnegative"),
         ),
         sa.ForeignKeyConstraint(
             ["run_id", *_SCOPE],
@@ -443,14 +444,14 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "status IN ('pending','leased','enqueued','failed')",
-            name="ck_relationship_discovery_outbox_status_valid",
+            name=op.f("ck_relationship_discovery_outbox_status_valid"),
         ),
         sa.CheckConstraint(
-            "attempts >= 0", name="ck_relationship_discovery_outbox_attempts_nonnegative"
+            "attempts >= 0", name=op.f("ck_relationship_discovery_outbox_attempts_nonnegative")
         ),
         sa.CheckConstraint(
             "source_content_digest ~ '^[0-9a-f]{64}$'",
-            name="ck_relationship_discovery_outbox_source_digest_sha256",
+            name=op.f("ck_relationship_discovery_outbox_source_digest_sha256"),
         ),
         sa.ForeignKeyConstraint(
             _SCOPE, _SCOPE_REF, name="fk_relationship_discovery_outbox_scope", ondelete="RESTRICT"
@@ -486,15 +487,15 @@ def upgrade() -> None:
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
         ),
         sa.CheckConstraint(
-            "length(btrim(text)) > 0", name="ck_relationship_entity_mentions_text_nonempty"
+            "length(btrim(text)) > 0", name=op.f("ck_relationship_entity_mentions_text_nonempty")
         ),
         sa.CheckConstraint(
             "start_offset >= 0 AND end_offset > start_offset",
-            name="ck_relationship_entity_mentions_offsets_valid",
+            name=op.f("ck_relationship_entity_mentions_offsets_valid"),
         ),
         sa.CheckConstraint(
             "end_offset - start_offset = length(text)",
-            name="ck_relationship_entity_mentions_offset_length_matches",
+            name=op.f("ck_relationship_entity_mentions_offset_length_matches"),
         ),
         sa.ForeignKeyConstraint(
             ["assertion_id", *_SCOPE],
@@ -534,15 +535,15 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "left_mention_id <> right_mention_id",
-            name="ck_relationship_entity_match_candidates_distinct_mentions",
+            name=op.f("ck_relationship_entity_match_candidates_distinct_mentions"),
         ),
         sa.CheckConstraint(
             "length(btrim(rationale)) > 0",
-            name="ck_relationship_entity_match_candidates_rationale_nonempty",
+            name=op.f("ck_relationship_entity_match_candidates_rationale_nonempty"),
         ),
         sa.CheckConstraint(
             "uncalibrated_score IS NULL OR (uncalibrated_score >= 0 AND uncalibrated_score <= 1)",
-            name="ck_relationship_entity_match_candidates_score_unit_interval",
+            name=op.f("ck_relationship_entity_match_candidates_score_unit_interval"),
         ),
         sa.ForeignKeyConstraint(
             ["left_mention_id", *_SCOPE],

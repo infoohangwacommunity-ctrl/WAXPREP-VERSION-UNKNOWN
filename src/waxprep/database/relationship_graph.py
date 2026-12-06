@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import or_, select
 from sqlalchemy.engine import RowMapping
 
@@ -25,6 +27,47 @@ from waxprep.relationship_discovery_infrastructure import (
     RelationshipGraphRepository,
 )
 from waxprep.security import SecurityContext
+
+
+class _GraphLinkRow(BaseModel):
+    """Strict typed projection of one scoped edge and its two owner records."""
+
+    model_config = ConfigDict(extra="ignore", strict=True)
+
+    id: UUID
+    left_assertion_id: UUID
+    right_assertion_id: UUID
+    tenant_id: UUID
+    owner_principal_id: UUID
+    relationship: str
+    relationship_kind: str | None
+    direction: str
+    rationale: str | None
+    verification_outcome: str
+    model_confidence: float
+    discovered_at: datetime
+    left_discovery_id: UUID
+    left_subject: str
+    left_predicate: str
+    left_object: str
+    left_evidence: str
+    left_confidence: float
+    left_temporal_context: str | None
+    left_discovered_at: datetime
+    left_source_system: str
+    left_source_id: UUID
+    left_source_locator: str | None
+    right_discovery_id: UUID
+    right_subject: str
+    right_predicate: str
+    right_object: str
+    right_evidence: str
+    right_confidence: float
+    right_temporal_context: str | None
+    right_discovered_at: datetime
+    right_source_system: str
+    right_source_id: UUID
+    right_source_locator: str | None
 
 
 class PostgresRelationshipGraphRepository(RelationshipGraphRepository):
@@ -139,41 +182,41 @@ class PostgresRelationshipGraphRepository(RelationshipGraphRepository):
 
     @staticmethod
     def _link_from_row(row: RowMapping, context: SecurityContext) -> CrossSourceRelationshipLink:
+        record = _GraphLinkRow.model_validate(row)
+
         def assertion(prefix: str, assertion_id: UUID) -> RelationshipAssertion:
             return RelationshipAssertion(
                 assertion_id=assertion_id,
-                discovery_id=row[f"{prefix}_discovery_id"],
+                discovery_id=getattr(record, f"{prefix}_discovery_id"),
                 tenant_id=context.tenant_id,
                 owner_principal_id=context.principal_id,
                 source=RelationshipSource(
-                    row[f"{prefix}_source_system"],
-                    row[f"{prefix}_source_id"],
-                    row[f"{prefix}_source_locator"],
+                    getattr(record, f"{prefix}_source_system"),
+                    getattr(record, f"{prefix}_source_id"),
+                    getattr(record, f"{prefix}_source_locator"),
                 ),
                 candidate=RelationshipCandidate(
-                    subject=row[f"{prefix}_subject"],
-                    predicate=row[f"{prefix}_predicate"],
-                    object=row[f"{prefix}_object"],
-                    evidence=row[f"{prefix}_evidence"],
-                    model_confidence=row[f"{prefix}_confidence"],
-                    temporal_context=row[f"{prefix}_temporal_context"],
+                    subject=getattr(record, f"{prefix}_subject"),
+                    predicate=getattr(record, f"{prefix}_predicate"),
+                    object=getattr(record, f"{prefix}_object"),
+                    evidence=getattr(record, f"{prefix}_evidence"),
+                    model_confidence=getattr(record, f"{prefix}_confidence"),
+                    temporal_context=getattr(record, f"{prefix}_temporal_context"),
                 ),
-                discovered_at=row[f"{prefix}_discovered_at"],
+                discovered_at=getattr(record, f"{prefix}_discovered_at"),
             )
 
-        left_id = row["left_assertion_id"]
-        right_id = row["right_assertion_id"]
         return CrossSourceRelationshipLink(
-            link_id=row["id"],
+            link_id=record.id,
             tenant_id=context.tenant_id,
             owner_principal_id=context.principal_id,
-            left=assertion("left", left_id),
-            right=assertion("right", right_id),
-            relationship=row["relationship"],
-            model_confidence=row["model_confidence"],
-            discovered_at=row["discovered_at"],
-            relationship_kind=row["relationship_kind"],
-            direction=row["direction"],
-            rationale=row["rationale"],
-            verification_outcome=row["verification_outcome"],
+            left=assertion("left", record.left_assertion_id),
+            right=assertion("right", record.right_assertion_id),
+            relationship=record.relationship,
+            model_confidence=record.model_confidence,
+            discovered_at=record.discovered_at,
+            relationship_kind=record.relationship_kind,
+            direction=record.direction,
+            rationale=record.rationale,
+            verification_outcome=record.verification_outcome,
         )
