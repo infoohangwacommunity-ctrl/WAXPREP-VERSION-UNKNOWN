@@ -29,7 +29,7 @@ On 2026-12-06, PostgreSQL 18 primary documentation for full-text functions, GIN 
 ## Verification record
 
 - Ruff lint and format, strict mypy (`src/`, `migrations/`), Import Linter (12 contracts), and documentation integrity: **passed** on the expanded local tree.
-- Focused retrieval, federation, adapter, resolution, context and composition tests: **126 passed**.
+- Focused retrieval, federation, source-resolution, Notebook-owner guard, context and composition tests: **151 passed**.
 - Provider-neutral retrieval contract, federator, and PostgreSQL retrieval adapters: **100% line and branch coverage** (focused suite).
 - Alembic offline SQL generation through `37a000000000`: **passed**; generated SQL adds `pg_trgm` and full-text/trigram indexes for four source datasets (five tables including Stage 36 endpoint labels).
 - The first hosted PostgreSQL 18/19 run found `alembic check` schema drift on Stage 36 claim search-text column type (`TEXT` in migration versus `VARCHAR(500)` in metadata). The migration now matches the mapped type, and the hosted PostgreSQL 18/19 job passed on head `76d5d46a34481fb28fd7ae963220db8bb10f4397`.

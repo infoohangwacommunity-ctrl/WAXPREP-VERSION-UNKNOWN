@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -22,6 +23,7 @@ from waxprep.context.source_capabilities import (
     NotebookKnowledgeArguments,
     NotebookKnowledgeCapability,
 )
+from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
 from waxprep.notebook import NotebookSourceReference
 from waxprep.notebook_knowledge import (
     KnowledgeClaimStance,
@@ -44,6 +46,14 @@ from waxprep.relationship_discovery import (
 from waxprep.security import SecurityContext
 
 NOW = datetime(2026, 12, 6, 8, tzinfo=UTC)
+
+
+def test_postgres_knowledge_claim_resolver_rejects_bad_scope_arguments() -> None:
+    repository = PostgresNotebookKnowledgeRepository(object())  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="trusted context"):
+        asyncio.run(repository.get_claim_by_id(object(), uuid4()))  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="claim UUID"):
+        asyncio.run(repository.get_claim_by_id(SecurityContext(uuid4(), uuid4()), object()))  # type: ignore[arg-type]
 
 
 def make_claim(**overrides: object) -> NotebookKnowledgeClaim:

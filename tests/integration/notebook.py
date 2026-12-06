@@ -166,8 +166,12 @@ async def exercise_live_student_notebook(url: str) -> None:
         await database.start()
         history = PostgresConversationHistoryRepository(database)
         notebook = PostgresNotebookRepository(database)
+        with pytest.raises(TypeError, match="revision UUID"):
+            await notebook.get_revision_by_id(owner_context, object())  # type: ignore[arg-type]
         curator = NotebookCurator(notebook, ConversationHistoryNotebookVerifier(history))
         knowledge_repository = PostgresNotebookKnowledgeRepository(database)
+        with pytest.raises(TypeError, match="claim UUID"):
+            await knowledge_repository.get_claim_by_id(owner_context, object())  # type: ignore[arg-type]
         async with database.authorized_transaction(owner_context) as session:
             with pytest.raises(NotebookKnowledgeConflictError, match="unavailable in this scope"):
                 await knowledge_repository._load_claim(session, owner_context, uuid4())
