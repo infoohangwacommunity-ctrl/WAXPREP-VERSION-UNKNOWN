@@ -235,6 +235,27 @@ class TestMetrics:
             "http.response.status_class": "2xx",
         }
 
+    def test_retrieval_metrics_are_privacy_safe_and_bounded(self):
+        from waxprep.retrieval import RetrievalMode, RetrievalObservation
+
+        recorded = []
+
+        class Spy:
+            def add(self, amount, attributes=None):
+                recorded.append((amount, attributes))
+
+            def record(self, value, attributes=None):
+                recorded.append((value, attributes))
+
+        instance = Metrics()
+        instance.retrieval_count = Spy()
+        instance.retrieval_duration = Spy()
+        instance.retrieval_hits = Spy()
+        instance.record_retrieval(RetrievalObservation(RetrievalMode.LEXICAL, 4, 3, True, 12.5))
+        assert [value for value, _ in recorded] == [1, 12.5, 3]
+        expected = {"retrieval.mode": "lexical", "retrieval.partial": "true"}
+        assert all(attributes == expected for _, attributes in recorded)
+
     def test_global_metrics_instance_starts_inactive(self):
         """The process-wide handle must not silently be active before startup."""
         assert metrics_singleton.active is False
@@ -255,6 +276,9 @@ class TestMetrics:
         assert instance.request_duration is null_instrument
         assert instance.error_count is null_instrument
         assert instance.readiness_checks is null_instrument
+        assert instance.retrieval_count is null_instrument
+        assert instance.retrieval_duration is null_instrument
+        assert instance.retrieval_hits is null_instrument
         instance.record_request(method="GET", route="/", status_code=200, duration_ms=1.0)
 
     def test_package_does_not_shadow_submodule(self):
@@ -270,7 +294,15 @@ class TestInstrumentWiring:
         instance = Metrics()
         assert instance.configure(service_name="waxprep-test") is True
         assert instance.active is True
-        for name in ("request_count", "request_duration", "error_count", "readiness_checks"):
+        for name in (
+            "request_count",
+            "request_duration",
+            "error_count",
+            "readiness_checks",
+            "retrieval_count",
+            "retrieval_duration",
+            "retrieval_hits",
+        ):
             assert getattr(instance, name) is not None
 
     def test_recording_after_configure_is_safe(self):
@@ -280,6 +312,9 @@ class TestInstrumentWiring:
         instance.record_error(category="not_found", code="WAX-1005")
         instance.record_readiness(ready=True)
         instance.record_readiness(ready=False)
+        from waxprep.retrieval import RetrievalMode, RetrievalObservation
+
+        instance.record_retrieval(RetrievalObservation(RetrievalMode.EXACT, 4, 0, False, 1.0))
 
 
 class TestObservabilityMiddleware:

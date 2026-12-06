@@ -46,9 +46,30 @@ source-owner resolution of discovered IDs
 The supported `RetrievalMode` values are:
 
 - `lexical`: PostgreSQL `websearch_to_tsquery`, `ts_rank_cd`, and GIN full-text projection.
+- `exact`: PostgreSQL `phraseto_tsquery` phrase matching over the source full-text projection; exact source-ID lookup remains owner resolution after grounded discovery.
+- `prefix`: safely tokenized, open-vocabulary PostgreSQL prefix terms (`to_tsquery` with bound lexemes and `:*` per token), combined with AND; query metacharacters never reach the tsquery parser.
 - `fuzzy_lexical`: PostgreSQL `pg_trgm` word similarity and GIN trigram projection, with a transaction-local fixed 0.3 word-similarity threshold.
 
-The strategy is explicit; fuzzy lexical similarity is character/word-shape similarity, not semantic similarity. No synonyms, language model, developer-maintained vocabulary, or embeddings are applied. `RetrievalMatchStrategy.SEMANTIC` remains a vocabulary value for future interoperation, not a callable mode in Stage 37. Stage 38 owns embedding generation/vector retrieval and is not implemented here.
+`RetrievalSortOrder` supports relevance (default RRF), oldest-first and newest-first. Source adapters use keyset continuation over the selected timestamp/score plus stable source UUID; the federator applies the deterministic cross-source ordering while preserving source rank/fusion data. Sort order is part of cursor validation. Concurrent changes remain outside a shared snapshot.
+
+PostgreSQL full-text vectors use source-field weights: Stage 33B subject/predicate/object rank above evidence, which ranks above free-text temporal context; Notebook title ranks above body content; knowledge endpoint labels rank above item kind. The standard PostgreSQL rank-weight array is used. The `simple` configuration is language-agnostic but does not stem words or provide locale-specific linguistic normalization.
+
+`evaluate_dataset` calculates macro precision@k, recall@k, MRR and graded nDCG@k over externally judged queries, retaining sorted per-query results. It requires exact matching query-ID sets and does not invent benchmark judgments.
+
+Requests accept at most 20 source-qualified structured filters. Fields are allowlisted per adapter, values are SQL-bound, and operators are equality, bounded `in`, timestamp lower/upper comparison and open/closed interval `valid_at`. A filter for another source is ignored by this source adapter; an unsupported field in this adapter's own namespace fails closed. All filters are query-fingerprint/cursor-bound.
+
+| Source namespace | Allowlisted filter fields |
+|---|---|
+| `conversation_history` | `speaker`, `conversation_id`, `recorded_at` |
+| `relationship_discovery` | `source_system`, `source_id`; common recorded time is `discovered_at` |
+| `student_notebook_revision` | `kind`, `observed_at`, `valid_at`; common recorded time is `created_at` |
+| `student_notebook_knowledge` | `state`, `stance`, `observed_at`, `valid_from`, `valid_until`, `valid_at` |
+
+Temporal filter values must be timezone-aware ISO timestamps. `valid_at` uses inclusive endpoints and respects open-ended intervals. No source event time or absent timestamp is invented. Notebook status is already enforced internally by the active-entry source predicate.
+
+Fuzzy lexical similarity is character/word-shape similarity, not semantic similarity. No synonyms, language model, developer-maintained vocabulary, or embeddings are applied. `RetrievalMatchStrategy.SEMANTIC` remains a value for interoperation, not a callable mode in Stage 37. Stage 38 owns embedding generation/vector retrieval and is not implemented here.
+
+The coordinator can emit privacy-safe observations (mode, selected-source count, hit count, latency and partial flag) without raw query, source IDs, or user/tenant identifiers. Production composition sends these to bounded OpenTelemetry counters/histograms. Offline evaluation accepts caller-supplied qrels, computes duplicate-safe per-query measures and macro precision@k, recall@k, MRR and graded nDCG@k; no benchmark judgments or production quality scores are bundled.
 
 Every `RetrievalHit` carries source system, source ID, optional source locator, recorded time, match strategy, source-local score and, after federation, source rank and fusion score. It never contains original text. A score is not a probability and is not comparable across sources or modes. Every source page is bounded and avoids a fabricated global total.
 
@@ -66,26 +87,34 @@ Alembic revision `37a000000000` adds stored generated search projections to the 
 
 - **Conversation history:** lexical query matches original record bodies; fuzzy query compares the open query against indexed source text with `word_similarity`. Recorded time means Stage 33 database acceptance time, not external message event time.
 - **Stage 33B:** searchable text includes subject, predicate, object, evidence excerpt and optional free-text temporal context. A result stays a model-generated candidate. `relationship.resolve_assertion` returns the owner’s candidate, source reference, uncalibrated confidence and temporal-context caveat.
-- **Notebook:** the source searches all immutable revisions whose entry is currently active. It returns the revision UUID and `entry:<id>:revision:<n>` locator; `notebook.resolve_revision` resolves exactly that revision under Notebook owner scope and returns its recorded/observed/valid times. Archived/deleted entries are unavailable, consistent with the existing Notebook owner API.
+- **Notebook:** the source searches all immutable revisions whose entry is currently active. Its weighted full-text projection gives the title more weight than body content. It returns the revision UUID and `entry:<id>:revision:<n>` locator; `notebook.resolve_revision` resolves exactly that revision under Notebook owner scope and returns its recorded/observed/valid times. Archived/deleted entries are unavailable, consistent with the existing Notebook owner API.
 - **Stage 36:** searchable text includes the open-vocabulary relation predicate and each independently owned endpoint's label/item kind (without merging endpoint identities). `notebook_knowledge.resolve_claim` returns the claim’s state, stance, relation-specific evidence and recorded/observed/valid times, without adjudicating truth.
 
 All results are discoverable addresses, not permission. Resolution uses independently composed source-owner ports; an absent, archived or out-of-scope result returns no source evidence. Stage 33B extraction/linking and Stage 36 curation remain separate from retrieval; retrieval does not run discovery, follow a graph, mutate a claim, or canonicalize identities.
 
 ## Temporal and structured filtering semantics
 
-The common request currently supports inclusive recorded-time lower and upper bounds. Each source maps that contract only to the timestamp it owns: conversation `recorded_at`, assertion `discovered_at`, Notebook revision `created_at`, and claim `recorded_at`. CI displays the source’s timestamp and source locator; it does not relabel it as event time or observation time. Notebook and Stage 36 owner records retain their additional observation/valid-time values for post-resolution interpretation, but the federation does not filter them yet. Stage 33B `temporal_context` remains unnormalized free text. Missing temporal values are never invented.
+The common request supports inclusive recorded-time lower/upper bounds and the source-qualified timestamp/interval filters described above. Conversation `recorded_at` is database acceptance time; assertion `discovered_at`, Notebook revision `created_at`, and claim `recorded_at` preserve each owner’s semantics. Notebook and Stage 36 observation/valid-time filters apply only where those values are actually stored. Stage 33B `temporal_context` remains unnormalized free text. Missing times are never inferred. Explicit source selection and allowlisted structured filters are supported; global custom sorts, aggregations and facets are not.
 
-Explicit source selection is supported. General arbitrary source-specific metadata filters, event-time filters, valid-time queries, status predicates exposed to callers, custom sorts, aggregations, and facets are not yet part of the provider-neutral request. The Notebook adapter itself excludes currently inactive entries.
+Exact phrase retrieval uses `phraseto_tsquery`; exact source-ID resolution is an owner operation after a grounded reference is established. An identifier is an address, not an authorization credential.
 
-Exact retrieval remains the source-owner ID-based resolution operation, not a fuzzy keyword mode: Stage 33 conversation records, assertion IDs, Notebook revision IDs, and Stage 36 claim IDs are resolved by their owners only after a grounded reference is established. An identifier is an address, not an authorization credential.
+## Index lifecycle, consistency and operational recovery
+
+The PostgreSQL generated columns are derived projections on the authoritative source rows, not a second corpus. Source insert/update computes the projection in the same transaction; source deletion removes it with the owning row. There is no asynchronous indexer, outbox lag or cross-system reconciliation queue. PostgreSQL maintains the GIN structures as part of its normal transactional index maintenance.
+
+Schema and weight/tokenization changes are versioned in Alembic. A changed generated expression requires a migration that drops/recreates or replaces the generated column and its indexes; adding a stored generated column backfills existing rows. The current migration creates GIN indexes transactionally, which can block writes/hold locks on large tables; measure production data volume, lock behavior and disk headroom before rollout. Do not run index maintenance through an open application transaction.
+
+Operational checks should include PostgreSQL catalog validity (`pg_index.indisvalid`), index/table size, query latency/error/partial-result telemetry, and an owner-scoped projection-vs-source consistency sample using each generated-column expression. An invalid index can be rebuilt with the database's supported `REINDEX INDEX CONCURRENTLY` procedure outside a transaction; record and monitor that maintenance. A projection-expression change uses a migration and full backfill/reindex, not an ad-hoc edit. Validate rebuilt indexes with `EXPLAIN (ANALYZE, BUFFERS)` on representative non-sensitive fixtures and compare results before/after. Retrieval latency does not measure relevance quality.
+
+Freshness is transactionally current relative to the committed source row; search pages across multiple transactions do not share a global MVCC snapshot. Retention, erasure decisions and owner-record deletions remain in the data-lifecycle/source-owner policies. Because no external copy is present, Stage 37 adds no separate deletion propagation or retention schedule.
 
 ## Current boundaries and remaining work
 
 - Four adapters are registered now; future audio/document/image/text-extraction sources can implement the same protocol when a source owner, authorized resolver, timestamp semantics and persistence lifecycle are defined.
-- No external search engine/index, text-copying worker, synchronization queue, reconciliation process, delete-propagation system or cross-system backup is introduced. This respects Stage 28’s still-incomplete retention/erasure policy and the roadmap’s lifecycle/synchronization gates.
-- No benchmark corpus or human-judged relevance evaluation has been fabricated. Production-scale latency, recall/precision, ranking quality, index write overhead and language/code-switch behavior require representative reviewed data and measurement.
-- Fuzzy lexical matching is enabled as a separate, opt-in mode; the 0.3 threshold is a fixed engineering default, not a WaxPrep relevance judgment. Short queries, transliteration, code-switching and Pidgin variants need empirical evaluation.
-- Full-text uses PostgreSQL’s `simple` tokenization to avoid assuming one natural language; it does not stem words. Query parsing, fuzzy threshold and results should be measured for Nigerian English, Pidgin, abbreviations and spelling variation before production claims.
+- No external search engine/index, text-copying worker, synchronization queue, external-copy reconciliation, delete-propagation system or cross-system backup is introduced. Source-local generated columns are transactionally consistent; Stage 28 lifecycle policy still governs retention and erasure decisions.
+- Offline metrics (precision@k, recall@k, MRR, graded nDCG@k) and privacy-safe production telemetry are implemented. No benchmark corpus or relevance judgments are fabricated; quality measurements still require owner-reviewed representative data. Production-scale latency and index write overhead require representative load tests.
+- Fuzzy lexical matching is enabled as a separate, opt-in mode; the 0.3 threshold is a fixed engineering default, not a WaxPrep relevance judgment. Short queries, transliteration, code-switching and Pidgin variants still need human-reviewed evaluation.
+- Full-text uses PostgreSQL’s `simple` tokenization to avoid assuming one natural language; it does not stem words. Prefix/fuzzy parameters and results should be measured for Nigerian English, Pidgin, abbreviations, code-switching and spelling variation before production claims.
 - PostgreSQL 18/19 hosted upgrade, `alembic check`, downgrade and live source tests are required for repository acceptance. They do not prove production migration duration/locking at real data volume; review rollout and index-build cost before production.
 - Retrieval is read-only and internal. No authenticated ingress, public API, Teacher/Judge consumer, production student population, or live student-data model flow is wired.
 

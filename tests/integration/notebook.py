@@ -49,7 +49,12 @@ from waxprep.notebook_knowledge import (
     NotebookKnowledgeEvidenceError,
 )
 from waxprep.relationship_discovery import RelationshipCandidate, RelationshipSource
-from waxprep.retrieval import RetrievalRequest
+from waxprep.retrieval import (
+    RetrievalFilter,
+    RetrievalFilterOperator,
+    RetrievalMode,
+    RetrievalRequest,
+)
 from waxprep.security import SecurityContext
 
 
@@ -356,7 +361,8 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert created.entry.revision.source_references == (reference,)
         revision_search = postgres_notebook_revision_source(database)
         revision_hits = await revision_search.search(
-            owner_context, RetrievalRequest("worked example first")
+            owner_context,
+            RetrievalRequest("worked example first", mode=RetrievalMode.EXACT),
         )
         revision_hit = next(
             hit
@@ -406,7 +412,22 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert claim.object_label == "difficult ideas"
         claim_search = postgres_notebook_knowledge_source(database)
         claim_hits = await claim_search.search(
-            owner_context, RetrievalRequest("helps the learner understand")
+            owner_context,
+            RetrievalRequest(
+                "helps the learner understand",
+                filters=(
+                    RetrievalFilter(
+                        "student_notebook_knowledge.state",
+                        RetrievalFilterOperator.EQ,
+                        "candidate",
+                    ),
+                    RetrievalFilter(
+                        "student_notebook_knowledge.valid_at",
+                        RetrievalFilterOperator.VALID_AT,
+                        record.recorded_at.isoformat(),
+                    ),
+                ),
+            ),
         )
         assert str(claim.claim_id) in {hit.source_id for hit in claim_hits.hits}
         endpoint_label_hits = await claim_search.search(

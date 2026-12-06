@@ -56,7 +56,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/STAGE_34_CONTEXT_INTELLIGENCE.md`](STAGE_34_CONTEXT_INTELLIGENCE.md) | Stage 34 investigation controller, source tools, cursor-bound continuation, evidence provenance and availability limits | Authoritative |
 | [`docs/STAGE_35_STUDENT_NOTEBOOK.md`](STAGE_35_STUDENT_NOTEBOOK.md) | Stage 35 Notebook domain, provenance, owner-scoped revisions, CI-first reading, lifecycle and current implementation gaps | Authoritative |
 | [`docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md`](STAGE_36_NOTEBOOK_KNOWLEDGE.md) | Stage 36 Notebook-owned evidence-linked relationship claims, Stage 33B provenance seam, CI neighborhood read and explicit limitations | Authoritative |
-| [`docs/SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md) | Stage 37 provider-neutral retrieval contract, four-source PostgreSQL lexical/fuzzy federation, RRF, owner resolution and remaining evaluation gaps | Authoritative |
+| [`docs/SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md) | Stage 37 retrieval contracts, exact/prefix/fuzzy search, structured and temporal filtering, historical ordering, four-source RRF federation, evaluation, observability and index operations | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |

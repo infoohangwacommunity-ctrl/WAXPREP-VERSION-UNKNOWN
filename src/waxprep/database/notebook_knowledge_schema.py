@@ -35,7 +35,10 @@ knowledge_items = Table(
     Column(
         "search_vector",
         TSVECTOR(),
-        Computed("to_tsvector('simple'::regconfig, label || ' ' || item_kind)", persisted=True),
+        Computed(
+            "(setweight(to_tsvector('simple'::regconfig, label), 'A') || setweight(to_tsvector('simple'::regconfig, item_kind), 'B'))",
+            persisted=True,
+        ),
         nullable=False,
     ),
     Column(

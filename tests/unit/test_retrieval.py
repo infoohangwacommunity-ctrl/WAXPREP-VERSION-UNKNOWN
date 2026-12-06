@@ -11,14 +11,19 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from waxprep.database.retrieval import PostgresConversationRetrievalSource
+from waxprep.database.retrieval import (
+    PostgresConversationRetrievalSource,
+)
 from waxprep.retrieval import (
     InvalidRetrievalCursorError,
+    RetrievalFilter,
+    RetrievalFilterOperator,
     RetrievalHit,
     RetrievalMatchStrategy,
     RetrievalMode,
     RetrievalPage,
     RetrievalRequest,
+    RetrievalSortOrder,
 )
 from waxprep.security import SecurityContext
 
@@ -111,6 +116,34 @@ def test_retrieval_request_validates_and_fingerprints_canonical_times() -> None:
     lexical = RetrievalRequest("mitocondria")
     fuzzy = RetrievalRequest("mitocondria", mode=RetrievalMode.FUZZY_LEXICAL)
     assert lexical.fingerprint() != fuzzy.fingerprint()
+    exact = RetrievalRequest("phrase", mode=RetrievalMode.EXACT)
+    filtered = RetrievalRequest(
+        "phrase",
+        filters=(
+            RetrievalFilter("conversation_history.speaker", RetrievalFilterOperator.EQ, "student"),
+            RetrievalFilter(
+                "conversation_history.conversation_id",
+                RetrievalFilterOperator.EQ,
+                str(uuid4()),
+            ),
+        ),
+    )
+    assert exact.fingerprint() != lexical.fingerprint()
+    assert filtered.fingerprint() != lexical.fingerprint()
+    observed_range = RetrievalRequest(
+        "phrase",
+        filters=(
+            RetrievalFilter(
+                "source.observed_at", RetrievalFilterOperator.GTE, "2026-01-01T00:00:00+00:00"
+            ),
+            RetrievalFilter(
+                "source.observed_at", RetrievalFilterOperator.LTE, "2026-12-31T00:00:00+00:00"
+            ),
+        ),
+    )
+    assert observed_range.fingerprint() != lexical.fingerprint()
+    chronological = RetrievalRequest("phrase", sort_order=RetrievalSortOrder.RECORDED_ASC)
+    assert chronological.fingerprint() != lexical.fingerprint()
 
 
 @pytest.mark.parametrize(
@@ -133,6 +166,27 @@ def test_retrieval_request_validates_and_fingerprints_canonical_times() -> None:
         ({"query": "x", "cursor": ""}, ValueError, "cursor"),
         ({"query": "x", "cursor": "x" * 262_145}, ValueError, "cursor"),
         ({"query": "x", "mode": "unknown"}, TypeError, "mode"),
+        ({"query": "x", "sort_order": "unknown"}, TypeError, "sort_order"),
+        (
+            {
+                "query": "x",
+                "filters": (
+                    RetrievalFilter("s.x", RetrievalFilterOperator.EQ, "a"),
+                    RetrievalFilter("s.x", RetrievalFilterOperator.EQ, "b"),
+                ),
+            },
+            ValueError,
+            "field/operator",
+        ),
+        ({"query": "x", "filters": ("bad",)}, TypeError, "filters"),
+        (
+            {
+                "query": "x",
+                "filters": (RetrievalFilter("s.x", RetrievalFilterOperator.EQ, "a"),) * 21,
+            },
+            ValueError,
+            "20 unique",
+        ),
         ({"query": "x", "source_systems": []}, ValueError, "source_systems"),
         ({"query": "x", "source_systems": ["conversation_history"]}, ValueError, "source_systems"),
         ({"query": "x", "source_systems": ("",)}, ValueError, "non-empty source"),
@@ -143,6 +197,28 @@ def test_retrieval_request_validates_and_fingerprints_canonical_times() -> None:
 def test_retrieval_request_rejects_invalid_values(kwargs, error, message) -> None:
     with pytest.raises(error, match=message):
         RetrievalRequest(**kwargs)
+
+
+def test_retrieval_filter_rejects_unbounded_or_unsafe_values() -> None:
+    for field in ("bare", "a.", ".field", "a." + "x" * 160):
+        with pytest.raises(ValueError):
+            RetrievalFilter(field, RetrievalFilterOperator.EQ, "v")
+    with pytest.raises(TypeError, match="operator"):
+        RetrievalFilter("source.field", "eq", "v")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="eq filter"):
+        RetrievalFilter("source.field", RetrievalFilterOperator.EQ, "")
+    with pytest.raises(ValueError, match="tuple"):
+        RetrievalFilter("source.field", RetrievalFilterOperator.IN, ())
+    with pytest.raises(ValueError, match="tuple"):
+        RetrievalFilter("source.field", RetrievalFilterOperator.IN, "string")
+    with pytest.raises(ValueError, match="tuple"):
+        RetrievalFilter("source.field", RetrievalFilterOperator.IN, ("x",) * 21)
+    with pytest.raises(ValueError, match="bounded ISO"):
+        RetrievalFilter("source.date", RetrievalFilterOperator.GTE, "x" * 65)
+    with pytest.raises(ValueError, match="ISO timestamp"):
+        RetrievalFilter("source.date", RetrievalFilterOperator.LTE, "not-a-date")
+    with pytest.raises(ValueError, match="ISO timestamp"):
+        RetrievalFilter("source.date", RetrievalFilterOperator.VALID_AT, "2026-12-06T10:00:00")
 
 
 @pytest.mark.parametrize(
@@ -269,6 +345,131 @@ def test_postgres_source_uses_ranked_keyset_cursor_and_inclusive_time_bounds() -
     assert "conversation_records.recorded_at >=" in sql
     assert "conversation_records.recorded_at <=" in sql
     assert "conversation_records.search_vector" in sql
+
+
+def test_postgres_source_uses_oldest_first_stable_keyset_order() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    rows = [_row(score=0.2), _row(score=0.9)]
+    session = _Session(rows)
+    source = PostgresConversationRetrievalSource(_Database(session))
+    request = RetrievalRequest("history", sort_order=RetrievalSortOrder.RECORDED_ASC)
+    asyncio.run(source.search(context, request))
+    compiled = str(session.statements[-1].compile(dialect=postgresql.dialect()))
+    assert "conversation_records.recorded_at ASC" in compiled
+    assert "conversation_records.id ASC" in compiled
+
+
+def test_postgres_source_continues_newest_first_from_timestamp_and_id() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    rows = [_row(score=0.2), _row(score=0.9)]
+    first_session = _Session(rows)
+    source = PostgresConversationRetrievalSource(_Database(first_session))
+    first = asyncio.run(
+        source.search(
+            context,
+            RetrievalRequest("history", page_size=1, sort_order=RetrievalSortOrder.RECORDED_DESC),
+        )
+    )
+    assert first.next_cursor is not None
+    session = _Session([rows[1]])
+    continuation = PostgresConversationRetrievalSource(_Database(session))
+    asyncio.run(
+        continuation.search(
+            context,
+            RetrievalRequest(
+                "history",
+                page_size=1,
+                sort_order=RetrievalSortOrder.RECORDED_DESC,
+                cursor=first.next_cursor,
+            ),
+        )
+    )
+    sql = str(session.statements[-1].compile(dialect=postgresql.dialect()))
+    assert "conversation_records.recorded_at <" in sql
+    assert "conversation_records.id <" in sql
+
+
+def test_postgres_source_uses_newest_first_ordering() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    session = _Session([_row(score=0.3)])
+    source = PostgresConversationRetrievalSource(_Database(session))
+    asyncio.run(
+        source.search(
+            context,
+            RetrievalRequest("history", sort_order=RetrievalSortOrder.RECORDED_DESC),
+        )
+    )
+    sql = str(session.statements[-1].compile(dialect=postgresql.dialect()))
+    assert "conversation_records.recorded_at DESC" in sql
+    assert "conversation_records.id DESC" in sql
+
+
+def test_postgres_source_continues_oldest_first_from_timestamp_and_id() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    rows = [_row(score=0.2), _row(score=0.9)]
+    first_session = _Session(rows)
+    source = PostgresConversationRetrievalSource(_Database(first_session))
+    request = RetrievalRequest("history", page_size=1, sort_order=RetrievalSortOrder.RECORDED_ASC)
+    first = asyncio.run(source.search(context, request))
+    assert first.next_cursor is not None
+    second_session = _Session([rows[1]])
+    second_source = PostgresConversationRetrievalSource(_Database(second_session))
+    continued = asyncio.run(
+        second_source.search(
+            context,
+            RetrievalRequest(
+                "history",
+                page_size=1,
+                sort_order=RetrievalSortOrder.RECORDED_ASC,
+                cursor=first.next_cursor,
+            ),
+        )
+    )
+    assert continued.hits
+    sql = str(second_session.statements[0].compile(dialect=postgresql.dialect()))
+    assert "conversation_records.recorded_at >" in sql
+    assert "conversation_records.id >" in sql
+
+
+def test_postgres_source_executes_exact_phrase_and_allowlisted_filters() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    session = _Session([_row(score=0.8)])
+    source = PostgresConversationRetrievalSource(_Database(session))
+    request = RetrievalRequest(
+        '"worked example"',
+        mode=RetrievalMode.EXACT,
+        filters=(
+            RetrievalFilter("conversation_history.speaker", RetrievalFilterOperator.EQ, "student"),
+            RetrievalFilter(
+                "conversation_history.conversation_id",
+                RetrievalFilterOperator.EQ,
+                str(uuid4()),
+            ),
+            RetrievalFilter(
+                "student_notebook_knowledge.state", RetrievalFilterOperator.EQ, "candidate"
+            ),
+        ),
+    )
+    asyncio.run(source.search(context, request))
+    sql = str(session.statements[-1].compile(dialect=postgresql.dialect()))
+    assert "phraseto_tsquery" in sql
+    assert "conversation_records.speaker =" in sql
+
+
+def test_postgres_source_executes_safe_prefix_token_matching() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    session = _Session([_row(score=0.61)])
+    source = PostgresConversationRetrievalSource(_Database(session))
+    asyncio.run(
+        source.search(
+            context,
+            RetrievalRequest("cellular resp!", mode=RetrievalMode.PREFIX),
+        )
+    )
+    compiled = session.statements[-1].compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+    assert "conversation_records.search_vector @@ to_tsquery" in sql
+    assert "cellular:* & resp:*" in compiled.params.values()
 
 
 def test_postgres_source_executes_indexed_fuzzy_search_with_fixed_threshold() -> None:

@@ -14,12 +14,20 @@ from waxprep.context.intelligence import (
     InvestigationRequest,
     PlanRejectedError,
 )
-from waxprep.context.source_capabilities import LexicalSearchCapability, SearchArguments
+from waxprep.context.source_capabilities import (
+    LexicalSearchCapability,
+    SearchArguments,
+    StructuredFilterArguments,
+)
 from waxprep.retrieval import (
+    RetrievalFilter,
+    RetrievalFilterOperator,
     RetrievalHit,
     RetrievalMatchStrategy,
+    RetrievalMode,
     RetrievalPage,
     RetrievalRequest,
+    RetrievalSortOrder,
 )
 from waxprep.security import SecurityContext
 
@@ -77,6 +85,20 @@ async def test_search_capability_returns_ranked_source_references_and_cursor() -
         page_size=7,
         recorded_after=NOW - timedelta(days=30),
         recorded_before=NOW,
+        mode=RetrievalMode.PREFIX,
+        sort_order=RetrievalSortOrder.RECORDED_ASC,
+        filters=(
+            StructuredFilterArguments(
+                field="conversation_history.speaker",
+                operator=RetrievalFilterOperator.EQ,
+                value="student",
+            ),
+            StructuredFilterArguments(
+                field="conversation_history.recorded_at",
+                operator=RetrievalFilterOperator.GTE,
+                value=NOW.isoformat(),
+            ),
+        ),
     )
 
     result = await capability.execute(context, args)
@@ -89,6 +111,18 @@ async def test_search_capability_returns_ranked_source_references_and_cursor() -
                 7,
                 NOW - timedelta(days=30),
                 NOW,
+                mode=RetrievalMode.PREFIX,
+                filters=(
+                    RetrievalFilter(
+                        "conversation_history.speaker", RetrievalFilterOperator.EQ, "student"
+                    ),
+                    RetrievalFilter(
+                        "conversation_history.recorded_at",
+                        RetrievalFilterOperator.GTE,
+                        NOW.isoformat(),
+                    ),
+                ),
+                sort_order=RetrievalSortOrder.RECORDED_ASC,
             ),
         )
     ]
@@ -103,10 +137,7 @@ async def test_search_capability_returns_ranked_source_references_and_cursor() -
     assert "not semantic confirmation" in hit.content
     cursor = result.evidence[1]
     assert cursor.metadata["retrieval_cursor"] == "opaque-next"
-    assert (
-        cursor.metadata["retrieval_query_fingerprint"]
-        == RetrievalRequest("new vocabulary", 7, NOW - timedelta(days=30), NOW).fingerprint()
-    )
+    assert cursor.metadata["retrieval_query_fingerprint"] == reader.calls[0][1].fingerprint()
     assert result.continuation_evidence_ids == (cursor.evidence_id,)
     assert result.notes
     assert capability.descriptor.read_only is True

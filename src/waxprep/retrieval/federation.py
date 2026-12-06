@@ -8,8 +8,10 @@ import binascii
 import hashlib
 import json
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from time import perf_counter
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -18,8 +20,10 @@ from waxprep.retrieval import (
     MAX_RETRIEVAL_PAGE_SIZE,
     InvalidRetrievalCursorError,
     RetrievalHit,
+    RetrievalObservation,
     RetrievalPage,
     RetrievalRequest,
+    RetrievalSortOrder,
     RetrievalSource,
 )
 from waxprep.security import SecurityContext
@@ -82,6 +86,7 @@ class RetrievalFederator:
 
     sources: tuple[RetrievalSource, ...]
     source_system: ClassVar[str] = "retrieval_federation"
+    observer: Callable[[RetrievalObservation], None] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.sources, tuple) or not self.sources:
@@ -93,6 +98,7 @@ class RetrievalFederator:
             raise ValueError("retrieval source names must be non-empty and unique")
 
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
+        started_at = perf_counter()
         if not isinstance(context, SecurityContext):
             raise TypeError("context must be a SecurityContext")
         if not isinstance(request, RetrievalRequest):
@@ -106,6 +112,17 @@ class RetrievalFederator:
         unknown = tuple(name for name in selected if name not in registered)
         if unknown:
             raise UnknownRetrievalSourceError(f"unregistered retrieval sources: {unknown}")
+        filter_sources = tuple(sorted({item.field.split(".")[0] for item in request.filters}))
+        unknown_filter_sources = tuple(name for name in filter_sources if name not in registered)
+        if unknown_filter_sources:
+            raise UnknownRetrievalSourceError(
+                f"structured filters name unregistered sources: {unknown_filter_sources}"
+            )
+        unselected_filter_sources = tuple(name for name in filter_sources if name not in selected)
+        if unselected_filter_sources:
+            raise ValueError(
+                f"structured filter sources are not selected: {unselected_filter_sources}"
+            )
 
         scope = hashlib.sha256(
             f"{context.principal_id}:{context.tenant_id}".encode("ascii")
@@ -133,6 +150,7 @@ class RetrievalFederator:
             buffered = [self._restore_hit(hit) for hit in cursor.buffer]
 
         notes: list[str] = []
+        failures: list[str] = []
         if len(buffered) < request.page_size:
             states, fetched, failures = await self._fetch_pages(
                 context, request, selected, registered, states
@@ -140,14 +158,26 @@ class RetrievalFederator:
             buffered.extend(fetched)
             notes.extend(failures)
 
-        buffered.sort(
-            key=lambda hit: (
-                -(hit.fusion_score or 0.0),
-                hit.source_system,
-                hit.source_id,
-                hit.source_locator or "",
+        if request.sort_order is RetrievalSortOrder.RELEVANCE:
+            buffered.sort(
+                key=lambda hit: (
+                    -(hit.fusion_score or 0.0),
+                    hit.source_system,
+                    hit.source_id,
+                    hit.source_locator or "",
+                )
             )
-        )
+        else:
+            reverse = request.sort_order is RetrievalSortOrder.RECORDED_DESC
+            buffered.sort(
+                key=lambda hit: (
+                    hit.recorded_at or datetime.min.replace(tzinfo=UTC),
+                    hit.source_system,
+                    hit.source_id,
+                    hit.source_locator or "",
+                ),
+                reverse=reverse,
+            )
         visible = tuple(buffered[: request.page_size])
         remaining = tuple(buffered[request.page_size :])
         more_sources = any(not state.done for state in states)
@@ -164,7 +194,20 @@ class RetrievalFederator:
             notes.append(
                 "Federated results are partial; continue with the returned source-bound cursor."
             )
-        return RetrievalPage(visible, next_cursor, tuple(notes))
+        page = RetrievalPage(visible, next_cursor, tuple(notes))
+        if self.observer is not None:
+            observation = RetrievalObservation(
+                mode=request.mode,
+                selected_source_count=len(selected),
+                returned_hit_count=len(visible),
+                partial=bool(failures) or any(state.failure is not None for state in states),
+                duration_ms=(perf_counter() - started_at) * 1_000,
+            )
+            try:
+                self.observer(observation)
+            except Exception:
+                pass
+        return page
 
     async def _fetch_pages(
         self,
@@ -193,6 +236,8 @@ class RetrievalFederator:
                     recorded_before=request.recorded_before,
                     cursor=by_name[name].cursor,
                     mode=request.mode,
+                    filters=request.filters,
+                    sort_order=request.sort_order,
                 ),
             )
             for name in active

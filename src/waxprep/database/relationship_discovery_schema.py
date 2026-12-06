@@ -64,7 +64,7 @@ relationship_assertions = Table(
         "search_vector",
         TSVECTOR(),
         Computed(
-            "to_tsvector('simple'::regconfig, subject || ' ' || predicate || ' ' || object || ' ' || evidence || ' ' || coalesce(temporal_context, ''))",
+            "(setweight(to_tsvector('simple'::regconfig, subject || ' ' || predicate || ' ' || object), 'A') || setweight(to_tsvector('simple'::regconfig, evidence), 'B') || setweight(to_tsvector('simple'::regconfig, coalesce(temporal_context, '')), 'C'))",
             persisted=True,
         ),
         nullable=False,

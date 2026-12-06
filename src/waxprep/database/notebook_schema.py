@@ -109,7 +109,10 @@ notebook_revisions = Table(
     Column(
         "search_vector",
         TSVECTOR(),
-        Computed("to_tsvector('simple'::regconfig, title || ' ' || content)", persisted=True),
+        Computed(
+            "(setweight(to_tsvector('simple'::regconfig, title), 'A') || setweight(to_tsvector('simple'::regconfig, content), 'B'))",
+            persisted=True,
+        ),
         nullable=False,
     ),
     Column(

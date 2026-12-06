@@ -48,12 +48,25 @@ from waxprep.relationship_discovery import (
     RelationshipAssertionPage,
     RelationshipDiscoveryRepository,
 )
-from waxprep.retrieval import RetrievalMode, RetrievalRequest, RetrievalSource
+from waxprep.retrieval import (
+    RetrievalFilter,
+    RetrievalFilterOperator,
+    RetrievalMode,
+    RetrievalRequest,
+    RetrievalSortOrder,
+    RetrievalSource,
+)
 from waxprep.security import SecurityContext
 
 
 class _Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+class StructuredFilterArguments(_Arguments):
+    field: str = Field(min_length=3, max_length=160)
+    operator: RetrievalFilterOperator
+    value: str | tuple[str, ...]
 
 
 class SearchArguments(_Arguments):
@@ -63,6 +76,8 @@ class SearchArguments(_Arguments):
     recorded_before: datetime | None = None
     source_systems: tuple[str, ...] | None = Field(default=None, min_length=1, max_length=8)
     mode: RetrievalMode = RetrievalMode.LEXICAL
+    sort_order: RetrievalSortOrder = RetrievalSortOrder.RELEVANCE
+    filters: tuple[StructuredFilterArguments, ...] = Field(default=(), max_length=20)
     cursor: str | None = Field(default=None, max_length=262_144)
 
 
@@ -155,7 +170,8 @@ class LexicalSearchCapability:
     descriptor = _capability_descriptor(
         name,
         "Search selected or all registered, owner-authorized sources with open-vocabulary "
-        "lexical full-text matching and optional recorded-time bounds. Results are ranked "
+        "lexical, exact-phrase or fuzzy-lexical matching; inclusive recorded-time bounds; "
+        "and allowlisted, source-qualified structured filters. Results are ranked "
         "candidates, not semantic matches or verified facts. Select lexical or fuzzy-lexical "
         "matching explicitly. Rank fusion uses reciprocal-rank fusion over source-local "
         "ordering, never raw-score comparison. Resolve each result "
@@ -177,6 +193,11 @@ class LexicalSearchCapability:
                 cursor=arguments.cursor,
                 source_systems=arguments.source_systems,
                 mode=arguments.mode,
+                sort_order=arguments.sort_order,
+                filters=tuple(
+                    RetrievalFilter(item.field, item.operator, item.value)
+                    for item in arguments.filters
+                ),
             )
         except (TypeError, ValueError) as error:
             raise PlanRejectedError("retrieval search arguments are invalid") from error

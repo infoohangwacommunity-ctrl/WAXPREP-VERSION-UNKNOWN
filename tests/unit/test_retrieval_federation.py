@@ -6,18 +6,21 @@ import asyncio
 import base64
 import secrets
 import zlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
 from waxprep.retrieval import (
     InvalidRetrievalCursorError,
+    RetrievalFilter,
+    RetrievalFilterOperator,
     RetrievalHit,
     RetrievalMatchStrategy,
     RetrievalMode,
     RetrievalPage,
     RetrievalRequest,
+    RetrievalSortOrder,
 )
 from waxprep.retrieval.federation import RetrievalFederator, UnknownRetrievalSourceError
 from waxprep.security import SecurityContext
@@ -75,6 +78,39 @@ class WrongOwnerSource:
         return RetrievalPage((hit("unexpected", "one"),))
 
 
+def test_federator_emits_privacy_safe_metrics_without_query_or_scope() -> None:
+    observations = []
+    source = Source("source", {None: RetrievalPage((hit("source", "item"),))})
+    federation = RetrievalFederator((source,), observer=observations.append)
+    result = asyncio.run(
+        federation.search(
+            SecurityContext(uuid4(), uuid4()),
+            RetrievalRequest("private learner query", mode=RetrievalMode.EXACT),
+        )
+    )
+    assert len(result.hits) == 1
+    observation = observations[0]
+    assert observation.mode is RetrievalMode.EXACT
+    assert observation.selected_source_count == 1
+    assert observation.returned_hit_count == 1
+    assert observation.partial is False
+    assert observation.duration_ms >= 0
+    assert "private learner query" not in repr(observation)
+
+
+def test_federator_ignores_observer_failures() -> None:
+    def broken_observer(_observation) -> None:
+        raise RuntimeError("telemetry backend down")
+
+    result = asyncio.run(
+        RetrievalFederator(
+            (Source("source", {None: RetrievalPage((hit("source", "item"),))}),),
+            observer=broken_observer,
+        ).search(SecurityContext(uuid4(), uuid4()), RetrievalRequest("query"))
+    )
+    assert len(result.hits) == 1
+
+
 def test_federator_exposes_stable_coordinator_identity_and_validates_call_arguments() -> None:
     federation = RetrievalFederator((Source("one", {None: RetrievalPage(())}),))
     assert federation.source_system == "retrieval_federation"
@@ -91,6 +127,44 @@ def test_federator_propagates_cancellation_instead_of_reporting_source_failure()
                 SecurityContext(uuid4(), uuid4()), RetrievalRequest("query")
             )
         )
+
+
+def test_federator_applies_oldest_first_order_across_sources() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    old = hit("old", "one")
+    recent = RetrievalHit(
+        "recent", "two", None, NOW + timedelta(days=1), RetrievalMatchStrategy.LEXICAL, 0.9
+    )
+    federation = RetrievalFederator((
+        Source("old", {None: RetrievalPage((old,))}),
+        Source("recent", {None: RetrievalPage((recent,))}),
+    ))
+    page = asyncio.run(
+        federation.search(
+            context,
+            RetrievalRequest("query", sort_order=RetrievalSortOrder.RECORDED_ASC),
+        )
+    )
+    assert [item.source_id for item in page.hits] == ["one", "two"]
+
+
+def test_federator_applies_newest_first_order_across_sources() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    old = hit("old", "one")
+    recent = RetrievalHit(
+        "recent", "two", None, NOW + timedelta(days=1), RetrievalMatchStrategy.LEXICAL, 0.1
+    )
+    federation = RetrievalFederator((
+        Source("old", {None: RetrievalPage((old,))}),
+        Source("recent", {None: RetrievalPage((recent,))}),
+    ))
+    page = asyncio.run(
+        federation.search(
+            context,
+            RetrievalRequest("query", sort_order=RetrievalSortOrder.RECORDED_DESC),
+        )
+    )
+    assert [item.source_id for item in page.hits] == ["two", "one"]
 
 
 def test_federator_merges_registered_sources_with_rank_fusion_and_continuation() -> None:
@@ -161,18 +235,41 @@ def test_federator_applies_explicit_source_selection_and_validates_registry() ->
             RetrievalRequest(
                 "query",
                 source_systems=("chosen",),
-                mode=RetrievalMode.FUZZY_LEXICAL,
+                mode=RetrievalMode.EXACT,
+                filters=(RetrievalFilter("chosen.kind", RetrievalFilterOperator.EQ, "note"),),
             ),
         )
     )
     assert [result.source_system for result in page.hits] == ["chosen"]
     assert len(chosen.calls) == 1
     assert omitted.calls == []
-    assert chosen.calls[0][1].mode is RetrievalMode.FUZZY_LEXICAL
+    assert chosen.calls[0][1].mode is RetrievalMode.EXACT
+    assert chosen.calls[0][1].filters[0].field == "chosen.kind"
     with pytest.raises(UnknownRetrievalSourceError, match="unregistered"):
         asyncio.run(
             federation.search(context, RetrievalRequest("query", source_systems=("missing",)))
         )
+
+
+def test_federator_rejects_unknown_or_unselected_structured_filter_sources() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    federation = RetrievalFederator((
+        Source("one", {None: RetrievalPage(())}),
+        Source("two", {None: RetrievalPage(())}),
+    ))
+    unknown = RetrievalRequest(
+        "query",
+        filters=(RetrievalFilter("missing.state", RetrievalFilterOperator.EQ, "candidate"),),
+    )
+    with pytest.raises(UnknownRetrievalSourceError, match="structured filters"):
+        asyncio.run(federation.search(context, unknown))
+    unselected = RetrievalRequest(
+        "query",
+        source_systems=("one",),
+        filters=(RetrievalFilter("two.state", RetrievalFilterOperator.EQ, "candidate"),),
+    )
+    with pytest.raises(ValueError, match="not selected"):
+        asyncio.run(federation.search(context, unselected))
 
 
 def test_federator_rejects_invalid_registry_and_cursor_state() -> None:

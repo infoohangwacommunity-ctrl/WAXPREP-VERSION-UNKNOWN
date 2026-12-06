@@ -65,6 +65,7 @@ from waxprep.database.runtime import DatabaseRuntime
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.notebook import NotebookCurator
 from waxprep.notebook_knowledge import NotebookKnowledgeCurator
+from waxprep.observability.metrics import metrics
 from waxprep.registries.channel import ChannelRegistry
 from waxprep.registries.model import ModelAdapter, ModelRegistry
 from waxprep.registries.tool import ToolRegistry
@@ -503,12 +504,15 @@ class CompositionRoot:
         from waxprep.retrieval.federation import RetrievalFederator
 
         history = PostgresConversationHistoryRepository(database)
-        retrieval = RetrievalFederator((
-            PostgresConversationRetrievalSource(database),
-            postgres_relationship_assertion_source(database),
-            postgres_notebook_revision_source(database),
-            postgres_notebook_knowledge_source(database),
-        ))
+        retrieval = RetrievalFederator(
+            (
+                PostgresConversationRetrievalSource(database),
+                postgres_relationship_assertion_source(database),
+                postgres_notebook_revision_source(database),
+                postgres_notebook_knowledge_source(database),
+            ),
+            observer=metrics.record_retrieval,
+        )
         notebook = PostgresNotebookRepository(database)
         notebook_knowledge = PostgresNotebookKnowledgeRepository(database)
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)

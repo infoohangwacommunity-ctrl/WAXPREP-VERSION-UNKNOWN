@@ -6,6 +6,7 @@ import base64
 import binascii
 import json
 import math
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -25,15 +26,28 @@ from waxprep.database.relationship_discovery_schema import (
 )
 from waxprep.retrieval import (
     InvalidRetrievalCursorError,
+    RetrievalFilter,
+    RetrievalFilterOperator,
     RetrievalHit,
     RetrievalMode,
     RetrievalPage,
     RetrievalRequest,
+    RetrievalSortOrder,
 )
 from waxprep.security import SecurityContext
 
 _TEXT_SEARCH_CONFIGURATION = "simple"
 _CURSOR_VERSION = 1
+
+
+def _tsquery(request: RetrievalRequest) -> Any:
+    if request.mode is RetrievalMode.EXACT:
+        return func.phraseto_tsquery(_TEXT_SEARCH_CONFIGURATION, request.query)
+    if request.mode is RetrievalMode.PREFIX:
+        tokens = re.findall(r"[^\W_]+", request.query, flags=re.UNICODE)
+        prefix_query = " & ".join(f"{token}:*" for token in tokens)
+        return func.to_tsquery(_TEXT_SEARCH_CONFIGURATION, prefix_query)
+    return func.websearch_to_tsquery(_TEXT_SEARCH_CONFIGURATION, request.query)
 
 
 class _CursorPayload(BaseModel):
@@ -58,6 +72,46 @@ class _CursorPosition:
     record_id: UUID
 
 
+def _structured_filter_expression(
+    item: RetrievalFilter, source_system: str, columns: dict[str, Any]
+) -> Any | None:
+    namespace, field = item.field.split(".")
+    if namespace != source_system:
+        return None
+    column = columns.get(field)
+    if column is None:
+        raise ValueError(f"unsupported structured filter: {item.field}")
+    value: Any = item.value
+    if item.operator is RetrievalFilterOperator.VALID_AT:
+        if not isinstance(column, tuple) or len(column) != 2:
+            raise ValueError(f"valid_at is not supported for {item.field}")
+        point = datetime.fromisoformat(value)
+        valid_from, valid_until = column
+        return and_(
+            or_(valid_from.is_(None), valid_from <= point),
+            or_(valid_until.is_(None), valid_until >= point),
+        )
+    if isinstance(column, tuple):
+        raise ValueError(f"range comparisons are not supported for {item.field}")
+    if column.type.python_type is datetime:
+        value = (
+            tuple(datetime.fromisoformat(part) for part in value)
+            if isinstance(value, tuple)
+            else datetime.fromisoformat(value)
+        )
+    elif column.type.python_type is UUID:
+        value = tuple(UUID(part) for part in value) if isinstance(value, tuple) else UUID(value)
+    elif item.operator in (RetrievalFilterOperator.GTE, RetrievalFilterOperator.LTE):
+        raise ValueError(f"temporal comparisons require a timestamp field: {item.field}")
+    if item.operator is RetrievalFilterOperator.IN:
+        return column.in_(value)
+    if item.operator is RetrievalFilterOperator.GTE:
+        return column >= value
+    if item.operator is RetrievalFilterOperator.LTE:
+        return column <= value
+    return column == value
+
+
 class PostgresConversationRetrievalSource:
     """Search original records in place; never copies content into a search store.
 
@@ -77,8 +131,8 @@ class PostgresConversationRetrievalSource:
         cursor = self._decode_cursor(request.cursor, request) if request.cursor else None
         vector = conversation_records.c.search_vector
         text_column = conversation_records.c.search_text
-        query = func.websearch_to_tsquery(_TEXT_SEARCH_CONFIGURATION, request.query)
         fuzzy = request.mode is RetrievalMode.FUZZY_LEXICAL
+        query = _tsquery(request)
         score = (
             func.word_similarity(request.query, text_column)
             if fuzzy
@@ -100,6 +154,15 @@ class PostgresConversationRetrievalSource:
             conversation_records.c.tenant_id == context.tenant_id,
             conversation_records.c.owner_principal_id == context.principal_id,
         )
+        for item in request.filters:
+            columns = {
+                "speaker": conversation_records.c.speaker,
+                "conversation_id": conversation_records.c.conversation_id,
+                "recorded_at": conversation_records.c.recorded_at,
+            }
+            criterion = _structured_filter_expression(item, self.source_system, columns)
+            if criterion is not None:
+                statement = statement.where(criterion)
         if request.recorded_after is not None:
             statement = statement.where(
                 conversation_records.c.recorded_at >= request.recorded_after
@@ -108,26 +171,37 @@ class PostgresConversationRetrievalSource:
             statement = statement.where(
                 conversation_records.c.recorded_at <= request.recorded_before
             )
+        recorded = conversation_records.c.recorded_at
+        identifier = conversation_records.c.id
         if cursor is not None:
-            statement = statement.where(
-                or_(
+            if request.sort_order is RetrievalSortOrder.RELEVANCE:
+                continuation = or_(
                     score < cursor.score,
+                    and_(score == cursor.score, recorded < cursor.recorded_at),
                     and_(
                         score == cursor.score,
-                        conversation_records.c.recorded_at < cursor.recorded_at,
-                    ),
-                    and_(
-                        score == cursor.score,
-                        conversation_records.c.recorded_at == cursor.recorded_at,
-                        conversation_records.c.id < cursor.record_id,
+                        recorded == cursor.recorded_at,
+                        identifier < cursor.record_id,
                     ),
                 )
-            )
-        statement = statement.order_by(
-            score.desc(),
-            conversation_records.c.recorded_at.desc(),
-            conversation_records.c.id.desc(),
-        ).limit(request.page_size + 1)
+            elif request.sort_order is RetrievalSortOrder.RECORDED_ASC:
+                continuation = or_(
+                    recorded > cursor.recorded_at,
+                    and_(recorded == cursor.recorded_at, identifier > cursor.record_id),
+                )
+            else:
+                continuation = or_(
+                    recorded < cursor.recorded_at,
+                    and_(recorded == cursor.recorded_at, identifier < cursor.record_id),
+                )
+            statement = statement.where(continuation)
+        if request.sort_order is RetrievalSortOrder.RELEVANCE:
+            ordering: tuple[Any, ...] = (score.desc(), recorded.desc(), identifier.desc())
+        elif request.sort_order is RetrievalSortOrder.RECORDED_ASC:
+            ordering = (recorded.asc(), identifier.asc())
+        else:
+            ordering = (recorded.desc(), identifier.desc())
+        statement = statement.order_by(*ordering).limit(request.page_size + 1)
 
         async with self._database.authorized_transaction(context) as session:
             if fuzzy:
@@ -227,6 +301,7 @@ class PostgresLexicalTableSource(PostgresConversationRetrievalSource):
         source_predicates: tuple[Any, ...] = (),
         additional_search_vector_columns: tuple[Any, ...] = (),
         additional_search_text_columns: tuple[Any, ...] = (),
+        filter_columns: dict[str, Any] | None = None,
     ) -> None:
         if not source_system.strip() or len(source_system) > 128:
             raise ValueError("source_system must be non-empty and at most 128 characters")
@@ -243,13 +318,14 @@ class PostgresLexicalTableSource(PostgresConversationRetrievalSource):
         self._source_predicates = source_predicates
         self._additional_search_vector_columns = additional_search_vector_columns
         self._additional_search_text_columns = additional_search_text_columns
+        self._filter_columns = filter_columns or {}
 
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
         if not isinstance(context, SecurityContext) or not isinstance(request, RetrievalRequest):
             raise TypeError("trusted context and RetrievalRequest are required")
         cursor = self._decode_cursor(request.cursor, request) if request.cursor else None
-        query = func.websearch_to_tsquery(_TEXT_SEARCH_CONFIGURATION, request.query)
         fuzzy = request.mode is RetrievalMode.FUZZY_LEXICAL
+        query = _tsquery(request)
         text_columns = (self._search_text_column, *self._additional_search_text_columns)
         vector_columns = (self._search_vector_column, *self._additional_search_vector_columns)
         score_components = (
@@ -282,13 +358,19 @@ class PostgresLexicalTableSource(PostgresConversationRetrievalSource):
                 *self._source_predicates,
             )
         )
+        for item in request.filters:
+            criterion = _structured_filter_expression(
+                item, self.source_system, self._filter_columns
+            )
+            if criterion is not None:
+                statement = statement.where(criterion)
         if request.recorded_after is not None:
             statement = statement.where(self._recorded_at_column >= request.recorded_after)
         if request.recorded_before is not None:
             statement = statement.where(self._recorded_at_column <= request.recorded_before)
         if cursor is not None:
-            statement = statement.where(
-                or_(
+            if request.sort_order is RetrievalSortOrder.RELEVANCE:
+                continuation = or_(
                     score < cursor.score,
                     and_(score == cursor.score, self._recorded_at_column < cursor.recorded_at),
                     and_(
@@ -297,10 +379,34 @@ class PostgresLexicalTableSource(PostgresConversationRetrievalSource):
                         self._id_column < cursor.record_id,
                     ),
                 )
+            elif request.sort_order is RetrievalSortOrder.RECORDED_ASC:
+                continuation = or_(
+                    self._recorded_at_column > cursor.recorded_at,
+                    and_(
+                        self._recorded_at_column == cursor.recorded_at,
+                        self._id_column > cursor.record_id,
+                    ),
+                )
+            else:
+                continuation = or_(
+                    self._recorded_at_column < cursor.recorded_at,
+                    and_(
+                        self._recorded_at_column == cursor.recorded_at,
+                        self._id_column < cursor.record_id,
+                    ),
+                )
+            statement = statement.where(continuation)
+        if request.sort_order is RetrievalSortOrder.RELEVANCE:
+            ordering: tuple[Any, ...] = (
+                score.desc(),
+                self._recorded_at_column.desc(),
+                self._id_column.desc(),
             )
-        statement = statement.order_by(
-            score.desc(), self._recorded_at_column.desc(), self._id_column.desc()
-        ).limit(request.page_size + 1)
+        elif request.sort_order is RetrievalSortOrder.RECORDED_ASC:
+            ordering = (self._recorded_at_column.asc(), self._id_column.asc())
+        else:
+            ordering = (self._recorded_at_column.desc(), self._id_column.desc())
+        statement = statement.order_by(*ordering).limit(request.page_size + 1)
         async with self._database.authorized_transaction(context) as session:
             if fuzzy:
                 await session.execute(
@@ -366,6 +472,10 @@ def postgres_relationship_assertion_source(
         tenant_column=relationship_assertions.c.tenant_id,
         owner_column=relationship_assertions.c.owner_principal_id,
         locator_expression=locator,
+        filter_columns={
+            "source_system": relationship_discoveries.c.source_system,
+            "source_id": relationship_discoveries.c.source_id,
+        },
     )
 
 
@@ -398,6 +508,11 @@ def postgres_notebook_revision_source(database: PostgresDatabase) -> PostgresLex
         owner_column=notebook_revisions.c.owner_principal_id,
         locator_expression=locator,
         source_predicates=(notebook_entries.c.status == "active",),
+        filter_columns={
+            "kind": notebook_revisions.c.kind,
+            "observed_at": notebook_revisions.c.observed_at,
+            "valid_at": (notebook_revisions.c.valid_from, notebook_revisions.c.valid_until),
+        },
     )
 
 
@@ -438,6 +553,14 @@ def postgres_notebook_knowledge_source(database: PostgresDatabase) -> PostgresLe
             subject_item.c.search_text,
             object_item.c.search_text,
         ),
+        filter_columns={
+            "state": knowledge_claims.c.state,
+            "stance": knowledge_claims.c.stance,
+            "observed_at": knowledge_claims.c.observed_at,
+            "valid_from": knowledge_claims.c.valid_from,
+            "valid_until": knowledge_claims.c.valid_until,
+            "valid_at": (knowledge_claims.c.valid_from, knowledge_claims.c.valid_until),
+        },
         tenant_column=knowledge_claims.c.tenant_id,
         owner_column=knowledge_claims.c.owner_principal_id,
         locator_expression=func.concat("claim-revision:", knowledge_claims.c.revision),

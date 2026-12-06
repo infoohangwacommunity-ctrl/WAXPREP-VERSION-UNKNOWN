@@ -37,6 +37,66 @@ class RetrievalMatchStrategy(StrEnum):
     FUZZY_LEXICAL = "fuzzy_lexical"
     SEMANTIC = "semantic"
     EXACT = "exact"
+    PREFIX = "prefix"
+
+
+class RetrievalSortOrder(StrEnum):
+    """Stable cross-source ordering for relevance or historical timelines."""
+
+    RELEVANCE = "relevance"
+    RECORDED_ASC = "recorded_ascending"
+    RECORDED_DESC = "recorded_descending"
+
+
+class RetrievalFilterOperator(StrEnum):
+    """Safe comparison operators for explicitly source-qualified metadata filters."""
+
+    EQ = "eq"
+    IN = "in"
+    GTE = "gte"
+    LTE = "lte"
+    VALID_AT = "valid_at"
+
+
+@dataclass(frozen=True, slots=True)
+class RetrievalFilter:
+    """One validated source-qualified exact metadata constraint."""
+
+    field: str
+    operator: RetrievalFilterOperator
+    value: str | tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.field, str) or self.field.count(".") != 1:
+            raise ValueError("filter field must be source-qualified as source.field")
+        source, field = self.field.split(".")
+        if not source or not field or len(self.field) > 160:
+            raise ValueError("filter field is invalid")
+        if not isinstance(self.operator, RetrievalFilterOperator):
+            raise TypeError("filter operator must be a RetrievalFilterOperator")
+        if self.operator is RetrievalFilterOperator.EQ:
+            if not isinstance(self.value, str) or not self.value or len(self.value) > 256:
+                raise ValueError("eq filter values must be non-empty strings up to 256 chars")
+        elif self.operator in (
+            RetrievalFilterOperator.GTE,
+            RetrievalFilterOperator.LTE,
+            RetrievalFilterOperator.VALID_AT,
+        ):
+            if not isinstance(self.value, str) or not self.value or len(self.value) > 64:
+                raise ValueError("temporal filters require a bounded ISO timestamp string")
+            try:
+                parsed_time = datetime.fromisoformat(self.value)
+                if parsed_time.utcoffset() is None:
+                    raise ValueError("temporal filters require a timezone-aware timestamp")
+            except ValueError as error:
+                raise ValueError("temporal filters require an ISO timestamp") from error
+        elif (
+            not isinstance(self.value, tuple)
+            or not self.value
+            or len(self.value) > 20
+            or not all(isinstance(item, str) and item and len(item) <= 256 for item in self.value)
+        ):
+            raise ValueError("in filter values must be a tuple of 1..20 bounded strings")
 
 
 class RetrievalMode(StrEnum):
@@ -44,6 +104,8 @@ class RetrievalMode(StrEnum):
 
     LEXICAL = "lexical"
     FUZZY_LEXICAL = "fuzzy_lexical"
+    EXACT = "exact"
+    PREFIX = "prefix"
 
     @property
     def match_strategy(self) -> RetrievalMatchStrategy:
@@ -65,6 +127,8 @@ class RetrievalRequest:
     cursor: str | None = None
     source_systems: tuple[str, ...] | None = None
     mode: RetrievalMode = RetrievalMode.LEXICAL
+    filters: tuple[RetrievalFilter, ...] = ()
+    sort_order: RetrievalSortOrder = RetrievalSortOrder.RELEVANCE
 
     def __post_init__(self) -> None:
         if not isinstance(self.query, str):
@@ -96,6 +160,15 @@ class RetrievalRequest:
                 raise ValueError("cursor is empty or exceeds the supported length")
         if not isinstance(self.mode, RetrievalMode):
             raise TypeError("mode must be a RetrievalMode")
+        if not isinstance(self.sort_order, RetrievalSortOrder):
+            raise TypeError("sort_order must be a RetrievalSortOrder")
+        if not isinstance(self.filters, tuple) or not all(
+            isinstance(item, RetrievalFilter) for item in self.filters
+        ):
+            raise TypeError("filters must be a tuple of RetrievalFilter values")
+        filter_keys = {(item.field, item.operator) for item in self.filters}
+        if len(self.filters) > 20 or len(filter_keys) != len(self.filters):
+            raise ValueError("filters must contain at most 20 unique field/operator pairs")
         if self.source_systems is not None:
             if not isinstance(self.source_systems, tuple) or not self.source_systems:
                 raise ValueError("source_systems must be a non-empty tuple or None")
@@ -114,6 +187,11 @@ class RetrievalRequest:
             "recorded_before": _canonical_time(self.recorded_before),
             "source_systems": sorted(self.source_systems) if self.source_systems else None,
             "mode": self.mode.value,
+            "sort_order": self.sort_order.value,
+            "filters": [
+                {"field": item.field, "operator": item.operator.value, "value": item.value}
+                for item in sorted(self.filters, key=lambda item: (item.field, item.operator.value))
+            ],
         }
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
         return hashlib.sha256(encoded).hexdigest()
@@ -202,6 +280,17 @@ class RetrievalPage:
             raise TypeError("notes must be a tuple of strings")
 
 
+@dataclass(frozen=True, slots=True)
+class RetrievalObservation:
+    """Privacy-safe measurements for one federated invocation."""
+
+    mode: RetrievalMode
+    selected_source_count: int
+    returned_hit_count: int
+    partial: bool
+    duration_ms: float
+
+
 class RetrievalSource(Protocol):
     """One explicitly composed searchable source with owner-authorized reads."""
 
@@ -220,10 +309,14 @@ __all__ = [
     "MAX_RETRIEVAL_PAGE_SIZE",
     "MAX_RETRIEVAL_QUERY_LENGTH",
     "RetrievalError",
+    "RetrievalFilter",
+    "RetrievalFilterOperator",
     "RetrievalHit",
     "RetrievalMatchStrategy",
     "RetrievalMode",
+    "RetrievalObservation",
     "RetrievalPage",
     "RetrievalRequest",
+    "RetrievalSortOrder",
     "RetrievalSource",
 ]
