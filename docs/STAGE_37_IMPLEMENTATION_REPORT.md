@@ -1,11 +1,12 @@
 # Stage 37 Implementation Report
 
-**Status:** Active — Stage 37 implementation passed hosted acceptance; review clarification follow-up in progress  
+**Status:** Active — Stage 37 implementation and review clarification passed hosted acceptance  
 **Implementation scope:** PostgreSQL lexical/exact/prefix/fuzzy federation, filters/history/evaluation/observability across four source owners; no Stage 38 embeddings  
 **Base main commit:** `758d6ce04da28cf3eff5c40571252ce1659f450c`  
 **Pull request:** #68  
 **Previously accepted implementation head:** `a4ea85e1878fad99323e66e634d5a4f67109a7fd` (conversation-only slice)  
 **Accepted full-brief implementation head:** `12d753d7a269a43fcd876b86c81d770c7fc4bcc0`  
+**Accepted ranking clarification head:** `2a79a1cae611e7a6227341586d606301b0407c7e`  
 **Previously verified report head:** `76e92cd44129fe82e9d5ac8e0c483df173bc1f01`  
 **Report date:** 2026-12-06
 
@@ -41,12 +42,12 @@ On 2026-12-06, PostgreSQL 18 primary documentation for full-text functions, GIN 
 ## Verification record
 
 - Ruff lint/format, strict mypy (`src/`, `migrations/`), Import Linter (12 contracts) and documentation integrity (92 indexed Markdown documents): **passed** locally.
-- Focused retrieval, prefix/filter/sort/evaluation, federation, source-resolution, Notebook-owner guard, context, composition and observability suite: **236 passed** on the reviewed implementation; the added policy/tie test is included in the latest focused run.
+- Focused retrieval, prefix/filter/sort/evaluation, federation, source-resolution, Notebook-owner guard, context, composition and observability suite: **236 passed** before review clarification; the additional ranking-policy/tie test also passes, with **124 focused retrieval tests** at 100% adapter/contract/federation/evaluation branch coverage.
 - Retrieval contracts, PostgreSQL adapters, federator and offline evaluation: **100% line and branch coverage** (focused test suite).
 - Alembic offline SQL generation through `37a000000000`: **passed**, including generated weighted `tsvector` projections and full-text/trigram indexes across four source datasets (five tables including Stage 36 endpoint labels).
 - Broad local suite: **2,372 passed, 7 skipped, 2 deselected, 9 xfailed**. Git-dependent regression modules were excluded because Git is not installed; two subprocess networking tests were deselected because this sandbox cannot communicate with child processes.
 - On implementation head `12d753d7a269a43fcd876b86c81d770c7fc4bcc0`, hosted PostgreSQL 18/19 migrations and source integration passed (**6 passed**), including Alembic metadata check; blocking static analysis passed; full-suite coverage passed (**2,571 passed, 1 skipped, 9 xfailed; 100% line and branch**); independent CI acceptance passed on runs `47674149585` and `47674145579`. Dependency Review also passed.
-- The report-only follow-up head `76e92cd44129fe82e9d5ac8e0c483df173bc1f01` also passed its exact-head hosted checks. This commit adds the requested ranking-policy clarification and test; checks for that new head are pending.
-- This report-only follow-up advances the PR head; its new exact-head checks are pending. PR #68 remains open and unmerged.
+- The report-only follow-up head `76e92cd44129fe82e9d5ac8e0c483df173bc1f01` passed all 39 hosted checks. The ranking clarification head `2a79a1cae611e7a6227341586d606301b0407c7e` also passed **all 39 checks**: PostgreSQL 18/19 integration (**6 passed**), blocking static analysis, independent acceptance on both runs, Dependency Review, and full-suite coverage (**2,572 passed, 1 skipped, 9 xfailed; 100% line and branch**).
+- This final report-only follow-up is documentation-only and records the accepted code/ranking heads above. Its own exact-head checks must pass before merge. PR #68 remains open until then.
 
-The earlier conversation-only and initial federation implementations are superseded. The latest full-brief code head has passed the required hosted gates. Keep the PR open; no merge was requested.
+The earlier conversation-only and initial federation implementations are superseded. The full-brief code and review clarification passed the required hosted gates. The user has authorized merge after final report-head checks pass.
