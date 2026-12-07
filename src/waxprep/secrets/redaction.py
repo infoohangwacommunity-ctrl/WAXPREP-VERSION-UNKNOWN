@@ -76,8 +76,11 @@ MAX_DEPTH: Final[int] = 6
 MAX_ITEMS: Final[int] = 100
 _MAX_STRING: Final[int] = 8192
 
+# A closing marker can be missing or lie beyond the string-size limit. Once a
+# private-key header appears, consume the rest of the bounded string unless a
+# closing marker is found; an incomplete block must never expose its body.
 _PEM_BLOCK = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
     re.DOTALL,
 )
 _BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]{8,}")

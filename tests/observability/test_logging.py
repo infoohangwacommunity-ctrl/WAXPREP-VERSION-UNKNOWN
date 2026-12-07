@@ -87,6 +87,33 @@ class TestLoggingContract:
 
 
 class TestLoggingRedaction:
+    @pytest.mark.parametrize("json_output", [True, False])
+    def test_incomplete_oversized_pem_is_redacted_before_output(self, capsys, json_output):
+        configure_logging(level="INFO", json_output=json_output)
+        value = f"-----BEGIN PRIVATE KEY-----\n{SENTINEL}\n" + "A" * 9000
+        structlog.get_logger().info("pem_probe", detail=value)
+        logging.getLogger("third.party").error("failure %s", value)
+        out = capsys.readouterr().out
+        assert SENTINEL not in out
+        assert out.count("[REDACTED]") >= 2
+
+    @pytest.mark.parametrize("json_output", [True, False])
+    def test_oversized_pem_in_exception_is_redacted(self, capsys, json_output):
+        configure_logging(level="INFO", json_output=json_output)
+        pem = (
+            f"-----BEGIN PRIVATE KEY-----\n{SENTINEL}\n"
+            + "A" * 9000
+            + "\n-----END PRIVATE KEY-----"
+        )
+        try:
+            raise RuntimeError(pem)
+        except RuntimeError:
+            logging.getLogger("third.party").exception("provider failure")
+        out = capsys.readouterr().out
+        assert SENTINEL not in out
+        assert "[REDACTED]" in out
+        assert "RuntimeError" in out
+
     def test_stdlib_log_record_is_redacted_before_root_handler_output(self, capsys):
         configure_logging(level="INFO", json_output=True)
         logging.getLogger("third.party").error("Authorization: Token %s", SENTINEL)

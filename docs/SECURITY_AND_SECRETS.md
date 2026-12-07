@@ -42,8 +42,9 @@ only.
 ## 3. Where secrets must never appear
 
 Redaction is defence-in-depth, not the primary control. Callers are expected not
-to emit secrets at all; `src/waxprep/secrets/redaction.py` catches what slips
-through before anything reaches an output sink.
+to emit secrets at all. `src/waxprep/secrets/redaction.py` is integrated into
+configured logging, but does not automatically intercept every output sink.
+Other surfaces need their own safe-message contracts and explicit redaction.
 
 Blocked sinks: application logs, trace attributes and span events, metric
 labels, HTTP error responses, health/readiness payloads, CLI diagnostics,
@@ -59,7 +60,9 @@ exception messages surfaced publicly, and test snapshots.
    segments, `KEY=value` assignments, PEM blocks, and well-known provider token
    prefixes (GitHub, Slack, AWS, Google, Stripe, JWTs).
 3. **Recursive container walking** with a depth and item budget, so a
-   pathological payload cannot hang the process.
+   pathological payload cannot hang the process. A recognised PEM private-key
+   header without a closing marker inside the bounded string is redacted through
+   the end of that string, rather than emitting an incomplete key body.
 
 Replacement is by a single `[REDACTED]` marker — never a partial mask, because a
 partial mask of a short secret still leaks most of it.
@@ -74,15 +77,17 @@ WAX IDs and tenant IDs are not credentials. A typed request scope is not proof o
 
 ## 4. Secret inventory
 
-No component currently requires a runtime credential, so no secret is active
-today. This table is the authoritative register; add a row **before** wiring a
-new credential.
+Runtime credentials are optional by default; enabled integrations may require
+them. The repository cannot establish which secrets are configured in a deployed
+environment. This table registers implemented settings and future candidates;
+add a row **before** wiring a new credential.
 
 | Name | Purpose | Owner | Environments | Status | Rotation | Revocation | Notes |
 |---|---|---|---|---|---|---|---|
 | `WAXPREP_TELEMETRY_AUTH_TOKEN` | OTLP exporter credential | Platform/SRE | staging, production (only if the collector requires auth) | **Active** — wired into both OTLP exporters as `Authorization: Bearer <token>` | Rotate with the collector's credential; prefer short-lived tokens | Remove from platform variable store, restart service, confirm exports fail closed | Optional. Absence is not an error; no header is sent. Value is never logged or serialized, including `repr()`. |
-| `WAXPREP_MODEL_GATEWAY_API_KEY` | Authenticate WaxPrep to an explicitly configured model gateway | Platform/SRE | Only an environment that explicitly enables the adapter | **Implemented optional setting; currently unconfigured/inactive** | Rotate/revoke with the gateway operator; update protected variable and restart, then verify the old key is rejected | Remove/revoke in the gateway and deployment secret store | `SecretStr`; required only with `WAXPREP_MODEL_GATEWAY_ENABLED=true`; never commit or log. Gateway credentials are distinct from any upstream provider keys held by the gateway. Student text leaves WaxPrep when inference is invoked; the gateway and configured upstream providers have separate data-handling terms and retention. |
-| *(future)* DB password | Persistence | — | — | Not implemented | — | — | Do not create until a database exists. |
+| `WAXPREP_MODEL_GATEWAY_API_KEY` | Authenticate WaxPrep to an explicitly configured model gateway | Platform/SRE | Only an environment that explicitly enables the adapter | **Implemented optional setting; deployment configuration unknown** | Rotate/revoke with the gateway operator; update protected variable and restart, then verify the old key is rejected | Remove/revoke in the gateway and deployment secret store | `SecretStr`; required only with `WAXPREP_MODEL_GATEWAY_ENABLED=true`; never commit or log. Gateway credentials are distinct from any upstream provider keys held by the gateway. Student text leaves WaxPrep when inference is invoked; the gateway and configured upstream providers have separate data-handling terms and retention. |
+| `WAXPREP_EMBEDDING_GATEWAY_API_KEY` | Authenticate to the separately configured embeddings endpoint | Platform/SRE | Only an environment enabling the adapter | **Implemented optional setting; deployment configuration unknown** | Rotate with endpoint operator; update protected variable and restart | Revoke at endpoint and remove deployment secret | `SecretStr`; required when the embedding gateway is enabled. |
+| `WAXPREP_DATABASE_URL` | PostgreSQL connection URL, potentially including credentials | Platform/SRE | Only an environment enabling PostgreSQL | **Implemented optional setting; deployment configuration unknown** | Rotate credentials with database operator; update protected URL and restart | Revoke the database credential and remove deployment secret | `SecretStr`; required when the database is enabled. |
 | *(future)* channel webhook secret | Inbound verification | — | — | Not implemented | — | — | Do not create until a channel integration exists. |
 
 **Rule:** do not list a hypothetical secret as active. Mark future candidates

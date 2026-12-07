@@ -111,6 +111,31 @@ class TestTextRedaction:
         assert SENTINEL not in out
         assert "BEGIN RSA PRIVATE KEY" not in out
 
+    @pytest.mark.parametrize("kind", ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"])
+    def test_incomplete_pem_never_leaks_body(self, kind):
+        text = f"before -----BEGIN {kind}-----\n{SENTINEL}\n" + "A" * 9000
+        out = redact_text(text)
+        assert out == f"before {REDACTED}"
+        assert SENTINEL not in out
+
+    @pytest.mark.parametrize("prefix_length", [0, 100, 8100])
+    def test_closing_marker_beyond_limit_redacts_visible_pem_body(self, prefix_length):
+        text = (
+            "x" * prefix_length
+            + f"-----BEGIN PRIVATE KEY-----\n{SENTINEL}\n"
+            + "A" * 9000
+            + "\n-----END PRIVATE KEY----- safe tail"
+        )
+        assert redact_text(text) == "x" * prefix_length + REDACTED
+
+    def test_complete_pem_preserves_following_safe_text(self):
+        text = f"before -----BEGIN PRIVATE KEY-----\n{SENTINEL}\n-----END PRIVATE KEY----- after"
+        assert redact_text(text) == f"before {REDACTED} after"
+
+    def test_pem_missing_end_marker_fails_closed(self):
+        out = redact_text(f"before -----BEGIN PRIVATE KEY-----\n{SENTINEL}\nno end")
+        assert out == f"before {REDACTED}"
+
     def test_provider_token_shapes(self):
         for token in ("ghp_0123456789abcdefghijABCDEFGHIJ", "AKIAIOSFODNN7EXAMPLE"):
             assert token not in redact_text(f"found {token} here")
