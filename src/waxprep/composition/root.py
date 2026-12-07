@@ -18,6 +18,7 @@ from typing import Any, cast
 from waxprep.adapters.fake_channel import FakeChannelAdapter
 from waxprep.adapters.fake_model import FakeModelAdapter
 from waxprep.adapters.fake_tool import FakeTool
+from waxprep.adapters.gateway_embedding import GatewayEmbeddingAdapter
 from waxprep.adapters.gateway_model import GatewayModelAdapter
 from waxprep.background.registration import JobContributor
 from waxprep.background.registry import JobRegistry
@@ -62,6 +63,7 @@ from waxprep.context.source_capabilities import (
 )
 from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.database.runtime import DatabaseRuntime
+from waxprep.embeddings import EmbeddingProfile, EmbeddingProvider, NotebookEmbeddingIndexer
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.notebook import NotebookCurator
 from waxprep.notebook_knowledge import NotebookKnowledgeCurator
@@ -122,6 +124,9 @@ class CompositionRoot:
         database_factory: Callable[[Settings], DatabaseRuntime] | None = None,
         schedule_contributors: Sequence[ScheduleContributor] = (),
         schedule_store_factory: Callable[[], ScheduleStore] | None = None,
+        embedding_provider_factories: Mapping[
+            str, Callable[[Settings, EmbeddingProfile], EmbeddingProvider]
+        ] | None = None,
     ) -> None:
         self._settings = app_settings
         self._adapters = adapters
@@ -132,6 +137,7 @@ class CompositionRoot:
         self._database_factory = database_factory
         self._schedule_contributors = tuple(schedule_contributors)
         self._schedule_store_factory = schedule_store_factory
+        self._embedding_provider_factories = dict(embedding_provider_factories or {})
         self._database_resource: DatabaseRuntime | None = None
 
     @property
@@ -204,6 +210,15 @@ class CompositionRoot:
         )
         graph.register(
             ProviderSpec(
+                NotebookEmbeddingIndexer,
+                self._build_notebook_embedding_indexer,
+                dependencies=(DatabaseRuntime, AdapterSelection),
+                lifetime=Lifetime.APPLICATION,
+                name="student-notebook-embedding-indexer",
+            )
+        )
+        graph.register(
+            ProviderSpec(
                 JobRegistry,
                 self._new_job_registry,
                 lifetime=Lifetime.APPLICATION,
@@ -249,6 +264,7 @@ class CompositionRoot:
                     InvestigationController,
                     NotebookCurator,
                     NotebookKnowledgeCurator,
+                    NotebookEmbeddingIndexer,
                     ApplicationLifecycle,
                     BackgroundTaskSupervisor,
                     BackgroundRuntime,
@@ -452,6 +468,29 @@ class CompositionRoot:
         repository = PostgresNotebookRepository(database)
         return NotebookCurator(repository, ConversationHistoryNotebookVerifier(history))
 
+    def _build_notebook_embedding_indexer(
+        self,
+        _database: DatabaseRuntime | None,
+        selection: AdapterSelection,
+    ) -> Any:
+        """Expose the shared Stage 38 indexing service for explicitly authorized work."""
+        from waxprep.database.postgres import PostgresDatabase
+
+        database = self._database_resource
+        provider = selection.embedding
+        if not isinstance(database, PostgresDatabase) or provider is None:
+            return None
+        from waxprep.database.embeddings import PostgresEmbeddingRepository
+        from waxprep.database.notebook import PostgresNotebookRepository
+        from waxprep.embeddings import NotebookEmbeddingIndexer
+
+        return NotebookEmbeddingIndexer(
+            PostgresNotebookRepository(database),
+            PostgresEmbeddingRepository(database),
+            provider,
+            self._embedding_profile(),
+        )
+
     def _build_notebook_knowledge_curator(
         self, _database: DatabaseRuntime | None
     ) -> NotebookKnowledgeCurator | None:
@@ -490,6 +529,7 @@ class CompositionRoot:
         if not callable(getattr(generator, "generate_text", None)):
             return None
         from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+        from waxprep.database.embeddings import PostgresEmbeddingRepository
         from waxprep.database.notebook import PostgresNotebookRepository
         from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
         from waxprep.database.relationship_discovery import (
@@ -501,7 +541,9 @@ class CompositionRoot:
             postgres_notebook_revision_source,
             postgres_relationship_assertion_source,
         )
+        from waxprep.embeddings import SemanticNotebookRetrieval
         from waxprep.retrieval.federation import RetrievalFederator
+        from waxprep.retrieval.stage38 import Stage38SearchCoordinator
 
         history = PostgresConversationHistoryRepository(database)
         retrieval = RetrievalFederator(
@@ -514,13 +556,21 @@ class CompositionRoot:
             observer=metrics.record_retrieval,
         )
         notebook = PostgresNotebookRepository(database)
+        search_source = retrieval
+        if selection.embedding is not None:
+            semantic = SemanticNotebookRetrieval(
+                PostgresEmbeddingRepository(database),
+                selection.embedding,
+                self._embedding_profile(),
+            )
+            search_source = Stage38SearchCoordinator(retrieval, semantic)
         notebook_knowledge = PostgresNotebookKnowledgeRepository(database)
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)
         relationships = RelationshipDiscoveryService(
             cast(RelationshipExtractor, generator), relationship_repository
         )
         capabilities = (
-            LexicalSearchCapability(retrieval),
+            LexicalSearchCapability(search_source),
             AssertionResolutionCapability(relationship_repository),
             NotebookRevisionResolutionCapability(notebook),
             KnowledgeClaimResolutionCapability(notebook_knowledge),
@@ -643,8 +693,72 @@ class CompositionRoot:
             )
         else:
             model = FakeModelAdapter()
+        embedding = None
+        if self._settings.embedding_gateway_enabled:
+            assert self._settings.embedding_gateway_base_url is not None
+            assert self._settings.embedding_gateway_route is not None
+            assert self._settings.embedding_gateway_api_key is not None
+            embedding = self._create_embedding_provider(self._embedding_profile())
         return AdapterSelection(
             channel=FakeChannelAdapter(),
             model=model,
             tool=FakeTool(),
+            embedding=embedding,
+        )
+
+    def _embedding_profile(self) -> EmbeddingProfile:
+        """Build the explicit operator-selected embedding-space identity."""
+        if not self._settings.embedding_gateway_enabled:
+            raise DatabaseConfigurationError("Stage 38 embedding gateway is not enabled")
+        assert self._settings.embedding_gateway_route is not None
+        return EmbeddingProfile(
+            profile_id=self._settings.embedding_profile_id,
+            provider=self._settings.embedding_provider,
+            model=self._settings.embedding_gateway_route,
+            model_version=self._settings.embedding_model_version,
+            dimensions=self._settings.embedding_dimensions,
+            max_input_characters=self._settings.embedding_max_input_characters,
+            chunk_overlap_characters=self._settings.embedding_chunk_overlap_characters,
+            batch_size=self._settings.embedding_batch_size,
+            query_prefix=self._settings.embedding_query_prefix,
+            passage_prefix=self._settings.embedding_passage_prefix,
+            output_dimensions_parameter=self._settings.embedding_output_dimensions_parameter,
+        )
+
+    def _create_embedding_provider(self, profile: EmbeddingProfile) -> EmbeddingProvider:
+        """Resolve one provider-specific transport through the open composition seam.
+
+        New API formats are added by registering an adapter factory; retrieval,
+        indexing, database storage, CI and the model profile contract stay unchanged.
+        """
+        provider = self._settings.embedding_provider
+        factory = self._embedding_provider_factories.get(provider)
+        if factory is None and provider == "openai_compatible":
+            factory = self._build_openai_compatible_embedding_provider
+        if factory is None:
+            raise DatabaseConfigurationError(
+                f"No embedding provider adapter is registered for '{provider}'"
+            )
+        adapter = factory(self._settings, profile)
+        if not callable(getattr(adapter, "embed", None)):
+            raise TypeError("embedding provider factory must return an EmbeddingProvider")
+        return adapter
+
+    @staticmethod
+    def _build_openai_compatible_embedding_provider(
+        settings: Settings, profile: EmbeddingProfile
+    ) -> EmbeddingProvider:
+        """Default format adapter; unrelated provider formats register separately."""
+        if (
+            settings.embedding_gateway_base_url is None
+            or settings.embedding_gateway_route is None
+            or settings.embedding_gateway_api_key is None
+        ):
+            raise DatabaseConfigurationError("Embedding provider settings are incomplete")
+        return GatewayEmbeddingAdapter(
+            base_url=settings.embedding_gateway_base_url,
+            model=settings.embedding_gateway_route,
+            api_key=settings.embedding_gateway_api_key,
+            profile=profile,
+            timeout_seconds=settings.embedding_gateway_timeout_seconds,
         )

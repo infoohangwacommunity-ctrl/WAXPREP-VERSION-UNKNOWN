@@ -145,6 +145,29 @@ WAXPREP_MODEL_GATEWAY_TIMEOUT_SECONDS=60
 Do not commit real values. The local HTTP exception is only for IP-literal loopback in
 development/test; deployed environments require HTTPS.
 
+## Stage 38 — Optional embedding provider settings
+
+Embedding is a separate model capability from the Stage 31 text/chat adapter. It is disabled by default and does not contact a provider during startup. `WAXPREP_EMBEDDING_PROVIDER` identifies a composition-registered adapter factory; the built-in `openai_compatible` adapter only implements that wire format. Cohere/Voyage/local providers need their own factory/adapter and preserve their own request semantics; Anthropic does not offer a native embedding model according to its current documentation. Unknown provider identifiers fail closed rather than falling back to chat or guessing an API format.
+
+| Variable | Type | Default | Required when enabled | Secret | Validation / effect |
+|---|---|---:|---|---|---|
+| `WAXPREP_EMBEDDING_GATEWAY_ENABLED` | bool | `false` | no | no | Explicitly enables a separate embeddings transport and lifecycle component. |
+| `WAXPREP_EMBEDDING_PROVIDER` | str | `openai_compatible` | no | no | Provider-factory identity. New wire formats require a separately registered adapter. |
+| `WAXPREP_EMBEDDING_GATEWAY_BASE_URL` | str | — | yes | no | Origin-only HTTPS URL; HTTP is accepted only for loopback in development/test. |
+| `WAXPREP_EMBEDDING_GATEWAY_ROUTE` | str | — | yes | no | Operator-selected embedding model route, not the chat route. |
+| `WAXPREP_EMBEDDING_GATEWAY_API_KEY` | SecretStr | — | yes | **yes** | Protected provider/gateway credential; redacted from settings and logs. |
+| `WAXPREP_EMBEDDING_PROFILE_ID` | str | `operator-configured-v1` | no | no | Stable profile key partitioning incompatible vector spaces. |
+| `WAXPREP_EMBEDDING_MODEL_VERSION` | str | `operator-configured` | no | no | Operator-supplied immutable model/version identifier; update only with a profile migration/reindex decision. |
+| `WAXPREP_EMBEDDING_DIMENSIONS` | int | `768` | no | no | 1–2,000 for the initial PostgreSQL regular `vector` storage. Must match adapter output exactly. |
+| `WAXPREP_EMBEDDING_OUTPUT_DIMENSIONS_PARAMETER` | bool | `false` | no | no | Sends dimensions only through provider adapters that support that field. |
+| `WAXPREP_EMBEDDING_QUERY_PREFIX` / `WAXPREP_EMBEDDING_PASSAGE_PREFIX` | str | empty | no | no | Optional profile-specific input instructions for compatible adapters (e.g. local E5-style serving). |
+| `WAXPREP_EMBEDDING_MAX_INPUT_CHARACTERS` | int | `8000` | no | no | 1–100,000; content chunks account for configured passage prefix. Character cap is not token accounting. |
+| `WAXPREP_EMBEDDING_BATCH_SIZE` | int | `32` | no | no | Bounded batches of 1–64 inputs. |
+| `WAXPREP_EMBEDDING_CHUNK_OVERLAP_CHARACTERS` | int | `200` | no | no | Must be smaller than max input; chunk spans are retained as half-open source offsets. |
+| `WAXPREP_EMBEDDING_GATEWAY_TIMEOUT_SECONDS` | float | `30.0` | no | no | Positive, at most 300 seconds; no automatic retries. |
+
+When disabled, provider URL, model route and credential values are rejected rather than ignored. The migration requires server-side pgvector files to be installed and an appropriately privileged migration identity; normal application queries do not install extensions. Review provider retention, training, residency, costs and data-protection terms before any real student text is sent. Embeddings are derived student data, not anonymous data. See [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md).
+
 ## Stage 21 — PostgreSQL connection settings
 
 | Variable | Type | Default | Required | Secret | Validation / effect |

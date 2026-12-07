@@ -102,6 +102,28 @@ async def _stop_model_adapter(app_state: AppState) -> None:
             await adapter.stop()
 
 
+async def _start_embedding_adapter(app_state: AppState) -> None:
+    """Start the independently selected embedding transport when configured."""
+    dependencies = app_state.dependencies
+    if dependencies is None:
+        raise CompositionError("Embedding adapter cannot start without composed dependencies")
+    adapter = dependencies.adapters.embedding
+    if adapter is not None:
+        start = getattr(adapter, "start", None)
+        if callable(start):
+            await start()
+
+
+async def _stop_embedding_adapter(app_state: AppState) -> None:
+    """Release the independent embedding transport idempotently."""
+    dependencies = app_state.dependencies
+    if dependencies is not None:
+        adapter = dependencies.adapters.embedding
+        stop = getattr(adapter, "stop", None)
+        if callable(stop):
+            await stop()
+
+
 async def _start_background(app_state: AppState) -> None:
     dependencies = app_state.dependencies
     if dependencies is None:
@@ -231,6 +253,18 @@ def register_application_components(
                 "Optional model adapter transport; client initialization is local and "
                 "does not contact the gateway"
             ),
+        )
+    )
+    lifecycle.register(
+        LifecycleComponent(
+            name="embedding-adapter",
+            initialize=lambda: _start_embedding_adapter(app_state),
+            release=lambda: _stop_embedding_adapter(app_state),
+            mandatory=bool(
+                getattr(getattr(root, "settings", None), "embedding_gateway_enabled", False)
+            ),
+            depends_on=("composition",),
+            description="Optional independent embedding API transport; no call at startup",
         )
     )
     lifecycle.register(

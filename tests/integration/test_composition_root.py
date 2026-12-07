@@ -291,6 +291,7 @@ class TestApplicationComposition:
             "configuration",
             "composition",
             "model-adapter",
+            "embedding-adapter",
             "database",
             "registries",
             "background",

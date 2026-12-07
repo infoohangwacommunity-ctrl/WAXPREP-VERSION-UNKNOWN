@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 import waxprep.database.conversation_schema  # noqa: F401
+import waxprep.database.embedding_schema  # noqa: F401
 import waxprep.database.identity_schema  # noqa: F401
 import waxprep.database.notebook_knowledge_schema  # noqa: F401
 import waxprep.database.notebook_schema  # noqa: F401

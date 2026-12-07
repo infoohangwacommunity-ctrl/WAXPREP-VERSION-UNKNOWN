@@ -58,6 +58,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/STAGE_35_STUDENT_NOTEBOOK.md`](STAGE_35_STUDENT_NOTEBOOK.md) | Stage 35 Notebook domain, provenance, owner-scoped revisions, CI-first reading, lifecycle and current implementation gaps | Authoritative |
 | [`docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md`](STAGE_36_NOTEBOOK_KNOWLEDGE.md) | Stage 36 Notebook-owned evidence-linked relationship claims, Stage 33B provenance seam, CI neighborhood read and explicit limitations | Authoritative |
 | [`docs/SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md) | Stage 37 retrieval contracts, exact/prefix/fuzzy search, structured and temporal filtering, historical ordering, four-source RRF federation, evaluation, observability and index operations | Authoritative |
+| [`docs/STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) | Stage 38 provider-neutral embedding contracts, provider adapter seam, PostgreSQL/pgvector exact search, CI/Stage 37 integration, research findings and external acceptance gates | Authoritative |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |
@@ -89,7 +90,7 @@ open-vocabulary relationship claims and a bounded read-only CI neighborhood
 capability; a cited candidate is not canonical truth. Stage 37 adds owner-scoped
 PostgreSQL lexical/fuzzy-lexical federation across conversations, Stage 33B
 assertions, Notebook revisions and Stage 36 claims, with owner resolution and RRF.
-Semantic/embedding retrieval remains Stage 38. These stages do not add
+Stage 38 now contributes a shared provider-neutral embedding/index/search capability and optional CI semantic/hybrid reads. See [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) for implementation, security and quality gates. These stages do not add
 authenticated ingress, trusted production source population, a durable backfill
 worker, a Teacher, or a production student-data flow; they are internal foundations,
 not a complete production memory product. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md),
@@ -132,6 +133,7 @@ what currently runs.
 | [`STAGE_33B_IMPLEMENTATION_REPORT.md`](STAGE_33B_IMPLEMENTATION_REPORT.md) | Stage 33B completion PR scope, verification evidence and remaining external gates | Review |
 | [`STAGE_33B_SEMANTIC_LINKS_REPORT.md`](STAGE_33B_SEMANTIC_LINKS_REPORT.md) | Earlier Stage 33B meaning-link implementation and compatibility history | Historical review |
 | [`STAGE_37_IMPLEMENTATION_REPORT.md`](STAGE_37_IMPLEMENTATION_REPORT.md) | Stage 37 federated retrieval implementation scope, hosted acceptance history, current expansion and explicit limits | Authoritative |
+| [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) | Stage 38 provider-neutral embedding contracts, implementation scope, research, security and external acceptance gates | Authoritative |
 | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |
 | [`docs/PHASE_8_FUZZING_PILOT.md`](PHASE_8_FUZZING_PILOT.md) | Historical Atheris pilot evidence and command; reviewed targets now run in required Phase 10 CI lanes | Historical |
