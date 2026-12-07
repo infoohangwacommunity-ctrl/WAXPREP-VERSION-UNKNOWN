@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import String, and_, cast, select
+from sqlalchemy import String, and_, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from waxprep.database.embedding_profiles_schema import embedding_profiles
 from waxprep.database.embedding_schema import semantic_embeddings
 from waxprep.database.notebook_schema import notebook_entries, notebook_revisions
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.embeddings import (
+    EmbeddingContractError,
     EmbeddingProfile,
     EmbeddingReference,
     EmbeddingRepository,
@@ -37,6 +40,39 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
     def __init__(self, database: PostgresDatabase) -> None:
         self._database = database
 
+    @staticmethod
+    async def _ensure_profile(session: Any, profile: EmbeddingProfile) -> None:
+        """Bind one profile ID exactly once to its compatibility fingerprint."""
+        values = {
+            "profile_id": profile.profile_id,
+            "compatibility_fingerprint": profile.compatibility_fingerprint,
+            "provider": profile.provider,
+            "model": profile.model,
+            "model_version": profile.model_version,
+            "dimensions": profile.dimensions,
+            "max_input_characters": profile.max_input_characters,
+            "chunk_overlap_characters": profile.chunk_overlap_characters,
+            "query_prefix_digest": hashlib.sha256(profile.query_prefix.encode()).hexdigest(),
+            "passage_prefix_digest": hashlib.sha256(profile.passage_prefix.encode()).hexdigest(),
+            "output_dimensions_parameter": profile.output_dimensions_parameter,
+        }
+        statement = (
+            insert(embedding_profiles)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=[embedding_profiles.c.profile_id])
+        )
+        await session.execute(statement)
+        fingerprint = await session.scalar(
+            select(embedding_profiles.c.compatibility_fingerprint).where(
+                embedding_profiles.c.profile_id == profile.profile_id
+            )
+        )
+        if fingerprint != profile.compatibility_fingerprint:
+            raise EmbeddingContractError(
+                "embedding profile ID is already bound to an incompatible immutable manifest; "
+                "choose a new profile ID"
+            )
+
     async def upsert(
         self,
         context: SecurityContext,
@@ -59,6 +95,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
             "source_id": reference.source_id,
             "source_revision_id": reference.source_revision_id,
             "profile_id": profile.profile_id,
+            "compatibility_fingerprint": profile.compatibility_fingerprint,
             "provider": profile.provider,
             "model": profile.model,
             "model_version": profile.model_version,
@@ -86,6 +123,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
             },
         )
         async with self._database.authorized_transaction(context) as session:
+            await self._ensure_profile(session, profile)
             await session.execute(statement)
 
     async def search(
@@ -109,7 +147,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
             return RetrievalPage(())
 
         distance = semantic_embeddings.c.embedding.cosine_distance(list(vector.values))
-        statement: Any = (
+        ranked_chunks: Any = (
             select(
                 semantic_embeddings.c.source_id,
                 semantic_embeddings.c.source_revision_id,
@@ -117,6 +155,13 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
                 semantic_embeddings.c.recorded_at,
                 distance.label("cosine_distance"),
                 semantic_embeddings.c.chunk_start,
+                func
+                .row_number()
+                .over(
+                    partition_by=semantic_embeddings.c.source_revision_id,
+                    order_by=(distance.asc(), semantic_embeddings.c.chunk_start.asc()),
+                )
+                .label("revision_chunk_rank"),
             )
             .select_from(
                 semantic_embeddings.join(
@@ -139,26 +184,46 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
                 semantic_embeddings.c.owner_principal_id == context.principal_id,
                 semantic_embeddings.c.source_system == "student_notebook_revision",
                 semantic_embeddings.c.profile_id == profile.profile_id,
+                semantic_embeddings.c.compatibility_fingerprint
+                == profile.compatibility_fingerprint,
+                semantic_embeddings.c.provider == profile.provider,
+                semantic_embeddings.c.model == profile.model,
+                semantic_embeddings.c.model_version == profile.model_version,
                 semantic_embeddings.c.dimensions == profile.dimensions,
                 semantic_embeddings.c.source_revision_id == cast(notebook_revisions.c.id, String()),
                 notebook_entries.c.status == "active",
                 notebook_entries.c.version == notebook_revisions.c.revision_number,
             )
-            .order_by(
-                distance.asc(),
-                semantic_embeddings.c.source_revision_id,
-                semantic_embeddings.c.chunk_start,
-            )
-            .limit(min(100, limit * 4))
         )
         if request.recorded_after is not None:
-            statement = statement.where(semantic_embeddings.c.recorded_at >= request.recorded_after)
+            ranked_chunks = ranked_chunks.where(
+                semantic_embeddings.c.recorded_at >= request.recorded_after
+            )
         if request.recorded_before is not None:
-            statement = statement.where(
+            ranked_chunks = ranked_chunks.where(
                 semantic_embeddings.c.recorded_at <= request.recorded_before
             )
+        best_chunks = ranked_chunks.subquery("best_chunk_per_notebook_revision")
+        statement: Any = (
+            select(
+                best_chunks.c.source_id,
+                best_chunks.c.source_revision_id,
+                best_chunks.c.source_locator,
+                best_chunks.c.recorded_at,
+                best_chunks.c.cosine_distance,
+                best_chunks.c.chunk_start,
+            )
+            .where(best_chunks.c.revision_chunk_rank == 1)
+            .order_by(
+                best_chunks.c.cosine_distance.asc(),
+                best_chunks.c.source_revision_id,
+                best_chunks.c.chunk_start,
+            )
+            .limit(limit)
+        )
 
         async with self._database.authorized_transaction(context) as session:
+            await self._ensure_profile(session, profile)
             result = await session.execute(statement)
             rows = result.mappings().all()
 

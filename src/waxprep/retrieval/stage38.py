@@ -47,19 +47,25 @@ class Stage38SearchCoordinator:
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
         if request.mode not in (RetrievalMode.SEMANTIC, RetrievalMode.HYBRID):
             return await self._lexical.search(context, request)
-        if request.cursor is not None:
-            raise ValueError("semantic and hybrid retrieval do not accept Stage 37 cursors")
-        if (
-            request.filters
-            or request.recorded_after is not None
-            or request.recorded_before is not None
-            or request.sort_order is not RetrievalSortOrder.RELEVANCE
-        ):
-            raise ValueError(
-                "semantic and hybrid retrieval currently support relevance order without temporal or structured filters"
+        unsupported = self._unsupported_reason(request)
+        if unsupported is not None:
+            page = await self._lexical.search(context, replace(request, mode=RetrievalMode.LEXICAL))
+            return self._with_note(
+                page,
+                f"Stage 38 does not support this request ({unsupported}); returned Stage 37 lexical results.",
             )
-        semantic_page = await self._semantic.search(context, request)
+
         if request.mode is RetrievalMode.SEMANTIC:
+            try:
+                semantic_page = await self._semantic.search(context, request)
+            except Exception:
+                page = await self._lexical.search(
+                    context, replace(request, mode=RetrievalMode.LEXICAL)
+                )
+                return self._with_note(
+                    page,
+                    "Semantic retrieval was unavailable; returned Stage 37 lexical results.",
+                )
             hits = tuple(
                 replace(
                     hit,
@@ -76,10 +82,38 @@ class Stage38SearchCoordinator:
             )
             return RetrievalPage(hits, notes=notes)
 
-        lexical_page = await self._lexical.search(
-            context,
-            replace(request, mode=RetrievalMode.LEXICAL, cursor=None),
-        )
+        semantic_page: RetrievalPage | None = None
+        lexical_page: RetrievalPage | None = None
+        semantic_error: Exception | None = None
+        lexical_error: Exception | None = None
+        try:
+            semantic_page = await self._semantic.search(context, request)
+        except Exception as error:
+            semantic_error = error
+        try:
+            lexical_page = await self._lexical.search(
+                context, replace(request, mode=RetrievalMode.LEXICAL, cursor=None)
+            )
+        except Exception as error:
+            lexical_error = error
+
+        if lexical_page is None and semantic_page is None:
+            assert lexical_error is not None
+            if semantic_error is not None:
+                raise lexical_error from semantic_error
+            raise lexical_error
+        if semantic_page is None:
+            assert lexical_page is not None
+            return self._with_note(
+                lexical_page,
+                "Semantic retrieval was unavailable; hybrid results contain Stage 37 lexical matches only.",
+            )
+        if lexical_page is None:
+            return self._with_note(
+                semantic_page,
+                "Stage 37 lexical retrieval was unavailable; hybrid results contain semantic matches only.",
+            )
+
         fused: dict[tuple[str, str], tuple[float, RetrievalHit]] = {}
         for page in (lexical_page, semantic_page):
             ranks: dict[tuple[str, str], int] = {}
@@ -123,6 +157,22 @@ class Stage38SearchCoordinator:
             notes += ("Hybrid retrieval is a bounded page without cursor continuation.",)
         notes = tuple(dict.fromkeys((*notes, "Hybrid retrieval is bounded and not exhaustive.")))
         return RetrievalPage(hits, notes=notes)
+
+    @staticmethod
+    def _unsupported_reason(request: RetrievalRequest) -> str | None:
+        if request.cursor is not None:
+            return "continuation cursors"
+        if request.filters:
+            return "structured filters"
+        if request.recorded_after is not None or request.recorded_before is not None:
+            return "recorded-time filters"
+        if request.sort_order is not RetrievalSortOrder.RELEVANCE:
+            return "non-relevance sorting"
+        return None
+
+    @staticmethod
+    def _with_note(page: RetrievalPage, note: str) -> RetrievalPage:
+        return replace(page, notes=tuple(dict.fromkeys((*page.notes, note))))
 
 
 __all__ = ["Stage38SearchCoordinator"]

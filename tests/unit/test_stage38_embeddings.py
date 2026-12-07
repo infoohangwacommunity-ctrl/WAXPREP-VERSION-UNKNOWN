@@ -90,6 +90,22 @@ def test_profile_validates_identity_limits_and_input_controls() -> None:
             profile(**kwargs)
 
 
+def test_profile_fingerprint_is_stable_and_changes_for_vector_compatibility() -> None:
+    baseline = profile(query_prefix="query: ", passage_prefix="passage: ")
+    assert (
+        baseline.compatibility_fingerprint
+        == profile(query_prefix="query: ", passage_prefix="passage: ").compatibility_fingerprint
+    )
+    for changed in (
+        profile(model="model-y", query_prefix="query: ", passage_prefix="passage: "),
+        profile(query_prefix="search: ", passage_prefix="passage: "),
+        profile(query_prefix="query: ", passage_prefix="document: "),
+        profile(dimensions=3, query_prefix="query: ", passage_prefix="passage: "),
+        profile(max_input_characters=4000, query_prefix="query: ", passage_prefix="passage: "),
+    ):
+        assert changed.compatibility_fingerprint != baseline.compatibility_fingerprint
+
+
 def test_vector_rejects_invalid_shape_values_zero_and_profile_mismatch() -> None:
     assert EmbeddingVector((0.25, -0.5)).values == (0.25, -0.5)
     for values in ((), (True,), (math.nan,), (math.inf,), (0.0, 0.0), (1.0,) * 4097):

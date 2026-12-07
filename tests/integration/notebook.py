@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import make_url, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from waxprep.config import Settings
@@ -30,7 +31,12 @@ from waxprep.database.retrieval import (
     postgres_notebook_knowledge_source,
     postgres_notebook_revision_source,
 )
-from waxprep.embeddings import EmbeddingProfile, EmbeddingReference, EmbeddingVector
+from waxprep.embeddings import (
+    EmbeddingContractError,
+    EmbeddingProfile,
+    EmbeddingReference,
+    EmbeddingVector,
+)
 from waxprep.notebook import (
     NotebookConflictError,
     NotebookCurator,
@@ -92,6 +98,7 @@ async def exercise_live_student_notebook(url: str) -> None:
                 "student_notebook_operations",
                 "notebook_embedding_work",
                 "semantic_embeddings",
+                "embedding_profiles",
                 "student_notebook_knowledge_items",
                 "student_notebook_knowledge_claims",
                 "student_notebook_knowledge_evidence",
@@ -413,6 +420,46 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert created.operation is NotebookOperation.CREATE
         assert created.entry is not None
         await persist_test_vector(created.entry.revision)
+        incompatible_profile = EmbeddingProfile(
+            test_profile.profile_id,
+            test_profile.provider,
+            "different-model-same-dimensions",
+            test_profile.model_version,
+            test_profile.dimensions,
+            max_input_characters=test_profile.max_input_characters,
+            chunk_overlap_characters=test_profile.chunk_overlap_characters,
+            batch_size=test_profile.batch_size,
+            query_prefix=test_profile.query_prefix,
+            passage_prefix=test_profile.passage_prefix,
+            output_dimensions_parameter=test_profile.output_dimensions_parameter,
+        )
+        with pytest.raises(EmbeddingContractError, match="already bound"):
+            await embedding_repository.upsert(
+                owner_context,
+                EmbeddingReference(
+                    "student_notebook_revision",
+                    str(created.entry.revision.revision_id),
+                    str(created.entry.revision.revision_id),
+                    "entry:profile-conflict:revision:1:chars:0-1",
+                    created.entry.revision.created_at,
+                    hashlib.sha256(
+                        f"{created.entry.revision.title}\n{created.entry.revision.content}".encode()
+                    ).hexdigest(),
+                    0,
+                    1,
+                ),
+                incompatible_profile,
+                EmbeddingVector((1.0, 0.0, 0.0)),
+            )
+        with pytest.raises(DBAPIError, match="embedding profile manifests are immutable"):
+            async with database.authorized_transaction(owner_context) as session:
+                await session.execute(
+                    text(
+                        "UPDATE waxprep.embedding_profiles SET model=:model "
+                        "WHERE profile_id=:profile_id"
+                    ),
+                    {"model": "attempted-mutation", "profile_id": test_profile.profile_id},
+                )
         first_semantic = await embedding_repository.search(
             owner_context,
             test_profile,
@@ -1082,6 +1129,7 @@ async def exercise_live_student_notebook(url: str) -> None:
                     },
                 )
         page_version = deleted_read.version
+        page_revisions = []
         for title in ("Page one", "Page two"):
             created_page_entry = await curator.create_entry(
                 owner_context,
@@ -1093,6 +1141,8 @@ async def exercise_live_student_notebook(url: str) -> None:
                 source_references=(reference,),
             )
             page_version = created_page_entry.notebook_version
+            assert created_page_entry.entry is not None
+            page_revisions.append(created_page_entry.entry.revision)
         first_page = await notebook.list_active_entries(owner_context, page_size=1)
         assert len(first_page.entries) == 1 and first_page.next_before_entry_id is not None
         second_page = await notebook.list_active_entries(
@@ -1102,6 +1152,40 @@ async def exercise_live_student_notebook(url: str) -> None:
             before_entry_id=first_page.next_before_entry_id,
         )
         assert len(second_page.entries) == 1 and second_page.next_before_entry_id is None
+        assert len(page_revisions) == 2
+        await persist_test_vector(page_revisions[0])
+        await persist_test_vector(page_revisions[1])
+        first_page_content = f"{page_revisions[0].title}\n{page_revisions[0].content}"
+        first_page_digest = hashlib.sha256(first_page_content.encode("utf-8")).hexdigest()
+        for chunk_start in range(12):
+            await embedding_repository.upsert(
+                owner_context,
+                EmbeddingReference(
+                    "student_notebook_revision",
+                    str(page_revisions[0].revision_id),
+                    str(page_revisions[0].revision_id),
+                    f"entry:{page_revisions[0].entry_id}:revision:1:chars:{chunk_start}-{chunk_start + 1}",
+                    page_revisions[0].created_at,
+                    first_page_digest,
+                    chunk_start,
+                    chunk_start + 1,
+                ),
+                test_profile,
+                EmbeddingVector((1.0, 0.0, 0.0)),
+            )
+        distinct_page = await embedding_repository.search(
+            owner_context,
+            test_profile,
+            EmbeddingVector((1.0, 0.0, 0.0)),
+            source_systems=("student_notebook_revision",),
+            limit=2,
+            request=RetrievalRequest("query", mode=RetrievalMode.SEMANTIC, page_size=2),
+        )
+        assert len(distinct_page.hits) == 2
+        assert {hit.source_id for hit in distinct_page.hits} == {
+            str(page_revisions[0].revision_id),
+            str(page_revisions[1].revision_id),
+        }
     finally:
         if database is not None:
             await database.stop()

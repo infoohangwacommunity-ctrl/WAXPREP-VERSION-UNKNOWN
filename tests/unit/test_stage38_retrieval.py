@@ -17,12 +17,15 @@ from waxprep.security import SecurityContext
 
 
 class _Search:
-    def __init__(self, page: RetrievalPage) -> None:
+    def __init__(self, page: RetrievalPage, error: Exception | None = None) -> None:
         self.page = page
+        self.error = error
         self.requests: list[RetrievalRequest] = []
 
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
         self.requests.append(request)
+        if self.error is not None:
+            raise self.error
         return self.page
 
 
@@ -119,21 +122,78 @@ async def test_hybrid_uses_reciprocal_ranks_not_raw_scores_and_deduplicates_sour
 
 
 @pytest.mark.asyncio
-async def test_semantic_hybrid_refuse_cursor_and_unimplemented_filter_modes() -> None:
-    lexical = _Search(RetrievalPage(()))
+async def test_unsupported_semantic_options_degrade_to_lexical_with_clear_note() -> None:
+    lexical = _Search(RetrievalPage((hit("conversation_history", "fallback", 0.8),)))
     semantic = _Search(RetrievalPage(()))
     coordinator = Stage38SearchCoordinator(lexical, semantic)
     context = SecurityContext(uuid4(), uuid4())
-    with pytest.raises(ValueError, match="cursor"):
-        await coordinator.search(
-            context,
-            RetrievalRequest("question", mode=RetrievalMode.SEMANTIC, cursor="cursor"),
-        )
-    with pytest.raises(ValueError, match="filters"):
-        await coordinator.search(
-            context,
-            RetrievalRequest(
-                "question", mode=RetrievalMode.HYBRID, recorded_after=datetime.now(UTC)
-            ),
-        )
+    requests = (
+        RetrievalRequest("question", mode=RetrievalMode.SEMANTIC, cursor="cursor"),
+        RetrievalRequest("question", mode=RetrievalMode.HYBRID, recorded_after=datetime.now(UTC)),
+    )
+    for request in requests:
+        page = await coordinator.search(context, request)
+        assert [item.source_id for item in page.hits] == ["fallback"]
+        assert any("returned Stage 37 lexical results" in note for note in page.notes)
+    assert [request.mode for request in lexical.requests] == [
+        RetrievalMode.LEXICAL,
+        RetrievalMode.LEXICAL,
+    ]
     assert not semantic.requests
+
+
+@pytest.mark.asyncio
+async def test_hybrid_keeps_lexical_results_when_semantic_provider_fails() -> None:
+    lexical = _Search(RetrievalPage((hit("conversation_history", "lexical", 1.0),)))
+    semantic = _Search(RetrievalPage(()), error=RuntimeError("provider is offline"))
+    page = await Stage38SearchCoordinator(lexical, semantic).search(
+        SecurityContext(uuid4(), uuid4()),
+        RetrievalRequest("question", mode=RetrievalMode.HYBRID),
+    )
+    assert [item.source_id for item in page.hits] == ["lexical"]
+    assert any("semantic retrieval was unavailable" in note.lower() for note in page.notes)
+    assert len(lexical.requests) == len(semantic.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_hybrid_keeps_semantic_results_when_lexical_search_fails() -> None:
+    lexical = _Search(RetrievalPage(()), error=RuntimeError("lexical index is offline"))
+    semantic = _Search(
+        RetrievalPage((
+            hit("student_notebook_revision", "semantic", 0.3, RetrievalMatchStrategy.SEMANTIC),
+        ))
+    )
+    page = await Stage38SearchCoordinator(lexical, semantic).search(
+        SecurityContext(uuid4(), uuid4()),
+        RetrievalRequest("question", mode=RetrievalMode.HYBRID),
+    )
+    assert [item.source_id for item in page.hits] == ["semantic"]
+    assert any("lexical retrieval was unavailable" in note.lower() for note in page.notes)
+
+
+@pytest.mark.asyncio
+async def test_hybrid_raises_when_both_retrieval_strategies_fail() -> None:
+    lexical_error = RuntimeError("lexical offline")
+    semantic_error = RuntimeError("semantic offline")
+    coordinator = Stage38SearchCoordinator(
+        _Search(RetrievalPage(()), error=lexical_error),
+        _Search(RetrievalPage(()), error=semantic_error),
+    )
+    with pytest.raises(RuntimeError, match="lexical offline") as caught:
+        await coordinator.search(
+            SecurityContext(uuid4(), uuid4()),
+            RetrievalRequest("question", mode=RetrievalMode.HYBRID),
+        )
+    assert caught.value.__cause__ is semantic_error
+
+
+@pytest.mark.asyncio
+async def test_semantic_provider_failure_falls_back_to_lexical() -> None:
+    lexical = _Search(RetrievalPage((hit("conversation_history", "lexical", 1.0),)))
+    semantic = _Search(RetrievalPage(()), error=RuntimeError("provider offline"))
+    page = await Stage38SearchCoordinator(lexical, semantic).search(
+        SecurityContext(uuid4(), uuid4()),
+        RetrievalRequest("question", mode=RetrievalMode.SEMANTIC),
+    )
+    assert [item.source_id for item in page.hits] == ["lexical"]
+    assert any("semantic retrieval was unavailable" in note.lower() for note in page.notes)

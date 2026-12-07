@@ -29,6 +29,7 @@ semantic_embeddings = Table(
     Column("source_id", String(256), nullable=False),
     Column("source_revision_id", String(256), nullable=False),
     Column("profile_id", String(128), nullable=False),
+    Column("compatibility_fingerprint", String(64), nullable=False),
     Column("provider", String(128), nullable=False),
     Column("model", String(128), nullable=False),
     Column("model_version", String(128), nullable=False),
@@ -45,6 +46,7 @@ semantic_embeddings = Table(
     ),
     CheckConstraint("chunk_start >= 0 AND chunk_end > chunk_start", name="chunk_span_valid"),
     CheckConstraint("content_digest ~ '^[0-9a-f]{64}$'", name="content_digest_sha256"),
+    CheckConstraint("compatibility_fingerprint ~ '^[0-9a-f]{64}$'", name="profile_fingerprint"),
     CheckConstraint("vector_norm(embedding) > 0", name="embedding_nonzero"),
     ForeignKeyConstraint(
         ["tenant_id", "owner_principal_id"],

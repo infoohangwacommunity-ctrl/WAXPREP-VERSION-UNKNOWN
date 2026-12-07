@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.dialects import postgresql
 
 from waxprep.background.registry import JobRegistry
 from waxprep.contracts.envelopes import MessageEnvelope, MessageKind
@@ -68,6 +69,7 @@ def _row(revision_id, attempts=1):
 def test_store_dispatch_claim_and_fenced_state_transitions() -> None:
     context, work_id, revision_id = _context(), uuid4(), uuid4()
     db = _Database([
+        _Result(rowcount=0),
         _Result(ids=(work_id,)),
         _Result(row=_row(revision_id)),
         _Result(rowcount=1),
@@ -78,24 +80,33 @@ def test_store_dispatch_claim_and_fenced_state_transitions() -> None:
     ])
     store = PostgresNotebookEmbeddingWorkStore(db)
     claimed = asyncio.run(store.claim_dispatch(context, limit=1, lease_seconds=10))
-    assert claimed == (NotebookEmbeddingWorkItem(work_id, revision_id, claimed[0].lease_token, 1),)
+    assert claimed == (NotebookEmbeddingWorkItem(work_id, revision_id, claimed[0].lease_token, 0),)
+    dispatch_update_sql = str(db.session.statements[2].compile(dialect=postgresql.dialect()))
+    assert "attempts =" not in dispatch_update_sql
     assert asyncio.run(store.mark_enqueued(context, work_id, claimed[0].lease_token, "broker-1"))
     assert asyncio.run(store.release_dispatch(context, work_id, claimed[0].lease_token, 0))
     worker = asyncio.run(store.claim_work(context, work_id, lease_seconds=20))
     assert worker is not None and worker.attempts == 2 and worker.revision_id == revision_id
+    worker_claim = db.session.statements[5].compile(dialect=postgresql.dialect())
+    worker_claim_sql = str(worker_claim)
+    assert "attempts=" in worker_claim_sql
+    assert "lease_expires_at" in worker_claim_sql
+    assert "processing" in worker_claim.params.values()
     assert asyncio.run(store.finish(context, work_id, worker.lease_token, stale=False))
     assert asyncio.run(
         store.retry(
             context, work_id, worker.lease_token, failure_code="TemporaryError", delay_seconds=2
         )
     )
-    assert len(db.session.statements) == 7
+    retry_statement = db.session.statements[7].compile(dialect=postgresql.dialect())
+    assert 8 in retry_statement.params.values()
+    assert len(db.session.statements) == 8
 
 
 def test_dispatch_claim_skips_work_rows_lost_to_a_concurrent_claim() -> None:
     context, work_id = _context(), uuid4()
     store = PostgresNotebookEmbeddingWorkStore(
-        _Database([_Result(ids=(work_id,)), _Result(row=None)])
+        _Database([_Result(rowcount=0), _Result(ids=(work_id,)), _Result(row=None)])
     )
     assert asyncio.run(store.claim_dispatch(context, limit=1)) == ()
 
@@ -105,6 +116,7 @@ def test_store_returns_lost_fences_and_validates_inputs() -> None:
         PostgresNotebookEmbeddingWorkStore(object())
     context, work_id, token = _context(), uuid4(), uuid4()
     db = _Database([
+        _Result(rowcount=0),
         _Result(ids=()),
         _Result(rowcount=0),
         _Result(rowcount=0),
