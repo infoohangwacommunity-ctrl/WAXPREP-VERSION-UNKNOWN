@@ -19,10 +19,7 @@ They share correlation IDs but never duplicate unlimited data.
 
 ## 2. Logging (Stage 13)
 
-Configured once, explicitly, from validated settings — never as an import side
-effect, so CLI entry points, tests and future workers share one contract.
-`configure_logging()` is idempotent: repeated app-factory calls reconfigure in
-place instead of stacking handlers (which would duplicate every event).
+Configured explicitly from validated settings during each process entrypoint's startup, never while importing modules, so ASGI, worker, scheduler, CLI and tests share one contract. `configure_logging()` is idempotent: repeated app-factory calls reconfigure in place instead of stacking handlers (which would duplicate every event). The worker and scheduler lifecycle configuration components call it before startup events; the ASGI lifespan does the same.
 
 Location: `src/waxprep/observability/logging.py`.
 

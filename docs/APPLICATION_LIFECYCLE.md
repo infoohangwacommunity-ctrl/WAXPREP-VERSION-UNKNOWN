@@ -169,7 +169,10 @@ and shutdown is `FAILED`.
   propagates.
 - Cancellation during shutdown/cleanup: the release wrapper records `cancelled`,
   marks the report `interrupted`, and **continues** releasing remaining
-  resources. `CancelledError` is re-raised after cleanup.
+  resources. If the shutdown caller is cancelled while the supervisor is awaiting
+  its bounded task-stop result, the manager shields that stop operation and waits
+  for its outcome before releasing dependencies; timed-out/live tasks still trigger
+  the leaked-task policy. `CancelledError` is re-raised after cleanup.
 - Cancellation is never converted into a retry and never swallowed to make a
   test pass.
 

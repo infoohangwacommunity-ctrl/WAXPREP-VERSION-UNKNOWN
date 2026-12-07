@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import String, and_, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -87,6 +87,18 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
         if not isinstance(profile, EmbeddingProfile) or not isinstance(vector, EmbeddingVector):
             raise TypeError("profile and vector are required")
         vector.validate_profile(profile)
+        notebook_revision_id = None
+        if reference.source_system == "student_notebook_revision":
+            try:
+                notebook_revision_id = UUID(reference.source_revision_id)
+            except ValueError as error:
+                raise EmbeddingContractError(
+                    "Notebook embedding references require a UUID revision ID"
+                ) from error
+            if reference.source_id != str(notebook_revision_id):
+                raise EmbeddingContractError(
+                    "Notebook embedding source and revision IDs must identify the same revision"
+                )
         values = {
             "id": uuid4(),
             "tenant_id": context.tenant_id,
@@ -94,6 +106,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
             "source_system": reference.source_system,
             "source_id": reference.source_id,
             "source_revision_id": reference.source_revision_id,
+            "notebook_revision_id": notebook_revision_id,
             "profile_id": profile.profile_id,
             "compatibility_fingerprint": profile.compatibility_fingerprint,
             "provider": profile.provider,
@@ -120,6 +133,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
                 "content_digest": statement.excluded.content_digest,
                 "embedding": statement.excluded.embedding,
                 "recorded_at": statement.excluded.recorded_at,
+                "notebook_revision_id": statement.excluded.notebook_revision_id,
             },
         )
         async with self._database.authorized_transaction(context) as session:

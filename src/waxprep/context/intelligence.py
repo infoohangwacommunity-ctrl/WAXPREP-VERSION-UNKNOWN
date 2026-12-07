@@ -322,6 +322,36 @@ class _Executor:
     def descriptors(self) -> tuple[CapabilityDescriptor, ...]:
         return tuple(item.descriptor for item in self._capabilities.values())
 
+    def continuation_key(self, call: PlanCall) -> str:
+        """Return the checkpoint key for this logical source cursor stream.
+
+        A retrieval capability can be called for several distinct queries in one
+        investigation. Keep those streams independent while allowing each query's
+        opaque cursor to change between pages. Other capabilities retain one stream
+        per capability until their contracts define concurrent cursor identities.
+        """
+        if call.capability != "retrieval.search":
+            return call.capability
+        capability = self._capabilities.get(call.capability)
+        if capability is None:
+            return call.capability
+        try:
+            arguments = capability.argument_model.model_validate_json(
+                json.dumps(call.arguments, ensure_ascii=False)
+            )
+            canonical_arguments = arguments.model_dump(mode="json")
+        except TypeError, ValueError, ValidationError:
+            canonical_arguments = dict(call.arguments)
+        canonical_arguments.pop("cursor", None)
+        encoded = json.dumps(
+            canonical_arguments,
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()
+        return f"{call.capability}:{digest}"
+
     async def execute(
         self,
         context: SecurityContext,
@@ -578,19 +608,20 @@ class InvestigationController:
                     status = InvestigationStatus.LIMIT_REACHED
                     break
                 total_result_bytes += result_bytes
-                previous_cursor_ids = set(continuation_by_capability.get(call.capability, ()))
+                cursor_key = self._executor.continuation_key(call)
+                previous_cursor_ids = set(continuation_by_capability.get(cursor_key, ()))
                 if previous_cursor_ids:
                     evidence = [
                         item for item in evidence if item.evidence_id not in previous_cursor_ids
                     ]
-                continuation_by_capability.pop(call.capability, None)
+                continuation_by_capability.pop(cursor_key, None)
                 existing = {item.evidence_id for item in evidence}
                 for item in result.evidence:
                     if item.evidence_id not in existing:
                         evidence.append(item)
                         existing.add(item.evidence_id)
                 if result.continuation_evidence_ids:
-                    continuation_by_capability[call.capability] = result.continuation_evidence_ids
+                    continuation_by_capability[cursor_key] = result.continuation_evidence_ids
                 if result.notes:
                     unresolved = tuple(dict.fromkeys((*unresolved, *result.notes)))
             if status is InvestigationStatus.LIMIT_REACHED:

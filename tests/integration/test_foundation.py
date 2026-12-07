@@ -223,15 +223,16 @@ class TestExceptionHandling:
             yield test_client
 
     @pytest.mark.integration
-    def test_unknown_route_returns_404(self, client):
-        """Prove 404 returns clean JSON, not traceback."""
-        response = client.get("/nonexistent/path")
+    def test_unknown_route_does_not_reflect_caller_controlled_path(self, client):
+        """Prove 404 JSON does not expose or echo arbitrary path identifiers."""
+        marker = "private-path-marker-82bdc9"
+        response = client.get(f"/nonexistent/{marker}")
         assert response.status_code == 404
         data = response.json()
-        # Should have detail, NOT traceback
-        assert "detail" in data
-        assert "Traceback" not in str(data)
-        assert "File" not in str(data)
+        assert data == {"detail": "HTTP error"}
+        assert marker not in response.text
+        assert "Traceback" not in response.text
+        assert "File" not in response.text
 
     @pytest.mark.integration
     def test_404_includes_correlation_id(self, client):

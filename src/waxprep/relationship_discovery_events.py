@@ -16,7 +16,6 @@ from waxprep.background.runtime import BackgroundRuntime
 from waxprep.contracts.envelopes import MessageEnvelope, MessageKind
 from waxprep.contracts.models.base import ContractModel
 from waxprep.contracts.models.result import (
-    OperationDeferred,
     OperationResult,
     OperationStatus,
     OperationSuccess,
@@ -252,6 +251,10 @@ class DiscoveryOutboxRepository:
             return bool(result.rowcount)
 
 
+class ContinuationUnavailableError(RuntimeError):
+    """A bounded durable run remains partial but no continuation path is composed."""
+
+
 class ContinuationSubmitter(Protocol):
     """Stage 19 submission seam for one persisted-budget continuation message."""
 
@@ -340,11 +343,13 @@ class RelationshipDiscoveryJobContributor(JobContributor):
                     detail="A bounded Stage 33B continuation was queued",
                 )
             )
-        return OperationResult(
-            OperationDeferred(
-                status=OperationStatus.DEFERRED,
-                retry_after_seconds=30,
-            )
+        # A successful `OperationDeferred` is still an acknowledged handler
+        # result to Taskiq; the adapter does not interpret it as a requeue request.
+        # Surface missing continuation wiring as a handler failure rather than
+        # falsely completing this source event. The durable checkpoint is retained
+        # and can be explicitly resumed once a submitter is configured.
+        raise ContinuationUnavailableError(
+            "bounded Stage 33B run is partial but no continuation submitter is configured"
         )
 
 

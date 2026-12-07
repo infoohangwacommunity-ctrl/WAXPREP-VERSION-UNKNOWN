@@ -88,6 +88,11 @@ class RetrievalFederator:
     source_system: ClassVar[str] = "retrieval_federation"
     observer: Callable[[RetrievalObservation], None] | None = None
 
+    @property
+    def registered_source_systems(self) -> tuple[str, ...]:
+        """Names recognized by this exact source federation."""
+        return tuple(source.source_system for source in self.sources)
+
     def __post_init__(self) -> None:
         if not isinstance(self.sources, tuple) or not self.sources:
             raise ValueError("sources must be a non-empty tuple")

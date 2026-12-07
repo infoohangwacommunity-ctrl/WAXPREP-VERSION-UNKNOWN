@@ -28,6 +28,10 @@ semantic_embeddings = Table(
     Column("source_system", String(128), nullable=False),
     Column("source_id", String(256), nullable=False),
     Column("source_revision_id", String(256), nullable=False),
+    # Typed optional owner FK: Stage 38 currently indexes Notebook revisions.
+    # Its ON DELETE CASCADE closes the index/delete race; later source owners
+    # leave this field NULL until they define an equivalent lifecycle relation.
+    Column("notebook_revision_id", Uuid(as_uuid=True), nullable=True),
     Column("profile_id", String(128), nullable=False),
     Column("compatibility_fingerprint", String(64), nullable=False),
     Column("provider", String(128), nullable=False),
@@ -48,6 +52,21 @@ semantic_embeddings = Table(
     CheckConstraint("content_digest ~ '^[0-9a-f]{64}$'", name="content_digest_sha256"),
     CheckConstraint("compatibility_fingerprint ~ '^[0-9a-f]{64}$'", name="profile_fingerprint"),
     CheckConstraint("vector_norm(embedding) > 0", name="embedding_nonzero"),
+    CheckConstraint(
+        "(source_system = 'student_notebook_revision' AND notebook_revision_id IS NOT NULL) "
+        "OR (source_system <> 'student_notebook_revision' AND notebook_revision_id IS NULL)",
+        name="notebook_revision_reference_consistent",
+    ),
+    ForeignKeyConstraint(
+        ["notebook_revision_id", "tenant_id", "owner_principal_id"],
+        [
+            f"{APPLICATION_SCHEMA}.student_notebook_revisions.id",
+            f"{APPLICATION_SCHEMA}.student_notebook_revisions.tenant_id",
+            f"{APPLICATION_SCHEMA}.student_notebook_revisions.owner_principal_id",
+        ],
+        name="fk_semantic_embeddings_notebook_revision_scope",
+        ondelete="CASCADE",
+    ),
     ForeignKeyConstraint(
         ["tenant_id", "owner_principal_id"],
         [

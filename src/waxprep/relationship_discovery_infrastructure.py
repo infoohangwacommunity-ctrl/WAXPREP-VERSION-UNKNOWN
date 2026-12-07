@@ -605,6 +605,10 @@ class DiscoveryRunRepository(Protocol):
         lease_token: UUID,
     ) -> DiscoveryRun: ...
 
+    async def release_run_lease(
+        self, context: SecurityContext, run_id: UUID, *, lease_token: UUID
+    ) -> bool: ...
+
     async def cancel_run(
         self, context: SecurityContext, run_id: UUID, *, lease_token: UUID
     ) -> DiscoveryRun: ...
@@ -1342,8 +1346,15 @@ class DurableDiscoveryWorker:
                 True,
             )
         except asyncio.CancelledError:
+            # Task cancellation is an execution interruption (for example worker
+            # shutdown), not an explicit domain cancellation. Release this worker's
+            # fence without changing the last durable checkpoint so the same run
+            # can be claimed immediately; terminal CANCELLED is reserved for an
+            # explicit domain operation.
             try:
-                await self._repository.cancel_run(context, run.run_id, lease_token=lease_token)
+                await self._repository.release_run_lease(
+                    context, run.run_id, lease_token=lease_token
+                )
             except DiscoveryInfrastructureError:
                 pass
             raise

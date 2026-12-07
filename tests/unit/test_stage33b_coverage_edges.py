@@ -462,10 +462,12 @@ async def test_job_contributor_success_deferred_and_continuation_paths() -> None
     queued = await deferred._handle(_envelope(_payload(value)))
     assert queued.model_dump()["status"] == "success"
     assert submitter.envelopes[0].payload == _payload(value)
-    deferred_no_submitter = await RelationshipDiscoveryJobContributor(
-        Worker(False), lambda payload: execution
-    )._handle(_envelope(_payload(value)))
-    assert deferred_no_submitter.model_dump()["status"] == "deferred"
+    from waxprep.relationship_discovery_events import ContinuationUnavailableError
+
+    with pytest.raises(ContinuationUnavailableError, match="no continuation submitter"):
+        await RelationshipDiscoveryJobContributor(Worker(False), lambda payload: execution)._handle(
+            _envelope(_payload(value))
+        )
 
 
 @pytest.mark.asyncio
@@ -1009,6 +1011,12 @@ async def test_postgres_run_repository_create_claim_and_lease_updates() -> None:
     assert not await PostgresDiscoveryRunRepository(
         DB(_DbSession(_DbResult(rowcount=0)))
     ).renew_run_lease(CTX, uuid4(), lease_token=uuid4(), lease_seconds=30)
+    assert await PostgresDiscoveryRunRepository(
+        DB(_DbSession(_DbResult(rowcount=1)))
+    ).release_run_lease(CTX, uuid4(), lease_token=uuid4())
+    assert not await PostgresDiscoveryRunRepository(
+        DB(_DbSession(_DbResult(rowcount=0)))
+    ).release_run_lease(CTX, uuid4(), lease_token=uuid4())
     lease = uuid4()
     row = _run_row(KEY, DiscoveryRunState.COMPARING, token=lease)
     staged = {
@@ -1744,6 +1752,14 @@ async def test_run_repository_comparison_duplicate_and_scope_guards() -> None:
             ComparisonBatch(0, (uuid4(),), (), None, True),
             DiscoveryCheckpoint(DiscoveryRunState.COMPARING),
         )
+    second_staged_id = uuid4()
+    staged.append({**staged[0], "assertion_id": str(second_staged_id)})
+    with pytest.raises(DiscoveryInfrastructureError, match="completion does not match"):
+        await call(
+            ComparisonBatch(0, (staged_id, second_staged_id), (), None, True),
+            DiscoveryCheckpoint(DiscoveryRunState.COMPARING),
+        )
+    staged.pop()
     prior = uuid4()
     batch = ComparisonBatch(0, (staged_id, prior), (), None, True)
     with pytest.raises(DiscoveryInfrastructureError, match="unavailable prior"):

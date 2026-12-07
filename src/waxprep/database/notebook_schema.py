@@ -159,6 +159,12 @@ notebook_revisions = Table(
         "owner_principal_id",
         name="uq_student_notebook_revisions_scope",
     ),
+    UniqueConstraint(
+        "id",
+        "tenant_id",
+        "owner_principal_id",
+        name="uq_student_notebook_revisions_owner_scope",
+    ),
     UniqueConstraint("operation_id", name="uq_student_notebook_revision_operation"),
     schema=APPLICATION_SCHEMA,
 )

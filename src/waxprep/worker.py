@@ -35,6 +35,7 @@ from waxprep.lifecycle import (
     BackgroundTaskSupervisor,
     LifecycleComponent,
 )
+from waxprep.observability.logging import configure_logging
 
 logger = structlog.get_logger()
 
@@ -45,6 +46,12 @@ class _WorkerState:
 
 
 def _initialize_configuration() -> None:
+    configure_logging(
+        level=settings.log_level.value,
+        json_output=settings.log_json,
+        service_version="0.1.0",
+        environment=settings.environment.value,
+    )
     logger.info(
         "worker_configuration_loaded",
         environment=settings.environment.value,

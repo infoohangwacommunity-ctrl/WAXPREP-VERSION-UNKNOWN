@@ -7,7 +7,7 @@ default: check
 
 # ── Static Analysis ──────────────────────────────────────────────────────────
 
-# Run all static analysis tools (blocking tools only — matches CI quality-gate)
+# Local checks; hosted CI additionally requires live PostgreSQL, smoke, exploration and evidence jobs.
 check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit docs-check inventory test coverage
 
 # Run ruff linting (expanded rules)

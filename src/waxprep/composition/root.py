@@ -590,14 +590,17 @@ class CompositionRoot:
             observer=metrics.record_retrieval,
         )
         notebook = PostgresNotebookRepository(database)
-        search_source: Any = retrieval
+        semantic: SemanticNotebookRetrieval | None = None
         if selection.embedding is not None:
             semantic = SemanticNotebookRetrieval(
                 PostgresEmbeddingRepository(database),
                 selection.embedding,
                 self._embedding_profile(),
             )
-            search_source = Stage38SearchCoordinator(retrieval, semantic)
+        # Always route Stage 38 modes through the coordinator. With embeddings
+        # disabled it degrades SEMANTIC/HYBRID requests to explicitly labelled
+        # Stage 37 lexical results instead of passing those modes to lexical SQL.
+        search_source = Stage38SearchCoordinator(retrieval, semantic)
         notebook_knowledge = PostgresNotebookKnowledgeRepository(database)
         relationship_repository = PostgresRelationshipDiscoveryRepository(database)
         relationships = RelationshipDiscoveryService(

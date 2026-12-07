@@ -1,8 +1,8 @@
 # Search and Retrieval Infrastructure
 
-**Status:** Active — Stage 37 implementation with bounded, owner-authorized federation across four existing PostgreSQL sources
+**Status:** Active — Stage 37 lexical federation and Stage 38 Notebook-only semantic extension over four owner-authorized PostgreSQL sources
 **Owner:** Provider-neutral retrieval contracts, source registration/federation, and source-owned adapters
-**Research checked:** 2026-12-06 against PostgreSQL 18 and candidate-engine primary documentation
+**Research checked:** 2026-12-07 against PostgreSQL 18/19, pgvector, and candidate-engine primary documentation
 
 ## Purpose and boundary
 
@@ -67,7 +67,7 @@ Requests accept at most 20 source-qualified structured filters. Fields are allow
 
 Temporal filter values must be timezone-aware ISO timestamps. `valid_at` uses inclusive endpoints and respects open-ended intervals. No source event time or absent timestamp is invented. Notebook status is already enforced internally by the active-entry source predicate.
 
-Fuzzy lexical similarity is character/word-shape similarity, not semantic similarity. No synonyms, keyword rules or developer-maintained vocabulary are applied. Stage 37's `RetrievalFederator` remains the common source federation. Stage 38 now adds optional semantic/hybrid selection around that federation when an embedding provider is explicitly configured; its PostgreSQL/pgvector adapter searches active, owner-scoped Notebook revisions exactly and returns source references. Semantic candidates are currently **Notebook-only**; the other three Stage 37 source families remain lexical, and a request selecting only non-Notebook sources safely degrades to lexical results with a note rather than implying that those sources have vector indexes. For hybrid mode, those sources contribute lexical candidates while Notebook revisions may contribute both lexical and semantic candidates. See [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) for provider profiles, lifecycle and gates. Fuzzy lexical mode is still not semantic understanding.
+Fuzzy lexical similarity is character/word-shape similarity, not semantic similarity. No synonyms, keyword rules or developer-maintained vocabulary are applied. Stage 37's `RetrievalFederator` remains the common source federation. Stage 38 adds semantic/hybrid selection around that federation only when an embedding provider is explicitly configured; the coordinator remains composed even when that provider is disabled, so unsupported semantic/hybrid requests degrade to Stage 37 lexical results with an explicit note and lexical strategy. Its PostgreSQL/pgvector adapter searches active, owner-scoped Notebook revisions exactly and returns source references. Semantic candidates are currently **Notebook-only**; the other three Stage 37 source families remain lexical, and a request selecting only non-Notebook sources safely degrades to lexical results with a note rather than implying that those sources have vector indexes. For hybrid mode, those sources contribute lexical candidates while Notebook revisions may contribute both lexical and semantic candidates. See [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) for provider profiles, lifecycle and gates. Fuzzy lexical mode is still not semantic understanding.
 
 The coordinator can emit privacy-safe observations (mode, selected-source count, hit count, latency and partial flag) without raw query, source IDs, or user/tenant identifiers. Production composition sends these to bounded OpenTelemetry counters/histograms. Offline evaluation accepts caller-supplied qrels, computes duplicate-safe per-query measures and macro precision@k, recall@k, MRR and graded nDCG@k; no benchmark judgments or production quality scores are bundled.
 

@@ -43,6 +43,7 @@ from waxprep.lifecycle import (
     BackgroundTaskSupervisor,
     LifecycleComponent,
 )
+from waxprep.observability.logging import configure_logging
 
 logger = structlog.get_logger()
 
@@ -55,6 +56,12 @@ class _SchedulerState:
 
 
 def _initialize_configuration() -> None:
+    configure_logging(
+        level=settings.log_level.value,
+        json_output=settings.log_json,
+        service_version="0.1.0",
+        environment=settings.environment.value,
+    )
     logger.info(
         "scheduler_configuration_loaded",
         environment=settings.environment.value,

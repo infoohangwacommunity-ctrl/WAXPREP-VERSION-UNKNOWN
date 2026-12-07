@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.dialects import postgresql
 
+from waxprep.database.embedding_schema import semantic_embeddings
 from waxprep.database.embeddings import PostgresEmbeddingRepository
 from waxprep.embeddings import (
     EmbeddingContractError,
@@ -68,10 +69,11 @@ def profile(**values):
 
 
 def reference():
+    revision_id = str(uuid4())
     return EmbeddingReference(
         source_system="student_notebook_revision",
-        source_id="revision-1",
-        source_revision_id="revision-1",
+        source_id=revision_id,
+        source_revision_id=revision_id,
         locator="entry:e1:revision:1:chars:0-10",
         recorded_at=datetime(2026, 12, 7, tzinfo=UTC),
         content_digest="a" * 64,
@@ -84,17 +86,34 @@ def context():
     return SecurityContext(uuid4(), uuid4())
 
 
+def test_notebook_embedding_schema_cascades_deleted_source_revision() -> None:
+    foreign_key = next(
+        item
+        for item in semantic_embeddings.foreign_key_constraints
+        if item.name == "fk_semantic_embeddings_notebook_revision_scope"
+    )
+    assert foreign_key.ondelete == "CASCADE"
+    assert tuple(column.name for column in foreign_key.columns) == (
+        "notebook_revision_id",
+        "tenant_id",
+        "owner_principal_id",
+    )
+
+
 @pytest.mark.asyncio
 async def test_upsert_is_idempotent_and_scoped_and_profile_compatible() -> None:
     database = _Database()
     repository = PostgresEmbeddingRepository(database)
     scope = context()
-    await repository.upsert(scope, reference(), profile(), EmbeddingVector((0.1, 0.2)))
+    embedding_reference = reference()
+    await repository.upsert(scope, embedding_reference, profile(), EmbeddingVector((0.1, 0.2)))
     assert database.contexts == [scope]
     statement = database.session.statements[-1]
     sql = str(statement.compile(dialect=postgresql.dialect()))
     assert "ON CONFLICT ON CONSTRAINT uq_semantic_embeddings_scope_source_profile_chunk" in sql
-    assert "embedding" in statement.compile(dialect=postgresql.dialect()).params
+    params = statement.compile(dialect=postgresql.dialect()).params
+    assert "embedding" in params
+    assert params["notebook_revision_id"] == UUID(embedding_reference.source_revision_id)
     with pytest.raises(ValueError):
         await repository.upsert(scope, reference(), profile(), EmbeddingVector((1.0,)))
     with pytest.raises(TypeError):
@@ -103,6 +122,19 @@ async def test_upsert_is_idempotent_and_scoped_and_profile_compatible() -> None:
         await repository.upsert(scope, "not-reference", profile(), EmbeddingVector((0.1, 0.2)))
     with pytest.raises(TypeError):
         await repository.upsert(scope, reference(), "not-profile", EmbeddingVector((0.1, 0.2)))
+
+    invalid_revision = EmbeddingReference(
+        source_system="student_notebook_revision",
+        source_id="not-a-uuid",
+        source_revision_id="not-a-uuid",
+        locator="entry:e1:revision:1:chars:0-10",
+        recorded_at=datetime(2026, 12, 7, tzinfo=UTC),
+        content_digest="a" * 64,
+        chunk_start=0,
+        chunk_end=10,
+    )
+    with pytest.raises(EmbeddingContractError, match="UUID revision ID"):
+        await repository.upsert(scope, invalid_revision, profile(), EmbeddingVector((0.1, 0.2)))
 
     changed_profile = profile(model="model-b")
     incompatible = PostgresEmbeddingRepository(
