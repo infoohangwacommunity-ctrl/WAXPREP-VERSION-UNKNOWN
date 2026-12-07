@@ -493,6 +493,9 @@ class Settings(BaseSettings):
             raise ValueError(
                 "embedding_gateway_enabled requires a base URL, model route, and API key"
             )
+        assert self.embedding_gateway_api_key is not None
+        assert self.embedding_gateway_base_url is not None
+        assert self.embedding_gateway_route is not None
         if not self.embedding_gateway_api_key.get_secret_value().strip():
             raise ValueError("embedding_gateway_api_key must not be empty")
         try:
