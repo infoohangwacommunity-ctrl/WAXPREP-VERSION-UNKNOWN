@@ -55,6 +55,24 @@ async def test_lexical_requests_use_existing_federator_without_semantic_call() -
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", (RetrievalMode.SEMANTIC, RetrievalMode.HYBRID))
+async def test_source_selection_without_notebook_degrades_to_lexical(mode: RetrievalMode) -> None:
+    lexical = _Search(RetrievalPage((hit("conversation_history", "conversation-1", 0.8),)))
+    semantic = _Search(RetrievalPage(()))
+    coordinator = Stage38SearchCoordinator(lexical, semantic)
+    request = RetrievalRequest("question", mode=mode, source_systems=("conversation_history",))
+
+    page = await coordinator.search(SecurityContext(uuid4(), uuid4()), request)
+
+    assert [item.source_id for item in page.hits] == ["conversation-1"]
+    assert page.hits[0].strategy is RetrievalMatchStrategy.LEXICAL
+    assert lexical.requests[0].mode is RetrievalMode.LEXICAL
+    assert lexical.requests[0].source_systems == ("conversation_history",)
+    assert semantic.requests == []
+    assert any("currently indexes only Notebook revisions" in note for note in page.notes)
+
+
+@pytest.mark.asyncio
 async def test_semantic_mode_preserves_local_distance_and_adds_rank_only() -> None:
     lexical = _Search(RetrievalPage(()))
     semantic = _Search(
@@ -70,6 +88,7 @@ async def test_semantic_mode_preserves_local_distance_and_adds_rank_only() -> No
     assert page.hits[0].score == 0.23
     assert page.hits[0].fusion_score == pytest.approx(1 / 61)
     assert any("no continuation cursor" in note for note in page.notes)
+    assert any("active Notebook revisions only" in note for note in page.notes)
     assert lexical.requests == []
 
 
@@ -106,6 +125,10 @@ async def test_hybrid_uses_reciprocal_ranks_not_raw_scores_and_deduplicates_sour
     assert lexical.requests[0].mode is RetrievalMode.LEXICAL
     assert semantic.requests[0].mode is RetrievalMode.HYBRID
     assert any("bounded and not exhaustive" in note for note in page.notes)
+    assert any(
+        "semantic leg currently covers active Notebook revisions only" in note
+        for note in page.notes
+    )
     assert any("without cursor continuation" in note for note in page.notes)
     assert all("continue with the returned source-bound cursor" not in note for note in page.notes)
     assert page.next_cursor is None

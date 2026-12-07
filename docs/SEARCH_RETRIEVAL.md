@@ -67,7 +67,7 @@ Requests accept at most 20 source-qualified structured filters. Fields are allow
 
 Temporal filter values must be timezone-aware ISO timestamps. `valid_at` uses inclusive endpoints and respects open-ended intervals. No source event time or absent timestamp is invented. Notebook status is already enforced internally by the active-entry source predicate.
 
-Fuzzy lexical similarity is character/word-shape similarity, not semantic similarity. No synonyms, keyword rules or developer-maintained vocabulary are applied. Stage 37's `RetrievalFederator` remains the common source federation. Stage 38 adds semantic/hybrid selection around that federation only when an embedding provider is explicitly configured; its PostgreSQL/pgvector adapter searches owner-scoped Notebook revisions exactly and returns references. See [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) for provider profiles, lifecycle and gates. Fuzzy lexical mode is still not semantic understanding.
+Fuzzy lexical similarity is character/word-shape similarity, not semantic similarity. No synonyms, keyword rules or developer-maintained vocabulary are applied. Stage 37's `RetrievalFederator` remains the common source federation. Stage 38 now adds optional semantic/hybrid selection around that federation when an embedding provider is explicitly configured; its PostgreSQL/pgvector adapter searches active, owner-scoped Notebook revisions exactly and returns source references. Semantic candidates are currently **Notebook-only**; the other three Stage 37 source families remain lexical, and a request selecting only non-Notebook sources safely degrades to lexical results with a note rather than implying that those sources have vector indexes. For hybrid mode, those sources contribute lexical candidates while Notebook revisions may contribute both lexical and semantic candidates. See [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) for provider profiles, lifecycle and gates. Fuzzy lexical mode is still not semantic understanding.
 
 The coordinator can emit privacy-safe observations (mode, selected-source count, hit count, latency and partial flag) without raw query, source IDs, or user/tenant identifiers. Production composition sends these to bounded OpenTelemetry counters/histograms. Offline evaluation accepts caller-supplied qrels, computes duplicate-safe per-query measures and macro precision@k, recall@k, MRR and graded nDCG@k; no benchmark judgments or production quality scores are bundled.
 
@@ -110,7 +110,7 @@ Freshness is transactionally current relative to the committed source row; searc
 
 ## Current boundaries and remaining work
 
-- Four adapters are registered now; future audio/document/image/text-extraction sources can implement the same protocol when a source owner, authorized resolver, timestamp semantics and persistence lifecycle are defined.
+- Four lexical source adapters are registered now. Stage 38's separate semantic adapter is currently Notebook-only; future audio/document/image/text-extraction sources can implement the appropriate retrieval/indexing contracts when a source owner, authorized resolver, timestamp semantics and persistence lifecycle are defined.
 - No external search engine/index, text-copying worker, synchronization queue, external-copy reconciliation, delete-propagation system or cross-system backup is introduced. Source-local generated columns are transactionally consistent; Stage 28 lifecycle policy still governs retention and erasure decisions.
 - Offline metrics (precision@k, recall@k, MRR, graded nDCG@k) and privacy-safe production telemetry are implemented. No benchmark corpus or relevance judgments are fabricated; quality measurements still require owner-reviewed representative data. Production-scale latency and index write overhead require representative load tests.
 - Fuzzy lexical matching is enabled as a separate, opt-in mode; the 0.3 threshold is a fixed engineering default, not a WaxPrep relevance judgment. Short queries, transliteration, code-switching and Pidgin variants still need human-reviewed evaluation.
@@ -132,7 +132,7 @@ Primary documentation and repositories were compared on 2026-12-06. PostgreSQL n
 | Typesense | Multi-field query, filters, typo tolerance, sorting and paging | Evaluated, not adopted pending a measured second-service workload. |
 | Tantivy | Rust full-text library, BM25, phrase search, tokenizers and incremental indexing | Evaluated, not selected; a library, not a complete managed WaxPrep search service. |
 
-An MCP server is an interface, not source ownership, indexing lifecycle or authorization. It is not introduced. Stage 38 may add an independent semantic/vector source later, but it is explicitly excluded here.
+An MCP server is an interface, not source ownership, indexing lifecycle or authorization. It is not introduced. Stage 38 is implemented as an optional, owner-scoped Notebook semantic leg around this Stage 37 federation; it does not replace the federation, copy source text, or semantically index the other source families.
 
 ## Verification
 

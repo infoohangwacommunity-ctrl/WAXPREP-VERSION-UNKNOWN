@@ -24,7 +24,7 @@ The system does not assume every source is educational, every conversation shoul
 - **Stage 34 owns:** task-specific investigation and relevance selection. Stage 33B supplies bounded, scoped candidate capabilities, not a controller.
 - **Stage 36 owns:** Notebook knowledge claims and curation. A candidate assertion or edge is not promoted by reference.
 - **Stage 37 owns:** shared lexical/exact/prefix/fuzzy retrieval. Stage 33B consumes its candidate references and does not add a second lexical engine.
-- **Stage 38 owns:** embedding models, profiles, storage, indexes and semantic retrieval. The Stage 33B multi-provider contract can consume this future capability; no Stage 38 implementation exists in this PR.
+- **Stage 38 owns:** provider-neutral embedding profiles, derived-vector storage and semantic retrieval. Its current registered vector source is active Notebook revisions; this Stage 33B path continues to use Stage 37 lexical candidate retrieval plus explicitly injected candidate providers. No Stage 38 semantic assertion provider is registered by default, and adding one requires a separately reviewed source-owner adapter and tests.
 - **Stage 39 (future Teacher) owns:** teaching behavior. It may receive typed candidate/uncertainty context, but must not treat candidate paths as facts or infer a transitive relationship from a chain.
 
 ## Provenance and evidence model
@@ -53,7 +53,7 @@ Run creation is idempotent by owner-scoped idempotency key; reusing a key for a 
 
 ## Candidate generation and graph reads
 
-Stage 37 lexical candidate hits are adapted into `CandidateReference` values. A provider-neutral multi-stage generator can union Stage 37 lexical, future Stage 38 semantic and entity signals, deduplicate by assertion ID while retaining every provider/rank/strategy, order only by ordinal reciprocal ranks (fixed constant 60 and deterministic UUID ties), and resolve every candidate through the owner repository before comparison. Raw provider scores are preserved as metadata and never directly compared. Provider failures or incomplete owner resolution mark the candidate set partial; a failed candidate provider does not become a successful empty result. Entity mention/match types and storage are groundwork only: this PR does not extract mentions, generate match candidates or persist an automated entity-matching result.
+Stage 37 lexical candidate hits are adapted into `CandidateReference` values. A provider-neutral multi-stage generator can union Stage 37 lexical and explicitly injected candidate providers (and future entity signals), deduplicate by assertion ID while retaining every provider/rank/strategy, order only by ordinal reciprocal ranks (fixed constant 60 and deterministic UUID ties), and resolve every candidate through the owner repository before comparison. Stage 38's current Notebook vector index is not an assertion index and is not registered as a Stage 33B candidate provider. Raw provider scores are preserved as metadata and never directly compared. Provider failures or incomplete owner resolution mark the candidate set partial; a failed candidate provider does not become a successful empty result. Entity mention/match types and storage are groundwork only: this PR does not extract mentions, generate match candidates or persist an automated entity-matching result.
 
 Graph access uses a dedicated PostgreSQL adjacency repository and breadth-first path service. Each hop reauthorizes tenant/owner scope, honors relationship/source filters, enforces maximum depth, fanout, work and result count, and returns cycle/path provenance plus explicit partial reasons. A returned path contains all existing candidate edges; the implementation does not synthesize a transitive edge or assert that endpoints are the same entity. It deliberately uses bounded owner-authorized adjacency calls rather than an unbounded recursive query. PostgreSQL's recursive `WITH`, `SEARCH` and `CYCLE` clauses were reviewed as an alternative; a database-side traversal can be revisited if measured workloads justify it, with equivalent work and RLS controls.
 
@@ -89,7 +89,7 @@ The PR does **not** claim the following external gates are complete:
 - live authenticated Stage 25/26 producer, approved source resolver implementations, production broker/model configuration or real student records;
 - Stage 28 retention, correction, source deletion, legal erasure, backup restoration or downstream cascade policy;
 - route-aware Stage 32 token budgeting;
-- Stage 38 semantic retrieval and filtered approximate-index recall tests;
+- A Stage 33B-specific Stage 38 semantic assertion adapter and filtered approximate-index recall tests; the existing Stage 38 Notebook integration does not cover assertion vectors.
 - actual Stage 39 Teacher consumption, and Phoenix telemetry/privacy deployment approval.
 
 These are not reasons to leave the technical core vague. They are independent real-world decision, data or deployment gates and are documented as such.

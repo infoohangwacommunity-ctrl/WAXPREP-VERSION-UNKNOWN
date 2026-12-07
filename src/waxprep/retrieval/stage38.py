@@ -47,6 +47,16 @@ class Stage38SearchCoordinator:
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
         if request.mode not in (RetrievalMode.SEMANTIC, RetrievalMode.HYBRID):
             return await self._lexical.search(context, request)
+        if (
+            request.source_systems is not None
+            and "student_notebook_revision" not in request.source_systems
+        ):
+            page = await self._lexical.search(context, replace(request, mode=RetrievalMode.LEXICAL))
+            return self._with_note(
+                page,
+                "Stage 38 currently indexes only Notebook revisions; returned Stage 37 lexical "
+                "results for the selected sources.",
+            )
         if not self._semantic_request_supported(request):
             page = await self._lexical.search(context, replace(request, mode=RetrievalMode.LEXICAL))
             return self._with_note(
@@ -77,6 +87,7 @@ class Stage38SearchCoordinator:
                 dict.fromkeys((
                     *semantic_only_page.notes,
                     "Semantic retrieval is bounded and has no continuation cursor.",
+                    "Stage 38 semantic matching is currently indexed for active Notebook revisions only.",
                 ))
             )
             return RetrievalPage(hits, notes=notes)
@@ -152,7 +163,14 @@ class Stage38SearchCoordinator:
         )
         if lexical_page.next_cursor is not None:
             notes += ("Hybrid retrieval is a bounded page without cursor continuation.",)
-        notes = tuple(dict.fromkeys((*notes, "Hybrid retrieval is bounded and not exhaustive.")))
+        notes = tuple(
+            dict.fromkeys((
+                *notes,
+                "Hybrid retrieval is bounded and not exhaustive.",
+                "The Stage 38 semantic leg currently covers active Notebook revisions only; "
+                "other selected sources contribute lexical candidates.",
+            ))
+        )
         return RetrievalPage(hits, notes=notes)
 
     @staticmethod
