@@ -84,6 +84,8 @@ def test_embedding_provider_allows_local_http_but_not_remote_http_in_staging() -
 def test_embedding_provider_rejects_bad_secret_input_text_and_unbounded_profile() -> None:
     with pytest.raises(ValidationError, match="must not be empty"):
         configured(embedding_gateway_api_key=SecretStr("  "))
+    with pytest.raises(ValidationError):
+        configured(embedding_provider=" ")
     with pytest.raises(ValidationError, match="configuration must be text"):
         configured(embedding_gateway_route=123)
     with pytest.raises(ValidationError, match="must be a single line"):
