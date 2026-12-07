@@ -116,7 +116,9 @@ def test_unknown_provider_format_fails_instead_of_using_chat_or_guessing_wire_fo
     )
     from waxprep.database.errors import DatabaseConfigurationError
 
-    with pytest.raises(DatabaseConfigurationError, match="No embedding provider adapter is registered"):
+    with pytest.raises(
+        DatabaseConfigurationError, match="No embedding provider adapter is registered"
+    ):
         CompositionRoot(settings)._select_adapters()
 
 

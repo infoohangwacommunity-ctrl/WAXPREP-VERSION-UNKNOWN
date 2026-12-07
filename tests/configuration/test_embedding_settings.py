@@ -95,6 +95,8 @@ def test_embedding_provider_rejects_bad_secret_input_text_and_unbounded_profile(
 
 
 def test_custom_provider_ids_and_dimensions_are_configuration_not_core_vocabulary() -> None:
-    settings = configured(embedding_provider="local-text-embedding-server", embedding_dimensions=1024)
+    settings = configured(
+        embedding_provider="local-text-embedding-server", embedding_dimensions=1024
+    )
     assert settings.embedding_provider == "local-text-embedding-server"
     assert settings.embedding_dimensions == 1024

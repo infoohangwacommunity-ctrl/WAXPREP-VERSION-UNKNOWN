@@ -40,7 +40,9 @@ semantic_embeddings = Table(
     Column("embedding", VECTOR(), nullable=False),
     Column("recorded_at", DateTime(timezone=True), nullable=True),
     Column("indexed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
-    CheckConstraint("dimensions > 0 AND vector_dims(embedding) = dimensions", name="dimensions_match"),
+    CheckConstraint(
+        "dimensions > 0 AND vector_dims(embedding) = dimensions", name="dimensions_match"
+    ),
     CheckConstraint("chunk_start >= 0 AND chunk_end > chunk_start", name="chunk_span_valid"),
     CheckConstraint("content_digest ~ '^[0-9a-f]{64}$'", name="content_digest_sha256"),
     CheckConstraint("vector_norm(embedding) > 0", name="embedding_nonzero"),

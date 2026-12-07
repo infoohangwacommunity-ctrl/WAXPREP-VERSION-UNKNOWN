@@ -22,7 +22,9 @@ _RRF_CONSTANT = 60
 class SearchPort(Protocol):
     """Existing Stage 37 federator search contract."""
 
-    async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage: ...
+    async def search(
+        self, context: SecurityContext, request: RetrievalRequest
+    ) -> RetrievalPage: ...
 
 
 class Stage38SearchCoordinator:

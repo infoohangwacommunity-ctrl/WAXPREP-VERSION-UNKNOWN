@@ -112,14 +112,22 @@ class GatewayEmbeddingAdapter(EmbeddingProvider):
         context = {"status_code": status}
         if status < 400:
             if status >= 300:
-                raise ProviderRejectedError("The embedding gateway returned an unsupported redirect")
+                raise ProviderRejectedError(
+                    "The embedding gateway returned an unsupported redirect"
+                )
             return
         if status == 401:
-            raise AuthenticationError("The embedding gateway rejected its credential", context=context)
+            raise AuthenticationError(
+                "The embedding gateway rejected its credential", context=context
+            )
         if status == 403:
-            raise AuthorizationError("The embedding gateway denied its embedding route", context=context)
+            raise AuthorizationError(
+                "The embedding gateway denied its embedding route", context=context
+            )
         if status == 429:
-            raise RateLimitedError("The embedding gateway rate-limited the request", context=context)
+            raise RateLimitedError(
+                "The embedding gateway rate-limited the request", context=context
+            )
         if status in {408, 504}:
             raise DependencyTimeoutError(context=context)
         if status >= 500:
@@ -160,7 +168,9 @@ class GatewayEmbeddingAdapter(EmbeddingProvider):
             or len(text) + len(prefix) > self._profile.max_input_characters
             for text in texts
         ):
-            raise EmbeddingContractError("embedding inputs must be non-empty and within profile limits")
+            raise EmbeddingContractError(
+                "embedding inputs must be non-empty and within profile limits"
+            )
         client = self._client
         if client is None:
             raise ConfigurationError("The embedding gateway adapter is not started")
@@ -211,12 +221,16 @@ class GatewayEmbeddingAdapter(EmbeddingProvider):
                 or not isinstance(values, list)
                 or len(values) != profile.dimensions
             ):
-                raise ProviderRejectedError("The embedding gateway returned incompatible dimensions")
+                raise ProviderRejectedError(
+                    "The embedding gateway returned incompatible dimensions"
+                )
             try:
                 vector = EmbeddingVector(tuple(values))
                 vector.validate_profile(profile)
             except (TypeError, ValueError) as error:
-                raise ProviderRejectedError("The embedding gateway returned invalid vector values") from error
+                raise ProviderRejectedError(
+                    "The embedding gateway returned invalid vector values"
+                ) from error
             decoded[index] = vector
         return tuple(vector for vector in decoded if vector is not None)
 

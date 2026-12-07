@@ -95,6 +95,8 @@ dev = [
     "taskiq>=0.13.0",
     # Stage 21 — SQLAlchemy internals are unit-tested without requiring a live DB.
     "sqlalchemy[asyncio]>=2.0,<3.0",
+    # Stage 38's optional vector column adapter is imported by migration/test suites.
+    "pgvector>=0.5,<1.0",
     # Stage 22 — migration tooling is available in developer/test environments;
     # deployments install the separate optional `migrations` extra explicitly.
     "alembic>=1.20.1,<2.0",
