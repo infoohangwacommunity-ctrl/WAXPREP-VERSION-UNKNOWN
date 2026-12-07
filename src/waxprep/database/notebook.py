@@ -611,35 +611,15 @@ class PostgresNotebookRepository:
                     knowledge_items.c.tenant_id == context.tenant_id,
                     knowledge_items.c.owner_principal_id == context.principal_id,
                 )
-                deleted_claim_ids = select(knowledge_claims.c.id).where(
-                    knowledge_claims.c.notebook_id == notebook["id"],
-                    knowledge_claims.c.tenant_id == context.tenant_id,
-                    knowledge_claims.c.owner_principal_id == context.principal_id,
-                    or_(
-                        knowledge_claims.c.subject_item_id.in_(item_ids),
-                        knowledge_claims.c.object_item_id.in_(item_ids),
-                    ),
-                )
-                # A surviving claim may retain a supersedes pointer to one of
-                # the claims being removed. Clear only that historical pointer
-                # before deletion to satisfy the self-FK without deleting an
-                # unrelated claim from another active entry.
-                await session.execute(
-                    update(knowledge_claims)
-                    .where(
-                        knowledge_claims.c.notebook_id == notebook["id"],
-                        knowledge_claims.c.tenant_id == context.tenant_id,
-                        knowledge_claims.c.owner_principal_id == context.principal_id,
-                        knowledge_claims.c.supersedes_claim_id.in_(deleted_claim_ids),
-                    )
-                    .values(supersedes_claim_id=None)
-                )
                 await session.execute(
                     delete(knowledge_claims).where(
-                        knowledge_claims.c.id.in_(deleted_claim_ids),
                         knowledge_claims.c.notebook_id == notebook["id"],
                         knowledge_claims.c.tenant_id == context.tenant_id,
                         knowledge_claims.c.owner_principal_id == context.principal_id,
+                        or_(
+                            knowledge_claims.c.subject_item_id.in_(item_ids),
+                            knowledge_claims.c.object_item_id.in_(item_ids),
+                        ),
                     )
                 )
                 await session.execute(

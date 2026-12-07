@@ -58,14 +58,13 @@ database = [
 migrations = [
     "alembic>=1.20.1,<2.0",
 ]
-# Stage 6 mutation pilot. Kept out of the normal dev/runtime dependency set;
-# the bounded Stage 10 exploration job installs this explicit extra separately.
+# Stage 6 mutation pilot only. This explicit opt-in does not add the tool to the
+# normal dev environment, runtime dependencies, or CI quality-gate workflow.
 mutation = [
     "mutmut==3.10.0",
 ]
-# Stage 8 bounded fuzzing pilot. Atheris ships a Linux CPython 3.14 wheel; keep
-# it out of runtime/dev defaults and install explicitly in the bounded Stage 10
-# exploration job or a local campaign.
+# Stage 8 bounded fuzzing pilot only. Atheris ships a Linux CPython 3.14 wheel;
+# install explicitly for the opt-in local campaign, never in runtime or CI.
 fuzzing = [
     "atheris==3.1.0",
 ]

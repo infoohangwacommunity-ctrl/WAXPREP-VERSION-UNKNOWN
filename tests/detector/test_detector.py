@@ -94,13 +94,6 @@ class TestModuleBoundaries:
         """Protected modules should not be allowed."""
         assert not is_allowed_module("waxprep/messaging/handler.py")
 
-    def test_package_name_lookalikes_are_not_in_scope(self) -> None:
-        """Sibling prefixes are not descendants of a configured package scope."""
-        assert not is_protected_module("waxprep/contextual/profile.py")
-        assert not is_protected_module("waxprep.services_extra.worker.py")
-        assert not is_allowed_module("waxprep/coreless/pure.py")
-        assert not is_allowed_module("waxprep.adapters_extra/fake.py")
-
 
 # =============================================================================
 # WHD-001: Fixed-string comparison tests

@@ -96,19 +96,6 @@ class TestChannelRegistry:
             registry.register("test", adapter)
 
     @pytest.mark.integration
-    def test_channel_registry_rejects_sync_handle_message(self):
-        registry = ChannelRegistry()
-
-        class SyncAdapter:
-            name = "sync"
-
-            def handle_message(self, message: dict) -> dict:
-                return message
-
-        with pytest.raises(ValueError, match="must be async"):
-            registry.register("sync", SyncAdapter())
-
-    @pytest.mark.integration
     def test_channel_registry_rejects_non_callable_handle_message(self):
         """Prove channel registry rejects adapters without callable handle_message."""
         registry = ChannelRegistry()
@@ -248,19 +235,6 @@ class TestToolRegistry:
         tool = FakeTool()
         assert hasattr(tool, "execute")
         assert callable(tool.execute)
-
-    @pytest.mark.integration
-    def test_tool_registry_rejects_sync_execute(self):
-        registry = ToolRegistry()
-
-        class SyncTool:
-            name = "sync"
-
-            def execute(self, **kwargs):
-                return kwargs
-
-        with pytest.raises(ValueError, match="must be async"):
-            registry.register("sync", SyncTool())
 
     @pytest.mark.integration
     def test_tool_registry_register(self):

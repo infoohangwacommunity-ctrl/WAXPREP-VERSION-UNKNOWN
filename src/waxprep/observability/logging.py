@@ -29,32 +29,12 @@ from typing import Any
 
 import structlog
 
-from waxprep.secrets.redaction import redact, redact_text
+from waxprep.secrets.redaction import redact
 
 _configured = False
 
 # Third-party loggers that are noisy at INFO and add no operational value.
 _NOISY_LOGGERS = ("uvicorn.access", "httpx", "httpcore")
-
-
-class _RedactingLogRecordFilter(logging.Filter):
-    """Scrub stdlib log records before the root handler writes them."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        try:
-            rendered = record.getMessage()
-        except Exception:  # noqa: BLE001 - malformed logging args must not leak
-            rendered = repr(record.msg)
-        if record.exc_info:
-            rendered += "\n" + logging.Formatter().formatException(record.exc_info)
-            record.exc_info = None
-            record.exc_text = None
-        if record.stack_info:
-            rendered += "\n" + record.stack_info
-            record.stack_info = None
-        record.msg = redact_text(rendered)
-        record.args = ()
-        return True
 
 
 def _add_redaction(
@@ -112,8 +92,6 @@ def configure_logging(
         level=numeric_level,
         force=True,
     )
-    for handler in logging.getLogger().handlers:
-        handler.addFilter(_RedactingLogRecordFilter())
     for name in _NOISY_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
 

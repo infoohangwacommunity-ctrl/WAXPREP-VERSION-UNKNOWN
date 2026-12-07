@@ -75,7 +75,7 @@ Required conceptual operations:
 
 ### State transition proposal
 
-`pending -> available` is the only success transition. Repeating finalization for the same already-accepted generation and verified metadata is idempotent; trying to finalize a different generation or content for an available object is a conflict and must not replace the stored object. Revision `38e000000000` strengthens the Stage 27 SQL invariant: available rows must have a non-null nonnegative size (zero bytes remain valid) and non-empty generation/checksum fields. This closes a PostgreSQL `CHECK`-with-NULL gap; the migration stops if malformed existing available rows need operator repair. Failure/reconciliation states should be added only if their transitions are clear and tested. Pending transfer intents need a bounded capability/attempt lifetime; that expiry is not a Stage 28 retention policy for completed objects.
+`pending -> available` is the only success transition. Repeating finalization for the same already-accepted generation and verified metadata is idempotent; trying to finalize a different generation or content for an available object is a conflict and must not replace the stored object. Failure/reconciliation states should be added only if their transitions are clear and tested. Pending transfer intents need a bounded capability/attempt lifetime; that expiry is not a Stage 28 retention policy for completed objects.
 
 ### Upload flow
 

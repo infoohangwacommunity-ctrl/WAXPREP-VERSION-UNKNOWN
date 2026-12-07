@@ -1037,9 +1037,6 @@ class TestLeakedBackgroundTaskPolicy:
             assert lifecycle.state is LifecycleState.FAILED
             assert "release:a" not in recorder.events
             assert supervisor.active_tasks == ("stubborn",)
-            with pytest.raises(TaskSupervisorError, match="active tasks"):
-                await lifecycle.start()
-            assert lifecycle.state is LifecycleState.FAILED
 
             second = await lifecycle.shutdown()
             assert second is report

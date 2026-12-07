@@ -230,7 +230,11 @@ Stage 17 `MessageEnvelope` whose `message_type` is the target task name and whos
 metadata carries `x-schedule` and `x-scheduled-for`, then calls
 `BackgroundRuntime.submit`. Scheduling never executes the work.
 
-The envelope payload is the Stage 20 `ScheduledInvocation` wrapper, carrying the target's declared `payload` verbatim as opaque, immutable `FrozenJSON`, together with schedule name, occurrence identity and scheduled time. A job registered for a scheduled target must declare `ScheduledInvocation` as its handler payload type and validate/interpret the inner `payload` at the application boundary; it cannot register an unrelated task-specific top-level payload type and expect the registry to unwrap the wrapper. The scheduler still knows nothing about the payload's meaning.
+The envelope payload is `ScheduledInvocation`, carrying the target's declared
+`payload` verbatim as opaque, immutable `FrozenJSON`. The scheduler therefore
+delivers what the schedule actually declared, so a handler whose registered
+payload type expects structured data receives it instead of a generic status
+stub. The scheduler still knows nothing about the payload's meaning.
 
 Both reclamation guards are explicit:
 

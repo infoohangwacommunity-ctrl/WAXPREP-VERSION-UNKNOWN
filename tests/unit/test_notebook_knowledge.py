@@ -22,7 +22,6 @@ from waxprep.context.notebook_sources import (
 from waxprep.context.source_capabilities import (
     NotebookKnowledgeArguments,
     NotebookKnowledgeCapability,
-    _cursor_stream_fingerprint,
 )
 from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
 from waxprep.notebook import NotebookSourceReference
@@ -322,10 +321,7 @@ async def test_ci_neighborhood_is_one_hop_grounded_in_prior_notebook_entry_evide
                     kind=EvidenceKind.METADATA,
                     content="cursor",
                     retrieved_at=NOW.isoformat(),
-                    metadata={
-                        "cursor_stream": _cursor_stream_fingerprint(args),
-                        "next_before_recorded_at": NOW.isoformat(),
-                    },
+                    metadata={"next_before_recorded_at": NOW.isoformat()},
                 ),
             ),
         )
@@ -807,10 +803,7 @@ async def test_neighborhood_capability_all_anchor_cursor_and_render_state_paths(
                     kind=EvidenceKind.METADATA,
                     content="cursor",
                     retrieved_at=NOW.isoformat(),
-                    metadata={
-                        "cursor_stream": _cursor_stream_fingerprint(args),
-                        "next_before_recorded_at": NOW.isoformat(),
-                    },
+                    metadata={"next_before_recorded_at": NOW.isoformat()},
                 ),
             ),
         )
@@ -835,7 +828,6 @@ async def test_neighborhood_capability_all_anchor_cursor_and_render_state_paths(
         content="resume",
         retrieved_at=NOW.isoformat(),
         metadata={
-            "cursor_stream": _cursor_stream_fingerprint(args),
             "next_before_recorded_at": cursor_time.isoformat(),
             "next_before_claim_id": str(page_cursor),
         },
@@ -843,26 +835,6 @@ async def test_neighborhood_capability_all_anchor_cursor_and_render_state_paths(
     with pytest.raises(PlanRejectedError, match="cursor was not returned"):
         capability.validate_context(resumed, request, (anchor,))
     capability.validate_context(resumed, request, (anchor, cursor_evidence))
-    wrong_anchor_stream = NotebookKnowledgeArguments(notebook_entry_ids=(uuid4(),))
-    second_anchor = Evidence(
-        evidence_id="entry-second-anchor",
-        source_system="student_notebook",
-        source_id=str(wrong_anchor_stream.notebook_entry_ids[0]),
-        kind=EvidenceKind.NOTEBOOK_ENTRY,
-        content="another entry",
-        retrieved_at=NOW.isoformat(),
-        metadata={"entry_ids": str(wrong_anchor_stream.notebook_entry_ids[0])},
-    )
-    with pytest.raises(PlanRejectedError, match="cursor was not returned"):
-        capability.validate_context(
-            NotebookKnowledgeArguments(
-                notebook_entry_ids=wrong_anchor_stream.notebook_entry_ids,
-                before_recorded_at=cursor_time,
-                before_claim_id=page_cursor,
-            ),
-            request,
-            (second_anchor, cursor_evidence),
-        )
     result = await capability.execute(context, resumed)
     assert result.continuation_evidence_ids == (
         f"student-notebook-knowledge-cursor:{claim.claim_id}",

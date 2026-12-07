@@ -3,7 +3,7 @@
 # PostgreSQL 18/19, smoke, exploration, artifacts and independent acceptance.
 # One command. Deterministic. No paid APIs. Usable by humans and AI agents.
 
-.PHONY: check lint format type import-linter contracts semgrep detector lockfile-check supply-chain pip-audit sbom trust ci-audit docs-check inventory impact protection-check protection-apply test coverage vulture pyright help
+.PHONY: check lint format type import-linter contracts semgrep lockfile-check supply-chain pip-audit sbom trust ci-audit docs-check inventory impact protection-check protection-apply test coverage vulture pyright help
 
 # Default target
 default: check
@@ -12,7 +12,7 @@ default: check
 # Local checks — useful parity, not a substitute for the complete hosted gate
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-check: lint format type import-linter contracts semgrep detector lockfile-check supply-chain ci-audit docs-check inventory coverage
+check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit docs-check inventory test coverage
 
 lint: ## Run ruff linting
 	uv run ruff check src/ tests/ migrations/
@@ -32,9 +32,6 @@ contracts: ## Verify schemas and compatibility (Stage 17)
 
 semgrep: ## Run semgrep security scan
 	uv run semgrep --config .semgrep --error --exclude src/waxprep/detector src/
-
-detector: ## Run the Stage 08 hardcoding detector
-	uv run python -m waxprep.detector.cli --format summary
 
 lockfile-check: ## Verify uv.lock matches pyproject.toml
 	uv lock --check

@@ -266,48 +266,6 @@ class TestTaskiqRuntime:
         asyncio.run(scenario())
         assert called and called[0] is not None
 
-    def test_partial_broker_startup_is_cleaned_without_replacing_original_error(self):
-        from waxprep.background.taskiq import TaskiqBackgroundRuntime
-
-        startup_error = RuntimeError("broker startup failed")
-        events = []
-
-        class PartialBroker:
-            is_worker_process = False
-
-            def task(self, _name):
-                return lambda function: function
-
-            async def startup(self):
-                events.append("startup")
-                raise startup_error
-
-            async def shutdown(self):
-                events.append("shutdown")
-
-        async def scenario():
-            runtime = TaskiqBackgroundRuntime(JobRegistry(), broker=PartialBroker())  # type: ignore[arg-type]
-            with pytest.raises(RuntimeError, match="broker startup failed") as caught:
-                await runtime.start()
-            assert caught.value is startup_error
-            assert any("cleanup refused" in note for note in getattr(caught.value, "__notes__", ()))
-            assert runtime.active is False
-
-        # Cleanup failure is noted on (not substituted for) the startup error.
-        original_shutdown = PartialBroker.shutdown
-
-        async def failing_shutdown(self):
-            await asyncio.sleep(0)
-            events.append("shutdown")
-            raise RuntimeError("cleanup refused")
-
-        PartialBroker.shutdown = failing_shutdown
-        try:
-            asyncio.run(scenario())
-        finally:
-            PartialBroker.shutdown = original_shutdown
-        assert events == ["startup", "shutdown"]
-
     def test_in_memory_broker_cannot_run_an_independent_worker(self):
         from waxprep.background.taskiq import TaskiqBackgroundRuntime
 

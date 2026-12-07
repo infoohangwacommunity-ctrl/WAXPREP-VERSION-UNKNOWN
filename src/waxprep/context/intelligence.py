@@ -325,13 +325,12 @@ class _Executor:
     def continuation_key(self, call: PlanCall) -> str:
         """Return the checkpoint key for this logical source cursor stream.
 
-        Paged capabilities can be called for different queries, objectives or
-        anchor sets in one investigation. Bind each cursor stream to its canonical
-        non-cursor arguments while allowing its page position to change between
-        calls. Non-paged calls retain one key per capability for backward
-        compatibility with existing continuation values.
+        A retrieval capability can be called for several distinct queries in one
+        investigation. Keep those streams independent while allowing each query's
+        opaque cursor to change between pages. Other capabilities retain one stream
+        per capability until their contracts define concurrent cursor identities.
         """
-        if call.capability not in self._capabilities:
+        if call.capability != "retrieval.search":
             return call.capability
         capability = self._capabilities.get(call.capability)
         if capability is None:
@@ -343,13 +342,7 @@ class _Executor:
             canonical_arguments = arguments.model_dump(mode="json")
         except TypeError, ValueError, ValidationError:
             canonical_arguments = dict(call.arguments)
-        cursor_fields = {
-            key for key in canonical_arguments if key == "cursor" or key.startswith("before_")
-        }
-        if not cursor_fields:
-            return call.capability
-        for key in cursor_fields:
-            canonical_arguments.pop(key, None)
+        canonical_arguments.pop("cursor", None)
         encoded = json.dumps(
             canonical_arguments,
             sort_keys=True,

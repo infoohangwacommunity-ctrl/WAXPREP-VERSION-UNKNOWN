@@ -118,20 +118,22 @@ ALLOWED_MODULES: frozenset[str] = frozenset({
 })
 
 
-def _module_is_in_scope(module_path: str, scopes: frozenset[str]) -> bool:
-    """Match a package itself or its dotted descendants, not lookalike names."""
-    path = module_path.replace("/", ".").removesuffix(".py").strip(".")
-    return any(path == scope or path.startswith(f"{scope}.") for scope in scopes)
-
-
 def is_protected_module(module_path: str) -> bool:
     """Check if a module is in the protected zone."""
-    return _module_is_in_scope(module_path, PROTECTED_MODULES)
+    path = module_path.replace("/", ".")
+    for protected in PROTECTED_MODULES:
+        if path.startswith(protected) or path == protected:
+            return True
+    return False
 
 
 def is_allowed_module(module_path: str) -> bool:
     """Check if a module is in the allowed zone."""
-    return _module_is_in_scope(module_path, ALLOWED_MODULES)
+    path = module_path.replace("/", ".")
+    for allowed in ALLOWED_MODULES:
+        if path.startswith(allowed) or path == allowed:
+            return True
+    return False
 
 
 # Directories that are never scanned: VCS metadata, virtual environments,

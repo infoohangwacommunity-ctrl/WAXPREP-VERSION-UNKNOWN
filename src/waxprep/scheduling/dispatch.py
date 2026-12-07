@@ -172,9 +172,6 @@ def make_claim(
     makes that premature reclamation impossible for any offset within the
     budget, at the cost of delaying legitimate recovery by the same amount.
     """
-    for name, value in (("scheduled_for", scheduled_for), ("now", now)):
-        if not isinstance(value, datetime) or value.utcoffset() is None:
-            raise ValueError(f"{name} must be a timezone-aware datetime")
     if lease_seconds < 1:
         raise ValueError("lease_seconds must be positive")
     if clock_skew_seconds < 0:

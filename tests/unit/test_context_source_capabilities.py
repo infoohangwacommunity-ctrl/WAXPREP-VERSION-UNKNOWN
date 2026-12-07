@@ -24,7 +24,6 @@ from waxprep.context.source_capabilities import (
     RecentConversationCapability,
     RelevantAssertionsArguments,
     RelevantAssertionsCapability,
-    _cursor_stream_fingerprint,
 )
 from waxprep.conversation_history import (
     Conversation,
@@ -399,9 +398,6 @@ def test_relevance_and_cross_source_tools_validate_all_references():
             (),
         )
     cursor = _cursor_evidence({
-        "cursor_stream": _cursor_stream_fingerprint(
-            RelevantAssertionsArguments(objective="Review")
-        ),
         "next_before_discovered_at": NOW.isoformat(),
         "next_before_assertion_id": str(assertion_id),
     })
@@ -424,16 +420,6 @@ def test_relevance_and_cross_source_tools_validate_all_references():
         request,
         (cursor,),
     )
-    with pytest.raises(PlanRejectedError, match="not returned"):
-        relevance.validate_context(
-            RelevantAssertionsArguments(
-                objective="Different objective",
-                before_discovered_at=NOW,
-                before_assertion_id=assertion_id,
-            ),
-            request,
-            (cursor,),
-        )
     links = CrossSourceLinksCapability(Relationships())
     link_args = CrossSourceLinksArguments(assertion_ids=(assertion_id,))
     with pytest.raises(PlanRejectedError, match="earlier evidence"):

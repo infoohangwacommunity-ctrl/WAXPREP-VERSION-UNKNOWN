@@ -26,8 +26,6 @@ Deliberate non-goals:
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
-from itertools import islice
 from typing import Any, Final
 
 REDACTED: Final[str] = "[REDACTED]"
@@ -81,7 +79,6 @@ _PEM_BLOCK = re.compile(
     re.DOTALL,
 )
 _BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]{8,}")
-_AUTHORIZATION_HEADER = re.compile(r"(?i)(\bauthorization\s*[:=]\s*)([^\s,;&]+(?:\s+[^\s,;&]+)?)")
 _URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*://)[^/\s:@]+:[^/\s@]+@")
 _KEY_VALUE = re.compile(
     r"(?i)\b([a-z0-9_.\-]*(?:password|passwd|secret|token|api[_\-]?key|private[_\-]?key)"
@@ -130,7 +127,6 @@ def redact_text(value: str) -> str:
     text = value[:_MAX_STRING]
     text = _PEM_BLOCK.sub(REDACTED, text)
     text = _BEARER.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
-    text = _AUTHORIZATION_HEADER.sub(lambda m: f"{m.group(1)}{REDACTED}", text)
     text = _URL_CREDENTIALS.sub(lambda m: f"{m.group('scheme')}{REDACTED}@", text)
     text = _KEY_VALUE.sub(lambda m: f"{m.group(1)}={REDACTED}", text)
     return _PROVIDER_TOKENS.sub(REDACTED, text)
@@ -151,16 +147,18 @@ def redact(value: Any, *, _depth: int = 0) -> Any:
         return redact_text(value)
     if isinstance(value, bytes):
         return REDACTED
-    if isinstance(value, Mapping):
+    if isinstance(value, dict):
         scrubbed: dict[Any, Any] = {}
-        for key, item in islice(value.items(), MAX_ITEMS):
+        for index, (key, item) in enumerate(value.items()):
+            if index >= MAX_ITEMS:
+                break
             safe_key = redact_text(key) if isinstance(key, str) else key
             scrubbed[safe_key] = (
                 REDACTED if is_sensitive_key(key) else redact(item, _depth=_depth + 1)
             )
         return scrubbed
     if isinstance(value, (list, tuple, set, frozenset)):
-        items = list(islice(iter(value), MAX_ITEMS))
+        items = list(value)[:MAX_ITEMS]
         scrubbed_items = [redact(item, _depth=_depth + 1) for item in items]
         return scrubbed_items if not isinstance(value, tuple) else tuple(scrubbed_items)
     # Unknown object: its repr may embed credentials, so do not leak it.
