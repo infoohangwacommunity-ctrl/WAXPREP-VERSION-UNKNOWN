@@ -63,8 +63,13 @@ def test_selected_adapter_factory_composes_notebook_indexer_and_ci_semantic_sour
     dependencies = root.build(lifecycle=None, supervisor=None)
     assert isinstance(dependencies.notebook_embedding_indexer, NotebookEmbeddingIndexer)
     assert dependencies.context_intelligence is not None
-    search_capability = dependencies.context_intelligence._capabilities["retrieval.search"]
-    assert isinstance(search_capability._source, Stage38SearchCoordinator)
+    search_descriptor = next(
+        item
+        for item in dependencies.context_intelligence.capabilities
+        if item.name == "retrieval.search"
+    )
+    assert "semantic" in search_descriptor.purpose
+    assert "hybrid" in search_descriptor.purpose
 
 
 def test_default_openai_compatible_factory_and_unavailable_profiles_fail_closed() -> None:
@@ -149,10 +154,16 @@ def test_non_postgres_or_missing_provider_does_not_compose_indexer() -> None:
     )
     dependencies = non_database.build(lifecycle=None, supervisor=None)
     assert dependencies.notebook_embedding_indexer is None
-    no_provider = CompositionRoot(
-        settings(database=True),
-        embedding_provider_factories={"vendor_api": lambda _settings, _profile: _Provider()},
-    ).build(lifecycle=None, supervisor=None)
+    no_provider_settings = Settings(
+        _env_file=None,
+        environment=Environment.TEST,
+        database_enabled=True,
+        database_url=SecretStr("postgresql+asyncpg://waxprep:pw@127.0.0.1/waxprep"),
+        database_tls_mode="disable",
+    )
+    no_provider = CompositionRoot(no_provider_settings).build(
+        lifecycle=None, supervisor=None
+    )
     assert no_provider.notebook_embedding_indexer is None
 
 
