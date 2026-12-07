@@ -165,7 +165,9 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
         visible: list[RetrievalHit] = []
         seen: set[str] = set()
         for row in rows:
-            source_id = row["source_id"]
+            source_id = row.get("source_id")
+            if not isinstance(source_id, str):
+                raise RuntimeError("semantic search returned a malformed source reference")
             if source_id in seen:
                 continue
             seen.add(source_id)
@@ -173,10 +175,10 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
                 RetrievalHit(
                     source_system="student_notebook_revision",
                     source_id=source_id,
-                    source_locator=row["source_locator"],
-                    recorded_at=row["recorded_at"],
+                    source_locator=row.get("source_locator"),
+                    recorded_at=row.get("recorded_at"),
                     strategy=RetrievalMatchStrategy.SEMANTIC,
-                    score=float(row["cosine_distance"]),
+                    score=float(row.get("cosine_distance", 0.0)),
                 )
             )
             if len(visible) >= limit:
