@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from datetime import datetime
+from datetime import UTC, datetime
 from secrets import token_hex
 from uuid import uuid4
 
@@ -34,8 +34,10 @@ from waxprep.database.retrieval import (
 from waxprep.embeddings import (
     EmbeddingContractError,
     EmbeddingProfile,
+    EmbeddingPurpose,
     EmbeddingReference,
     EmbeddingVector,
+    NotebookEmbeddingIndexer,
 )
 from waxprep.notebook import (
     NotebookConflictError,
@@ -53,6 +55,7 @@ from waxprep.notebook_knowledge import (
     KnowledgeClaimState,
     KnowledgeDecisionActor,
     KnowledgeEvidenceRole,
+    NotebookKnowledgeClaim,
     NotebookKnowledgeConflictError,
     NotebookKnowledgeCurator,
     NotebookKnowledgeEvidence,
@@ -976,6 +979,9 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         assert archived.entry is not None
         assert archived.entry.status is NotebookEntryStatus.ARCHIVED
+        # A previously resolved claim reference must not bypass the same active
+        # endpoint predicate used by the CI neighborhood read after archive.
+        assert await knowledge_repository.get_claim_by_id(owner_context, claim.claim_id) is None
         with pytest.raises(NotebookKnowledgeConflictError, match="active Notebook entries"):
             await knowledge_curator.propose_claim(
                 owner_context,
@@ -1047,6 +1053,107 @@ async def exercise_live_student_notebook(url: str) -> None:
         current = await notebook.read_overview(owner_context)
         refreshed_entry = await notebook.get_entry(owner_context, entry_id)
         assert refreshed_entry is not None
+
+        # A surviving claim on another active entry may supersede the claim being
+        # removed. Deletion should clear that historical pointer, not fail its FK.
+        second_entry_result = await curator.create_entry(
+            owner_context,
+            operation_id=uuid4(),
+            expected_notebook_version=current.version,
+            kind=NotebookEntryKind.RECOMMENDATION,
+            title="Another note",
+            content="The learner also likes a second example.",
+            source_references=(reference,),
+        )
+        assert second_entry_result.entry is not None
+        surviving_subject = await knowledge_curator.create_item(
+            owner_context,
+            notebook_entry_id=second_entry_result.entry.entry_id,
+            label="second example",
+            item_kind="learning strategy",
+        )
+        surviving_object = await knowledge_curator.create_item(
+            owner_context,
+            notebook_entry_id=second_entry_result.entry.entry_id,
+            label="learner",
+            item_kind="person reference",
+        )
+        surviving_claim = NotebookKnowledgeClaim(
+            claim_id=uuid4(),
+            subject_item_id=surviving_subject.item_id,
+            predicate="may help",
+            object_item_id=surviving_object.item_id,
+            stance=KnowledgeClaimStance.ASSERTS,
+            state=KnowledgeClaimState.CANDIDATE,
+            evidence=(claim_evidence,),
+            recorded_at=datetime.now(UTC),
+            supersedes_claim_id=claim.claim_id,
+        )
+        await knowledge_repository.propose_claim(owner_context, claim=surviving_claim)
+        current = await notebook.read_overview(owner_context)
+        refreshed_entry = await notebook.get_entry(owner_context, entry_id)
+        assert refreshed_entry is not None
+
+        # A surviving claim on another active entry may supersede the claim being
+        # removed. Entry deletion should clear that historical pointer rather than
+        # fail its self-referential FK or delete the unrelated surviving claim.
+        second_entry_result = await curator.create_entry(
+            owner_context,
+            operation_id=uuid4(),
+            expected_notebook_version=current.version,
+            kind=NotebookEntryKind.RECOMMENDATION,
+            title="Another note",
+            content="The learner also likes a second example.",
+            source_references=(reference,),
+        )
+        assert second_entry_result.entry is not None
+        surviving_subject = await knowledge_curator.create_item(
+            owner_context,
+            notebook_entry_id=second_entry_result.entry.entry_id,
+            label="second example",
+            item_kind="learning strategy",
+        )
+        surviving_object = await knowledge_curator.create_item(
+            owner_context,
+            notebook_entry_id=second_entry_result.entry.entry_id,
+            label="learner",
+            item_kind="person reference",
+        )
+        surviving_claim = NotebookKnowledgeClaim(
+            claim_id=uuid4(),
+            subject_item_id=surviving_subject.item_id,
+            predicate="may help",
+            object_item_id=surviving_object.item_id,
+            stance=KnowledgeClaimStance.ASSERTS,
+            state=KnowledgeClaimState.CANDIDATE,
+            evidence=(claim_evidence,),
+            recorded_at=datetime.now(UTC),
+            supersedes_claim_id=claim.claim_id,
+        )
+        await knowledge_repository.propose_claim(owner_context, claim=surviving_claim)
+        current = await notebook.read_overview(owner_context)
+        refreshed_entry = await notebook.get_entry(owner_context, entry_id)
+        assert refreshed_entry is not None
+
+        # Pause an index operation after owner resolution but before the provider
+        # returns. Deleting the source revision while the vector is in flight must
+        # make the eventual FK-backed upsert fail rather than leave an orphan.
+        provider_entered = asyncio.Event()
+        release_provider = asyncio.Event()
+
+        class BlockingEmbeddingProvider:
+            async def embed(self, texts, *, purpose: EmbeddingPurpose):
+                provider_entered.set()
+                await release_provider.wait()
+                return tuple(EmbeddingVector((1.0, 0.0, 0.0)) for _ in texts)
+
+        indexer = NotebookEmbeddingIndexer(
+            notebook, embedding_repository, BlockingEmbeddingProvider(), test_profile
+        )
+        inflight_index = asyncio.create_task(
+            indexer.index_revision(owner_context, refreshed_entry.revision.revision_id)
+        )
+        await provider_entered.wait()
         removed = await curator.change_entry_status(
             owner_context,
             operation_id=uuid4(),
@@ -1056,6 +1163,20 @@ async def exercise_live_student_notebook(url: str) -> None:
             status=NotebookEntryStatus.DELETED,
         )
         assert removed.entry is None
+        release_provider.set()
+        with pytest.raises(DBAPIError):
+            await inflight_index
+        async with database.authorized_transaction(owner_context) as session:
+            assert (
+                await session.scalar(
+                    text(
+                        "SELECT count(*) FROM waxprep.semantic_embeddings "
+                        "WHERE notebook_revision_id=:revision"
+                    ),
+                    {"revision": refreshed_entry.revision.revision_id},
+                )
+                == 0
+            )
         deleted_read = await notebook.read_overview(owner_context)
         assert deleted_read.status is NotebookReadStatus.EMPTY
         assert deleted_read.content == "" and deleted_read.entry_ids == ()
@@ -1063,6 +1184,16 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert (await notebook.list_active_entries(owner_context)).entries == ()
         deleted_knowledge = await knowledge_repository.find_neighborhood(owner_context, (entry_id,))
         assert deleted_knowledge.claims == ()
+        surviving_after_delete = await knowledge_repository.get_claim_by_id(
+            owner_context, surviving_claim.claim_id
+        )
+        assert surviving_after_delete is not None
+        assert surviving_after_delete.supersedes_claim_id is None
+        surviving_after_delete = await knowledge_repository.get_claim_by_id(
+            owner_context, surviving_claim.claim_id
+        )
+        assert surviving_after_delete is not None
+        assert surviving_after_delete.supersedes_claim_id is None
         async with database.authorized_transaction(owner_context) as session:
             remaining_claims = await session.scalar(
                 text("SELECT count(*) FROM waxprep.student_notebook_knowledge_claims WHERE id=:id"),

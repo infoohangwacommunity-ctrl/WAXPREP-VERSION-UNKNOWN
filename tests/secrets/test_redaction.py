@@ -64,6 +64,38 @@ class TestTextRedaction:
         assert SENTINEL not in out
         assert REDACTED in out
 
+    @pytest.mark.parametrize(
+        "header",
+        (
+            f"Authorization: Token {SENTINEL}",
+            f"authorization: {SENTINEL}",
+            f"Authorization={SENTINEL}",
+        ),
+    )
+    def test_non_bearer_authorization_header_values_are_scrubbed(self, header):
+        assert SENTINEL not in redact_text(header)
+        assert REDACTED in redact_text(header)
+
+    def test_non_dict_mapping_values_are_scrubbed(self):
+        from types import MappingProxyType
+
+        result = redact(MappingProxyType({"password": SENTINEL, "safe": "visible"}))
+        assert result == {"password": REDACTED, "safe": "visible"}
+
+    def test_sequence_limit_does_not_consume_the_entire_input(self):
+        class CountingList(list):
+            consumed = 0
+
+            def __iter__(self):
+                for item in super().__iter__():
+                    self.consumed += 1
+                    yield item
+
+        values = CountingList(range(MAX_ITEMS + 10))
+        result = redact(values)
+        assert len(result) == MAX_ITEMS
+        assert values.consumed == MAX_ITEMS
+
     def test_url_credentials(self):
         out = redact_text("postgresql://admin:s3cretpw@db.internal:5432/wax")
         assert "s3cretpw" not in out

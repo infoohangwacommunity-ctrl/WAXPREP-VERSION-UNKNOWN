@@ -60,7 +60,7 @@ def upgrade() -> None:
         """
     )
     op.create_check_constraint(
-        "ck_semantic_embeddings_notebook_revision_reference_consistent",
+        "notebook_revision_reference_consistent",
         "semantic_embeddings",
         "(source_system = 'student_notebook_revision' AND notebook_revision_id IS NOT NULL) "
         "OR (source_system <> 'student_notebook_revision' AND notebook_revision_id IS NULL)",
@@ -87,7 +87,7 @@ def downgrade() -> None:
         schema=SCHEMA,
     )
     op.drop_constraint(
-        "ck_semantic_embeddings_notebook_revision_reference_consistent",
+        op.f("ck_semantic_embeddings_notebook_revision_reference_consistent"),
         "semantic_embeddings",
         type_="check",
         schema=SCHEMA,

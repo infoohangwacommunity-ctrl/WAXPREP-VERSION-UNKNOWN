@@ -152,6 +152,16 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _cursor_stream_fingerprint(arguments: BaseModel) -> str:
+    """Bind a page cursor to the canonical non-position arguments of its stream."""
+    values = arguments.model_dump(mode="json")
+    for name in tuple(values):
+        if name == "cursor" or name.startswith("before_"):
+            values.pop(name, None)
+    encoded = json.dumps(values, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
 def _capability_descriptor(name: str, purpose: str, model: type[BaseModel]) -> CapabilityDescriptor:
     return CapabilityDescriptor(
         name=name,
@@ -889,8 +899,12 @@ class NotebookKnowledgeCapability:
             )
         if (arguments.before_recorded_at is None) != (arguments.before_claim_id is None):
             raise PlanRejectedError("Notebook knowledge cursor is incomplete")
+        cursor_stream = _cursor_stream_fingerprint(arguments)
         cursor_values = [
-            item.metadata for item in evidence if "next_before_recorded_at" in item.metadata
+            item.metadata
+            for item in evidence
+            if "next_before_recorded_at" in item.metadata
+            and item.metadata.get("cursor_stream") == cursor_stream
         ]
         if arguments.before_recorded_at is None:
             if cursor_values:
@@ -935,6 +949,7 @@ class NotebookKnowledgeCapability:
                     content="Continuation cursor; older related Notebook claims remain unexamined.",
                     retrieved_at=_now(),
                     metadata={
+                        "cursor_stream": _cursor_stream_fingerprint(arguments),
                         "next_before_recorded_at": page.next_before_recorded_at.isoformat(),
                         "next_before_claim_id": str(page.next_before_claim_id),
                     },
@@ -1156,16 +1171,22 @@ class RelevantAssertionsCapability:
     ) -> None:
         if not isinstance(arguments, RelevantAssertionsArguments):
             raise PlanRejectedError("relevance arguments are invalid")
+        cursor_stream = _cursor_stream_fingerprint(arguments)
         if arguments.before_discovered_at is None:
             if arguments.before_assertion_id is not None:
                 raise PlanRejectedError("relevance cursor is incomplete")
-            if any("next_before_discovered_at" in item.metadata for item in evidence):
+            if any(
+                item.metadata.get("cursor_stream") == cursor_stream
+                and "next_before_discovered_at" in item.metadata
+                for item in evidence
+            ):
                 raise PlanRejectedError("relevance continuation cursor is required")
             return
         if arguments.before_assertion_id is None:
             raise PlanRejectedError("relevance cursor is incomplete")
         valid = any(
-            item.metadata.get("next_before_discovered_at")
+            item.metadata.get("cursor_stream") == cursor_stream
+            and item.metadata.get("next_before_discovered_at")
             == arguments.before_discovered_at.isoformat()
             and item.metadata.get("next_before_assertion_id") == str(arguments.before_assertion_id)
             for item in evidence
@@ -1203,6 +1224,7 @@ class RelevantAssertionsCapability:
                     content="Continuation cursor; older assertions remain unexamined.",
                     retrieved_at=_now(),
                     metadata={
+                        "cursor_stream": _cursor_stream_fingerprint(arguments),
                         "next_before_discovered_at": page.next_before_discovered_at.isoformat(),
                         "next_before_assertion_id": str(page.next_before_assertion_id),
                     },

@@ -136,10 +136,9 @@ class SchedulerMachine(RuleBasedStateMachine):
         if not candidates:
             return
         name = sorted(candidates)[0]
-        try:
-            resumed = self._run(self.manager.resume(name))
-        except Exception:  # no future occurrence to resume
-            return
+        # Generated schedules are unbounded intervals, so a paused schedule
+        # always has a future occurrence. Do not hide unrelated resume defects.
+        resumed = self._run(self.manager.resume(name))
         _, start, interval = self.existing[name]
         self.existing[name] = (resumed.state, start, interval)
 
@@ -164,6 +163,14 @@ class SchedulerMachine(RuleBasedStateMachine):
             assert name in self.existing, "dispatch for a deleted schedule"
             state, _, _ = self.existing[name]
             assert state is ScheduleState.ACTIVE, "dispatch for a paused schedule"
+            prior = before[name]
+            assert prior is not None
+            assert occurrence.scheduled_for <= self.clock.now(), (
+                "runtime dispatched before due time"
+            )
+            assert occurrence.scheduled_for == prior.next_due_at, (
+                "the default SKIP policy must dispatch exactly the stored due cursor"
+            )
             # Uniqueness is scoped to one schedule incarnation: a deleted and
             # re-created schedule reuses its name and (identity-derived)
             # occurrence, so a re-dispatch there is the documented at-least-once
@@ -178,6 +185,10 @@ class SchedulerMachine(RuleBasedStateMachine):
             assert after is not None
             if record.next_due_at is not None and after.next_due_at is not None:
                 assert after.next_due_at >= record.next_due_at
+            if record.next_due_at is not None and record.next_due_at > self.clock.now():
+                assert not any(item.schedule_name == name for item in acted), (
+                    "future schedule was dispatched early"
+                )
 
     @invariant()
     def paused_stays_paused(self) -> None:

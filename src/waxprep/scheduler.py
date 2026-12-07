@@ -105,8 +105,13 @@ async def _start_background(state: _SchedulerState) -> None:
         raise RuntimeError("Scheduler dependencies are not composed")
     try:
         await state.dependencies.background.start()
-    except BaseException:
-        await state.dependencies.background.stop()
+    except BaseException as error:
+        try:
+            await state.dependencies.background.stop()
+        except BaseException as cleanup_error:
+            error.add_note(
+                f"Scheduler background cleanup after startup failure also failed: {cleanup_error!r}"
+            )
         raise
 
 

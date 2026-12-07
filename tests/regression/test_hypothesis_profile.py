@@ -1,9 +1,8 @@
-"""Hypothesis profiles: a fast deterministic gate profile and a deep campaign.
+"""Hypothesis profiles: a deep CI default and an opt-in fast profile.
 
-The specification (§16 Phase 3) requires that *deterministic fast settings and
-deeper campaign settings are separated*. ``fast`` is what the blocking gate
-runs; ``deep`` is the wider campaign used when time permits. The suite still
-loads ``deep`` by default so day-to-day evidence is not weakened.
+The repository-wide test configuration loads ``deep`` by default, including in
+CI. ``fast`` remains registered for callers that explicitly need a deterministic,
+smaller run; no workflow currently selects it as the blocking profile.
 """
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ def test_a_fast_profile_is_registered() -> None:
 
 
 def test_the_fast_profile_is_deterministic() -> None:
-    # Determinism is what makes the fast profile safe for the blocking gate.
+    # Determinism makes the fast profile reproducible when explicitly selected.
     assert settings.get_profile("fast").derandomize is True
 
 
@@ -41,6 +40,6 @@ def test_the_fast_profile_is_cheaper_than_the_deep_campaign() -> None:
 
 
 def test_the_fast_profile_still_covers_every_migrated_example_count() -> None:
-    # It may be cheaper than ``deep`` but must not be weaker than the inline
-    # settings it replaces, or the gate would lose coverage.
+    # It may be cheaper than ``deep`` but must not fall below the examples used
+    # by the old inline decorators it replaced.
     assert FAST_MAX_EXAMPLES >= max(PREVIOUS_MAX_EXAMPLES)

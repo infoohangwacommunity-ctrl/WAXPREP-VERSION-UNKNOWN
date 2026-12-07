@@ -220,7 +220,7 @@ class ScheduleManager:
             updated_at=now,
             state=ScheduleState.ACTIVE if following is not None else ScheduleState.COMPLETED,
         )
-        await self._store.save_schedule(updated)
+        updated = await self._save_if_current(existing, updated, operation="replace")
         logger.info("schedule_replaced", schedule=name)
         return updated
 
@@ -229,7 +229,7 @@ class ScheduleManager:
         if existing.state is ScheduleState.PAUSED:
             return existing
         updated = evolve(existing, state=ScheduleState.PAUSED, updated_at=self._clock.now())
-        await self._store.save_schedule(updated)
+        updated = await self._save_if_current(existing, updated, operation="pause")
         logger.info("schedule_paused", schedule=name)
         return updated
 
@@ -252,7 +252,7 @@ class ScheduleManager:
         updated = evolve(
             existing, state=ScheduleState.ACTIVE, next_due_at=following, updated_at=now
         )
-        await self._store.save_schedule(updated)
+        updated = await self._save_if_current(existing, updated, operation="resume")
         logger.info("schedule_resumed", schedule=name)
         return updated
 
@@ -267,6 +267,19 @@ class ScheduleManager:
 
     async def list(self) -> tuple[ScheduleRecord, ...]:
         return await self._store.list_schedules()
+
+    async def _save_if_current(
+        self, existing: ScheduleRecord, updated: ScheduleRecord, *, operation: str
+    ) -> ScheduleRecord:
+        """CAS an operator mutation so a concurrent tick/delete is never overwritten."""
+        if not await self._store.compare_and_swap_schedule(
+            updated, expected_revision=existing.revision
+        ):
+            raise ScheduleConflictError(
+                "The schedule changed while this update was being applied",
+                context={"schedule": existing.name, "operation": operation},
+            )
+        return evolve(updated, revision=existing.revision + 1)
 
     async def _require(self, name: str) -> ScheduleRecord:
         record = await self._store.get_schedule(name)

@@ -326,10 +326,68 @@ class PostgresNotebookKnowledgeRepository:
         if not isinstance(context, SecurityContext) or not isinstance(claim_id, UUID):
             raise TypeError("trusted context and claim UUID are required")
         async with self._database.authorized_transaction(context) as session:
-            try:
-                return await self._load_claim(session, context, claim_id)
-            except NotebookKnowledgeConflictError:
+            subject = knowledge_items.alias("resolved_subject_item")
+            obj = knowledge_items.alias("resolved_object_item")
+            subject_entry = notebook_entries.alias("resolved_subject_entry")
+            object_entry = notebook_entries.alias("resolved_object_entry")
+            row = (
+                (
+                    await session.execute(
+                        select(
+                            knowledge_claims,
+                            subject.c.label.label("subject_label"),
+                            subject.c.notebook_entry_id.label("subject_notebook_entry_id"),
+                            obj.c.label.label("object_label"),
+                            obj.c.notebook_entry_id.label("object_notebook_entry_id"),
+                        )
+                        .join(
+                            subject,
+                            and_(
+                                subject.c.id == knowledge_claims.c.subject_item_id,
+                                subject.c.notebook_id == knowledge_claims.c.notebook_id,
+                            ),
+                        )
+                        .join(
+                            obj,
+                            and_(
+                                obj.c.id == knowledge_claims.c.object_item_id,
+                                obj.c.notebook_id == knowledge_claims.c.notebook_id,
+                            ),
+                        )
+                        .join(
+                            subject_entry,
+                            and_(
+                                subject_entry.c.id == subject.c.notebook_entry_id,
+                                subject_entry.c.notebook_id == subject.c.notebook_id,
+                                subject_entry.c.tenant_id == context.tenant_id,
+                                subject_entry.c.owner_principal_id == context.principal_id,
+                            ),
+                        )
+                        .join(
+                            object_entry,
+                            and_(
+                                object_entry.c.id == obj.c.notebook_entry_id,
+                                object_entry.c.notebook_id == obj.c.notebook_id,
+                                object_entry.c.tenant_id == context.tenant_id,
+                                object_entry.c.owner_principal_id == context.principal_id,
+                            ),
+                        )
+                        .where(
+                            knowledge_claims.c.id == claim_id,
+                            knowledge_claims.c.tenant_id == context.tenant_id,
+                            knowledge_claims.c.owner_principal_id == context.principal_id,
+                            knowledge_claims.c.state.in_(_VISIBLE_STATES),
+                            subject_entry.c.status == NotebookEntryStatus.ACTIVE.value,
+                            object_entry.c.status == NotebookEntryStatus.ACTIVE.value,
+                        )
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
                 return None
+            return await self._load_claim(session, context, claim_id, row=row)
 
     async def find_neighborhood(
         self,

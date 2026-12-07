@@ -8,7 +8,7 @@ default: check
 # ── Static Analysis ──────────────────────────────────────────────────────────
 
 # Local checks; hosted CI additionally requires live PostgreSQL, smoke, exploration and evidence jobs.
-check: lint format type import-linter contracts semgrep lockfile-check supply-chain ci-audit docs-check inventory test coverage
+check: lint format type import-linter contracts semgrep detector lockfile-check supply-chain ci-audit docs-check inventory coverage
 
 # Run ruff linting (expanded rules)
 lint:
@@ -34,6 +34,9 @@ contracts:
 # Run semgrep security scan
 semgrep:
 	uv run semgrep --config .semgrep --error --exclude src/waxprep/detector src/
+
+detector:
+	uv run python -m waxprep.detector.cli --format summary
 
 # Verify lockfile integrity (uv.lock matches pyproject.toml)
 lockfile-check:
