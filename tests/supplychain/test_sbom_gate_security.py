@@ -26,9 +26,7 @@ class SbomGateSecurityTest(unittest.TestCase):
             output = root / "sbom.json"
             with patch("waxprep.supplychain.cli.assess", return_value=result):
                 self.assertEqual(main(["sbom", "--output", str(output)]), 1)
-            self.assertEqual(
-                json.loads(output.read_text(encoding="utf-8"))["components"], []
-            )
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["components"], [])
 
     def test_review_only_assessment_can_exit_zero(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
