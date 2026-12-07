@@ -1336,6 +1336,30 @@ async def exercise_live_student_notebook(url: str) -> None:
                 ),
                 {"a": owner, "b": peer, "c": other},
             )
+            # Remove Stage 36 claims/items before their RESTRICT-linked Notebook
+            # endpoints so teardown remains reliable even after an earlier test
+            # assertion aborts a scenario with surviving supersession pointers.
+            await connection.execute(
+                text(
+                    "UPDATE waxprep.student_notebook_knowledge_claims "
+                    "SET supersedes_claim_id=NULL WHERE owner_principal_id IN (:a,:b,:c)"
+                ),
+                {"a": owner, "b": peer, "c": other},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.student_notebook_knowledge_claims "
+                    "WHERE owner_principal_id IN (:a,:b,:c)"
+                ),
+                {"a": owner, "b": peer, "c": other},
+            )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.student_notebook_knowledge_items "
+                    "WHERE owner_principal_id IN (:a,:b,:c)"
+                ),
+                {"a": owner, "b": peer, "c": other},
+            )
             await connection.execute(
                 text(
                     "DELETE FROM waxprep.student_notebook_entries "
