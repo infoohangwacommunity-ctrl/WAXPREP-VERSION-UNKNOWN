@@ -47,7 +47,7 @@ class Stage38SearchCoordinator:
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
         if request.mode not in (RetrievalMode.SEMANTIC, RetrievalMode.HYBRID):
             return await self._lexical.search(context, request)
-        unsupported = self._unsupported_reason(request)
+        unsupported = self._semantic_fallback_reason(request)
         if unsupported is not None:
             page = await self._lexical.search(context, replace(request, mode=RetrievalMode.LEXICAL))
             return self._with_note(
@@ -159,7 +159,7 @@ class Stage38SearchCoordinator:
         return RetrievalPage(hits, notes=notes)
 
     @staticmethod
-    def _unsupported_reason(request: RetrievalRequest) -> str | None:
+    def _semantic_fallback_reason(request: RetrievalRequest) -> str | None:
         if request.cursor is not None:
             return "continuation cursors"
         if request.filters:
