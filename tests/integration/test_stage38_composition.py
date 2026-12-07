@@ -63,11 +63,7 @@ def test_selected_adapter_factory_composes_notebook_indexer_and_ci_semantic_sour
     dependencies = root.build(lifecycle=None, supervisor=None)
     assert isinstance(dependencies.notebook_embedding_indexer, NotebookEmbeddingIndexer)
     assert dependencies.context_intelligence is not None
-    search_capability = next(
-        item
-        for item in dependencies.context_intelligence.capabilities
-        if item.descriptor.name == "retrieval.search"
-    )
+    search_capability = dependencies.context_intelligence._capabilities["retrieval.search"]
     assert isinstance(search_capability._source, Stage38SearchCoordinator)
 
 
@@ -110,7 +106,7 @@ def test_adapter_selection_validates_embedding_name_and_operation() -> None:
             tool=FakeTool(),
             embedding=type("Unnamed", (), {"name": "", "embed": lambda *_args: None})(),
         )
-    with pytest.raises(ValueError, match="callable 'embed'"):
+    with pytest.raises(ValueError, match="embed operation"):
         AdapterSelection(
             channel=FakeChannelAdapter(),
             model=FakeModelAdapter(),
@@ -153,7 +149,10 @@ def test_non_postgres_or_missing_provider_does_not_compose_indexer() -> None:
     )
     dependencies = non_database.build(lifecycle=None, supervisor=None)
     assert dependencies.notebook_embedding_indexer is None
-    no_provider = CompositionRoot(settings(database=True)).build(lifecycle=None, supervisor=None)
+    no_provider = CompositionRoot(
+        settings(database=True),
+        embedding_provider_factories={"vendor_api": lambda _settings, _profile: _Provider()},
+    ).build(lifecycle=None, supervisor=None)
     assert no_provider.notebook_embedding_indexer is None
 
 
