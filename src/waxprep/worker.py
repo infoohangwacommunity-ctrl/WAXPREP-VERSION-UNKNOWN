@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import signal
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import structlog
@@ -28,16 +29,18 @@ import structlog
 from waxprep.background.errors import JobRegistrationError
 from waxprep.background.registry import JobRegistry
 from waxprep.composition import CompositionRoot, WorkerDependencies
-from waxprep.config import settings
+from waxprep.config import Settings, settings
 from waxprep.embeddings import LifecycleManagedEmbeddingProvider
 from waxprep.lifecycle import (
     ApplicationLifecycle,
     BackgroundTaskSupervisor,
     LifecycleComponent,
+    LifecycleTimeouts,
 )
 from waxprep.observability.logging import configure_logging
 
 logger = structlog.get_logger()
+_FAILED_START_CLEANUP_SECONDS = LifecycleTimeouts().component_seconds
 
 
 @dataclass(slots=True)
@@ -45,17 +48,17 @@ class _WorkerState:
     dependencies: WorkerDependencies | None = None
 
 
-def _initialize_configuration() -> None:
+def _initialize_configuration(config: Settings) -> None:
     configure_logging(
-        level=settings.log_level.value,
-        json_output=settings.log_json,
+        level=config.log_level.value,
+        json_output=config.log_json,
         service_version="0.1.0",
-        environment=settings.environment.value,
+        environment=config.environment.value,
     )
     logger.info(
         "worker_configuration_loaded",
-        environment=settings.environment.value,
-        log_level=settings.log_level.value,
+        environment=config.environment.value,
+        log_level=config.log_level.value,
     )
 
 
@@ -81,9 +84,35 @@ def _release_worker(state: _WorkerState) -> None:
     state.dependencies = None
 
 
+async def _start_with_cleanup(
+    start: Callable[[], Awaitable[None]],
+    stop: Callable[[], Awaitable[None]],
+    *,
+    resource: str,
+) -> None:
+    """Release partial startup before lifecycle rollback, preserving the failure."""
+    try:
+        await start()
+    except BaseException as error:
+        try:
+            async with asyncio.timeout(_FAILED_START_CLEANUP_SECONDS):
+                await stop()
+        except asyncio.CancelledError:
+            if not isinstance(error, asyncio.CancelledError):
+                raise
+            error.add_note(f"Worker {resource} cleanup was cancelled")
+        except Exception as cleanup_error:
+            error.add_note(
+                f"Worker {resource} cleanup after startup failure also failed "
+                f"({type(cleanup_error).__name__})"
+            )
+        raise
+
+
 async def _start_database(state: _WorkerState) -> None:
     if state.dependencies is not None and state.dependencies.database is not None:
-        await state.dependencies.database.start()
+        database = state.dependencies.database
+        await _start_with_cleanup(database.start, database.stop, resource="database")
 
 
 async def _stop_database(state: _WorkerState) -> None:
@@ -96,7 +125,7 @@ async def _start_embedding_adapter(state: _WorkerState) -> None:
         raise RuntimeError("Worker dependencies are not composed")
     adapter = state.dependencies.adapters.embedding
     if isinstance(adapter, LifecycleManagedEmbeddingProvider):
-        await adapter.start()
+        await _start_with_cleanup(adapter.start, adapter.stop, resource="embedding adapter")
 
 
 async def _stop_embedding_adapter(state: _WorkerState) -> None:
@@ -110,7 +139,8 @@ async def _stop_embedding_adapter(state: _WorkerState) -> None:
 async def _start_background(state: _WorkerState) -> None:
     if state.dependencies is None:
         raise RuntimeError("Worker dependencies are not composed")
-    await state.dependencies.background.start()
+    background = state.dependencies.background
+    await _start_with_cleanup(background.start, background.stop, resource="background")
 
 
 async def _stop_background(state: _WorkerState) -> None:
@@ -138,7 +168,7 @@ class BackgroundWorker:
         lifecycle.register(
             LifecycleComponent(
                 name="configuration",
-                initialize=_initialize_configuration,
+                initialize=lambda: _initialize_configuration(self._root.settings),
                 description="Validated worker settings",
             )
         )

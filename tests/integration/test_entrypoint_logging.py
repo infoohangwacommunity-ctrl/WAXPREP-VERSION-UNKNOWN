@@ -41,7 +41,10 @@ def test_worker_and_scheduler_configuration_initialize_logging(module) -> None:
     with patch.object(
         module, "configure_logging", side_effect=lambda **kwargs: calls.append(kwargs)
     ):
-        module._initialize_configuration()
+        if module is worker:
+            module._initialize_configuration(settings)
+        else:
+            module._initialize_configuration()
 
     assert calls == [
         {
