@@ -86,10 +86,13 @@ _PEM_BLOCK = re.compile(
 # Scrub even a one-character visible credential: truncation can cut a long
 # credential before it reaches a conventional minimum token length.
 _BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]+")
-# Conservatively consume unquoted sensitive header values to the end of the line.
+# Quoted values may contain backslash-escaped delimiters or be truncated.
+# Consume through a real closing delimiter or the end of the bounded string;
+# atomic groups avoid backtracking within an unterminated quoted value.
+# Unquoted sensitive headers are consumed to the end of the line.
 _SENSITIVE_HEADER = re.compile(
     r"(?i)(\b(?:authorization|cookie|set-cookie)[\"']?\s*[:=]\s*)"
-    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|[^\r\n}]*)"
+    r"(?:'(?>(?:\\[\s\S]|[^'\\])*)\\?'?|\"(?>(?:\\[\s\S]|[^\"\\])*)\\?\"?|[^\r\n}]*)"
 )
 _URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*://)[^/\s:@]+:[^/\s@]+@")
 # A truncated URL may not yet expose its @ delimiter. Treat an unfinished
@@ -99,7 +102,8 @@ _TRUNCATED_URL_AUTHORITY = re.compile(
 )
 _KEY_VALUE = re.compile(
     r"(?i)\b([a-z0-9_.\-]*(?:password|passwd|secret|token|api[_\-]?key|private[_\-]?key)"
-    r"[a-z0-9_.\-]*)[\"']?\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)"
+    r"[a-z0-9_.\-]*)[\"']?\s*[:=]\s*"
+    r"(\"(?>(?:\\[\s\S]|[^\"\\])*)\\?\"?|'(?>(?:\\[\s\S]|[^'\\])*)\\?'?|[^\s,;&\"']+)"
 )
 # Well-known provider token shapes. Matched by prefix, not by full validation.
 _PROVIDER_TOKENS = re.compile(

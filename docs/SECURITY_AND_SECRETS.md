@@ -163,3 +163,14 @@ structlog processor redacts event fields before rendering. Independently attache
 handlers, custom loggers, other exporters and traces are not automatically
 covered by that handler; verify each sink and never rely on masking as an
 egress boundary. A later pass may clip the replacement marker itself.
+
+### Quoted assignment hardening
+
+Recognized quoted sensitive header and assignment values are consumed through
+an unescaped closing quote or the end of the bounded string, including escaped
+quotes and incomplete values. This can over-redact subsequent text if a value
+is malformed. It is still not general secret discovery: arbitrary object
+representations, unrecognized field names, truncated markers, separate sinks,
+and independently configured handlers require their own controls.
+A second redaction pass over a previously redacted sensitive header may consume
+additional safe text on the same line; the header path is not idempotent.
