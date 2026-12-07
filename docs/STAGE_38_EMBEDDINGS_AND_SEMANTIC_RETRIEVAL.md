@@ -74,3 +74,53 @@ Hosted verification is required for every updated PR head. Separate product-qual
 - PostgreSQL [`CREATE EXTENSION`](https://www.postgresql.org/docs/current/sql-createextension.html), [Row Security Policies](https://www.postgresql.org/docs/19/ddl-rowsecurity.html), and [foreign-key delete actions](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK).
 - [OpenAI embeddings create API](https://developers.openai.com/api/reference/resources/embeddings/methods/create/), [Cohere Embed v2](https://docs.cohere.com/reference/embed), [Voyage embeddings](https://docs.voyageai.com/reference/embeddings-api), and [Anthropic's embedding guidance](https://docs.anthropic.com/en/docs/build-with-claude/embeddings).
 - [Hugging Face Text Embeddings Inference](https://huggingface.co/docs/text-embeddings-inference/quick_tour), [multilingual E5 base model card](https://huggingface.co/intfloat/multilingual-e5-base), and [MMTEB](https://arxiv.org/abs/2502.13595).
+
+### Worker outcome and provider-boundary limits
+
+The worker reports `success` only after the fenced completion/stale transition
+succeeds. A lost finish or retry fence is `deferred`, not an assertion about the
+winning owner's state. A successfully persisted nonterminal retry is also
+`deferred`; a retry transition persisted at the attempt ceiling is `failed`
+(`WAX-7006`, non-retryable). These are handler observations, not delivery or
+alert guarantees. `WAX-7006` is reserved for this terminal state as documented
+in `ERROR_HANDLING.md`. Cancellation still propagates after a best-effort
+retry transition; even a successful transition does not guarantee dispatch.
+The PostgreSQL transition predicates compare leases with `now()`, which is the
+transaction start time; a lock wait can outlast a lease. A successful update is
+not proof the lease remained unexpired at lock acquisition or commit. Stronger
+lease-expiry fencing needs a separate design and real PostgreSQL concurrency tests.
+
+`JobRegistry` serializes these outcomes normally; the Taskiq dispatcher returns
+that serialization. Neither `deferred` nor `failed` itself schedules a broker
+retry. With Taskiq 0.13.0's default receiver and an acknowledgement-capable
+message, an executed task is acknowledged at its default `WHEN_SAVED` point,
+including task exceptions, after result-backend handling; `Receiver.callback`
+with `raise_err=False` also acknowledges after a result-backend save error.
+Broker implementation, middleware, task labels and crashes can change actual
+delivery. Deployment must explicitly arrange an authorized owner-scoped drain,
+monitor terminal rows and lost work, and configure/verify broker recovery,
+result observation, bounded middleware retry and dead-letter policies. This code
+does not do so. There is no guarantee of no silent acknowledgement, no poison
+message loop, exactly-once effects, or eventual recovery.
+
+An owner adapter must positively provide a boolean current-revision check before
+text is sent to an embedding provider. Missing or non-boolean checks are contract
+errors rather than false stale results; a definitive false means unavailable.
+The PostgreSQL owner checks active entry, version, tenant and principal, but reads
+and provider calls do not share an atomic authorization fence. Revision change,
+archive, deletion or membership revocation can race between the check and
+transmission or subsequent per-chunk upserts; a check cannot retract transmitted
+bytes and chunk writes can be partially visible. Provider data-use policy,
+lifecycle semantics, and concurrent restricted-role PostgreSQL/provider tests
+are prerequisites for any stronger privacy or atomicity claim.
+
+Vector validation converts arithmetic overflow in finite checks or norm
+computation into a bounded `EmbeddingContractError`; the gateway converts that
+to a bounded provider rejection without including numeric values. Malformed JSON
+(including parser integer-length limits) is also rejected without displaying the
+provider document in the normal chained traceback. Python exceptions can retain
+an internal `__context__` even when traceback chaining is suppressed, so this is
+not a claim that arbitrary exception introspection erases response data. The
+existing squared-norm test can underflow for extremely small non-zero vectors,
+and finite values may still exceed a particular backend's representable format;
+no universal float32/storage or cosine numerical stability guarantee is claimed.

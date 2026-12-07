@@ -302,3 +302,101 @@ def test_job_contributor_processes_success_stale_retry_and_cancellation() -> Non
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(run(_Indexer(error=asyncio.CancelledError()), cancelled_store))
     assert cancelled_store.calls[-1] == ("retry", "cancelled", 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scenario", "expected_status", "is_error"),
+    [
+        ("no_claim", "deferred", False),
+        ("finish_lost", "deferred", False),
+        ("retry_lost", "deferred", False),
+        ("retry_lost_at_ceiling", "deferred", False),
+        ("retry_recorded", "deferred", False),
+        ("exhausted", "failed", False),
+        ("completed", "success", False),
+        ("unexpected", None, True),
+        ("typed_exception", "failed", False),
+    ],
+)
+async def test_real_taskiq_receiver_registered_job_acknowledges_result_and_errors(
+    scenario, expected_status, is_error
+):
+    # AckableMessage drives Taskiq's actual Receiver; the callback is a synthetic
+    # broker acknowledgement, not a durable broker or an independent process.
+    from taskiq import InMemoryBroker, TaskiqMiddleware
+    from taskiq.acks import AckableMessage
+    from taskiq.message import TaskiqMessage
+    from taskiq.receiver import Receiver
+
+    from waxprep.background.taskiq import DISPATCHER_TASK_NAME, TaskiqBackgroundRuntime
+    from waxprep.errors.taxonomy import ConfigurationError
+
+    context, work_id, revision_id, token = _context(), uuid4(), uuid4(), uuid4()
+    envelope = _envelope(context, work_id, revision_id)
+
+    class ControlledStore(_Store):
+        async def claim_work(self, *args, **kwargs):
+            if scenario == "unexpected":
+                raise RuntimeError("synthetic")
+            if scenario == "typed_exception":
+                raise ConfigurationError()
+            return await super().claim_work(*args, **kwargs)
+
+        async def finish(self, *args, **kwargs):
+            return scenario != "finish_lost"
+
+        async def retry(self, *args, **kwargs):
+            return scenario not in ("retry_lost", "retry_lost_at_ceiling")
+
+    store = ControlledStore()
+    if scenario != "no_claim":
+        attempts = (
+            8
+            if scenario in ("exhausted", "retry_lost_at_ceiling")
+            else 7
+            if scenario == "retry_recorded"
+            else 2
+        )
+        store.claim_work_item = NotebookEmbeddingWorkItem(work_id, revision_id, token, attempts)
+    provider_error = scenario in (
+        "retry_lost",
+        "retry_lost_at_ceiling",
+        "retry_recorded",
+        "exhausted",
+    )
+    registry = JobRegistry()
+    NotebookEmbeddingJobContributor(
+        _Indexer(error=RuntimeError("synthetic") if provider_error else None), store
+    ).register_jobs(registry)
+    seen = []
+
+    class Capture(TaskiqMiddleware):
+        async def post_execute(self, _message, result):
+            seen.append(result)
+
+    broker = InMemoryBroker()
+    TaskiqBackgroundRuntime(registry, broker=broker, middlewares=(Capture(),))
+    receiver = Receiver(broker, run_startup=False, propagate_exceptions=False)
+    message = TaskiqMessage(
+        task_id=str(uuid4()),
+        task_name=DISPATCHER_TASK_NAME,
+        labels={},
+        args=[envelope.model_dump(mode="json")],
+        kwargs={},
+    )
+    acknowledged = []
+    await receiver.callback(
+        AckableMessage(
+            data=broker.formatter.dumps(message).message, ack=lambda: acknowledged.append(True)
+        )
+    )
+    assert acknowledged == [True]
+    assert len(seen) == 1 and seen[0].is_err is is_error
+    if expected_status is not None:
+        assert seen[0].return_value["status"] == expected_status
+        if scenario == "exhausted":
+            assert seen[0].return_value["error"]["code"] == "WAX-7006"
+            assert not seen[0].return_value["error"]["retryable"]
+    else:
+        assert isinstance(seen[0].error, RuntimeError)

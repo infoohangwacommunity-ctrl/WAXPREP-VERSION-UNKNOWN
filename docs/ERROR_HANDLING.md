@@ -35,6 +35,12 @@ bounded `category`, a `retryability`, and a `safe_message`.
 | `cancellation` | WAX-3003 | **no** | 503 | (no error log) |
 | `unknown` | — | no | 500 | ERROR |
 
+Domain-specific background error code reservation: **WAX-7006** is
+`NotebookEmbeddingAttemptsExhaustedError` (`unknown`, non-retryable), emitted
+only when the fenced terminal transition is recorded. It reports exhaustion,
+not its underlying cause, delivery, scheduling, or an operator alert. The
+existing WAX-7000 through WAX-7005 background codes remain unchanged.
+
 `category` is bounded and therefore safe as a **metric label**. Exception
 messages, user content and credentials are never categories.
 

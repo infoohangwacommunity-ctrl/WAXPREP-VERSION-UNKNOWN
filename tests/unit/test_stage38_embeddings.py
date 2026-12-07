@@ -396,3 +396,113 @@ async def test_semantic_retrieval_checks_vector_dimensions_and_provider_result_c
     wrong_dimensions = _ProviderWithResult((EmbeddingVector((1.0,)),))
     with pytest.raises(EmbeddingContractError):
         await SemanticNotebookRetrieval(store, wrong_dimensions, profile()).search(context, request)
+
+
+@pytest.mark.asyncio
+async def test_indexer_requires_definitive_current_owner_check_before_provider():
+    rev = revision()
+    context = SecurityContext(uuid4(), uuid4())
+    vector_store = _VectorStore()
+    provider = _Provider()
+
+    class MissingCheck:
+        async def get_revision_by_id(self, _context, _revision_id):
+            return rev
+
+    with pytest.raises(EmbeddingContractError, match="must verify"):
+        await NotebookEmbeddingIndexer(
+            MissingCheck(), vector_store, provider, profile()
+        ).index_revision(context, rev.revision_id)
+
+    class InvalidCheck(MissingCheck):
+        async def is_current_revision(self, _context, _revision_id):
+            return None
+
+    with pytest.raises(EmbeddingContractError, match="invalid revision check"):
+        await NotebookEmbeddingIndexer(
+            InvalidCheck(), vector_store, provider, profile()
+        ).index_revision(context, rev.revision_id)
+    assert not provider.calls
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("check_mode", ["missing", "invalid", "unavailable"])
+async def test_missing_current_check_via_registered_worker_retries_not_marks_stale(check_mode):
+    from waxprep.background.registry import JobRegistry
+    from waxprep.contracts.envelopes import MessageEnvelope, MessageKind
+    from waxprep.notebook_embedding_jobs import (
+        TASK_NAME,
+        NotebookEmbeddingJobContributor,
+        NotebookEmbeddingWorkItem,
+        NotebookEmbeddingWorkPayload,
+    )
+
+    rev, context, work_id, lease = revision(), SecurityContext(uuid4(), uuid4()), uuid4(), uuid4()
+
+    class MissingCheck:
+        async def get_revision_by_id(self, _context, _revision_id):
+            return rev
+
+    class CheckedOwner(MissingCheck):
+        async def is_current_revision(self, _context, _revision_id):
+            if check_mode == "unavailable":
+                raise TimeoutError("private upstream detail")
+            return None
+
+    owner = MissingCheck() if check_mode == "missing" else CheckedOwner()
+
+    class Store:
+        def __init__(self):
+            self.retry_calls = []
+            self.finish_calls = []
+
+        async def claim_work(self, _context, _work_id, *, lease_seconds):
+            return NotebookEmbeddingWorkItem(work_id, rev.revision_id, lease, 1)
+
+        async def retry(self, *args, **kwargs):
+            self.retry_calls.append(kwargs)
+            return True
+
+        async def finish(self, *args, **kwargs):
+            self.finish_calls.append(kwargs)
+            return True
+
+    store, provider = Store(), _Provider()
+    indexer = NotebookEmbeddingIndexer(owner, _VectorStore(), provider, profile())
+    registry = JobRegistry()
+    NotebookEmbeddingJobContributor(indexer, store).register_jobs(registry)
+    envelope = MessageEnvelope[NotebookEmbeddingWorkPayload](
+        message_id=uuid4(),
+        message_kind=MessageKind.COMMAND,
+        message_type=TASK_NAME,
+        contract_version="1.0.0",
+        correlation_id=work_id,
+        causation_id=work_id,
+        created_at=NOW,
+        producer="test",
+        payload=NotebookEmbeddingWorkPayload(
+            work_id=work_id,
+            revision_id=rev.revision_id,
+            principal_id=context.principal_id,
+            tenant_id=context.tenant_id,
+        ),
+    )
+    result = await registry.execute(envelope.model_dump(mode="json"))
+    assert result.status == "deferred"
+    assert store.retry_calls[0]["failure_code"] == (
+        "TimeoutError" if check_mode == "unavailable" else "EmbeddingContractError"
+    )
+    assert store.finish_calls == [] and provider.calls == []
+
+
+def test_numeric_overflow_is_a_bounded_contract_error():
+    for value in (10**400, 1e200, 1e308):
+        with pytest.raises(EmbeddingContractError, match="out of range") as error:
+            EmbeddingVector((value,))
+        assert str(value) not in str(error.value)
+    ref = EmbeddingReference("notebook", "s", "r", "loc", NOW, "a" * 64, 0, 1)
+    with pytest.raises(EmbeddingContractError, match="cosine similarity"):
+        SemanticCandidate(ref, 10**400, "p")
+    # Existing float-squared norm policy can underflow tiny non-zero values.
+    with pytest.raises(EmbeddingContractError, match="zero vectors"):
+        EmbeddingVector((1e-300,))

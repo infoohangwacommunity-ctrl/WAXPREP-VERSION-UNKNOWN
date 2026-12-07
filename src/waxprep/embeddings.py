@@ -130,14 +130,18 @@ class EmbeddingVector:
             raise EmbeddingContractError("embedding values must be a non-empty tuple")
         if len(self.values) > MAX_EMBEDDING_DIMENSIONS:
             raise EmbeddingContractError("embedding exceeds the maximum supported dimensions")
-        if any(
-            isinstance(value, bool)
-            or not isinstance(value, int | float)
-            or not math.isfinite(value)
-            for value in self.values
-        ):
-            raise EmbeddingContractError("embedding values must be finite numbers")
-        if math.fsum(float(value) ** 2 for value in self.values) <= 0:
+        try:
+            if any(
+                isinstance(value, bool)
+                or not isinstance(value, int | float)
+                or not math.isfinite(value)
+                for value in self.values
+            ):
+                raise EmbeddingContractError("embedding values must be finite numbers")
+            magnitude_squared = math.fsum(float(value) ** 2 for value in self.values)
+        except OverflowError:
+            raise EmbeddingContractError("embedding numeric values are out of range") from None
+        if magnitude_squared <= 0:
             raise EmbeddingContractError("zero vectors cannot be used for cosine similarity")
 
     def validate_profile(self, profile: EmbeddingProfile) -> None:
@@ -217,8 +221,8 @@ class SemanticCandidate:
         if (
             isinstance(self.similarity, bool)
             or not isinstance(self.similarity, int | float)
-            or not math.isfinite(self.similarity)
             or not -1.000001 <= self.similarity <= 1.000001
+            or not math.isfinite(self.similarity)
         ):
             raise EmbeddingContractError("cosine similarity must be finite and within [-1, 1]")
         if not isinstance(self.profile_id, str) or not self.profile_id.strip():
@@ -318,7 +322,12 @@ class NotebookEmbeddingIndexer:
         if revision is None:
             return IndexingResult(0, str(revision_id), None, unavailable=True)
         is_current = getattr(self._notebook, "is_current_revision", None)
-        if callable(is_current) and not await is_current(context, revision_id):
+        if not callable(is_current):
+            raise EmbeddingContractError("notebook owner must verify the current revision")
+        current = await is_current(context, revision_id)
+        if not isinstance(current, bool):
+            raise EmbeddingContractError("notebook owner returned an invalid revision check")
+        if not current:
             return IndexingResult(0, str(revision_id), None, unavailable=True)
         text = f"{revision.title}\n{revision.content}"
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()

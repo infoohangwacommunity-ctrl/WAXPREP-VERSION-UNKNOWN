@@ -266,3 +266,20 @@ async def test_malformed_and_mismatched_api_responses_fail_closed() -> None:
     with pytest.raises(ProviderRejectedError):
         await instance.embed(("x",), purpose=EmbeddingPurpose.QUERY)
     await instance.stop()
+
+
+def test_gateway_numeric_overflow_and_oversized_json_return_bounded_errors():
+    import traceback
+
+    for value in (10**400, 1e200, float("inf"), float("nan")):
+        with pytest.raises(ProviderRejectedError) as error:
+            GatewayEmbeddingAdapter._decode(
+                {"data": [{"index": 0, "embedding": [value, 1.0]}]}, 1, profile()
+            )
+        assert str(error.value) == "The embedding gateway returned invalid vector values"
+        assert str(value) not in "".join(traceback.format_exception(error.value))
+    body = b'{"sentinel_secret": "not-for-errors", "value": ' + b"9" * 5000 + b"}"
+    with pytest.raises(ProviderRejectedError) as error:
+        GatewayEmbeddingAdapter.decode_json(body, 1, profile())
+    assert str(error.value) == "The embedding gateway returned malformed JSON"
+    assert "not-for-errors" not in "".join(traceback.format_exception(error.value))
