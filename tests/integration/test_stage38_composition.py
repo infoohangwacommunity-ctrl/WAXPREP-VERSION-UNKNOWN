@@ -160,9 +160,7 @@ def test_non_postgres_or_missing_provider_does_not_compose_indexer() -> None:
         database_url=SecretStr("postgresql+asyncpg://waxprep:pw@127.0.0.1/waxprep"),
         database_tls_mode="disable",
     )
-    no_provider = CompositionRoot(no_provider_settings).build(
-        lifecycle=None, supervisor=None
-    )
+    no_provider = CompositionRoot(no_provider_settings).build(lifecycle=None, supervisor=None)
     assert no_provider.notebook_embedding_indexer is None
 
 
