@@ -20,7 +20,6 @@ from waxprep.config import Environment, Settings
 from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.embeddings import EmbeddingPurpose, NotebookEmbeddingIndexer
 from waxprep.main import create_app
-from waxprep.retrieval.stage38 import Stage38SearchCoordinator
 
 
 class _Provider:
