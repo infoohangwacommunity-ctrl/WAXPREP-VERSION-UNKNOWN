@@ -971,13 +971,24 @@ def _run_row(key, status=DiscoveryRunState.QUEUED, *, checkpoint=None, staged=No
         "comparison_pages": 0,
         "compared_candidates": 0,
         "staged_links": 0,
-        "lease_expires_at": NOW + timedelta(minutes=2),
+        # This fake models a currently valid lease, not lease duration. Tests of
+        # expiry and token loss are explicit in test_calibration_and_database_helper_errors.
+        "lease_expires_at": datetime.max.replace(tzinfo=UTC),
         "lease_token": token or uuid4(),
         "error_code": None,
         "created_at": NOW,
         "updated_at": NOW,
         "published_at": None,
     }
+
+
+def test_fake_run_row_lease_does_not_expire_with_module_import_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Simulate collection long before this test runs, without sleeping.
+    monkeypatch.setitem(globals(), "NOW", datetime.now(UTC) - timedelta(days=1))
+    row = _run_row(KEY)
+    _assert_current_lease(row, row["lease_token"])
 
 
 @pytest.mark.asyncio

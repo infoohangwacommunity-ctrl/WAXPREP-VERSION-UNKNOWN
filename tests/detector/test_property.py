@@ -9,8 +9,7 @@ import string
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import pytest
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from waxprep.detector import (
@@ -281,8 +280,8 @@ def check(text: str) -> bool:
         """Collections of strings should be detectable."""
         # Filter to ensure they look like vocabulary
         vocab_strings = [s for s in strings if s[0].isalpha()]
-        if len(vocab_strings) < 2:
-            pytest.skip("Not enough alphabetic strings for vocabulary test")
+        # Reject an invalid generated example, not the entire property test.
+        assume(len(vocab_strings) >= 2)
 
         with TemporaryDirectory() as tmp_dir:
             mod_path = Path(tmp_dir) / "waxprep" / "context"
