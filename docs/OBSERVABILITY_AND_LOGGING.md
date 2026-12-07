@@ -175,8 +175,20 @@ degrades extraction to `None` without affecting the request.
 
 Request ID, trace ID and span ID remain distinct. Logs emitted while the span is
 active carry `trace_id`/`span_id` from the OpenTelemetry context, so a log line
-can be joined to a trace without either identifier replacing the other. Sensitive
-headers, bodies, prompts, messages and credentials are never attached to spans.
+can be joined to a trace without either identifier replacing the other. The request
+middleware does not intentionally attach headers, bodies, prompts, messages or
+credentials to its spans. WaxPrep-managed spans disable the OpenTelemetry SDK's
+automatic exception event and exception-derived status description: on an escaping
+ordinary exception they attempt to set a bare ERROR status and re-raise the original
+error. Cancellation and other direct `BaseException` subclasses retain the SDK
+default (no automatic ERROR status); an HTTP 5xx response by itself does not set
+an ERROR span status. OpenTelemetry status precedence and statuses or events set
+explicitly by callers still apply. Logging redaction does not protect trace
+exporters. This is not a general data-loss
+prevention guarantee: code passing attributes or manually recording events, other
+instrumentation (including nested third-party spans), SDK/exporter configuration
+and collectors require separate review. A third-party span may still export the
+same exception even when its WaxPrep-managed parent does not.
 
 ### Error and readiness metrics (wired)
 
