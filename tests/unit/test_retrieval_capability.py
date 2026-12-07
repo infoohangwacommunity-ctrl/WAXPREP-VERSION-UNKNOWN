@@ -213,3 +213,22 @@ async def test_search_capability_rejects_untyped_execution_arguments() -> None:
             SecurityContext(uuid4(), uuid4()),
             object(),  # type: ignore[arg-type]
         )
+
+
+@pytest.mark.asyncio
+async def test_paginated_result_preserves_degradation_notes() -> None:
+    reader = SearchReader()
+    reader.page = RetrievalPage(
+        (
+            RetrievalHit(
+                "conversation_history", "item", None, NOW, RetrievalMatchStrategy.LEXICAL, 0.7
+            ),
+        ),
+        next_cursor="opaque-next",
+        notes=("Semantic unavailable; lexical fallback.",),
+    )
+    result = await LexicalSearchCapability(reader).execute(
+        SecurityContext(uuid4(), uuid4()), SearchArguments(query="query")
+    )
+    assert "Semantic unavailable; lexical fallback." in result.notes
+    assert any("incomplete" in note for note in result.notes)

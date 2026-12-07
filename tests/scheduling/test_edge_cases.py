@@ -549,3 +549,34 @@ class TestPollCancellation:
                 await task
 
         asyncio.run(scenario())
+
+
+def test_scheduler_start_and_cleanup_failure_preserve_original_exception():
+    from types import SimpleNamespace
+
+    import waxprep.scheduler as scheduler_module
+
+    class Broken:
+        async def start(self):
+            raise RuntimeError("startup failed")
+
+        async def stop(self):
+            raise RuntimeError("cleanup failed")
+
+    state = scheduler_module._SchedulerState()
+    state.dependencies = SimpleNamespace(background=Broken())
+    with pytest.raises(RuntimeError, match="startup failed") as exc:
+        asyncio.run(scheduler_module._start_background(state))
+    assert any("cleanup failed" in note for note in exc.value.__notes__)
+
+
+def test_claim_rejects_naive_and_non_datetime_inputs():
+    from waxprep.scheduling.dispatch import make_claim
+
+    for scheduled, now in (
+        (datetime(2026, 1, 1), START),
+        (START, datetime(2026, 1, 1)),
+        ("not a datetime", START),
+    ):
+        with pytest.raises(ValueError, match="timezone-aware"):
+            make_claim(None, scheduled, owner="owner", now=now)

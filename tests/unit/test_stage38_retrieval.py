@@ -285,3 +285,25 @@ async def test_semantic_provider_failure_falls_back_to_lexical() -> None:
     )
     assert [item.source_id for item in page.hits] == ["lexical"]
     assert any("semantic retrieval was unavailable" in note.lower() for note in page.notes)
+
+
+def test_validation_with_no_registry_and_unselected_filter() -> None:
+    class UnregisteredSearch:
+        pass
+
+    request = RetrievalRequest("question", mode=RetrievalMode.SEMANTIC)
+    Stage38SearchCoordinator(UnregisteredSearch())._validate_registered_sources(request)
+    coordinator = Stage38SearchCoordinator(_Search(RetrievalPage(())))
+    with pytest.raises(ValueError, match="filter sources are not selected"):
+        coordinator._validate_registered_sources(
+            RetrievalRequest(
+                "question",
+                mode=RetrievalMode.HYBRID,
+                source_systems=("conversation_history",),
+                filters=(
+                    RetrievalFilter(
+                        "student_notebook_revision.kind", RetrievalFilterOperator.EQ, "note"
+                    ),
+                ),
+            )
+        )

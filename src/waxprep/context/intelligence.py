@@ -331,8 +331,6 @@ class _Executor:
         calls. Non-paged calls retain one key per capability for backward
         compatibility with existing continuation values.
         """
-        if call.capability not in self._capabilities:
-            return call.capability
         capability = self._capabilities.get(call.capability)
         if capability is None:
             return call.capability

@@ -291,3 +291,44 @@ async def test_search_empty_selection_returns_without_database_and_validates_arg
             limit=2,
             request=req,
         )
+
+
+@pytest.mark.asyncio
+async def test_notebook_upsert_rejects_different_valid_revision_and_source_ids() -> None:
+    revision_id = str(uuid4())
+    ref = EmbeddingReference(
+        source_system="student_notebook_revision",
+        source_id=str(uuid4()),
+        source_revision_id=revision_id,
+        locator="revision",
+        recorded_at=datetime(2026, 12, 7, tzinfo=UTC),
+        content_digest="a" * 64,
+        chunk_start=0,
+        chunk_end=10,
+    )
+    database = _Database()
+    with pytest.raises(EmbeddingContractError, match="source and revision IDs"):
+        await PostgresEmbeddingRepository(database).upsert(
+            context(), ref, profile(), EmbeddingVector((0.1, 0.2))
+        )
+    assert database.contexts == []
+
+
+@pytest.mark.asyncio
+async def test_non_notebook_source_does_not_require_notebook_uuid() -> None:
+    ref = EmbeddingReference(
+        source_system="other_source",
+        source_id="record-1",
+        source_revision_id="v1",
+        locator="record-1",
+        recorded_at=datetime(2026, 12, 7, tzinfo=UTC),
+        content_digest="a" * 64,
+        chunk_start=0,
+        chunk_end=10,
+    )
+    db = _Database()
+    await PostgresEmbeddingRepository(db).upsert(
+        context(), ref, profile(), EmbeddingVector((0.1, 0.2))
+    )
+    params = db.session.statements[-1].compile(dialect=postgresql.dialect()).params
+    assert params["notebook_revision_id"] is None

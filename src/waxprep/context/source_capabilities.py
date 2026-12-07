@@ -297,8 +297,11 @@ class LexicalSearchCapability:
                     },
                 )
             )
-            notes = (
-                "This page is incomplete; continue with the returned cursor to inspect more candidates.",
+            notes = tuple(
+                dict.fromkeys((
+                    *notes,
+                    "This page is incomplete; continue with the returned cursor to inspect more candidates.",
+                ))
             )
             cursor_ids = (cursor_id,)
         return ToolResult(
@@ -941,7 +944,10 @@ class NotebookKnowledgeCapability:
         if page.next_before_recorded_at is not None and page.next_before_claim_id is not None:
             evidence.append(
                 Evidence(
-                    evidence_id=f"student-notebook-knowledge-cursor:{page.next_before_claim_id}",
+                    evidence_id=(
+                        f"student-notebook-knowledge-cursor:{_cursor_stream_fingerprint(arguments)}:"
+                        f"{page.next_before_claim_id}"
+                    ),
                     source_system="student_notebook",
                     source_id=str(page.next_before_claim_id),
                     source_locator="knowledge-claims:older-page",
@@ -1216,7 +1222,10 @@ class RelevantAssertionsCapability:
         if page.next_before_discovered_at is not None and page.next_before_assertion_id is not None:
             evidence.append(
                 Evidence(
-                    evidence_id=f"relationship-relevance-cursor:{page.next_before_assertion_id}",
+                    evidence_id=(
+                        f"relationship-relevance-cursor:{_cursor_stream_fingerprint(arguments)}:"
+                        f"{page.next_before_assertion_id}"
+                    ),
                     source_system="relationship_discovery",
                     source_id=str(page.next_before_assertion_id),
                     source_locator="assertions:older-page",

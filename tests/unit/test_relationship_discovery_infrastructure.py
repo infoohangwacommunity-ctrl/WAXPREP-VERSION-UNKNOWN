@@ -836,3 +836,33 @@ async def test_durable_worker_starts_scoped_heartbeat_through_lifecycle_supervis
     assert len(supervisor.tasks) == 1
     assert supervisor.names == [f"stage33b-lease-{outcome.run.run_id}"]
     assert supervisor.tasks[0].done()
+
+
+@pytest.mark.asyncio
+async def test_cancellation_remains_cancellation_when_lease_release_fails() -> None:
+    revision = make_revision()
+    snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
+    entered = asyncio.Event()
+
+    class BrokenReleaseRepository(_FakeRunRepository):
+        async def release_run_lease(self, context, run_id, *, lease_token):
+            raise DiscoveryInfrastructureError("lease already lost")
+
+    class BlockedProcessor(_FakeProcessor):
+        async def extract(self, source_snapshot, model_provenance):
+            entered.set()
+            await asyncio.Event().wait()
+
+    worker = DurableDiscoveryWorker(
+        BrokenReleaseRepository(),
+        _FakeOwner(snapshot),
+        BlockedProcessor(),
+        task_supervisor=_FakeTaskSupervisor(),
+    )
+    task = asyncio.create_task(
+        worker.process(CONTEXT, DiscoveryRunKey(revision, "cancel-release", "33b-v2"), provenance())
+    )
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task

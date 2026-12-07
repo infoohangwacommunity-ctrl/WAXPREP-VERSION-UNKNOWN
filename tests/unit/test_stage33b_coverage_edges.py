@@ -2716,3 +2716,98 @@ async def test_model_comparison_enforces_link_ceiling_and_deduplicates_relations
         CTX, run, (CAND,), cursor=None, batch_index=0, max_links=2
     )
     assert len(output.links) == 1
+
+
+@pytest.mark.asyncio
+async def test_comparison_batches_must_target_each_staged_assertion_once() -> None:
+    from waxprep.database.relationship_discovery_runs import PostgresDiscoveryRunRepository
+
+    class DB:
+        def __init__(self, session):
+            self.session = session
+
+        @asynccontextmanager
+        async def authorized_transaction(self, context):
+            yield self.session
+
+    first, second, token, run_id = uuid4(), uuid4(), uuid4(), uuid4()
+    item = {
+        "assertion_id": str(first),
+        "candidate": {
+            "subject": "cells",
+            "predicate": "divide",
+            "object": "mitosis",
+            "evidence": "cells divide",
+            "model_confidence": 0.5,
+        },
+        "evidence": {},
+        "assessment": {},
+    }
+    stage = [item, {**item, "assertion_id": str(second)}]
+
+    async def save(staged, checkpoint, batch):
+        row = _run_row(
+            KEY, DiscoveryRunState.COMPARING, checkpoint=checkpoint, staged=staged, token=token
+        ) | {"id": run_id}
+        return await PostgresDiscoveryRunRepository(
+            DB(_DbSession(_DbResult(row)))
+        ).save_comparison_batch(CTX, run_id, batch, lease_token=token)
+
+    with pytest.raises(DiscoveryInfrastructureError, match="more batches"):
+        await save(
+            [item],
+            DiscoveryCheckpoint(DiscoveryRunState.COMPARING, None, 1, 1, 0),
+            ComparisonBatch(1, (first,), (), None, True),
+        )
+    with pytest.raises(DiscoveryInfrastructureError, match="omitted its staged candidate target"):
+        await save(
+            stage,
+            DiscoveryCheckpoint(DiscoveryRunState.COMPARING),
+            ComparisonBatch(0, (second,), (), "next", False),
+        )
+
+
+@pytest.mark.asyncio
+async def test_publication_rejects_incomplete_or_wrong_target_batches() -> None:
+    from waxprep.database.relationship_discovery_runs import PostgresDiscoveryRunRepository
+
+    class DB:
+        def __init__(self, session):
+            self.session = session
+
+        @asynccontextmanager
+        async def authorized_transaction(self, context):
+            yield self.session
+
+    target, token, run_id = uuid4(), uuid4(), uuid4()
+    stage = {
+        "assertion_id": str(target),
+        "candidate": {
+            "subject": "cells",
+            "predicate": "divide",
+            "object": "mitosis",
+            "evidence": "cells divide",
+            "model_confidence": 0.5,
+        },
+        "evidence": {},
+        "assessment": {},
+    }
+    row = _run_row(
+        KEY,
+        DiscoveryRunState.READY_TO_PUBLISH,
+        checkpoint=DiscoveryCheckpoint(DiscoveryRunState.READY_TO_PUBLISH, completed_batches=1),
+        staged=[stage],
+        token=token,
+    ) | {"id": run_id}
+    for batch, match in (
+        ({"batch_index": 0, "complete": False, "input_assertion_ids": [str(target)]}, "incomplete"),
+        (
+            {"batch_index": 0, "complete": True, "input_assertion_ids": [str(uuid4())]},
+            "do not prove",
+        ),
+    ):
+        repo = PostgresDiscoveryRunRepository(
+            DB(_DbSession(_DbResult(row), _DbResult(rows=[batch])))
+        )
+        with pytest.raises(DiscoveryInfrastructureError, match=match):
+            await repo.publish_run(CTX, run_id, lease_token=token)

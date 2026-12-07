@@ -81,11 +81,15 @@ _PEM_BLOCK = re.compile(
     re.DOTALL,
 )
 _BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]{8,}")
-_AUTHORIZATION_HEADER = re.compile(r"(?i)(\bauthorization\s*[:=]\s*)([^\s,;&]+(?:\s+[^\s,;&]+)?)")
+# Conservatively consume unquoted sensitive header values to the end of the line.
+_SENSITIVE_HEADER = re.compile(
+    r"(?i)(\b(?:authorization|cookie|set-cookie)[\"']?\s*[:=]\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|[^\r\n}]*)"
+)
 _URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*://)[^/\s:@]+:[^/\s@]+@")
 _KEY_VALUE = re.compile(
     r"(?i)\b([a-z0-9_.\-]*(?:password|passwd|secret|token|api[_\-]?key|private[_\-]?key)"
-    r"[a-z0-9_.\-]*)\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)"
+    r"[a-z0-9_.\-]*)[\"']?\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)"
 )
 # Well-known provider token shapes. Matched by prefix, not by full validation.
 _PROVIDER_TOKENS = re.compile(
@@ -130,7 +134,7 @@ def redact_text(value: str) -> str:
     text = value[:_MAX_STRING]
     text = _PEM_BLOCK.sub(REDACTED, text)
     text = _BEARER.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
-    text = _AUTHORIZATION_HEADER.sub(lambda m: f"{m.group(1)}{REDACTED}", text)
+    text = _SENSITIVE_HEADER.sub(lambda m: f"{m.group(1)}{REDACTED}", text)
     text = _URL_CREDENTIALS.sub(lambda m: f"{m.group('scheme')}{REDACTED}@", text)
     text = _KEY_VALUE.sub(lambda m: f"{m.group(1)}={REDACTED}", text)
     return _PROVIDER_TOKENS.sub(REDACTED, text)

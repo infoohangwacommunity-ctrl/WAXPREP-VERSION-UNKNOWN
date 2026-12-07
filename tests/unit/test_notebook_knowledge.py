@@ -865,7 +865,7 @@ async def test_neighborhood_capability_all_anchor_cursor_and_render_state_paths(
         )
     result = await capability.execute(context, resumed)
     assert result.continuation_evidence_ids == (
-        f"student-notebook-knowledge-cursor:{claim.claim_id}",
+        f"student-notebook-knowledge-cursor:{_cursor_stream_fingerprint(resumed)}:{claim.claim_id}",
     )
     assert repository.calls[-1] == (
         context,

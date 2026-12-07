@@ -847,3 +847,14 @@ async def test_stale_notebook_overview_makes_investigation_partial():
     assert result.packet.unresolved_questions == (
         "Notebook overview is stale; it may not reflect all current entries.",
     )
+
+
+def test_continuation_key_unknown_invalid_and_non_paged_arguments() -> None:
+    from waxprep.context.intelligence import _Executor
+
+    executor = _Executor([Capability()])
+    unknown = PlanCall(capability="unknown", arguments={}, purpose="inspect")
+    assert executor.continuation_key(unknown) == "unknown"
+    assert executor.continuation_key(call("valid")) == "source.read"
+    invalid = PlanCall(capability="source.read", arguments={"value": 7}, purpose="inspect")
+    assert executor.continuation_key(invalid) == "source.read"

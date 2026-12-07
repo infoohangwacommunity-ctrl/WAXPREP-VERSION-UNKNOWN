@@ -473,3 +473,14 @@ def test_federator_rejects_cursor_over_its_size_bound() -> None:
     )
     with pytest.raises(ValueError, match="bounded size"):
         federation._encode_cursor(context, RetrievalRequest("query"), ("only",), states, buffer)
+
+
+def test_registered_source_systems_reflects_the_composed_sources() -> None:
+    federation = RetrievalFederator((
+        Source("conversation_history", {None: RetrievalPage(())}),
+        Source("student_notebook_revision", {None: RetrievalPage(())}),
+    ))
+    assert federation.registered_source_systems == (
+        "conversation_history",
+        "student_notebook_revision",
+    )

@@ -297,3 +297,23 @@ class TestApplicationComposition:
             "background",
             "telemetry",
         ]
+
+
+def test_background_start_and_cleanup_failure_preserve_original_exception():
+    import asyncio
+    from types import SimpleNamespace
+
+    from waxprep.composition.application import _start_background
+
+    class Broken:
+        async def start(self):
+            raise RuntimeError("startup failed")
+
+        async def stop(self):
+            raise RuntimeError("cleanup failed")
+
+    state = AppState()
+    state.dependencies = SimpleNamespace(background=Broken())
+    with pytest.raises(RuntimeError, match="startup failed") as exc:
+        asyncio.run(_start_background(state))
+    assert any("cleanup failed" in note for note in exc.value.__notes__)

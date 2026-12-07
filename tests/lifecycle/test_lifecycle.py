@@ -1402,3 +1402,25 @@ def test_supervisor_finalize_tolerates_an_untracked_task() -> None:
         supervisor._finalize("untracked", task)
 
     run(scenario())
+
+
+@pytest.mark.parametrize("active", [(), ("running-job",)])
+def test_background_supervisor_stop_failure_is_recorded_without_masking_leaks(active):
+    from waxprep.lifecycle.manager import ApplicationLifecycle
+    from waxprep.lifecycle.report import OperationOutcome
+
+    class BrokenSupervisor:
+        active_tasks = active
+
+        async def stop(self, timeout):
+            raise RuntimeError("stop failed")
+
+    manager = ApplicationLifecycle(background=BrokenSupervisor())
+    asyncio.run(manager._stop_background())
+    if active:
+        assert manager.report.leaked_tasks == active
+        assert manager.report.cleanup_skipped
+        assert manager.report.background[0].error_type == "RuntimeError"
+    else:
+        assert manager.report.cleanup[-1].name == "background"
+        assert manager.report.cleanup[-1].outcome is OperationOutcome.FAILED

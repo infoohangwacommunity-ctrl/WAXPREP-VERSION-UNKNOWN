@@ -22,6 +22,7 @@ reaches stdout or an exporter. There is no second, unredacted path.
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from collections.abc import MutableMapping
@@ -41,18 +42,39 @@ class _RedactingLogRecordFilter(logging.Filter):
     """Scrub stdlib log records before the root handler writes them."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        # Scrub structured logging arguments while their keys are still available.
+        if record.args:
+            record.args = redact(record.args)
         try:
             rendered = record.getMessage()
         except Exception:  # noqa: BLE001 - malformed logging args must not leak
             rendered = repr(record.msg)
+        exception = None
         if record.exc_info:
-            rendered += "\n" + logging.Formatter().formatException(record.exc_info)
+            exception = logging.Formatter().formatException(record.exc_info)
             record.exc_info = None
             record.exc_text = None
-        if record.stack_info:
-            rendered += "\n" + record.stack_info
-            record.stack_info = None
-        record.msg = redact_text(rendered)
+        stack = record.stack_info
+        record.stack_info = None
+        # A structlog JSON event has already been rendered by this point. Never
+        # truncate or rewrite its serialized syntax: redact its fields and render
+        # it again, preserving valid JSON even for long events and exceptions.
+        try:
+            parsed = json.loads(rendered)
+        except ValueError, TypeError:
+            parsed = None
+        if isinstance(parsed, dict):
+            if exception:
+                parsed["exception"] = exception
+            if stack:
+                parsed["stack"] = stack
+            record.msg = json.dumps(redact(parsed), ensure_ascii=False, default=str)
+        else:
+            if exception:
+                rendered += "\n" + exception
+            if stack:
+                rendered += "\n" + stack
+            record.msg = redact_text(rendered)
         record.args = ()
         return True
 
