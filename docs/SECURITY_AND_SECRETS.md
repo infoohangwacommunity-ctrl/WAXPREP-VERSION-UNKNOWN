@@ -19,8 +19,9 @@ WaxPrep separates three things that are often conflated:
 
 Everything a secret needs is declared in `src/waxprep/config.py` using
 `pydantic.SecretStr`. That type masks the value in `repr()`, `model_dump()`,
-`model_dump_json()` and `str()`. The raw value is only reachable via an explicit
-`.get_secret_value()` call at the single point of use.
+`model_dump_json()` and `str()`. The raw value can be obtained via an explicit `.get_secret_value()` call;
+validation and consuming adapters may each do so. Masking is not an access
+control or a guarantee that every sink or custom serializer is safe.
 
 ## 2. Source precedence
 
@@ -28,12 +29,17 @@ Highest priority first:
 
 1. **OS environment variables** — injected by the hosting platform's protected
    variable store. This is the production path.
-2. **Mounted secret file** — where the platform supports it; treated identically
-   to an environment variable.
-3. **Local `.env` file** — development only. Listed in `.gitignore` and never
-   committed.
-4. **No production default** — a missing required credential fails startup
-   rather than silently falling back to a placeholder.
+2. **Local `.env` file** — for development and controlled testing. Listed in
+   `.gitignore` and never committed. The loader does not prohibit a dotenv file
+   in production; excluding it there is deployment policy, not an enforced gate.
+3. **Validated defaults** — optional credentials may be absent. When an enabled
+   integration requires a credential, validation rejects a missing value.
+
+`Settings` does not configure a mounted-secret directory or a per-secret file
+source. A platform using mounted files must explicitly arrange for their values
+to reach the process environment through a separately secured deployment
+mechanism; mounting a file alone does not configure WaxPrep. Do not assume
+that such a mechanism is provided by this repository.
 
 There is deliberately **no secret in source, `pyproject.toml`, docs, committed
 YAML/JSON, test snapshots, or issue text.** `.env.example` contains placeholders
@@ -84,7 +90,7 @@ add a row **before** wiring a new credential.
 
 | Name | Purpose | Owner | Environments | Status | Rotation | Revocation | Notes |
 |---|---|---|---|---|---|---|---|
-| `WAXPREP_TELEMETRY_AUTH_TOKEN` | OTLP exporter credential | Platform/SRE | staging, production (only if the collector requires auth) | **Active** — wired into both OTLP exporters as `Authorization: Bearer <token>` | Rotate with the collector's credential; prefer short-lived tokens | Remove from platform variable store, restart service, confirm exports fail closed | Optional. Absence is not an error; no header is sent. Value is never logged or serialized, including `repr()`. |
+| `WAXPREP_TELEMETRY_AUTH_TOKEN` | OTLP exporter credential | Platform/SRE | staging, production (only if the collector requires auth) | **Active** — wired into both OTLP exporters as `Authorization: Bearer <token>` | Rotate with the collector's credential; prefer short-lived tokens | Revoke at the collector, update the protected platform variable and restart; verify collector access policy and rejected exports | Optional. Absence is not an error; no header is sent. Whether unauthenticated exports are rejected depends on the collector. `SecretStr` masks routine representations; do not log or serialize the raw value. |
 | `WAXPREP_MODEL_GATEWAY_API_KEY` | Authenticate WaxPrep to an explicitly configured model gateway | Platform/SRE | Only an environment that explicitly enables the adapter | **Implemented optional setting; deployment configuration unknown** | Rotate/revoke with the gateway operator; update protected variable and restart, then verify the old key is rejected | Remove/revoke in the gateway and deployment secret store | `SecretStr`; required only with `WAXPREP_MODEL_GATEWAY_ENABLED=true`; never commit or log. Gateway credentials are distinct from any upstream provider keys held by the gateway. Student text leaves WaxPrep when inference is invoked; the gateway and configured upstream providers have separate data-handling terms and retention. |
 | `WAXPREP_EMBEDDING_GATEWAY_API_KEY` | Authenticate to the separately configured embeddings endpoint | Platform/SRE | Only an environment enabling the adapter | **Implemented optional setting; deployment configuration unknown** | Rotate with endpoint operator; update protected variable and restart | Revoke at endpoint and remove deployment secret | `SecretStr`; required when the embedding gateway is enabled. |
 | `WAXPREP_DATABASE_URL` | PostgreSQL connection URL, potentially including credentials | Platform/SRE | Only an environment enabling PostgreSQL | **Implemented optional setting; deployment configuration unknown** | Rotate credentials with database operator; update protected URL and restart | Revoke the database credential and remove deployment secret | `SecretStr`; required when the database is enabled. |
@@ -106,10 +112,13 @@ For any credential that supports rotation:
 7. Confirm the old credential now fails with a classified error.
 
 **Rollback limit:** re-enabling a *compromised* credential is not an acceptable
-rollback. Fix forward instead. A revoked credential must produce a classified
-failure (`AuthenticationError`/`ProviderRejectedError`) and must **not** enter an
-infinite retry loop — see `RetryPolicy`, which only retries `TRANSIENT`
-categories.
+rollback. Fix forward instead. The desired handling is a classified failure
+(`AuthenticationError`/`ProviderRejectedError`) without retrying a permanent
+authentication failure. `RetryPolicy` only retries `TRANSIENT` categories, but
+is an opt-in helper rather than a guarantee for every call site. The Notebook
+embedding worker currently catches general exceptions and schedules bounded
+retries, including potentially permanent failures; verify and remediate that
+path separately rather than assuming the policy is enforced there.
 
 ## 6. Encryption keys
 
