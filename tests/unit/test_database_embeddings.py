@@ -8,7 +8,12 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from waxprep.database.embeddings import PostgresEmbeddingRepository
-from waxprep.embeddings import EmbeddingProfile, EmbeddingReference, EmbeddingVector
+from waxprep.embeddings import (
+    EmbeddingContractError,
+    EmbeddingProfile,
+    EmbeddingReference,
+    EmbeddingVector,
+)
 from waxprep.retrieval import RetrievalMode, RetrievalRequest
 from waxprep.security import SecurityContext
 
@@ -25,18 +30,23 @@ class _Result:
 
 
 class _Session:
-    def __init__(self, rows=()) -> None:
+    def __init__(self, rows=(), profile_fingerprint=None) -> None:
         self.rows = rows
+        self.profile_fingerprint = profile_fingerprint or profile().compatibility_fingerprint
         self.statements = []
 
     async def execute(self, statement):
         self.statements.append(statement)
         return _Result(self.rows)
 
+    async def scalar(self, statement):
+        self.statements.append(statement)
+        return self.profile_fingerprint
+
 
 class _Database:
-    def __init__(self, rows=()) -> None:
-        self.session = _Session(rows)
+    def __init__(self, rows=(), profile_fingerprint=None) -> None:
+        self.session = _Session(rows, profile_fingerprint)
         self.contexts = []
 
     @asynccontextmanager
@@ -81,7 +91,7 @@ async def test_upsert_is_idempotent_and_scoped_and_profile_compatible() -> None:
     scope = context()
     await repository.upsert(scope, reference(), profile(), EmbeddingVector((0.1, 0.2)))
     assert database.contexts == [scope]
-    statement = database.session.statements[0]
+    statement = database.session.statements[-1]
     sql = str(statement.compile(dialect=postgresql.dialect()))
     assert "ON CONFLICT ON CONSTRAINT uq_semantic_embeddings_scope_source_profile_chunk" in sql
     assert "embedding" in statement.compile(dialect=postgresql.dialect()).params
@@ -93,6 +103,13 @@ async def test_upsert_is_idempotent_and_scoped_and_profile_compatible() -> None:
         await repository.upsert(scope, "not-reference", profile(), EmbeddingVector((0.1, 0.2)))
     with pytest.raises(TypeError):
         await repository.upsert(scope, reference(), "not-profile", EmbeddingVector((0.1, 0.2)))
+
+    changed_profile = profile(model="model-b")
+    incompatible = PostgresEmbeddingRepository(
+        _Database(profile_fingerprint=profile().compatibility_fingerprint)
+    )
+    with pytest.raises(EmbeddingContractError, match="already bound"):
+        await incompatible.upsert(scope, reference(), changed_profile, EmbeddingVector((0.1, 0.2)))
 
 
 @pytest.mark.asyncio
@@ -144,11 +161,15 @@ async def test_exact_search_applies_owner_profile_revision_and_active_notebook_f
     assert page.hits[0].score == 0.1
     assert page.hits[0].strategy.value == "semantic"
     assert database.contexts == [scope]
-    sql = str(database.session.statements[0].compile(dialect=postgresql.dialect()))
+    sql = str(database.session.statements[-1].compile(dialect=postgresql.dialect()))
     for expected in (
         "semantic_embeddings.tenant_id",
         "semantic_embeddings.owner_principal_id",
         "semantic_embeddings.profile_id",
+        "semantic_embeddings.provider",
+        "semantic_embeddings.model",
+        "semantic_embeddings.model_version",
+        "row_number() OVER",
         "student_notebook_entries.status",
         "student_notebook_revisions.id",
     ):

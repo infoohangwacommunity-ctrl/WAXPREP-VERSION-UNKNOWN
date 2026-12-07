@@ -29,6 +29,7 @@ from waxprep.background.errors import JobRegistrationError
 from waxprep.background.registry import JobRegistry
 from waxprep.composition import CompositionRoot, WorkerDependencies
 from waxprep.config import settings
+from waxprep.embeddings import LifecycleManagedEmbeddingProvider
 from waxprep.lifecycle import (
     ApplicationLifecycle,
     BackgroundTaskSupervisor,
@@ -87,18 +88,16 @@ async def _start_embedding_adapter(state: _WorkerState) -> None:
     if state.dependencies is None:
         raise RuntimeError("Worker dependencies are not composed")
     adapter = state.dependencies.adapters.embedding
-    start = getattr(adapter, "start", None)
-    if callable(start):
-        await start()
+    if isinstance(adapter, LifecycleManagedEmbeddingProvider):
+        await adapter.start()
 
 
 async def _stop_embedding_adapter(state: _WorkerState) -> None:
     if state.dependencies is None:
         return
     adapter = state.dependencies.adapters.embedding
-    stop = getattr(adapter, "stop", None)
-    if callable(stop):
-        await stop()
+    if isinstance(adapter, LifecycleManagedEmbeddingProvider):
+        await adapter.stop()
 
 
 async def _start_background(state: _WorkerState) -> None:

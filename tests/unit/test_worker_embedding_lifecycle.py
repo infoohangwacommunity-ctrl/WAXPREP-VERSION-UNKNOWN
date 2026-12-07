@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from waxprep.embeddings import EmbeddingPurpose, EmbeddingVector
 from waxprep.worker import (
     _start_database,
     _start_embedding_adapter,
@@ -30,6 +31,12 @@ class _Provider:
     def __init__(self):
         self.started = 0
         self.stopped = 0
+
+    async def embed(
+        self, _texts: tuple[str, ...], *, purpose: EmbeddingPurpose
+    ) -> tuple[EmbeddingVector, ...]:
+        _ = purpose
+        return ()
 
     async def start(self):
         self.started += 1

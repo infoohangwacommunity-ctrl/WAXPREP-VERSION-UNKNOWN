@@ -7,11 +7,12 @@ source owner must resolve every returned reference under the current trusted sco
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 from waxprep.notebook import NotebookRepository
@@ -98,6 +99,24 @@ class EmbeddingProfile:
         ):
             raise EmbeddingContractError("batch_size must be between 1 and 64")
 
+    @property
+    def compatibility_fingerprint(self) -> str:
+        """Canonical SHA-256 identity for every setting that can affect vectors."""
+        manifest = {
+            "profile_id": self.profile_id,
+            "provider": self.provider,
+            "model": self.model,
+            "model_version": self.model_version,
+            "dimensions": self.dimensions,
+            "max_input_characters": self.max_input_characters,
+            "chunk_overlap_characters": self.chunk_overlap_characters,
+            "query_prefix": self.query_prefix,
+            "passage_prefix": self.passage_prefix,
+            "output_dimensions_parameter": self.output_dimensions_parameter,
+        }
+        canonical = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
 
 @dataclass(frozen=True, slots=True)
 class EmbeddingVector:
@@ -132,6 +151,15 @@ class EmbeddingProvider(Protocol):
     async def embed(
         self, texts: tuple[str, ...], *, purpose: EmbeddingPurpose
     ) -> tuple[EmbeddingVector, ...]: ...
+
+
+@runtime_checkable
+class LifecycleManagedEmbeddingProvider(EmbeddingProvider, Protocol):
+    """Embedding transport that explicitly owns async startup and cleanup."""
+
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)

@@ -105,6 +105,23 @@ class PostgresNotebookEmbeddingWorkStore:
         _validate_bounds(limit, MAX_DISPATCH_BATCH, "limit")
         _validate_bounds(lease_seconds, MAX_LEASE_SECONDS, "lease_seconds")
         async with self._database.authorized_transaction(context) as session:
+            await session.execute(
+                update(work)
+                .where(
+                    work.c.tenant_id == context.tenant_id,
+                    work.c.owner_principal_id == context.principal_id,
+                    work.c.status == "processing",
+                    work.c.lease_expires_at <= func.now(),
+                    work.c.attempts >= MAX_ATTEMPTS,
+                )
+                .values(
+                    status="failed",
+                    lease_token=None,
+                    lease_expires_at=None,
+                    failure_code="attempts_exhausted_after_expiry",
+                    updated_at=func.now(),
+                )
+            )
             candidates = (
                 select(work.c.id)
                 .where(
@@ -113,8 +130,13 @@ class PostgresNotebookEmbeddingWorkStore:
                     work.c.available_at <= func.now(),
                     (work.c.status == "pending")
                     | (
-                        work.c.status.in_(("leased", "enqueued", "processing"))
+                        work.c.status.in_(("leased", "enqueued"))
                         & (work.c.lease_expires_at <= func.now())
+                    )
+                    | (
+                        (work.c.status == "processing")
+                        & (work.c.lease_expires_at <= func.now())
+                        & (work.c.attempts < MAX_ATTEMPTS)
                     ),
                 )
                 .order_by(work.c.available_at, work.c.id)
@@ -135,24 +157,26 @@ class PostgresNotebookEmbeddingWorkStore:
                         work.c.owner_principal_id == context.principal_id,
                         (work.c.status == "pending")
                         | (
-                            work.c.status.in_(("leased", "enqueued", "processing"))
+                            work.c.status.in_(("leased", "enqueued"))
                             & (work.c.lease_expires_at <= func.now())
+                        )
+                        | (
+                            (work.c.status == "processing")
+                            & (work.c.lease_expires_at <= func.now())
+                            & (work.c.attempts < MAX_ATTEMPTS)
                         ),
                     )
                     .values(
                         status="leased",
-                        attempts=work.c.attempts + 1,
                         lease_token=token,
                         lease_expires_at=func.now() + timedelta(seconds=lease_seconds),
                         updated_at=func.now(),
                     )
-                    .returning(work.c.revision_id, work.c.attempts)
+                    .returning(work.c.revision_id)
                 )
                 row = result.first()
                 if row is not None:
-                    items.append(
-                        NotebookEmbeddingWorkItem(work_id, row.revision_id, token, row.attempts)
-                    )
+                    items.append(NotebookEmbeddingWorkItem(work_id, row.revision_id, token, 0))
         return tuple(items)
 
     async def mark_enqueued(
@@ -227,8 +251,16 @@ class PostgresNotebookEmbeddingWorkStore:
                     work.c.id == work_id,
                     work.c.tenant_id == context.tenant_id,
                     work.c.owner_principal_id == context.principal_id,
-                    (work.c.status.in_(("leased", "enqueued")))
-                    | ((work.c.status == "processing") & (work.c.lease_expires_at <= func.now())),
+                    (
+                        work.c.status.in_(("leased", "enqueued"))
+                        & (work.c.lease_expires_at > func.now())
+                        & (work.c.attempts < MAX_ATTEMPTS)
+                    )
+                    | (
+                        (work.c.status == "processing")
+                        & (work.c.lease_expires_at <= func.now())
+                        & (work.c.attempts < MAX_ATTEMPTS)
+                    ),
                 )
                 .values(
                     status="processing",
