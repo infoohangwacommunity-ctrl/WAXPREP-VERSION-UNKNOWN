@@ -127,13 +127,15 @@ def _ensure_app_resources(app: FastAPI) -> tuple[AppState, ApplicationLifecycle]
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """ASGI lifespan: explicit startup, then failure-safe termination."""
-    configure_logging(
-        level=settings.log_level.value,
-        json_output=settings.log_json,
-        service_version="0.1.0",
-        environment=settings.environment.value,
-    )
     app_state, lifecycle = _ensure_app_resources(app)
+    selected_root = cast(CompositionRoot | None, getattr(app.state, "composition_root", None))
+    logging_settings = selected_root.settings if selected_root is not None else settings
+    configure_logging(
+        level=logging_settings.log_level.value,
+        json_output=logging_settings.log_json,
+        service_version="0.1.0",
+        environment=logging_settings.environment.value,
+    )
     app_state.reset()
     try:
         await lifecycle.start()

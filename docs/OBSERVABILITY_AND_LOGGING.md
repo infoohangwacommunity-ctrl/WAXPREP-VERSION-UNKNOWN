@@ -19,7 +19,7 @@ They share correlation IDs but never duplicate unlimited data.
 
 ## 2. Logging (Stage 13)
 
-Configured explicitly from validated settings during each process entrypoint's startup, never while importing modules, so ASGI, worker, scheduler, CLI and tests share one contract. `configure_logging()` is idempotent: repeated app-factory calls reconfigure in place instead of stacking handlers (which would duplicate every event). The worker and scheduler lifecycle configuration components call it before startup events; the ASGI lifespan does the same.
+Configured explicitly at process entrypoint startup, never while importing modules. The ASGI lifespan uses its selected composition root's validated settings, or process defaults for an embedded lifespan with a custom lifecycle and no root. Worker and scheduler configuration components currently use their module-global settings, even when their composition root is injected. Repeated `configure_logging()` calls replace the root logging configuration rather than stacking handlers; they can also replace host-installed root handlers. Logging is process-wide: a later application's startup changes logging for all applications in that process, and shutdown does not restore the previous configuration. Telemetry and metrics are also process-wide, and shutdown can affect another running application. Independent application state therefore does not imply isolated observability; avoid concurrently running applications with conflicting observability settings in one process.
 
 Location: `src/waxprep/observability/logging.py`.
 
@@ -70,8 +70,9 @@ event. Lower layers do not re-log the same stack trace.
 
 ### Redaction
 
-A redaction processor sits in the structlog chain, so a secret is scrubbed
-**before** it is rendered or exported. There is no second unredacted path. See
+Configured structlog events are redacted before rendering, and the configured
+root handler redacts records before output. Other handlers, exporters and sinks
+are not automatically covered; do not put secrets in log events. See
 `SECURITY_AND_SECRETS.md` §3 for the layers.
 
 Never logged: API keys, bearer tokens, passwords, cookies, private keys,
