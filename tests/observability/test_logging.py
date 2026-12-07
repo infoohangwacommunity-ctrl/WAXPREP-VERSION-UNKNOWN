@@ -88,6 +88,64 @@ class TestLoggingContract:
 
 class TestLoggingRedaction:
     @pytest.mark.parametrize("json_output", [True, False])
+    @pytest.mark.parametrize("scheme", ["Bearer", "Basic"])
+    def test_truncated_auth_token_is_redacted_from_stdlib_and_structlog(
+        self, capsys, json_output, scheme
+    ):
+        configure_logging(level="INFO", json_output=json_output)
+        credential = "SYNTHETICSECRET" * 3
+        prefix = "x" * (8192 - len(scheme) - 2 - 5) + " "
+        value = prefix + scheme + " " + credential
+        structlog.get_logger().info("token_probe", detail=value)
+        logging.getLogger("third.party").error("%s", value)
+        out = capsys.readouterr().out
+        assert "SYNTH" not in out
+        assert out.count("x" * 100) >= 2
+
+    @pytest.mark.parametrize("json_output", [True, False])
+    def test_truncated_url_credential_is_redacted_from_logs(self, capsys, json_output):
+        configure_logging(level="INFO", json_output=json_output)
+        authority = "postgresql://user:"
+        prefix = "x " * 4000
+        credential = "SYNTHETICSECRET" * 30
+        value = prefix + authority + credential + "@example.invalid/db"
+        structlog.get_logger().info("url_probe", detail=value)
+        logging.getLogger("third.party").error("%s", value)
+        out = capsys.readouterr().out
+        assert "SYNTHETICSECRET" not in out
+        assert out.count("x " * 100) >= 2
+
+    @pytest.mark.parametrize("json_output", [True, False])
+    @pytest.mark.parametrize("kind", ["exception", "stack"])
+    def test_truncated_auth_in_exception_and_stack_output(self, capsys, json_output, kind):
+        configure_logging(level="INFO", json_output=json_output)
+        # Exception formatting adds a traceback and class name, so locate the
+        # credential well inside the bound and keep its remainder beyond it.
+        value = "x" * 7900 + " Bearer " + "SYNTHETICSECRET" * 40
+        if kind == "exception":
+            try:
+                raise RuntimeError(value)
+            except RuntimeError:
+                logging.getLogger("third.party").exception("exception_probe")
+                structlog.get_logger().exception("structured_exception_probe")
+        else:
+            record = logging.LogRecord(
+                "third.party",
+                logging.ERROR,
+                __file__,
+                1,
+                "stack_probe",
+                (),
+                None,
+                sinfo=value,
+            )
+            logging.getLogger("third.party").handle(record)
+            structlog.get_logger().error("structured_stack_probe", stack=value)
+        out = capsys.readouterr().out
+        assert "SYNTHETICSECRET" not in out
+        assert "probe" in out
+
+    @pytest.mark.parametrize("json_output", [True, False])
     def test_incomplete_oversized_pem_is_redacted_before_output(self, capsys, json_output):
         configure_logging(level="INFO", json_output=json_output)
         value = f"-----BEGIN PRIVATE KEY-----\n{SENTINEL}\n" + "A" * 9000

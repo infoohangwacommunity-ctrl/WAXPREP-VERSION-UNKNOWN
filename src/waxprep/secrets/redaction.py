@@ -83,13 +83,20 @@ _PEM_BLOCK = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
     re.DOTALL,
 )
-_BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]{8,}")
+# Scrub even a one-character visible credential: truncation can cut a long
+# credential before it reaches a conventional minimum token length.
+_BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]+")
 # Conservatively consume unquoted sensitive header values to the end of the line.
 _SENSITIVE_HEADER = re.compile(
     r"(?i)(\b(?:authorization|cookie|set-cookie)[\"']?\s*[:=]\s*)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|[^\r\n}]*)"
 )
 _URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*://)[^/\s:@]+:[^/\s@]+@")
+# A truncated URL may not yet expose its @ delimiter. Treat an unfinished
+# authority containing a colon as sensitive, even if it could be a host:port.
+_TRUNCATED_URL_AUTHORITY = re.compile(
+    r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*://)[^/\s:@]+:[^/\s@]*\Z"
+)
 _KEY_VALUE = re.compile(
     r"(?i)\b([a-z0-9_.\-]*(?:password|passwd|secret|token|api[_\-]?key|private[_\-]?key)"
     r"[a-z0-9_.\-]*)[\"']?\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)"
@@ -135,6 +142,8 @@ def redact_text(value: str) -> str:
     if not value:
         return value
     text = value[:_MAX_STRING]
+    if len(value) > _MAX_STRING and "://" in text:
+        text = _TRUNCATED_URL_AUTHORITY.sub(lambda m: f"{m.group('scheme')}{REDACTED}", text)
     text = _PEM_BLOCK.sub(REDACTED, text)
     text = _BEARER.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
     text = _SENSITIVE_HEADER.sub(lambda m: f"{m.group(1)}{REDACTED}", text)

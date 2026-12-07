@@ -146,3 +146,20 @@ Covered by `tests/secrets/test_redaction.py`,
 
 Public HTTP responses are asserted to contain no traceback, file path, exception
 class, or exception message (see `tests/integration/test_stage12_15_integration.py`).
+
+### Bounded authorization-scheme redaction
+
+The logging redactor also scrubs any nonempty visible `Bearer` or `Basic`
+credential, including a short prefix left by the string length limit. A truncated
+URL authority with a colon is also masked even before the `@` is visible; this
+can conservatively mask an ordinary host and port. This is conservative and can
+redact ordinary prose following the authorization-scheme words. Pattern
+redaction remains defense in depth: do not put credentials into logs, prompts,
+traces, metrics, exceptions, URLs, or ordinary artifacts. Arbitrary secrets and
+other partial structural patterns are not guaranteed to be recognized.
+
+The configured root handler applies redaction to its records, and the configured
+structlog processor redacts event fields before rendering. Independently attached
+handlers, custom loggers, other exporters and traces are not automatically
+covered by that handler; verify each sink and never rely on masking as an
+egress boundary. A later pass may clip the replacement marker itself.

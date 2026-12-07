@@ -16,8 +16,9 @@ Event schema (JSON in deployed environments):
     trace_id / span_id  when an active span exists
     error.code / error.category  bounded failure identity, when applicable
 
-Redaction is a processor in the chain, so a secret is scrubbed *before* it
-reaches stdout or an exporter. There is no second, unredacted path.
+Configured structlog events are redacted before rendering, and the configured
+root handler redacts its records before output. Other handlers, exporters and
+sinks are not automatically covered; do not place secrets in log events.
 """
 
 from __future__ import annotations

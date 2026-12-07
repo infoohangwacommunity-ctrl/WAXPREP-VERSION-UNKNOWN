@@ -64,6 +64,15 @@ class TestTextRedaction:
         assert SENTINEL not in out
         assert REDACTED in out
 
+    @pytest.mark.parametrize("scheme", ["Bearer", "Basic"])
+    @pytest.mark.parametrize("visible_length", range(1, 9))
+    def test_truncated_auth_token_never_leaks_prefix(self, scheme, visible_length):
+        credential = "SYNTHETICSECRET" * 3
+        prefix = "x" * (8192 - len(scheme) - 2 - visible_length) + " "
+        out = redact_text(prefix + scheme + " " + credential)
+        assert credential[:visible_length] not in out
+        assert out.endswith(scheme + " " + REDACTED)
+
     @pytest.mark.parametrize(
         "header",
         (
@@ -100,6 +109,56 @@ class TestTextRedaction:
         out = redact_text("postgresql://admin:s3cretpw@db.internal:5432/wax")
         assert "s3cretpw" not in out
         assert "db.internal" in out, "host must survive so the log stays useful"
+
+    @pytest.mark.parametrize("visible_length", [1, 5, 25, 100])
+    def test_truncated_url_credentials_never_leak_before_at(self, visible_length):
+        credential = "SYNTHETICSECRET" * 20
+        authority = "postgresql://user:"
+        prefix = "x " * ((8192 - len(authority) - visible_length) // 2)
+        prefix += " " * (8192 - len(prefix) - len(authority) - visible_length)
+        out = redact_text(prefix + authority + credential + "@example.invalid/db")
+        assert credential[:visible_length] not in out
+        assert out.endswith("postgresql://" + REDACTED)
+
+    def test_truncated_host_port_is_conservatively_redacted(self):
+        authority = "https://example.invalid:8080"
+        prefix = "x " * ((8192 - len(authority)) // 2)
+        prefix += " " * (8192 - len(prefix) - len(authority))
+        assert redact_text(prefix + authority + "/path").endswith("https://" + REDACTED)
+
+    def test_multiple_complete_urls_and_truncated_authority(self):
+        first = "https://u:firstSynthetic@one.invalid/ok"
+        second = "http://u:secondSynthetic@two.invalid/x"
+        prefix = first + " " + second + " "
+        tail = "postgresql://user:thirdSynthetic"
+        prefix += "z " * ((8192 - len(prefix) - len(tail)) // 2)
+        prefix += " " * (8192 - len(prefix) - len(tail))
+        out = redact_text(prefix + tail + "More@example.invalid/db")
+        for secret in ("firstSynthetic", "secondSynthetic", "thirdSynthetic"):
+            assert secret not in out
+        assert "one.invalid/ok" in out
+        assert "two.invalid/x" in out
+        assert out.endswith("postgresql://" + REDACTED)
+
+    def test_normal_urls_and_text_remain_useful(self):
+        value = "https://example.invalid:8080/path?status=ready HTTP 200"
+        assert redact_text(value) == value
+        assert redact_text("Basic architecture overview") == "Basic " + REDACTED + " overview"
+
+    @pytest.mark.parametrize("visible_length", [1, 7, 17])
+    def test_pem_containing_url_at_truncation_is_still_wholly_redacted(self, visible_length):
+        header = "-----BEGIN PRIVATE KEY-----\n"
+        tail = "postgresql://user:" + "SYNTHETICSECRET"[:visible_length]
+        prefix = "x" * (8192 - len(header) - len(tail))
+        out = redact_text(prefix + header + tail + "more@example.invalid/end")
+        assert out == prefix + REDACTED
+
+    def test_redaction_is_safe_on_second_pass_at_boundary(self):
+        text = "x" * 8178 + " Bearer " + "SYNTHETICSECRET" * 3
+        once = redact_text(text)
+        twice = redact_text(once)
+        assert "SYNTH" not in once
+        assert "SYNTH" not in twice
 
     def test_key_value_assignment(self):
         out = redact_text(f"api_key={SENTINEL}")
