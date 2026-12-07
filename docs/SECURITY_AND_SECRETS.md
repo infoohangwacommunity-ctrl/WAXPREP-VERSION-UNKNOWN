@@ -133,11 +133,13 @@ because it is available.
 
 ## 8. Verification
 
-Covered by `tests/secrets/test_redaction.py` (31 cases) and
+Covered by `tests/secrets/test_redaction.py`,
+`tests/observability/test_logging.py`, and
 `tests/configuration/test_stage12_14_settings.py`, including:
 
 - secrets masked in `repr()`, `model_dump()` and `model_dump_json()`
-- sentinel values absent from startup logs and tracebacks
+- sentinel values absent from startup logs and tracebacks, including a JSON
+  stdlib record with exception and stack information
 - bearer tokens, URL credentials, PEM blocks and provider tokens redacted
 - unrelated safe values **not** destroyed
 - depth/item budgets bound adversarial payloads

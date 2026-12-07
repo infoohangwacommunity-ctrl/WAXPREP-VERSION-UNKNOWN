@@ -114,6 +114,24 @@ class TestLoggingRedaction:
         assert "[REDACTED]" in out
         assert "RuntimeError" in out
 
+    def test_json_stdlib_record_preserves_and_redacts_exception_and_stack(self, capsys):
+        configure_logging(level="INFO", json_output=True)
+        try:
+            raise RuntimeError(f"token={SENTINEL}")
+        except RuntimeError:
+            logging.getLogger("third.party").error(
+                json.dumps({"event": "json_probe", "password": SENTINEL}),
+                exc_info=True,
+                stack_info=True,
+            )
+        out = capsys.readouterr().out
+        payload = json.loads(next(line for line in out.splitlines() if "json_probe" in line))
+        assert SENTINEL not in out
+        assert payload["password"].startswith("[REDACTED]")
+        assert "RuntimeError" in payload["exception"]
+        assert "[REDACTED]" in payload["exception"]
+        assert "Stack" in payload["stack"]
+
     def test_stdlib_log_record_is_redacted_before_root_handler_output(self, capsys):
         configure_logging(level="INFO", json_output=True)
         logging.getLogger("third.party").error("Authorization: Token %s", SENTINEL)
