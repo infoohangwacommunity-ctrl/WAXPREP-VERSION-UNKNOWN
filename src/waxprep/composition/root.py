@@ -140,6 +140,7 @@ class CompositionRoot:
         self._schedule_store_factory = schedule_store_factory
         self._embedding_provider_factories = dict(embedding_provider_factories or {})
         self._database_resource: DatabaseRuntime | None = None
+        self._selected_adapters: AdapterSelection | None = adapters
 
     @property
     def settings(self) -> Settings:
@@ -195,7 +196,7 @@ class CompositionRoot:
             ProviderSpec(
                 NotebookCurator,
                 self._build_notebook_curator,
-                dependencies=(DatabaseRuntime,),
+                dependencies=(DatabaseRuntime, AdapterSelection, BackgroundRuntime),
                 lifetime=Lifetime.APPLICATION,
                 name="student-notebook-curator",
             )
@@ -286,10 +287,16 @@ class CompositionRoot:
         background: WorkerBackgroundRuntime | None = None,
     ) -> WorkerDependencies:
         """Assemble a worker bundle without FastAPI or HTTP dependencies."""
+        database_handle = self._select_database()
+        adapters = self._select_adapters()
         job_registry = registry or self._new_job_registry()
+        if registry is not None:
+            self._register_notebook_embedding_job(registry, database_handle, adapters)
         graph = DependencyGraph()
         graph.register(ProviderSpec(Settings, lambda: self._settings, lifetime=Lifetime.PROCESS))
         graph.register(ProviderSpec(JobRegistry, lambda: job_registry))
+        graph.register(ProviderSpec(DatabaseRuntime, lambda: database_handle))
+        graph.register(ProviderSpec(AdapterSelection, lambda: adapters))
         graph.register(
             ProviderSpec(
                 WorkerBackgroundRuntime,
@@ -316,6 +323,8 @@ class CompositionRoot:
                     Settings,
                     JobRegistry,
                     WorkerBackgroundRuntime,
+                    DatabaseRuntime,
+                    AdapterSelection,
                     ApplicationLifecycle,
                     BackgroundTaskSupervisor,
                 ),
@@ -437,6 +446,8 @@ class CompositionRoot:
 
     def _select_database(self) -> DatabaseRuntime | None:
         """Select the optional SQL runtime at the composition boundary."""
+        if self._database_resource is not None:
+            return _LifecycleDatabaseHandle(self._database_resource)
         if not self._settings.database_enabled:
             self._database_resource = None
             return None
@@ -455,8 +466,13 @@ class CompositionRoot:
         self._database_resource = database
         return _LifecycleDatabaseHandle(database)
 
-    def _build_notebook_curator(self, _database: DatabaseRuntime | None) -> NotebookCurator | None:
-        """Compose the write boundary separately from CI's read-only planner."""
+    def _build_notebook_curator(
+        self,
+        _database: DatabaseRuntime | None,
+        selection: AdapterSelection,
+        background: BackgroundRuntime,
+    ) -> NotebookCurator | None:
+        """Compose Notebook writes with an atomic index handoff only if embeddings are selected."""
         from waxprep.database.postgres import PostgresDatabase
 
         database = self._database_resource
@@ -466,8 +482,25 @@ class CompositionRoot:
         from waxprep.database.notebook import PostgresNotebookRepository
 
         history = PostgresConversationHistoryRepository(database)
-        repository = PostgresNotebookRepository(database)
-        return NotebookCurator(repository, ConversationHistoryNotebookVerifier(history))
+        repository = PostgresNotebookRepository(
+            database, embedding_work_enabled=selection.embedding is not None
+        )
+        after_revision_commit = None
+        if selection.embedding is not None:
+            from waxprep.notebook_embedding_jobs import (
+                NotebookEmbeddingOutboxDispatcher,
+                PostgresNotebookEmbeddingWorkStore,
+            )
+
+            dispatcher = NotebookEmbeddingOutboxDispatcher(
+                PostgresNotebookEmbeddingWorkStore(database), background
+            )
+            after_revision_commit = dispatcher.dispatch
+        return NotebookCurator(
+            repository,
+            ConversationHistoryNotebookVerifier(history),
+            after_revision_commit=after_revision_commit,
+        )
 
     def _build_notebook_embedding_indexer(
         self,
@@ -617,7 +650,38 @@ class CompositionRoot:
         registry = JobRegistry()
         for contributor in self._job_contributors:
             contributor.register_jobs(registry)
+        database = self._select_database() if self._settings.database_enabled else None
+        self._register_notebook_embedding_job(registry, database, self._select_adapters())
         return registry
+
+    def _register_notebook_embedding_job(
+        self,
+        registry: JobRegistry,
+        _database: DatabaseRuntime | None,
+        selection: AdapterSelection,
+    ) -> None:
+        """Contribute Stage 38 to the existing worker only when all ports exist."""
+        from waxprep.database.postgres import PostgresDatabase
+
+        database = self._database_resource
+        if not isinstance(database, PostgresDatabase) or selection.embedding is None:
+            return
+        from waxprep.database.embeddings import PostgresEmbeddingRepository
+        from waxprep.database.notebook import PostgresNotebookRepository
+        from waxprep.notebook_embedding_jobs import (
+            NotebookEmbeddingJobContributor,
+            PostgresNotebookEmbeddingWorkStore,
+        )
+
+        indexer = NotebookEmbeddingIndexer(
+            PostgresNotebookRepository(database),
+            PostgresEmbeddingRepository(database),
+            selection.embedding,
+            self._embedding_profile(),
+        )
+        NotebookEmbeddingJobContributor(
+            indexer, PostgresNotebookEmbeddingWorkStore(database)
+        ).register_jobs(registry)
 
     def build_relationship_discovery_model_pipeline(
         self,
@@ -678,8 +742,8 @@ class CompositionRoot:
         )
 
     def _select_adapters(self) -> AdapterSelection:
-        if self._adapters is not None:
-            return self._adapters
+        if self._selected_adapters is not None:
+            return self._selected_adapters
         model: ModelAdapter
         if self._settings.model_gateway_enabled:
             # Settings validation guarantees these values are present when enabled.
@@ -700,12 +764,14 @@ class CompositionRoot:
             assert self._settings.embedding_gateway_route is not None
             assert self._settings.embedding_gateway_api_key is not None
             embedding = self._create_embedding_provider(self._embedding_profile())
-        return AdapterSelection(
+        selection = AdapterSelection(
             channel=FakeChannelAdapter(),
             model=model,
             tool=FakeTool(),
             embedding=embedding,
         )
+        self._selected_adapters = selection
+        return selection
 
     def _embedding_profile(self) -> EmbeddingProfile:
         """Build the explicit operator-selected embedding-space identity."""

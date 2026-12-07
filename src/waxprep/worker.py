@@ -73,6 +73,34 @@ def _release_worker(state: _WorkerState) -> None:
     state.dependencies = None
 
 
+async def _start_database(state: _WorkerState) -> None:
+    if state.dependencies is not None and state.dependencies.database is not None:
+        await state.dependencies.database.start()
+
+
+async def _stop_database(state: _WorkerState) -> None:
+    if state.dependencies is not None and state.dependencies.database is not None:
+        await state.dependencies.database.stop()
+
+
+async def _start_embedding_adapter(state: _WorkerState) -> None:
+    if state.dependencies is None:
+        raise RuntimeError("Worker dependencies are not composed")
+    adapter = state.dependencies.adapters.embedding
+    start = getattr(adapter, "start", None)
+    if callable(start):
+        await start()
+
+
+async def _stop_embedding_adapter(state: _WorkerState) -> None:
+    if state.dependencies is None:
+        return
+    adapter = state.dependencies.adapters.embedding
+    stop = getattr(adapter, "stop", None)
+    if callable(stop):
+        await stop()
+
+
 async def _start_background(state: _WorkerState) -> None:
     if state.dependencies is None:
         raise RuntimeError("Worker dependencies are not composed")
@@ -121,10 +149,30 @@ class BackgroundWorker:
         )
         lifecycle.register(
             LifecycleComponent(
+                name="database",
+                initialize=lambda: _start_database(state),
+                release=lambda: _stop_database(state),
+                depends_on=("composition",),
+                mandatory=bool(self._root.settings.database_enabled),
+                description="Worker PostgreSQL runtime for owner-authorized durable jobs",
+            )
+        )
+        lifecycle.register(
+            LifecycleComponent(
+                name="embedding-adapter",
+                initialize=lambda: _start_embedding_adapter(state),
+                release=lambda: _stop_embedding_adapter(state),
+                depends_on=("composition",),
+                mandatory=bool(self._root.settings.embedding_gateway_enabled),
+                description="Selected independent embedding provider transport",
+            )
+        )
+        lifecycle.register(
+            LifecycleComponent(
                 name="background",
                 initialize=lambda: _start_background(state),
                 release=lambda: _stop_background(state),
-                depends_on=("composition",),
+                depends_on=("database", "embedding-adapter"),
                 description="Taskiq runtime startup and graceful shutdown",
             )
         )

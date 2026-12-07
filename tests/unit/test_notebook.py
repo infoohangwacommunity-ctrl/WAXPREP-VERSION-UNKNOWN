@@ -199,6 +199,45 @@ async def test_curator_fails_closed_on_missing_inaccessible_or_unverifiable_sour
 
 
 @pytest.mark.asyncio
+async def test_curator_dispatches_revision_work_after_commit_without_masking_write() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    repository = MemoryRepository()
+    dispatched = []
+
+    async def dispatch(owner_context):
+        await asyncio.sleep(0)
+        dispatched.append(owner_context)
+        raise RuntimeError("broker unavailable")
+
+    curator = NotebookCurator(repository, Verifier(), after_revision_commit=dispatch)
+    result = await curator.create_entry(context, **proposal((reference(),)))
+    assert result.operation is NotebookOperation.CREATE
+    assert repository.created and dispatched == [context]
+    await curator.revise_entry(
+        context,
+        entry_id=uuid4(),
+        expected_entry_version=1,
+        **proposal((reference(),)),
+    )
+    assert repository.revised and dispatched == [context, context]
+    with pytest.raises(RuntimeError, match="broker unavailable"):
+        await curator.dispatch_pending_embedding_work(context)
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await curator.dispatch_pending_embedding_work(object())  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_curator_without_dispatch_hook_keeps_existing_in_process_contract() -> None:
+    context = SecurityContext(uuid4(), uuid4())
+    repository = MemoryRepository()
+    curator = NotebookCurator(repository, Verifier())
+    await curator.create_entry(context, **proposal((reference(),)))
+    assert len(repository.created) == 1
+    with pytest.raises(TypeError, match="after_revision_commit"):
+        NotebookCurator(repository, Verifier(), after_revision_commit=object())  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
 async def test_curator_limits_lifecycle_and_overview_to_notebook_domain_operations():
     context = SecurityContext(uuid4(), uuid4())
     repository = MemoryRepository()

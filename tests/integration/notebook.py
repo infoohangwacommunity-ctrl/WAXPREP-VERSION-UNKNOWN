@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from datetime import datetime
 from secrets import token_hex
 from uuid import uuid4
@@ -20,6 +21,7 @@ from waxprep.context.notebook_sources import (
 )
 from waxprep.conversation_history import ConversationSpeaker
 from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+from waxprep.database.embeddings import PostgresEmbeddingRepository
 from waxprep.database.notebook import PostgresNotebookRepository
 from waxprep.database.notebook_knowledge import PostgresNotebookKnowledgeRepository
 from waxprep.database.postgres import PostgresDatabase
@@ -28,6 +30,7 @@ from waxprep.database.retrieval import (
     postgres_notebook_knowledge_source,
     postgres_notebook_revision_source,
 )
+from waxprep.embeddings import EmbeddingProfile, EmbeddingReference, EmbeddingVector
 from waxprep.notebook import (
     NotebookConflictError,
     NotebookCurator,
@@ -87,6 +90,8 @@ async def exercise_live_student_notebook(url: str) -> None:
                 "student_notebook_source_references",
                 "student_notebook_overview_revisions",
                 "student_notebook_operations",
+                "notebook_embedding_work",
+                "semantic_embeddings",
                 "student_notebook_knowledge_items",
                 "student_notebook_knowledge_claims",
                 "student_notebook_knowledge_evidence",
@@ -146,6 +151,7 @@ async def exercise_live_student_notebook(url: str) -> None:
                     "'waxprep.student_notebook_source_references'::regclass, "
                     "'waxprep.student_notebook_overview_revisions'::regclass, "
                     "'waxprep.student_notebook_operations'::regclass, "
+                    "'waxprep.notebook_embedding_work'::regclass, "
                     "'waxprep.student_notebook_knowledge_items'::regclass, "
                     "'waxprep.student_notebook_knowledge_claims'::regclass, "
                     "'waxprep.student_notebook_knowledge_evidence'::regclass, "
@@ -170,7 +176,29 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         await database.start()
         history = PostgresConversationHistoryRepository(database)
-        notebook = PostgresNotebookRepository(database)
+        notebook = PostgresNotebookRepository(database, embedding_work_enabled=True)
+        embedding_repository = PostgresEmbeddingRepository(database)
+        test_profile = EmbeddingProfile("pg-test-v1", "fixture", "fixture-model", "1", 3)
+
+        async def persist_test_vector(revision_value):
+            content = f"{revision_value.title}\n{revision_value.content}"
+            digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+            await embedding_repository.upsert(
+                owner_context,
+                EmbeddingReference(
+                    "student_notebook_revision",
+                    str(revision_value.revision_id),
+                    str(revision_value.revision_id),
+                    f"entry:{revision_value.entry_id}:revision:{revision_value.revision_number}:chars:0-{len(content)}",
+                    revision_value.created_at,
+                    digest,
+                    0,
+                    len(content),
+                ),
+                test_profile,
+                EmbeddingVector((1.0, 0.0, 0.0)),
+            )
+
         with pytest.raises(TypeError, match="revision UUID"):
             await notebook.get_revision_by_id(owner_context, object())  # type: ignore[arg-type]
         curator = NotebookCurator(notebook, ConversationHistoryNotebookVerifier(history))
@@ -356,9 +384,43 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         assert created.operation is NotebookOperation.CREATE
         assert created.entry is not None
+        await persist_test_vector(created.entry.revision)
+        first_semantic = await embedding_repository.search(
+            owner_context,
+            test_profile,
+            EmbeddingVector((1.0, 0.0, 0.0)),
+            source_systems=("student_notebook_revision",),
+            limit=10,
+            request=RetrievalRequest("query", mode=RetrievalMode.SEMANTIC),
+        )
+        assert any(
+            hit.source_id == str(created.entry.revision.revision_id) for hit in first_semantic.hits
+        )
+        peer_semantic = await embedding_repository.search(
+            peer_context,
+            test_profile,
+            EmbeddingVector((1.0, 0.0, 0.0)),
+            source_systems=("student_notebook_revision",),
+            limit=10,
+            request=RetrievalRequest("query", mode=RetrievalMode.SEMANTIC),
+        )
+        assert peer_semantic.hits == ()
+        async with database.authorized_transaction(owner_context) as session:
+            pending_index = await session.scalar(
+                text(
+                    "SELECT count(*) FROM waxprep.notebook_embedding_work "
+                    "WHERE revision_id=:id AND status='pending'"
+                ),
+                {"id": created.entry.revision.revision_id},
+            )
+            assert pending_index == 1
         entry_id = created.entry.entry_id
         assert created.entry.revision.kind is NotebookEntryKind.DIRECT_STATEMENT
         assert created.entry.revision.source_references == (reference,)
+        assert await notebook.is_current_revision(owner_context, created.entry.revision.revision_id)
+        assert not await notebook.is_current_revision(
+            peer_context, created.entry.revision.revision_id
+        )
         revision_search = postgres_notebook_revision_source(database)
         revision_hits = await revision_search.search(
             owner_context,
@@ -693,6 +755,34 @@ async def exercise_live_student_notebook(url: str) -> None:
         )
         revised = await curator.revise_entry(owner_context, **first_proposal)
         assert revised.entry is not None and revised.entry.revision.revision_number == 4
+        stale_only = await embedding_repository.search(
+            owner_context,
+            test_profile,
+            EmbeddingVector((1.0, 0.0, 0.0)),
+            source_systems=("student_notebook_revision",),
+            limit=10,
+            request=RetrievalRequest("query", mode=RetrievalMode.SEMANTIC),
+        )
+        assert all(
+            hit.source_id != str(created.entry.revision.revision_id) for hit in stale_only.hits
+        )
+        await persist_test_vector(revised.entry.revision)
+        current_semantic = await embedding_repository.search(
+            owner_context,
+            test_profile,
+            EmbeddingVector((1.0, 0.0, 0.0)),
+            source_systems=("student_notebook_revision",),
+            limit=10,
+            request=RetrievalRequest("query", mode=RetrievalMode.SEMANTIC),
+        )
+        assert any(
+            hit.source_id == str(revised.entry.revision.revision_id)
+            for hit in current_semantic.hits
+        )
+        assert not await notebook.is_current_revision(
+            owner_context, reactivated_after_stale_archive.entry.revision.revision_id
+        )
+        assert await notebook.is_current_revision(owner_context, revised.entry.revision.revision_id)
         replay = await curator.revise_entry(owner_context, **first_proposal)
         assert replay.replayed is True and replay.entry == revised.entry
         with pytest.raises(NotebookConflictError, match="entry changed"):
@@ -921,7 +1011,23 @@ async def exercise_live_student_notebook(url: str) -> None:
                 ),
                 {"id": deleted_read.notebook_id},
             )
+            pending_work = await session.scalar(
+                text("SELECT count(*) FROM waxprep.notebook_embedding_work WHERE entry_id=:id"),
+                {"id": entry_id},
+            )
+            vectors = await session.scalar(
+                text(
+                    "SELECT count(*) FROM waxprep.semantic_embeddings "
+                    "WHERE source_system='student_notebook_revision' "
+                    "AND source_id IN (:first_revision, :current_revision)"
+                ),
+                {
+                    "first_revision": str(created.entry.revision.revision_id),
+                    "current_revision": str(revised.entry.revision.revision_id),
+                },
+            )
             assert revisions == 0 and overviews == 0
+            assert pending_work == 0 and vectors == 0
         with pytest.raises(NotebookConflictError):
             await curator.revise_entry(
                 owner_context,

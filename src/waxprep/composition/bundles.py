@@ -93,6 +93,8 @@ class WorkerDependencies:
     settings: Settings
     job_registry: JobRegistry
     background: WorkerBackgroundRuntime
+    database: DatabaseRuntime | None
+    adapters: AdapterSelection
     lifecycle: ApplicationLifecycle
     supervisor: BackgroundTaskSupervisor
 

@@ -8,10 +8,13 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, delete, func, insert, or_, select, update
+from sqlalchemy import String, and_, delete, func, insert, or_, select, update
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
+from waxprep.database.embedding_schema import semantic_embeddings
+from waxprep.database.embedding_work_schema import notebook_embedding_work
 from waxprep.database.notebook_knowledge_schema import (
     knowledge_claims,
     knowledge_items,
@@ -46,8 +49,11 @@ _PAGE_MAX = 100
 class PostgresNotebookRepository:
     """Owner-scoped repository with CAS versions and append-only note revisions."""
 
-    def __init__(self, database: PostgresDatabase) -> None:
+    def __init__(self, database: PostgresDatabase, *, embedding_work_enabled: bool = False) -> None:
+        if not isinstance(embedding_work_enabled, bool):
+            raise TypeError("embedding_work_enabled must be boolean")
         self._database = database
+        self._embedding_work_enabled = embedding_work_enabled
 
     async def read_overview(self, context: SecurityContext) -> NotebookOverview:
         if not isinstance(context, SecurityContext):
@@ -447,6 +453,22 @@ class PostgresNotebookRepository:
                     operation_id=operation_id,
                 )
             )
+            if self._embedding_work_enabled:
+                # The content-free durable handoff shares this transaction with the
+                # revision. A crash can delay indexing but cannot lose the work item.
+                await session.execute(
+                    pg_insert(notebook_embedding_work)
+                    .values(
+                        id=uuid4(),
+                        tenant_id=context.tenant_id,
+                        owner_principal_id=context.principal_id,
+                        notebook_id=notebook["id"],
+                        entry_id=entry_id,
+                        revision_id=revision_id,
+                        status="pending",
+                    )
+                    .on_conflict_do_nothing(index_elements=["revision_id"])
+                )
             for ref in refs:
                 await session.execute(
                     insert(notebook_source_references).values(
@@ -503,6 +525,33 @@ class PostgresNotebookRepository:
             )
             entry = await self._load_entry(session, entry_row)
             return NotebookMutationResult(next_version, entry, operation)
+
+    async def is_current_revision(self, context: SecurityContext, revision_id: UUID) -> bool:
+        """Check that a queued revision is still the active entry projection."""
+        if not isinstance(context, SecurityContext) or not isinstance(revision_id, UUID):
+            raise TypeError("trusted context and revision UUID are required")
+        async with self._database.authorized_transaction(context) as session:
+            result = await session.scalar(
+                select(notebook_entries.c.id)
+                .join(
+                    notebook_revisions,
+                    and_(
+                        notebook_revisions.c.entry_id == notebook_entries.c.id,
+                        notebook_revisions.c.notebook_id == notebook_entries.c.notebook_id,
+                        notebook_revisions.c.tenant_id == notebook_entries.c.tenant_id,
+                        notebook_revisions.c.owner_principal_id
+                        == notebook_entries.c.owner_principal_id,
+                        notebook_revisions.c.revision_number == notebook_entries.c.version,
+                    ),
+                )
+                .where(
+                    notebook_revisions.c.id == revision_id,
+                    notebook_entries.c.tenant_id == context.tenant_id,
+                    notebook_entries.c.owner_principal_id == context.principal_id,
+                    notebook_entries.c.status == NotebookEntryStatus.ACTIVE.value,
+                )
+            )
+        return result is not None
 
     async def change_entry_status(
         self,
@@ -591,6 +640,19 @@ class PostgresNotebookRepository:
                         notebook_entries.c.owner_principal_id == context.principal_id,
                     )
                     .values(version=row["version"] + 1, status=status.value, updated_at=func.now())
+                )
+                deleted_revision_ids = select(sql_cast(notebook_revisions.c.id, String())).where(
+                    notebook_revisions.c.entry_id == entry_id,
+                    notebook_revisions.c.tenant_id == context.tenant_id,
+                    notebook_revisions.c.owner_principal_id == context.principal_id,
+                )
+                await session.execute(
+                    delete(semantic_embeddings).where(
+                        semantic_embeddings.c.tenant_id == context.tenant_id,
+                        semantic_embeddings.c.owner_principal_id == context.principal_id,
+                        semantic_embeddings.c.source_system == "student_notebook_revision",
+                        semantic_embeddings.c.source_id.in_(deleted_revision_ids),
+                    )
                 )
                 await session.execute(
                     notebook_revisions.delete().where(

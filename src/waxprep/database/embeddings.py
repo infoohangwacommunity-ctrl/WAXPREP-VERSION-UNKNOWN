@@ -142,6 +142,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
                 semantic_embeddings.c.dimensions == profile.dimensions,
                 semantic_embeddings.c.source_revision_id == cast(notebook_revisions.c.id, String()),
                 notebook_entries.c.status == "active",
+                notebook_entries.c.version == notebook_revisions.c.revision_number,
             )
             .order_by(
                 distance.asc(),
