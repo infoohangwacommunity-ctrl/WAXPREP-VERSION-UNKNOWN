@@ -22,6 +22,7 @@ from waxprep.security import SecurityContext
 MAX_EMBEDDING_BATCH_SIZE = 64
 MAX_EMBEDDING_DIMENSIONS = 2000
 MAX_PROFILE_ID_LENGTH = 128
+NOTEBOOK_REVISION_SOURCE_SYSTEM = "student_notebook_revision"
 
 
 class EmbeddingError(Exception):
@@ -285,7 +286,7 @@ def _chunks(text: str, profile: EmbeddingProfile) -> tuple[tuple[int, int, str],
 class NotebookEmbeddingIndexer:
     """Index current Notebook revisions through their owner, idempotently by profile."""
 
-    source_system = "student_notebook_revision"
+    source_system = NOTEBOOK_REVISION_SOURCE_SYSTEM
 
     def __init__(
         self,

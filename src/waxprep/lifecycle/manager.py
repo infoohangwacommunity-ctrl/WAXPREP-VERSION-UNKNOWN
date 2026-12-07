@@ -338,46 +338,36 @@ class ApplicationLifecycle:
     async def _stop_background(self) -> None:
         if self._background is None:
             return
-        stop_task = asyncio.create_task(
-            self._background.stop(self._timeouts.background_stop_seconds),
-            name="waxprep-lifecycle-stop-background",
-        )
-        while not stop_task.done():
-            try:
-                await asyncio.shield(stop_task)
-            except asyncio.CancelledError:
-                # Do not let cancellation of the shutdown caller cancel the stop
-                # operation itself. Resources may still be in use by supervised
-                # tasks, so wait for the bounded stop result before cleanup.
-                self._cleanup_cancelled = True
-                self._report.cleanup_cancelled = True
-                logger.warning("lifecycle_background_stop_caller_cancelled")
-        if stop_task.cancelled():
+        try:
+            results: tuple[TaskResult, ...] = await self._background.stop(
+                self._timeouts.background_stop_seconds
+            )
+        except asyncio.CancelledError:
+            self._cleanup_cancelled = True
+            self._report.cleanup_cancelled = True
+            logger.warning("lifecycle_background_stop_caller_cancelled")
+            last_results = getattr(self._background, "last_results", ())
+            results = last_results if isinstance(last_results, tuple) else ()
+        except Exception as exc:
             active = tuple(getattr(self._background, "active_tasks", ()))
-            results = tuple(TaskResult(name=name, outcome=TaskOutcome.TIMED_OUT) for name in active)
-        else:
-            try:
-                results = stop_task.result()
-            except Exception as exc:
-                active = tuple(getattr(self._background, "active_tasks", ()))
-                results = tuple(
-                    TaskResult(
-                        name=name,
-                        outcome=TaskOutcome.TIMED_OUT,
+            results = tuple(
+                TaskResult(
+                    name=name,
+                    outcome=TaskOutcome.TIMED_OUT,
+                    error_type=type(exc).__name__,
+                )
+                for name in active
+            )
+            if not active:
+                self._report.cleanup.append(
+                    ComponentResult(
+                        name="background",
+                        outcome=OperationOutcome.FAILED,
+                        duration_ms=0,
+                        mandatory=True,
                         error_type=type(exc).__name__,
                     )
-                    for name in active
                 )
-                if not active:
-                    self._report.cleanup.append(
-                        ComponentResult(
-                            name="background",
-                            outcome=OperationOutcome.FAILED,
-                            duration_ms=0,
-                            mandatory=True,
-                            error_type=type(exc).__name__,
-                        )
-                    )
         self._report.background = results
         leaked = tuple(result.name for result in results if result.outcome is TaskOutcome.TIMED_OUT)
         if leaked:

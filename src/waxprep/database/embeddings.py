@@ -14,6 +14,7 @@ from waxprep.database.embedding_schema import semantic_embeddings
 from waxprep.database.notebook_schema import notebook_entries, notebook_revisions
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.embeddings import (
+    NOTEBOOK_REVISION_SOURCE_SYSTEM,
     EmbeddingContractError,
     EmbeddingProfile,
     EmbeddingReference,
@@ -88,7 +89,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
             raise TypeError("profile and vector are required")
         vector.validate_profile(profile)
         notebook_revision_id = None
-        if reference.source_system == "student_notebook_revision":
+        if reference.source_system == NOTEBOOK_REVISION_SOURCE_SYSTEM:
             try:
                 notebook_revision_id = UUID(reference.source_revision_id)
             except ValueError as error:
@@ -253,7 +254,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
             seen.add(source_id)
             visible.append(
                 RetrievalHit(
-                    source_system="student_notebook_revision",
+                    source_system=NOTEBOOK_REVISION_SOURCE_SYSTEM,
                     source_id=source_id,
                     source_locator=row.get("source_locator"),
                     recorded_at=row.get("recorded_at"),
