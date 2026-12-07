@@ -37,12 +37,7 @@ def profile(**kwargs: object) -> EmbeddingProfile:
 
 
 def response(*vectors: list[float]) -> dict[str, object]:
-    return {
-        "data": [
-            {"index": index, "embedding": vector}
-            for index, vector in enumerate(vectors)
-        ]
-    }
+    return {"data": [{"index": index, "embedding": vector} for index, vector in enumerate(vectors)]}
 
 
 def adapter(transport: httpx.AsyncBaseTransport | None = None, **kwargs: object):
@@ -64,7 +59,9 @@ def test_decode_orders_indexes_and_rejects_incompatible_response_shapes() -> Non
         ]
     }
     decoded = GatewayEmbeddingAdapter._decode(correct, 2, profile())
-    assert GatewayEmbeddingAdapter.decode_json(json.dumps(correct).encode(), 2, profile()) == decoded
+    assert (
+        GatewayEmbeddingAdapter.decode_json(json.dumps(correct).encode(), 2, profile()) == decoded
+    )
     assert decoded == (EmbeddingVector((1.0, 0.0)), EmbeddingVector((0.0, 1.0)))
     for document, count in (
         ([], 1),
@@ -73,7 +70,15 @@ def test_decode_orders_indexes_and_rejects_incompatible_response_shapes() -> Non
         ({"data": [{"index": True, "embedding": [1.0, 0.0]}]}, 1),
         ({"data": [{"index": 2, "embedding": [1.0, 0.0]}]}, 1),
         ({"data": [{"index": 0, "embedding": [1.0]}]}, 1),
-        ({"data": [{"index": 0, "embedding": [1.0, 0.0]}, {"index": 0, "embedding": [0.0, 1.0]}]}, 2),
+        (
+            {
+                "data": [
+                    {"index": 0, "embedding": [1.0, 0.0]},
+                    {"index": 0, "embedding": [0.0, 1.0]},
+                ]
+            },
+            2,
+        ),
         ({"data": [{"index": 0, "embedding": [0.0, 0.0]}]}, 1),
     ):
         with pytest.raises(ProviderRejectedError):
@@ -137,7 +142,11 @@ async def test_embed_posts_provider_neutral_contract_with_role_and_optional_dime
 
     def handle(request: httpx.Request) -> httpx.Response:
         captured.append(request)
-        values = ([1.0, 0.0], [0.0, 1.0]) if len(json.loads(request.content)["input"]) == 2 else ([1.0, 0.0],)
+        values = (
+            ([1.0, 0.0], [0.0, 1.0])
+            if len(json.loads(request.content)["input"]) == 2
+            else ([1.0, 0.0],)
+        )
         return httpx.Response(200, json=response(*values))
 
     instance = GatewayEmbeddingAdapter(
@@ -204,7 +213,9 @@ async def test_embed_rejects_invalid_inputs_and_unstarted_client() -> None:
         (302, ProviderRejectedError),
     ),
 )
-async def test_http_statuses_use_safe_gateway_error_mapping(status: int, error_type: type[Exception]) -> None:
+async def test_http_statuses_use_safe_gateway_error_mapping(
+    status: int, error_type: type[Exception]
+) -> None:
     def handle(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(status)
 

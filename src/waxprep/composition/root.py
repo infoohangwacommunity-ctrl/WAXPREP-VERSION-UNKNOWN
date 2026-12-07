@@ -126,7 +126,8 @@ class CompositionRoot:
         schedule_store_factory: Callable[[], ScheduleStore] | None = None,
         embedding_provider_factories: Mapping[
             str, Callable[[Settings, EmbeddingProfile], EmbeddingProvider]
-        ] | None = None,
+        ]
+        | None = None,
     ) -> None:
         self._settings = app_settings
         self._adapters = adapters

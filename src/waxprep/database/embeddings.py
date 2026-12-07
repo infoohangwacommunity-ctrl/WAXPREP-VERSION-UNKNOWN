@@ -151,9 +151,7 @@ class PostgresEmbeddingRepository(EmbeddingRepository):
             .limit(min(100, limit * 4))
         )
         if request.recorded_after is not None:
-            statement = statement.where(
-                semantic_embeddings.c.recorded_at >= request.recorded_after
-            )
+            statement = statement.where(semantic_embeddings.c.recorded_at >= request.recorded_after)
         if request.recorded_before is not None:
             statement = statement.where(
                 semantic_embeddings.c.recorded_at <= request.recorded_before

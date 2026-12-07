@@ -282,8 +282,12 @@ class Settings(BaseSettings):
         description="Embeddings endpoint credential; never logged or serialized.",
     )
     embedding_provider: str = Field(default="openai_compatible", min_length=1, max_length=128)
-    embedding_profile_id: str = Field(default="operator-configured-v1", min_length=1, max_length=128)
-    embedding_model_version: str = Field(default="operator-configured", min_length=1, max_length=128)
+    embedding_profile_id: str = Field(
+        default="operator-configured-v1", min_length=1, max_length=128
+    )
+    embedding_model_version: str = Field(
+        default="operator-configured", min_length=1, max_length=128
+    )
     embedding_dimensions: int = Field(default=768, ge=1, le=2000)
     embedding_output_dimensions_parameter: bool = False
     embedding_query_prefix: str = Field(default="", max_length=2000)
@@ -514,7 +518,9 @@ class Settings(BaseSettings):
         if parts.scheme != "https" and not (
             loopback and self.environment in {Environment.DEVELOPMENT, Environment.TEST}
         ):
-            raise ValueError("embedding_gateway_base_url must use HTTPS outside loopback development")
+            raise ValueError(
+                "embedding_gateway_base_url must use HTTPS outside loopback development"
+            )
         if self.embedding_chunk_overlap_characters >= self.embedding_max_input_characters:
             raise ValueError("embedding chunk overlap must be smaller than the input limit")
         return self

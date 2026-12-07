@@ -281,10 +281,11 @@ async def test_index_revision_reports_unavailable_and_rejects_provider_contract_
 async def test_backfill_is_bounded_resumable_and_reports_partial_failures() -> None:
     good, missing, failed = revision(), revision(), revision(text="provider fails")
     entries = tuple(
-        SimpleNamespace(entry_id=item.entry_id, revision=item)
-        for item in (good, missing, failed)
+        SimpleNamespace(entry_id=item.entry_id, revision=item) for item in (good, missing, failed)
     )
-    notebook = _Notebook({good.revision_id: good, missing.revision_id: None, failed.revision_id: failed}, entries)
+    notebook = _Notebook(
+        {good.revision_id: good, missing.revision_id: None, failed.revision_id: failed}, entries
+    )
     store = _VectorStore()
     indexer = NotebookEmbeddingIndexer(
         notebook,
@@ -338,7 +339,9 @@ async def test_semantic_retrieval_requires_exactly_one_query_vector_and_passes_s
             return ("not-a-vector",)
 
     with pytest.raises(EmbeddingContractError):
-        await SemanticNotebookRetrieval(store, _BadVectorProvider(), profile()).search(context, request)
+        await SemanticNotebookRetrieval(store, _BadVectorProvider(), profile()).search(
+            context, request
+        )
 
 
 @dataclass

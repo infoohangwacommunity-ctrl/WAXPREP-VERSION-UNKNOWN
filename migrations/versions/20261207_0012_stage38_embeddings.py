@@ -119,9 +119,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     """Remove Stage 38 storage while leaving shared pgvector installed."""
     for action in ("delete", "update", "insert", "select"):
-        op.execute(
-            f"DROP POLICY IF EXISTS semantic_embeddings_owner_{action} ON {SCHEMA}.{TABLE}"
-        )
+        op.execute(f"DROP POLICY IF EXISTS semantic_embeddings_owner_{action} ON {SCHEMA}.{TABLE}")
     op.execute(f"ALTER TABLE {SCHEMA}.{TABLE} NO FORCE ROW LEVEL SECURITY")
     op.execute(f"ALTER TABLE {SCHEMA}.{TABLE} DISABLE ROW LEVEL SECURITY")
     op.drop_index("ix_semantic_embeddings_owner_revision", table_name=TABLE, schema=SCHEMA)

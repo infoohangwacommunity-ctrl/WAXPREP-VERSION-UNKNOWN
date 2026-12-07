@@ -26,7 +26,9 @@ class _Search:
         return self.page
 
 
-def hit(source: str, identifier: str, score: float, strategy=RetrievalMatchStrategy.LEXICAL) -> RetrievalHit:
+def hit(
+    source: str, identifier: str, score: float, strategy=RetrievalMatchStrategy.LEXICAL
+) -> RetrievalHit:
     return RetrievalHit(
         source_system=source,
         source_id=identifier,
@@ -109,6 +111,8 @@ async def test_semantic_hybrid_refuse_cursor_and_unimplemented_filter_modes() ->
     with pytest.raises(ValueError, match="filters"):
         await coordinator.search(
             context,
-            RetrievalRequest("question", mode=RetrievalMode.HYBRID, recorded_after=datetime.now(UTC)),
+            RetrievalRequest(
+                "question", mode=RetrievalMode.HYBRID, recorded_after=datetime.now(UTC)
+            ),
         )
     assert not semantic.requests

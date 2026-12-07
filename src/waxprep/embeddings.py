@@ -84,9 +84,10 @@ class EmbeddingProfile:
             for value in (self.query_prefix, self.passage_prefix)
         ):
             raise EmbeddingContractError("embedding instructions must be bounded text")
-        if len(self.query_prefix) >= self.max_input_characters or len(
-            self.passage_prefix
-        ) >= self.max_input_characters:
+        if (
+            len(self.query_prefix) >= self.max_input_characters
+            or len(self.passage_prefix) >= self.max_input_characters
+        ):
             raise EmbeddingContractError("embedding instructions must leave room for source text")
         if not isinstance(self.output_dimensions_parameter, bool):
             raise EmbeddingContractError("output_dimensions_parameter must be boolean")
@@ -110,7 +111,9 @@ class EmbeddingVector:
         if len(self.values) > MAX_EMBEDDING_DIMENSIONS:
             raise EmbeddingContractError("embedding exceeds the maximum supported dimensions")
         if any(
-            isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value)
+            isinstance(value, bool)
+            or not isinstance(value, int | float)
+            or not math.isfinite(value)
             for value in self.values
         ):
             raise EmbeddingContractError("embedding values must be finite numbers")
@@ -263,8 +266,11 @@ class NotebookEmbeddingIndexer:
         provider: EmbeddingProvider,
         profile: EmbeddingProfile,
     ) -> None:
-        for name, value in (("notebook", notebook), ("repository", repository),
-                            ("provider", provider)):
+        for name, value in (
+            ("notebook", notebook),
+            ("repository", repository),
+            ("provider", provider),
+        ):
             if value is None:
                 raise TypeError(f"{name} is required")
         self._notebook = notebook
