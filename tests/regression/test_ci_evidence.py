@@ -45,24 +45,33 @@ def coverage_xml(
     fixture mirrors a genuine report; pass explicit counts to build a report
     whose stated rate contradicts its own counters.
     """
+
+    def count(rate_value: str | None, valid: int, explicit: int | None) -> int:
+        if explicit is not None:
+            return explicit
+        try:
+            return round(float(rate_value or "1") * valid)
+        except ValueError, OverflowError:
+            return valid
+
     attributes = ""
     if rate is not None:
         attributes += f' line-rate="{rate}"'
     if branch_rate is not None:
         attributes += f' branch-rate="{branch_rate}"'
-    if lines_valid is not None or lines_covered is not None:
-        valid = 10000 if lines_valid is None else lines_valid
-        covered = lines_covered
-        if covered is None and rate is not None:
-            covered = round(float(rate) * valid)
-        attributes += f' lines-valid="{valid}" lines-covered="{covered}"'
-    if branches_valid is not None or branches_covered is not None:
-        valid = 10000 if branches_valid is None else branches_valid
-        covered = branches_covered
-        if covered is None and branch_rate is not None:
-            covered = round(float(branch_rate) * valid)
-        attributes += f' branches-valid="{valid}" branches-covered="{covered}"'
-    path.write_text(f'<?xml version="1.0" ?><{root}{attributes}></{root}>', encoding="utf-8")
+    valid_lines = 10000 if lines_valid is None else lines_valid
+    valid_branches = 10000 if branches_valid is None else branches_valid
+    attributes += (
+        f' lines-valid="{valid_lines}" lines-covered="{count(rate, valid_lines, lines_covered)}"'
+    )
+    attributes += f' branches-valid="{valid_branches}" branches-covered="{count(branch_rate, valid_branches, branches_covered)}"'
+    path.write_text(
+        f'<?xml version="1.0" ?><{root}{attributes}>'
+        '<packages><package><classes><class filename="example.py">'
+        '<lines><line number="1" hits="1"/></lines>'
+        f"</class></classes></package></packages></{root}>",
+        encoding="utf-8",
+    )
     return path
 
 
@@ -633,3 +642,211 @@ def test_non_integer_branch_valid_is_rejected_by_the_zero_branch_check(tmp_path:
 
     with pytest.raises(EvidenceError):
         validate_coverage_xml(path)
+
+
+@pytest.mark.parametrize(
+    "attribute",
+    ["lines-valid", "lines-covered", "branches-valid", "branches-covered"],
+)
+def test_missing_individual_counters_are_rejected(tmp_path: Path, attribute: str) -> None:
+    from xml.etree import ElementTree
+
+    path = coverage_xml(tmp_path / "coverage.xml")
+    tree = ElementTree.parse(path)
+    del tree.getroot().attrib[attribute]
+    tree.write(path)
+    with pytest.raises(EvidenceError, match="requires both"):
+        validate_coverage_xml(path)
+
+
+def test_minimal_root_without_counters_or_files_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "coverage.xml"
+    path.write_text('<coverage line-rate="1" branch-rate="1"/>', encoding="utf-8")
+    with pytest.raises(EvidenceError):
+        validate_coverage_xml(path)
+
+
+@pytest.mark.parametrize("attribute", ["lines-valid", "branches-valid"])
+def test_zero_denominator_is_rejected(tmp_path: Path, attribute: str) -> None:
+    from xml.etree import ElementTree
+
+    path = coverage_xml(tmp_path / "coverage.xml")
+    tree = ElementTree.parse(path)
+    root = tree.getroot()
+    root.set(attribute, "0")
+    root.set(attribute.replace("valid", "covered"), "0")
+    tree.write(path)
+    with pytest.raises(EvidenceError, match="no .* were measured"):
+        validate_coverage_xml(path)
+
+
+@pytest.mark.parametrize("value", ["nope", "1.0", "+1", "1_000", "9" * 5000])
+def test_malformed_counter_is_evidence_error(tmp_path: Path, value: str) -> None:
+    from xml.etree import ElementTree
+
+    path = coverage_xml(tmp_path / "coverage.xml")
+    tree = ElementTree.parse(path)
+    tree.getroot().set("branches-valid", value)
+    tree.write(path)
+    with pytest.raises(EvidenceError, match="non-integer"):
+        validate_coverage_xml(path)
+
+
+def test_malformed_partial_branch_counters_never_raise_raw_value_error(tmp_path: Path) -> None:
+    from xml.etree import ElementTree
+
+    path = coverage_xml(tmp_path / "coverage.xml")
+    tree = ElementTree.parse(path)
+    tree.getroot().set("branches-valid", "nope")
+    del tree.getroot().attrib["branches-covered"]
+    tree.write(path)
+    with pytest.raises(EvidenceError):
+        validate_coverage_xml(path)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "<packages/>",
+        '<packages><package><classes><class filename="a.py"><lines/></class></classes></package></packages>',
+        '<packages><package><classes><class filename=""><lines><line number="1" hits="1"/></lines></class></classes></package></packages>',
+        '<packages><package><classes><class filename="a.py"><lines><line number="x" hits="1"/></lines></class></classes></package></packages>',
+        '<packages><package><classes><class filename="a.py"><lines><line number="1" hits="x"/></lines></class></classes></package></packages>',
+    ],
+)
+def test_report_needs_source_file_line_evidence(tmp_path: Path, body: str) -> None:
+    path = tmp_path / "coverage.xml"
+    path.write_text(
+        '<coverage line-rate="1" branch-rate="1" lines-valid="1" lines-covered="1" '
+        f'branches-valid="1" branches-covered="1">{body}</coverage>',
+        encoding="utf-8",
+    )
+    with pytest.raises(EvidenceError, match="no measured source-file lines"):
+        validate_coverage_xml(path)
+
+
+def test_rounded_perfect_rate_does_not_pass_exact_100_percent(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", lines_valid=100000, lines_covered=99999)
+    with pytest.raises(EvidenceError, match="contradicts its own counters"):
+        validate_coverage_xml(path)
+    # This is a genuine rounded rate under a deliberately less strict policy.
+    validate_coverage_xml(path, minimum=0.99)
+
+
+def test_rounded_perfect_branch_rate_does_not_pass_exact_100_percent(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", branches_valid=100000, branches_covered=99999)
+    with pytest.raises(EvidenceError, match="contradicts its own counters"):
+        validate_coverage_xml(path)
+    validate_coverage_xml(path, minimum_branch=0.99)
+
+
+def test_real_coverage_py_xml_is_accepted(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    source = tmp_path / "sample.py"
+    source.write_text(
+        "def f(value):\n    if value:\n        return 1\n    return 2\nf(True)\nf(False)\n",
+        encoding="utf-8",
+    )
+    subprocess.run(
+        [sys.executable, "-m", "coverage", "run", "--branch", str(source)],
+        cwd=tmp_path,
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, "-m", "coverage", "xml", "-o", "coverage.xml"],
+        cwd=tmp_path,
+        check=True,
+    )
+    validate_coverage_xml(tmp_path / "coverage.xml")
+
+
+def test_real_coverage_source_with_empty_and_omitted_files(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+    from xml.etree import ElementTree
+
+    package = tmp_path / "sample_package"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "worker.py").write_text(
+        "def choose(value):\n    if value:\n        return 1\n    return 2\n", encoding="utf-8"
+    )
+    (package / "excluded.py").write_text("never_run = True\n", encoding="utf-8")
+    (tmp_path / "main.py").write_text(
+        "from sample_package.worker import choose\nchoose(True)\nchoose(False)\n", encoding="utf-8"
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "coverage",
+            "run",
+            "--branch",
+            "--source=sample_package",
+            "--omit=*/excluded.py",
+            "main.py",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, "-m", "coverage", "xml", "-o", "coverage.xml"],
+        cwd=tmp_path,
+        check=True,
+    )
+    report = tmp_path / "coverage.xml"
+    root = ElementTree.parse(report).getroot()
+    classes = root.findall("./packages/package/classes/class")
+    assert any(c.get("filename", "").endswith("worker.py") for c in classes)
+    assert any(
+        c.get("filename", "").endswith("__init__.py") and not c.findall("./lines/line")
+        for c in classes
+    )
+    assert not any(c.get("filename", "").endswith("excluded.py") for c in classes)
+    validate_coverage_xml(report)
+
+
+@pytest.mark.parametrize("measure_branches", [False, True])
+def test_real_coverage_with_no_branch_opportunities(tmp_path: Path, measure_branches: bool) -> None:
+    import subprocess
+    import sys
+    from xml.etree import ElementTree
+
+    (tmp_path / "straight_line.py").write_text("value = 1\n", encoding="utf-8")
+    command = [sys.executable, "-m", "coverage", "run"]
+    if measure_branches:
+        command.append("--branch")
+    subprocess.run([*command, "straight_line.py"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [sys.executable, "-m", "coverage", "xml", "-o", "coverage.xml"],
+        cwd=tmp_path,
+        check=True,
+    )
+    report = tmp_path / "coverage.xml"
+    root = ElementTree.parse(report).getroot()
+    assert root.get("branches-valid") == "0"
+    assert root.get("branches-covered") == "0"
+    with pytest.raises(EvidenceError, match="no branches were measured"):
+        validate_coverage_xml(report)
+    # Explicit branch-policy opt-out is distinct from zero branch measurement.
+    validate_coverage_xml(report, minimum_branch=None)
+
+
+def test_report_with_positive_covered_counter_needs_a_source_hit(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml")
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('hits="1"', 'hits="0"'), encoding="utf-8"
+    )
+    with pytest.raises(EvidenceError, match="no source hits"):
+        validate_coverage_xml(path)
+
+
+def test_all_uncovered_report_allowed_under_zero_minimum_policy(tmp_path: Path) -> None:
+    path = coverage_xml(tmp_path / "coverage.xml", rate="0")
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('hits="1"', 'hits="0"'), encoding="utf-8"
+    )
+    validate_coverage_xml(path, minimum=0)

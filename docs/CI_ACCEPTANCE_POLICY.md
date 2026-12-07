@@ -42,7 +42,10 @@ The rule set that decides whether a commit is accepted. Implemented in
 | Coverage XML is missing, malformed, wrong root or `line-rate` below 1.0 | Rejected |
 | Coverage XML has no `branch-rate`, or `branch-rate` below 1.0 | Rejected |
 | Coverage XML's stated rate contradicts its own `covered`/`valid` counters | Rejected |
-| Coverage XML reports `branches-valid=0` while branch policy is active | Rejected |
+| Coverage XML lacks a named source-file class with a syntactically valid line | Rejected |
+| Coverage XML lacks either line counter, has invalid/negative counters, or `lines-valid=0` | Rejected |
+| Coverage XML lacks either branch counter, has invalid/negative counters, or `branches-valid=0` while branch policy is active | Rejected |
+| A 100% rate results from rounding despite uncovered line or branch counters | Rejected |
 | SBOM is missing, not CycloneDX, empty or has components without `purl` | Rejected |
 | Either exploration lane is missing, stale, from another run/attempt, or malformed | Rejected |
 | Exploration omits a registered target decision, invents a target/engine, or selects a zero-target pass | Rejected |
@@ -213,3 +216,24 @@ Policy changes require:
 Adding a required job is always allowed. Removing one, or turning a blocking
 check into an advisory one, needs an explicit justification in the pull request
 and must not be done to make a failing pipeline pass.
+
+### Coverage artifact limitation
+
+The XML checks reject missing measurements and inconsistent root counters; a
+named file and line, and a source hit for a positive covered count, are only
+structural evidence. The validator does not bind
+the coverage XML to the checkout, expected source-file inventory, measured
+line entries, producing job, or run identity. An unrelated or fabricated file
+can satisfy the structural check. The blocking coverage job separately runs
+`pytest --cov=waxprep --cov-fail-under=100`; neither that job nor XML syntax
+validation alone proves an adversarial artifact or full source scope is authentic.
+
+The measured scope depends on coverage.py's source discovery and configured omit
+rules, not simply every tracked `.py` file. An empty source file can appear as a
+class with no executable lines. Any future inventory check must account for the
+actual coverage.py configuration and output, generated or untracked files, and
+checkout revision rather than inferring scope from the XML's `sources` element.
+The successful coverage-job record is checked against the expected commit and
+workflow run/attempt, but the XML does not itself carry a verified binding to
+that record. A hash or matching path list alone would not authenticate a report
+if its producer or the workflow itself were malicious.
