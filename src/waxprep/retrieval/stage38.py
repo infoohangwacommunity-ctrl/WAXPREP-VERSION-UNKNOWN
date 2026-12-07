@@ -57,7 +57,7 @@ class Stage38SearchCoordinator:
 
         if request.mode is RetrievalMode.SEMANTIC:
             try:
-                semantic_page = await self._semantic.search(context, request)
+                semantic_only_page = await self._semantic.search(context, request)
             except Exception:
                 page = await self._lexical.search(
                     context, replace(request, mode=RetrievalMode.LEXICAL)
@@ -72,11 +72,11 @@ class Stage38SearchCoordinator:
                     source_rank=index,
                     fusion_score=1.0 / (_RRF_CONSTANT + index),
                 )
-                for index, hit in enumerate(semantic_page.hits, start=1)
+                for index, hit in enumerate(semantic_only_page.hits, start=1)
             )
             notes = tuple(
                 dict.fromkeys((
-                    *semantic_page.notes,
+                    *semantic_only_page.notes,
                     "Semantic retrieval is bounded and has no continuation cursor.",
                 ))
             )
