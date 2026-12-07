@@ -980,6 +980,9 @@ async def exercise_live_student_notebook(url: str) -> None:
             await knowledge_repository.get_claim_by_id(owner_context, claim_to_delete.claim_id)
             == claim_to_delete
         )
+        current = await notebook.read_overview(owner_context)
+        active = await notebook.get_entry(owner_context, entry_id)
+        assert active is not None
         archive_operation_id = uuid4()
         archived = await curator.change_entry_status(
             owner_context,
