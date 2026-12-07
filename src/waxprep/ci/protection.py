@@ -6,11 +6,10 @@ module lets the repository carry its intended protection as a file
 (``.github/branch-protection.json``) and verify a live settings document
 against it.
 
-The policy is written for a **solo maintainer**: no required reviewer (there is
-nobody to review), and ``enforce_admins`` stays off so the maintainer can still
-push with force in an emergency. What it does enforce is that history on the
-default branch cannot be rewritten or deleted silently, and that the commit was
-accepted by CI.
+The desired policy requires no reviewer and leaves ``enforce_admins`` off. It
+lists a CI acceptance check and disallows force pushes and deletion. This file
+is a declaration, not proof of live enforcement; rulesets and bypass privileges
+are outside the comparison performed here.
 """
 
 from __future__ import annotations
@@ -126,7 +125,8 @@ def compare_policy(actual: Mapping[str, Any], policy: ProtectionPolicy) -> tuple
     """Return human-readable drift findings between live settings and policy.
 
     ``actual`` is the JSON body of ``GET /branches/{branch}/protection``. An
-    empty tuple means the branch is protected as declared.
+    empty tuple means the fields compared here match the declared policy; it
+    does not verify rulesets or all effective bypass privileges.
     """
     findings: list[str] = []
 

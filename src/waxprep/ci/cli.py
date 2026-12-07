@@ -4,7 +4,10 @@ Usage:
     python -m waxprep.ci.cli record --job quality-gate --class blocking \
         --status failure --commit <sha> --run-id <id> --output ci-evidence
     python -m waxprep.ci.cli accept --evidence-dir ci-evidence --commit <sha> \
-        --coverage coverage.xml --sbom sbom.json --report acceptance.json
+        --run-id <id-attempt> --base-commit <base-sha> \
+        --coverage coverage.xml --sbom sbom.json \
+        --exploration-changed changed/envelope.json \
+        --exploration-repository repository/envelope.json --report acceptance.json
     python -m waxprep.ci.cli audit [--root .]
     python -m waxprep.ci.cli inventory [--root .] [--output inventory.json]
     python -m waxprep.ci.cli impact --base <sha> --head <sha> [--root .]

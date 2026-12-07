@@ -138,12 +138,13 @@ has executed for that exact commit and the acceptance job has succeeded. See
 
 ### Branch protection on `main`
 
-`main` is protected by settings that live outside this repository. The intended
-state is committed in [`.github/branch-protection.json`](../.github/branch-protection.json)
-so a change to it is reviewable. `CI Acceptance — Independent Evidence
-Verification` is a required check; force-pushes and deletion are blocked; there
-is no required reviewer (solo maintainer) and `enforce_admins` is off (escape
-hatch). The full explanation, including how to push if you are blocked, is in
+The desired state is committed in
+[`.github/branch-protection.json`](../.github/branch-protection.json) so changes
+are reviewable. It lists `CI Acceptance — Independent Evidence Verification`
+as a required check, blocks force-pushes and deletion, requires no reviewer,
+and leaves `enforce_admins` off. This is a declaration, not evidence that the
+live GitHub settings match; rulesets and bypass privileges also require
+independent verification. See
 [`docs/CI_OPERATIONS.md`](CI_OPERATIONS.md#9-required-checks-in-branch-protection).
 
 ```bash
@@ -157,9 +158,11 @@ uv run python -m waxprep.ci.cli protection --repository <owner>/<repo> --apply -
 uv run python -m waxprep.ci.cli protection --repository <owner>/<repo> --apply
 ```
 
-Never remove the required check "temporarily" without a recorded reason.
-`protection --check` and `tests/regression/test_ci_protection.py` both flag
-drift.
+Do not change the declared policy without a recorded reason and owner review.
+The check command compares selected live branch-protection fields to the
+declaration; `tests/regression/test_ci_protection.py` exercises comparisons
+against synthetic settings, not live GitHub. A failed or ambiguous API query
+requires investigation rather than an assumption about the live state.
 
 ## 7. Configuration changes
 

@@ -2,11 +2,14 @@
 
 Every registered contract has one stable identity and one generated JSON Schema
 (Draft 2020-12). Schemas are sorted and serialized deterministically so a diff
-shows a real contract change, not dictionary ordering noise. Historical schema
-files are never overwritten: a version bump adds a new file.
+shows a real contract change, not dictionary ordering noise. A version bump
+targets a new filename; preserving historical files requires separate review.
+The generator overwrites files for current identities and drift checking does
+not validate extra historical files.
 
-The committed baseline lives in ``contracts/schemas/``. CI runs the drift check,
-so changing a model without publishing its schema fails the gate.
+Current generated schemas live in ``contracts/schemas/``; the compatibility
+baseline lives in ``contracts/baseline/``. CI runs both checks against the
+repository contents.
 """
 
 from __future__ import annotations

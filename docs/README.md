@@ -132,7 +132,7 @@ what currently runs.
 | [`STAGE_33_IMPLEMENTATION_REPORT.md`](STAGE_33_IMPLEMENTATION_REPORT.md) | Stage 33 private conversation-history persistence implementation, verification and explicit limits | Review |
 | [`STAGE_33B_IMPLEMENTATION_REPORT.md`](STAGE_33B_IMPLEMENTATION_REPORT.md) | Stage 33B completion PR scope, verification evidence and remaining external gates | Review |
 | [`STAGE_33B_SEMANTIC_LINKS_REPORT.md`](STAGE_33B_SEMANTIC_LINKS_REPORT.md) | Earlier Stage 33B meaning-link implementation and compatibility history | Historical review |
-| [`STAGE_37_IMPLEMENTATION_REPORT.md`](STAGE_37_IMPLEMENTATION_REPORT.md) | Stage 37 federated retrieval implementation scope, hosted acceptance history, current expansion and explicit limits | Authoritative |
+| [`STAGE_37_IMPLEMENTATION_REPORT.md`](STAGE_37_IMPLEMENTATION_REPORT.md) | Historical Stage 37 implementation scope, hosted acceptance evidence and limits; current retrieval contract is in `SEARCH_RETRIEVAL.md` | Review |
 | [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) | Stage 38 provider-neutral embedding contracts, implementation scope, research, security and external acceptance gates | Authoritative |
 | [`docs/STAGE_27_OBJECT_STORAGE_SPEC.md`](STAGE_27_OBJECT_STORAGE_SPEC.md) | Approved Stage 27 provider-neutral scope, object ownership, transfer safety, recovery and provider-selection gates | Authoritative |
 | [`docs/PHASE_6_MUTATION_TESTING_PILOT.md`](PHASE_6_MUTATION_TESTING_PILOT.md) | Historical mutmut pilot evidence and command; the reviewed target now runs in required Phase 10 CI lanes | Historical |

@@ -122,11 +122,15 @@ ran is never described as a tool that passed.
 
 ## 5. Re-running
 
-- **Re-run all jobs** from the run page. Evidence is rewritten for the same
-  commit; the decision is recomputed from the new records.
-- **Re-run failed jobs** is safe: the acceptance job re-downloads whatever
-  evidence exists. If a re-run job is skipped, its evidence can be missing and
-  acceptance will reject — re-run the acceptance job afterwards.
+- Prefer a fresh complete workflow run (or re-run all jobs) so every required
+  job and both exploration bundles produce evidence for the same run and
+  attempt. Inspect the result: a re-run is not automatically accepted, and
+  artifact download or upload problems must be investigated.
+- **Re-run failed jobs** can leave successful jobs or exploration bundles from
+  the previous attempt. Acceptance rejects required records and exploration
+  bundles that do not match its current run/attempt; re-running the acceptance
+  job alone cannot repair stale or missing upstream evidence. Run all required
+  producers again in one attempt instead.
 - A newer commit always needs its own run. An earlier accepted run is never
   evidence for a later commit, and the acceptance engine rejects evidence whose
   commit does not match.
@@ -160,9 +164,9 @@ uv run --extra dev --extra mutation --extra fuzzing --frozen \
   --output-directory /tmp/exploration-repository
 ```
 
-The first command checks out the right commit; the local command will refuse a
-dirty worktree and will not accept its output as GitHub CI evidence. It is for
-reproduction and debugging only.
+Before running these commands, check out the intended commit yourself. The
+Mutmut pilot refuses a dirty worktree; local output is not GitHub CI evidence.
+These local commands are for reproduction and debugging only.
 
 Local runs cannot create acceptance evidence for a commit; only the workflow
 can. Local green output is useful for diagnosis, not for acceptance.
@@ -214,11 +218,15 @@ can establish what actually executed.
 
 ## 9. Required checks in branch protection
 
-The repository accepts direct pushes to `main`, so branch protection is not part
-of Stage 10. If protection is enabled later, the required checks should be:
+The original Stage 10 scope did not configure server-side protection. The
+repository now carries a desired policy in
+[`.github/branch-protection.json`](../.github/branch-protection.json); that
+file does not establish the live settings. It lists `CI Acceptance — Independent
+Evidence Verification` as a required check. `Dependency Review` is a separate
+workflow and is not listed in that desired policy. Whether it should also be
+required is a repository-owner decision, not something this file has applied.
 
-- `CI Acceptance — Independent Evidence Verification`
-- `Dependency Review — New Vulnerabilities and Licenses`
-
-The first already aggregates every blocking quality system. The second cannot
-be aggregated inside the CI workflow because it is a separate workflow.
+For the protection API comparison, see the commands in
+[Contributing](CONTRIBUTING.md#branch-protection-on-main). Verify live branch
+protection, repository rulesets and bypass privileges independently; a local
+policy or successful CI run does not establish their current enforcement.

@@ -35,9 +35,9 @@ Every third-party action is pinned to a full 40-character commit SHA:
 
 | Action | Pinned commit |
 | --- | --- |
-| `actions/checkout` | `11bd71901bbe5b1630ceea73d27597364c9af683` |
+| `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
 | `actions/setup-python` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
-| `astral-sh/setup-uv` | `1db35dd8eee11c5894872e0b383ae6c406cf738d` |
+| `astral-sh/setup-uv` | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` |
 | `actions/cache/restore` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
 | `actions/cache/save` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
@@ -106,10 +106,10 @@ Both were evaluated for Stage 10 and **deferred**, not adopted:
   references, missing `permissions`, dangerous `pull_request_target` usage — are
   already enforced by `waxprep.ci.workflows` and covered by regression tests.
 - **OpenSSF Scorecard** assesses repository-level practices (branch protection,
-  review requirements, token permissions, signed releases). WaxPrep accepts
-  direct pushes to `main` and publishes no releases, so several checks would
-  report conditions that are currently intentional. Adding it now would produce
-  a score that describes repository policy rather than this commit's quality.
+  review requirements, token permissions, signed releases). Its findings depend
+  on live GitHub settings and repository practices; the committed policy file
+  alone does not establish those settings. A score describes repository practice
+  rather than proving this commit's quality.
 
 Both remain recommended for a later, dedicated security stage, where the
 toolchain, pinning strategy and the repository-policy decisions they measure can

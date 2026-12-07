@@ -8,7 +8,8 @@ published version:
 * newer version -> classified against the previous baseline schema;
 * breaking change -> requires a major version increment;
 * conditional change -> requires an explicit decision entry;
-* contract removal or version regression -> forbidden unless explicitly decided;
+* contract removal -> forbidden unless explicitly decided;
+* version regression -> forbidden regardless of decisions;
 * new contract -> a compatible addition.
 
 The result is machine-readable and is written to the CI evidence directory.
