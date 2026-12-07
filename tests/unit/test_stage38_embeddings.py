@@ -81,7 +81,7 @@ def test_profile_validates_identity_limits_and_input_controls() -> None:
         {"chunk_overlap_characters": 8000},
         {"query_prefix": "x" * 2001},
         {"passage_prefix": 1},
-        {"max_input_characters": 4, "query_prefix": "four"},
+        {"max_input_characters": 4, "chunk_overlap_characters": 0, "query_prefix": "four"},
         {"output_dimensions_parameter": 1},
         {"batch_size": False},
         {"batch_size": 65},

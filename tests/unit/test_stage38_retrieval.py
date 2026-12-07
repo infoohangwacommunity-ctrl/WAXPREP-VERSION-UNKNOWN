@@ -107,6 +107,16 @@ async def test_hybrid_uses_reciprocal_ranks_not_raw_scores_and_deduplicates_sour
     assert all("continue with the returned source-bound cursor" not in note for note in page.notes)
     assert page.next_cursor is None
 
+    no_cursor = await Stage38SearchCoordinator(
+        _Search(RetrievalPage((hit("conversation_history", "short", 1.0),))),
+        _Search(RetrievalPage(())),
+    ).search(
+        SecurityContext(uuid4(), uuid4()),
+        RetrievalRequest("short query", mode=RetrievalMode.HYBRID),
+    )
+    assert any("bounded and not exhaustive" in note for note in no_cursor.notes)
+    assert all("without cursor continuation" not in note for note in no_cursor.notes)
+
 
 @pytest.mark.asyncio
 async def test_semantic_hybrid_refuse_cursor_and_unimplemented_filter_modes() -> None:
