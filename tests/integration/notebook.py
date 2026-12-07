@@ -45,6 +45,7 @@ from waxprep.notebook import (
     NotebookEvidenceError,
     NotebookOperation,
     NotebookReadStatus,
+    NotebookRevision,
     NotebookSourceReference,
 )
 from waxprep.notebook_knowledge import (
@@ -1129,7 +1130,7 @@ async def exercise_live_student_notebook(url: str) -> None:
                     },
                 )
         page_version = deleted_read.version
-        page_revisions = []
+        page_revisions: list[NotebookRevision] = []
         for title in ("Page one", "Page two"):
             created_page_entry = await curator.create_entry(
                 owner_context,
@@ -1198,6 +1199,12 @@ async def exercise_live_student_notebook(url: str) -> None:
                 await connection.execute(
                     text("DELETE FROM waxprep.conversations WHERE id=:id"), {"id": conversation_id}
                 )
+            await connection.execute(
+                text(
+                    "DELETE FROM waxprep.semantic_embeddings WHERE owner_principal_id IN (:a,:b,:c)"
+                ),
+                {"a": owner, "b": peer, "c": other},
+            )
             await connection.execute(
                 text(
                     "DELETE FROM waxprep.student_notebook_entries "
