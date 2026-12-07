@@ -235,6 +235,14 @@ class TestExceptionHandling:
         assert "File" not in response.text
 
     @pytest.mark.integration
+    def test_method_not_allowed_preserves_allow_header(self, client):
+        """Sanitized HTTP errors must still preserve protocol-required headers."""
+        response = client.post("/health/liveness")
+        assert response.status_code == 405
+        assert response.headers["allow"] == "GET"
+        assert response.json() == {"detail": "HTTP error"}
+
+    @pytest.mark.integration
     def test_404_includes_correlation_id(self, client):
         """Prove 404 responses include correlation ID."""
         response = client.get("/nonexistent")

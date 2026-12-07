@@ -306,6 +306,24 @@ class TestManager:
 
         asyncio.run(scenario())
 
+    def test_pause_rejects_a_concurrent_schedule_revision(self):
+        async def scenario():
+            m = manager()
+            await m.create(interval_spec())
+
+            async def lose_compare_and_swap(record, *, expected_revision):
+                await asyncio.sleep(0)
+                return False
+
+            m._store.compare_and_swap_schedule = lose_compare_and_swap
+            with pytest.raises(ScheduleConflictError, match="changed while"):
+                await m.pause("waxprep.test.schedule")
+            stored = await m.get("waxprep.test.schedule")
+            assert stored.state is ScheduleState.ACTIVE
+            assert stored.revision == 0
+
+        asyncio.run(scenario())
+
     def test_pause_is_idempotent(self):
         async def scenario():
             m = manager()

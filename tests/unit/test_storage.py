@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import pytest
 
+from waxprep.database.object_schema import stored_objects
 from waxprep.database.object_storage import PostgresObjectMetadataRepository
 from waxprep.security import SecurityContext
 from waxprep.storage import (
@@ -22,6 +23,31 @@ from waxprep.storage import (
     TransferOperation,
     VerifiedObjectReceipt,
 )
+
+
+def test_available_object_check_requires_every_nonnullable_receipt_field() -> None:
+    constraint = next(
+        item
+        for item in stored_objects.constraints
+        if getattr(item, "name", None) == "ck_stored_objects_stored_object_state_fields"
+    )
+    sql = str(constraint.sqltext)
+    # size_bytes is nullable at the table level because pending rows have no
+    # receipt; the AVAILABLE branch must explicitly require it and meaningful
+    # generation/checksum values. Zero bytes remain valid via >= 0.
+    assert "size_bytes >= 0" in sql
+    assert "size_bytes IS NOT NULL" not in sql  # covered by the added constraint below
+    extra = next(
+        item
+        for item in stored_objects.constraints
+        if getattr(item, "name", None)
+        == "ck_stored_objects_stored_object_available_fields_nonempty"
+    )
+    extra_sql = str(extra.sqltext)
+    assert "size_bytes IS NOT NULL" in extra_sql
+    assert "length(storage_generation) > 0" in extra_sql
+    assert "length(checksum_algorithm) > 0" in extra_sql
+    assert "length(checksum_value) > 0" in extra_sql
 
 
 def test_transfer_capability_keeps_bearer_material_out_of_repr() -> None:

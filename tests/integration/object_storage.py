@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import make_url, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from waxprep.config import Settings
@@ -184,6 +185,18 @@ async def exercise_live_object_metadata(url: str) -> None:
         assert first.state is ObjectState.AVAILABLE
         assert first.storage_generation == "provider-generation-A"
         assert await repository.get_available(context_a, intent_a.object_id) == first
+        for column, malformed in (
+            ("size_bytes", None),
+            ("storage_generation", ""),
+            ("checksum_algorithm", ""),
+            ("checksum_value", ""),
+        ):
+            with pytest.raises(DBAPIError):
+                async with database.authorized_transaction(context_a) as session:
+                    await session.execute(
+                        text(f"UPDATE waxprep.stored_objects SET {column}=:value WHERE id=:id"),
+                        {"value": malformed, "id": intent_a.object_id},
+                    )
         with pytest.raises(ObjectStateConflictError):
             await repository.finalize(
                 context_a,

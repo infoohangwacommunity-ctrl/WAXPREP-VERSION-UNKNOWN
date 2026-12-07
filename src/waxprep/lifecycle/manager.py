@@ -169,14 +169,17 @@ class ApplicationLifecycle:
             return self._report
 
     def _prepare_start(self) -> None:
+        # Reset can fail when a previous shutdown still has leaked tasks. Do this
+        # before changing lifecycle state so that rejected restarts remain in a
+        # diagnosable FAILED terminal state rather than getting stuck at STARTING.
+        if self._background is not None:
+            self._background.reset()
         self._state_machine.transition_to(LifecycleState.STARTING)
         self._report = LifecycleReport(final_state=LifecycleState.STARTING)
         self._stack = AsyncExitStack()
         self._cleanup_started = False
         self._cleanup_completed = False
         self._cleanup_cancelled = False
-        if self._background is not None:
-            self._background.reset()
         logger.info(
             "lifecycle_starting",
             components=[component.name for component in self._components],

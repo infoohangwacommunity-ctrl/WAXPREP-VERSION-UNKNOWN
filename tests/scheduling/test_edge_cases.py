@@ -139,6 +139,16 @@ class TestRuntimeDefensiveBranches:
         dispatcher = _NullDispatcher()
         return SchedulingRuntime(store=store, dispatcher=dispatcher), dispatcher  # type: ignore[arg-type]
 
+    def test_tick_rejects_naive_now(self):
+        async def scenario():
+            store = InMemoryScheduleStore()
+            await store.start()
+            runtime, _dispatcher = self._runtime(store)
+            with pytest.raises(ValueError, match="timezone-aware"):
+                await runtime.tick(now=datetime(2026, 1, 1))
+
+        asyncio.run(scenario())
+
     def test_advance_reaches_end_at_boundary(self):
         """Dispatch the last instant before ``end_at``; advance must then complete.
 
@@ -192,6 +202,20 @@ class TestRuntimeDefensiveBranches:
             await runtime.tick(now=START)
             record = await store.get_schedule("waxprep.test.schedule")
             assert record.state is ScheduleState.ACTIVE
+
+        asyncio.run(scenario())
+
+    def test_mark_completed_does_not_resurrect_a_deleted_schedule(self):
+        async def scenario():
+            store = InMemoryScheduleStore()
+            await store.start()
+            record = _record(next_due_at=None, state=ScheduleState.ACTIVE)
+            await store.save_schedule(record)
+            runtime, _dispatcher = self._runtime(store)
+            assert await store.delete_schedule(record.name)
+            await runtime._mark_completed(record, START)  # type: ignore[attr-defined]
+            assert await store.get_schedule(record.name) is None
+            assert await store.is_deleted(record.name)
 
         asyncio.run(scenario())
 

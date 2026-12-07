@@ -1,6 +1,7 @@
 """Stage 13 — logging contract, correlation, and redaction tests."""
 
 import json
+import logging
 
 import pytest
 import structlog
@@ -86,6 +87,24 @@ class TestLoggingContract:
 
 
 class TestLoggingRedaction:
+    def test_stdlib_log_record_is_redacted_before_root_handler_output(self, capsys):
+        configure_logging(level="INFO", json_output=True)
+        logging.getLogger("third.party").error("Authorization: Token %s", SENTINEL)
+        out = capsys.readouterr().out
+        assert SENTINEL not in out
+        assert "[REDACTED]" in out
+
+    def test_stdlib_exception_traceback_is_redacted_before_output(self, capsys):
+        configure_logging(level="INFO", json_output=True)
+        try:
+            raise RuntimeError(f"Authorization: Token {SENTINEL}")
+        except RuntimeError:
+            logging.getLogger("third.party").exception("provider failure")
+        out = capsys.readouterr().out
+        assert SENTINEL not in out
+        assert "RuntimeError" in out
+        assert "[REDACTED]" in out
+
     def test_sensitive_field_value_never_reaches_output(self, capsys):
         configure_logging(level="INFO", json_output=True)
         structlog.get_logger().info("auth_probe", password=SENTINEL)

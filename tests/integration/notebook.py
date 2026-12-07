@@ -968,6 +968,18 @@ async def exercise_live_student_notebook(url: str) -> None:
                 expected_entry_version=1,
                 status=NotebookEntryStatus.ARCHIVED,
             )
+        claim_to_delete = await knowledge_curator.propose_claim(
+            owner_context,
+            subject_item_id=concept_item.item_id,
+            predicate="remains a visible candidate until its entry is archived",
+            object_item_id=idea_item.item_id,
+            stance=KnowledgeClaimStance.ASSERTS,
+            evidence=(claim_evidence,),
+        )
+        assert (
+            await knowledge_repository.get_claim_by_id(owner_context, claim_to_delete.claim_id)
+            == claim_to_delete
+        )
         archive_operation_id = uuid4()
         archived = await curator.change_entry_status(
             owner_context,
@@ -981,7 +993,10 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert archived.entry.status is NotebookEntryStatus.ARCHIVED
         # A previously resolved claim reference must not bypass the same active
         # endpoint predicate used by the CI neighborhood read after archive.
-        assert await knowledge_repository.get_claim_by_id(owner_context, claim.claim_id) is None
+        assert (
+            await knowledge_repository.get_claim_by_id(owner_context, claim_to_delete.claim_id)
+            is None
+        )
         with pytest.raises(NotebookKnowledgeConflictError, match="active Notebook entries"):
             await knowledge_curator.propose_claim(
                 owner_context,
@@ -1087,7 +1102,7 @@ async def exercise_live_student_notebook(url: str) -> None:
             state=KnowledgeClaimState.CANDIDATE,
             evidence=(claim_evidence,),
             recorded_at=datetime.now(UTC),
-            supersedes_claim_id=claim.claim_id,
+            supersedes_claim_id=claim_to_delete.claim_id,
         )
         await knowledge_repository.propose_claim(owner_context, claim=surviving_claim)
         current = await notebook.read_overview(owner_context)
@@ -1169,7 +1184,7 @@ async def exercise_live_student_notebook(url: str) -> None:
         async with database.authorized_transaction(owner_context) as session:
             remaining_claims = await session.scalar(
                 text("SELECT count(*) FROM waxprep.student_notebook_knowledge_claims WHERE id=:id"),
-                {"id": claim.claim_id},
+                {"id": claim_to_delete.claim_id},
             )
             remaining_items = await session.scalar(
                 text(

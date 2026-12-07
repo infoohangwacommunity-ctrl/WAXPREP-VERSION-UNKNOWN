@@ -10,13 +10,16 @@ seam rather than a mock of scheduling internals.
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
 from tests.support.stores import started_store
+from waxprep.background.registry import JobHandler, JobRegistry
 from waxprep.contracts.envelopes import MessageEnvelope
+from waxprep.contracts.models.result import OperationResult, OperationStatus, OperationSuccess
 from waxprep.contracts.models.schedule import ScheduledInvocation
 from waxprep.contracts.validation import dump_contract, validate_contract
 from waxprep.scheduling.clock import FrozenClock
@@ -168,6 +171,48 @@ class TestDispatch:
             assert dict(payload.parameters) == {"student_id": "s-1", "attempts": 3}
 
         asyncio.run(scenario())
+
+    def test_scheduled_wrapper_reaches_a_registry_handler_as_declared(self):
+        clock = FrozenClock(START)
+        background = RecordingBackgroundRuntime()
+        handled = []
+
+        async def handler(envelope):
+            await asyncio.sleep(0)
+            assert isinstance(envelope.payload, ScheduledInvocation)
+            handled.append((envelope.payload.task_name, dict(envelope.payload.parameters)))
+            return OperationResult(
+                OperationSuccess(status=OperationStatus.SUCCESS, detail="handled")
+            )
+
+        async def scenario():
+            runtime, _store, manager = build(background, clock=clock)
+            await manager.create(
+                ScheduleSpec(
+                    name="waxprep.test.schedule",
+                    definition=ScheduleDefinition(
+                        kind=ScheduleKind.INTERVAL, start_at=START, interval_seconds=3600
+                    ),
+                    target=ScheduleTarget(
+                        task_name="waxprep.test.run", payload={"student_id": "s-1"}
+                    ),
+                )
+            )
+            await runtime.tick(now=START)
+            registry = JobRegistry()
+            registry.register(
+                JobHandler(
+                    task_name="waxprep.test.run",
+                    payload_type=ScheduledInvocation,
+                    handler=handler,
+                )
+            )
+            raw = dump_contract(type(background.submitted[0]), background.submitted[0])
+            result = await registry.execute(json.loads(raw))
+            assert result.status is OperationStatus.SUCCESS
+
+        asyncio.run(scenario())
+        assert handled == [("waxprep.test.run", {"student_id": "s-1"})]
 
     def test_payload_round_trips_through_the_background_registry(self):
         """The payload survives JSON serialisation and strict re-validation.
