@@ -744,6 +744,9 @@ class CompositionRoot:
     def _select_adapters(self) -> AdapterSelection:
         if self._selected_adapters is not None:
             return self._selected_adapters
+        if self._adapters is not None:
+            self._selected_adapters = self._adapters
+            return self._adapters
         model: ModelAdapter
         if self._settings.model_gateway_enabled:
             # Settings validation guarantees these values are present when enabled.
