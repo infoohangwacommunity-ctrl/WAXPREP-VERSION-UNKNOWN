@@ -263,6 +263,36 @@ class Settings(BaseSettings):
         description="Bounded HTTP client timeout for one gateway request, in seconds.",
     )
 
+    # Stage 38 embeddings have their own endpoint and immutable profile identity.
+    # The chat model route is never assumed to support vector output.
+    embedding_gateway_enabled: bool = Field(
+        default=False,
+        description="Explicitly enable the separate OpenAI-compatible embeddings endpoint.",
+    )
+    embedding_gateway_base_url: str | None = Field(
+        default=None,
+        description="Origin-only HTTPS URL of an embeddings-capable gateway.",
+    )
+    embedding_gateway_route: str | None = Field(
+        default=None,
+        description="Operator-selected embedding model route, separate from the chat model.",
+    )
+    embedding_gateway_api_key: SecretStr | None = Field(
+        default=None,
+        description="Embeddings endpoint credential; never logged or serialized.",
+    )
+    embedding_provider: str = Field(default="openai_compatible", min_length=1, max_length=128)
+    embedding_profile_id: str = Field(default="operator-configured-v1", min_length=1, max_length=128)
+    embedding_model_version: str = Field(default="operator-configured", min_length=1, max_length=128)
+    embedding_dimensions: int = Field(default=768, ge=1, le=2000)
+    embedding_output_dimensions_parameter: bool = False
+    embedding_query_prefix: str = Field(default="", max_length=2000)
+    embedding_passage_prefix: str = Field(default="", max_length=2000)
+    embedding_max_input_characters: int = Field(default=8000, ge=1, le=100000)
+    embedding_batch_size: int = Field(default=32, ge=1, le=64)
+    embedding_chunk_overlap_characters: int = Field(default=200, ge=0, le=99999)
+    embedding_gateway_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+
     database_enabled: bool = Field(
         default=False,
         description="Explicitly enable the optional PostgreSQL connection runtime.",
@@ -424,6 +454,69 @@ class Settings(BaseSettings):
             loopback and self.environment in {Environment.DEVELOPMENT, Environment.TEST}
         ):
             raise ValueError("model_gateway_base_url must use HTTPS outside loopback development")
+        return self
+
+    @field_validator(
+        "embedding_gateway_base_url", "embedding_gateway_route", "embedding_provider", mode="before"
+    )
+    @classmethod
+    def normalize_optional_embedding_text(cls, value: object) -> object:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("embedding gateway configuration must be text")
+        value = value.strip()
+        if not value:
+            return None
+        if "\n" in value or "\r" in value:
+            raise ValueError("embedding gateway configuration must be a single line")
+        return value
+
+    @model_validator(mode="after")
+    def embedding_gateway_configuration_is_explicit(self) -> Settings:
+        configured = (
+            self.embedding_gateway_base_url,
+            self.embedding_gateway_route,
+            self.embedding_gateway_api_key,
+        )
+        if not self.embedding_gateway_enabled:
+            if any(value is not None for value in configured):
+                raise ValueError(
+                    "Embedding gateway settings are present while embedding_gateway_enabled is false"
+                )
+            return self
+        if any(value is None for value in configured):
+            raise ValueError(
+                "embedding_gateway_enabled requires a base URL, model route, and API key"
+            )
+        if not self.embedding_gateway_api_key.get_secret_value().strip():
+            raise ValueError("embedding_gateway_api_key must not be empty")
+        try:
+            parts = urlsplit(self.embedding_gateway_base_url)
+            hostname = parts.hostname
+            _ = parts.port
+        except ValueError as error:
+            raise ValueError("embedding_gateway_base_url is invalid") from error
+        if (
+            parts.scheme not in {"http", "https"}
+            or not hostname
+            or parts.username is not None
+            or parts.password is not None
+            or parts.path not in {"", "/"}
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("embedding_gateway_base_url must be an origin-only HTTP(S) URL")
+        try:
+            loopback = ipaddress.ip_address(hostname).is_loopback
+        except ValueError:
+            loopback = False
+        if parts.scheme != "https" and not (
+            loopback and self.environment in {Environment.DEVELOPMENT, Environment.TEST}
+        ):
+            raise ValueError("embedding_gateway_base_url must use HTTPS outside loopback development")
+        if self.embedding_chunk_overlap_characters >= self.embedding_max_input_characters:
+            raise ValueError("embedding chunk overlap must be smaller than the input limit")
         return self
 
     @model_validator(mode="after")

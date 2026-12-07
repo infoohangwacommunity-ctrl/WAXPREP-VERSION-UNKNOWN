@@ -36,6 +36,7 @@ class RetrievalMatchStrategy(StrEnum):
     LEXICAL = "lexical"
     FUZZY_LEXICAL = "fuzzy_lexical"
     SEMANTIC = "semantic"
+    HYBRID = "hybrid"
     EXACT = "exact"
     PREFIX = "prefix"
 
@@ -100,15 +101,18 @@ class RetrievalFilter:
 
 
 class RetrievalMode(StrEnum):
-    """Request-selectable strategies implemented before Stage 38."""
+    """Request-selectable lexical, semantic, and combined retrieval strategies."""
 
     LEXICAL = "lexical"
     FUZZY_LEXICAL = "fuzzy_lexical"
+    SEMANTIC = "semantic"
+    HYBRID = "hybrid"
     EXACT = "exact"
     PREFIX = "prefix"
 
     @property
     def match_strategy(self) -> RetrievalMatchStrategy:
+        """Return the corresponding strategy for a single-mode source request."""
         return RetrievalMatchStrategy(self.value)
 
 

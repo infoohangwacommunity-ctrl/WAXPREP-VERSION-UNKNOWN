@@ -316,7 +316,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres18:
-        image: postgres:18
+        image: pgvector/pgvector:pg18-trixie
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: waxprep-ci-only
@@ -329,7 +329,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       postgres19:
-        image: postgres:19
+        image: pgvector/pgvector:pg19-trixie
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: waxprep-ci-only
@@ -831,7 +831,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres18:
-        image: postgres:18
+        image: pgvector/pgvector:pg18-trixie
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: waxprep-ci-only
@@ -844,7 +844,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       postgres19:
-        image: postgres:19
+        image: pgvector/pgvector:pg19-trixie
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: waxprep-ci-only

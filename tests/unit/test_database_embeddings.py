@@ -1,0 +1,224 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.dialects import postgresql
+
+from waxprep.database.embeddings import PostgresEmbeddingRepository
+from waxprep.embeddings import EmbeddingProfile, EmbeddingReference, EmbeddingVector
+from waxprep.retrieval import RetrievalMode, RetrievalRequest
+from waxprep.security import SecurityContext
+
+
+class _Result:
+    def __init__(self, rows=()) -> None:
+        self.rows = rows
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self.rows
+
+
+class _Session:
+    def __init__(self, rows=()) -> None:
+        self.rows = rows
+        self.statements = []
+
+    async def execute(self, statement):
+        self.statements.append(statement)
+        return _Result(self.rows)
+
+
+class _Database:
+    def __init__(self, rows=()) -> None:
+        self.session = _Session(rows)
+        self.contexts = []
+
+    @asynccontextmanager
+    async def authorized_transaction(self, context):
+        self.contexts.append(context)
+        yield self.session
+
+
+def profile(**values):
+    data = {
+        "profile_id": "profile-1",
+        "provider": "test-provider",
+        "model": "model-a",
+        "model_version": "rev-1",
+        "dimensions": 2,
+    }
+    data.update(values)
+    return EmbeddingProfile(**data)
+
+
+def reference():
+    return EmbeddingReference(
+        source_system="student_notebook_revision",
+        source_id="revision-1",
+        source_revision_id="revision-1",
+        locator="entry:e1:revision:1:chars:0-10",
+        recorded_at=datetime(2026, 12, 7, tzinfo=UTC),
+        content_digest="a" * 64,
+        chunk_start=0,
+        chunk_end=10,
+    )
+
+
+def context():
+    return SecurityContext(uuid4(), uuid4())
+
+
+@pytest.mark.asyncio
+async def test_upsert_is_idempotent_and_scoped_and_profile_compatible() -> None:
+    database = _Database()
+    repository = PostgresEmbeddingRepository(database)
+    scope = context()
+    await repository.upsert(scope, reference(), profile(), EmbeddingVector((0.1, 0.2)))
+    assert database.contexts == [scope]
+    statement = database.session.statements[0]
+    sql = str(statement.compile(dialect=postgresql.dialect()))
+    assert "ON CONFLICT ON CONSTRAINT uq_semantic_embeddings_scope_source_profile_chunk" in sql
+    assert "embedding" in statement.compile(dialect=postgresql.dialect()).params
+    with pytest.raises(ValueError):
+        await repository.upsert(scope, reference(), profile(), EmbeddingVector((1.0,)))
+    with pytest.raises(TypeError):
+        await repository.upsert("not-scope", reference(), profile(), EmbeddingVector((0.1, 0.2)))
+    with pytest.raises(TypeError):
+        await repository.upsert(scope, "not-reference", profile(), EmbeddingVector((0.1, 0.2)))
+    with pytest.raises(TypeError):
+        await repository.upsert(scope, reference(), "not-profile", EmbeddingVector((0.1, 0.2)))
+
+
+@pytest.mark.asyncio
+async def test_exact_search_applies_owner_profile_revision_and_active_notebook_filters() -> None:
+    rows = [
+        {
+            "source_id": "revision-1",
+            "source_revision_id": "revision-1",
+            "source_locator": "entry:e1:revision:1:chars:0-10",
+            "recorded_at": datetime(2026, 12, 7, tzinfo=UTC),
+            "cosine_distance": 0.1,
+            "chunk_start": 0,
+        },
+        {
+            "source_id": "revision-1",
+            "source_revision_id": "revision-1",
+            "source_locator": "entry:e1:revision:1:chars:8-18",
+            "recorded_at": datetime(2026, 12, 7, tzinfo=UTC),
+            "cosine_distance": 0.2,
+            "chunk_start": 8,
+        },
+        {
+            "source_id": "revision-2",
+            "source_revision_id": "revision-2",
+            "source_locator": "entry:e2:revision:1:chars:0-10",
+            "recorded_at": datetime(2026, 12, 7, tzinfo=UTC),
+            "cosine_distance": 0.3,
+            "chunk_start": 0,
+        },
+    ]
+    database = _Database(rows)
+    repository = PostgresEmbeddingRepository(database)
+    scope = context()
+    req = RetrievalRequest(
+        "query",
+        mode=RetrievalMode.SEMANTIC,
+        recorded_after=datetime(2026, 12, 1, tzinfo=UTC),
+        recorded_before=datetime(2026, 12, 31, tzinfo=UTC),
+    )
+    page = await repository.search(
+        scope,
+        profile(),
+        EmbeddingVector((0.5, 0.5)),
+        source_systems=None,
+        limit=2,
+        request=req,
+    )
+    assert [hit.source_id for hit in page.hits] == ["revision-1", "revision-2"]
+    assert page.hits[0].score == 0.1
+    assert page.hits[0].strategy.value == "semantic"
+    assert database.contexts == [scope]
+    sql = str(database.session.statements[0].compile(dialect=postgresql.dialect()))
+    for expected in (
+        "semantic_embeddings.tenant_id",
+        "semantic_embeddings.owner_principal_id",
+        "semantic_embeddings.profile_id",
+        "student_notebook_entries.status",
+        "student_notebook_revisions.id",
+    ):
+        assert expected in sql
+    assert "cosine_distance" in sql
+
+    no_time_filters = RetrievalRequest("query", mode=RetrievalMode.SEMANTIC)
+    one_row_database = _Database(rows[:1])
+    one_row_page = await PostgresEmbeddingRepository(one_row_database).search(
+        scope,
+        profile(),
+        EmbeddingVector((0.5, 0.5)),
+        source_systems=None,
+        limit=10,
+        request=no_time_filters,
+    )
+    assert len(one_row_page.hits) == 1
+    empty_database = _Database()
+    empty_page = await PostgresEmbeddingRepository(empty_database).search(
+        scope,
+        profile(),
+        EmbeddingVector((0.5, 0.5)),
+        source_systems=None,
+        limit=10,
+        request=no_time_filters,
+    )
+    assert empty_page.hits == ()
+
+
+@pytest.mark.asyncio
+async def test_search_empty_selection_returns_without_database_and_validates_arguments() -> None:
+    database = _Database()
+    repository = PostgresEmbeddingRepository(database)
+    scope = context()
+    req = RetrievalRequest("query", mode=RetrievalMode.SEMANTIC)
+    page = await repository.search(
+        scope,
+        profile(),
+        EmbeddingVector((1.0, 0.5)),
+        source_systems=("conversation_history",),
+        limit=5,
+        request=req,
+    )
+    assert page.hits == ()
+    assert not database.session.statements
+    for invalid_limit in (True, 0, 101, 1.2):
+        with pytest.raises(ValueError):
+            await repository.search(
+                scope,
+                profile(),
+                EmbeddingVector((1.0, 0.5)),
+                source_systems=None,
+                limit=invalid_limit,
+                request=req,
+            )
+    with pytest.raises(TypeError):
+        await repository.search(
+            "not-scope",
+            profile(),
+            EmbeddingVector((1.0, 0.5)),
+            source_systems=None,
+            limit=2,
+            request=req,
+        )
+    with pytest.raises(TypeError):
+        await repository.search(
+            scope,
+            "not-profile",
+            EmbeddingVector((1.0, 0.5)),
+            source_systems=None,
+            limit=2,
+            request=req,
+        )

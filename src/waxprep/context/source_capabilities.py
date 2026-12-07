@@ -170,10 +170,11 @@ class LexicalSearchCapability:
     descriptor = _capability_descriptor(
         name,
         "Search selected or all registered, owner-authorized sources with open-vocabulary "
-        "lexical, exact-phrase or fuzzy-lexical matching; inclusive recorded-time bounds; "
-        "and allowlisted, source-qualified structured filters. Results are ranked "
-        "candidates, not semantic matches or verified facts. Select lexical or fuzzy-lexical "
-        "matching explicitly. Rank fusion uses reciprocal-rank fusion over source-local "
+        "lexical, exact-phrase, fuzzy-lexical, semantic or hybrid matching when configured; "
+        "inclusive recorded-time bounds; and allowlisted, source-qualified structured filters "
+        "for supported modes. Results are ranked source references, never verified facts. "
+        "Semantic and hybrid matching require an explicitly composed Stage 38 provider and "
+        "Notebook embeddings. Rank fusion uses ordinal reciprocal ranks, never raw-score comparison, "
         "ordering, never raw-score comparison. Resolve each result "
         "through its source owner. Continue with the returned cursor; pages are bounded.",
         argument_model,
@@ -241,10 +242,12 @@ class LexicalSearchCapability:
                 source_locator=hit.source_locator,
                 kind=EvidenceKind.SEARCH_RESULT,
                 content=(
-                    f"Lexical retrieval candidate (strategy={hit.strategy.value}, "
-                    f"source-local score={hit.score!r}). This is a search match, not "
-                    "semantic confirmation or proof of factual truth; resolve the original "
-                    "record through its source owner."
+                    f"Retrieval candidate (strategy={hit.strategy.value}, "
+                    f"source-local measurement={hit.score!r}, "
+                    f"fusion rank score={hit.fusion_score!r}). A similarity or rank measurement "
+                    "is not semantic confirmation, calibrated confidence, independent evidence, "
+                    "or proof of factual truth; "
+                    "resolve the original record through its source owner."
                 ),
                 recorded_at=hit.recorded_at.isoformat() if hit.recorded_at else None,
                 retrieved_at=retrieved_at,

@@ -15,6 +15,7 @@ from waxprep.background.runtime import BackgroundRuntime, WorkerBackgroundRuntim
 from waxprep.config import Settings
 from waxprep.context.intelligence import InvestigationController
 from waxprep.database.runtime import DatabaseRuntime
+from waxprep.embeddings import EmbeddingProvider, NotebookEmbeddingIndexer
 from waxprep.lifecycle import ApplicationLifecycle, BackgroundTaskSupervisor
 from waxprep.notebook import NotebookCurator
 from waxprep.notebook_knowledge import NotebookKnowledgeCurator
@@ -37,6 +38,7 @@ class AdapterSelection:
     channel: ChannelAdapter
     model: ModelAdapter
     tool: Tool
+    embedding: EmbeddingProvider | None = None
 
     def __post_init__(self) -> None:
         for label, adapter in (
@@ -47,6 +49,12 @@ class AdapterSelection:
             name = getattr(adapter, "name", None)
             if not isinstance(name, str) or not name.strip():
                 raise ValueError(f"{label} adapter must expose a non-empty name")
+        if self.embedding is not None:
+            name = getattr(self.embedding, "name", None)
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("embedding adapter must expose a non-empty name")
+            if not callable(getattr(self.embedding, "embed", None)):
+                raise ValueError("embedding adapter must expose an embed operation")
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +76,7 @@ class ApplicationDependencies:
     context_intelligence: InvestigationController | None
     notebook_curator: NotebookCurator | None
     notebook_knowledge_curator: NotebookKnowledgeCurator | None
+    notebook_embedding_indexer: NotebookEmbeddingIndexer | None
     lifecycle: ApplicationLifecycle
     supervisor: BackgroundTaskSupervisor
     background: BackgroundRuntime
