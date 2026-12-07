@@ -557,7 +557,7 @@ class CompositionRoot:
             observer=metrics.record_retrieval,
         )
         notebook = PostgresNotebookRepository(database)
-        search_source = retrieval
+        search_source: Any = retrieval
         if selection.embedding is not None:
             semantic = SemanticNotebookRetrieval(
                 PostgresEmbeddingRepository(database),
