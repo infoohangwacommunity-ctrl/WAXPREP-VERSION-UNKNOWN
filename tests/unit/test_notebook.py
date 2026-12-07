@@ -85,6 +85,12 @@ def test_postgres_notebook_revision_resolver_rejects_bad_scope_arguments() -> No
         asyncio.run(repository.get_revision_by_id(object(), uuid4()))  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="revision UUID"):
         asyncio.run(repository.get_revision_by_id(SecurityContext(uuid4(), uuid4()), object()))  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="trusted context and revision UUID"):
+        asyncio.run(repository.is_current_revision(object(), uuid4()))  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="trusted context and revision UUID"):
+        asyncio.run(repository.is_current_revision(SecurityContext(uuid4(), uuid4()), object()))  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="embedding_work_enabled"):
+        PostgresNotebookRepository(object(), embedding_work_enabled=1)  # type: ignore[arg-type]
 
 
 def reference():
