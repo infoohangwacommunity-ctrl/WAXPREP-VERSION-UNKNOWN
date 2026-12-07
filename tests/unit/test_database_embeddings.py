@@ -176,6 +176,22 @@ async def test_exact_search_applies_owner_profile_revision_and_active_notebook_f
         request=no_time_filters,
     )
     assert empty_page.hits == ()
+    malformed_row = {
+        "source_id": None,
+        "source_locator": "entry:e1",
+        "recorded_at": None,
+        "cosine_distance": 0.2,
+        "chunk_start": 0,
+    }
+    with pytest.raises(RuntimeError, match="malformed source reference"):
+        await PostgresEmbeddingRepository(_Database([malformed_row])).search(
+            scope,
+            profile(),
+            EmbeddingVector((0.5, 0.5)),
+            source_systems=None,
+            limit=1,
+            request=no_time_filters,
+        )
 
 
 @pytest.mark.asyncio
