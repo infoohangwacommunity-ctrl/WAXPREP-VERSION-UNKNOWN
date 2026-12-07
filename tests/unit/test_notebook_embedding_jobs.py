@@ -92,6 +92,14 @@ def test_store_dispatch_claim_and_fenced_state_transitions() -> None:
     assert len(db.session.statements) == 7
 
 
+def test_dispatch_claim_skips_work_rows_lost_to_a_concurrent_claim() -> None:
+    context, work_id = _context(), uuid4()
+    store = PostgresNotebookEmbeddingWorkStore(
+        _Database([_Result(ids=(work_id,)), _Result(row=None)])
+    )
+    assert asyncio.run(store.claim_dispatch(context, limit=1)) == ()
+
+
 def test_store_returns_lost_fences_and_validates_inputs() -> None:
     with pytest.raises(TypeError, match="authorized_transaction"):
         PostgresNotebookEmbeddingWorkStore(object())

@@ -370,8 +370,36 @@ async def exercise_live_student_notebook(url: str) -> None:
             f"conversation:{conversation_id}:order:{record.order_number}",
             record.recorded_at,
         )
+        # The legacy/default owner path remains available when the durable
+        # embedding handoff is not opted into its repository composition.
+        handoff_disabled = PostgresNotebookRepository(database)
+        prior = await handoff_disabled.read_overview(owner_context)
+        disabled_entry = await handoff_disabled.create_entry(
+            owner_context,
+            operation_id=uuid4(),
+            expected_notebook_version=prior.version,
+            kind=NotebookEntryKind.OBSERVATION,
+            title="No embedding handoff",
+            content="The default repository does not enqueue indexing work.",
+            source_references=(reference,),
+        )
+        assert disabled_entry.entry is not None
+        async with database.authorized_transaction(owner_context) as session:
+            disabled_work = await session.scalar(
+                text("SELECT count(*) FROM waxprep.notebook_embedding_work WHERE revision_id=:id"),
+                {"id": disabled_entry.entry.revision.revision_id},
+            )
+            assert disabled_work == 0
+        await handoff_disabled.change_entry_status(
+            owner_context,
+            operation_id=uuid4(),
+            entry_id=disabled_entry.entry.entry_id,
+            expected_notebook_version=disabled_entry.notebook_version,
+            expected_entry_version=disabled_entry.entry.version,
+            status=NotebookEntryStatus.DELETED,
+        )
         empty = await notebook.read_overview(owner_context)
-        assert empty.status is NotebookReadStatus.EMPTY and empty.version == 0
+        assert empty.status is NotebookReadStatus.EMPTY
         created = await curator.create_entry(
             owner_context,
             operation_id=uuid4(),
