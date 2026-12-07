@@ -97,10 +97,8 @@ class Stage38SearchCoordinator:
             lexical_error = error
 
         if lexical_page is None and semantic_page is None:
-            assert lexical_error is not None
-            if semantic_error is not None:
-                raise lexical_error from semantic_error
-            raise lexical_error
+            assert lexical_error is not None and semantic_error is not None
+            raise lexical_error from semantic_error
         if semantic_page is None:
             assert lexical_page is not None
             return self._with_note(
