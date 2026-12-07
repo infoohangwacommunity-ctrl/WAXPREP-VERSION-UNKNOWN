@@ -6,9 +6,11 @@ import pytest
 from sqlalchemy.sql.elements import TextClause
 
 import waxprep.database.conversation_schema  # noqa: F401
+import waxprep.database.embedding_schema  # noqa: F401
 import waxprep.database.notebook_knowledge_schema  # noqa: F401
 import waxprep.database.notebook_schema  # noqa: F401
 import waxprep.database.object_schema  # noqa: F401
+import waxprep.database.relationship_discovery_infrastructure_schema  # noqa: F401
 import waxprep.database.relationship_discovery_schema  # noqa: F401
 from waxprep.database.identity_schema import (
     external_identities,
