@@ -47,12 +47,11 @@ class Stage38SearchCoordinator:
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
         if request.mode not in (RetrievalMode.SEMANTIC, RetrievalMode.HYBRID):
             return await self._lexical.search(context, request)
-        unsupported = self._semantic_fallback_reason(request)
-        if unsupported is not None:
+        if not self._semantic_request_supported(request):
             page = await self._lexical.search(context, replace(request, mode=RetrievalMode.LEXICAL))
             return self._with_note(
                 page,
-                f"Stage 38 does not support this request ({unsupported}); returned Stage 37 lexical results.",
+                "Stage 38 cannot honor all request options; returned Stage 37 lexical results.",
             )
 
         if request.mode is RetrievalMode.SEMANTIC:
@@ -159,16 +158,14 @@ class Stage38SearchCoordinator:
         return RetrievalPage(hits, notes=notes)
 
     @staticmethod
-    def _semantic_fallback_reason(request: RetrievalRequest) -> str | None:
-        if request.cursor is not None:
-            return "continuation cursors"
-        if request.filters:
-            return "structured filters"
-        if request.recorded_after is not None or request.recorded_before is not None:
-            return "recorded-time filters"
-        if request.sort_order is not RetrievalSortOrder.RELEVANCE:
-            return "non-relevance sorting"
-        return None
+    def _semantic_request_supported(request: RetrievalRequest) -> bool:
+        return (
+            request.cursor is None
+            and not request.filters
+            and request.recorded_after is None
+            and request.recorded_before is None
+            and request.sort_order is RetrievalSortOrder.RELEVANCE
+        )
 
     @staticmethod
     def _with_note(page: RetrievalPage, note: str) -> RetrievalPage:
