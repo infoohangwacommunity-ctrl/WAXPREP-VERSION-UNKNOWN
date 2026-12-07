@@ -6,13 +6,14 @@ Fake adapter implementation: ``waxprep.adapters.fake_model``. Registration
 is explicit; importing this module has no side effects.
 """
 
-from inspect import Parameter, iscoroutinefunction, signature
+from inspect import Parameter, signature
 from typing import Protocol, runtime_checkable
 
 from waxprep.contracts.models.model_interaction import (
     ModelInteractionRequest,
     ModelInteractionResponse,
 )
+from waxprep.registries._async_handler import is_async_handler
 from waxprep.registries.base import BaseRegistry
 
 
@@ -51,7 +52,7 @@ class ModelRegistry(BaseRegistry):
             raise ValueError("Model adapter must have a callable 'generate' method")
 
         generate = item.generate
-        if not iscoroutinefunction(generate):
+        if not is_async_handler(generate):
             raise ValueError("Model adapter 'generate' method must be async")
         try:
             parameters = tuple(signature(generate).parameters.values())

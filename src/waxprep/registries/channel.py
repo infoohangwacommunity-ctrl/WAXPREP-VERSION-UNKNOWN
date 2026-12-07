@@ -6,9 +6,9 @@ Fake adapter implementation: ``waxprep.adapters.fake_channel``. Registration
 is explicit; importing this module has no side effects.
 """
 
-from inspect import iscoroutinefunction
 from typing import Any, Protocol, runtime_checkable
 
+from waxprep.registries._async_handler import is_async_handler
 from waxprep.registries.base import BaseRegistry
 
 
@@ -32,7 +32,7 @@ class ChannelRegistry(BaseRegistry):
             raise ValueError("Channel adapter must have a 'name' attribute")
         if not hasattr(item, "handle_message") or not callable(item.handle_message):
             raise ValueError("Channel adapter must have a callable 'handle_message' method")
-        if not iscoroutinefunction(item.handle_message):
+        if not is_async_handler(item.handle_message):
             raise ValueError("Channel adapter 'handle_message' method must be async")
         self._validate_not_duplicate(name)
         self._items[name] = item

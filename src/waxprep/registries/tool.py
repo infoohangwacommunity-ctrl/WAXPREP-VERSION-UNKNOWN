@@ -6,9 +6,9 @@ Fake tool implementation: ``waxprep.adapters.fake_tool``. Registration is
 explicit; importing this module has no side effects.
 """
 
-from inspect import iscoroutinefunction
 from typing import Any, Protocol, runtime_checkable
 
+from waxprep.registries._async_handler import is_async_handler
 from waxprep.registries.base import BaseRegistry
 
 
@@ -32,7 +32,7 @@ class ToolRegistry(BaseRegistry):
             raise ValueError("Tool must have a 'name' attribute")
         if not hasattr(item, "execute") or not callable(item.execute):
             raise ValueError("Tool must have a callable 'execute' method")
-        if not iscoroutinefunction(item.execute):
+        if not is_async_handler(item.execute):
             raise ValueError("Tool 'execute' method must be async")
         self._validate_not_duplicate(name)
         self._items[name] = item
