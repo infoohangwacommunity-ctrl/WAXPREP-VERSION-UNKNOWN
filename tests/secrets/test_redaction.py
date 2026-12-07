@@ -45,8 +45,15 @@ class TestSensitiveKeys:
     def test_separator_normalised_exact_match(self):
         """`api-key` is not a literal key but normalises onto one."""
         assert is_sensitive_key("api-key") is True
-        assert is_sensitive_key("Set-Cookie") is False or True  # cookie form
+        assert is_sensitive_key("Set-Cookie") is True
         assert is_sensitive_key("set-cookie") is True
+
+    @pytest.mark.parametrize("header", ["Set-Cookie", "set-cookie", "SET-COOKIE"])
+    def test_cookie_header_values_are_redacted(self, header):
+        assert redact({header: SENTINEL, "status": "ok"}) == {
+            header: REDACTED,
+            "status": "ok",
+        }
 
     def test_separator_normalised_fragment_match(self):
         """A fragment match must survive hyphen/space normalisation."""
