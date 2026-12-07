@@ -1157,6 +1157,9 @@ async def exercise_live_student_notebook(url: str) -> None:
         assert surviving_after_delete is not None
         assert surviving_after_delete.supersedes_claim_id is None
 
+        # Re-read aggregate state after the knowledge mutation before deleting
+        # the remaining test entry; knowledge writes advance the Notebook CAS version.
+        current_after_knowledge_delete = await notebook.read_overview(owner_context)
         # The second entry is intentionally separate so the surviving claim can
         # be observed after the first entry's claim deletion; remove it afterward
         # to preserve the integration scenario's empty-Notebook expectation.
@@ -1168,7 +1171,7 @@ async def exercise_live_student_notebook(url: str) -> None:
             owner_context,
             operation_id=uuid4(),
             entry_id=remaining_entry.entry_id,
-            expected_notebook_version=removed.notebook_version,
+            expected_notebook_version=current_after_knowledge_delete.version,
             expected_entry_version=remaining_entry.version,
             status=NotebookEntryStatus.DELETED,
         )
