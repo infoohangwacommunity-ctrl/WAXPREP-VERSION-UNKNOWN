@@ -169,14 +169,20 @@ def test_chunks_are_bounded_deterministic_and_overlap_is_explicit() -> None:
 
 
 class _Notebook:
-    def __init__(self, revisions: dict[UUID, NotebookRevision | None], entries=()) -> None:
+    def __init__(
+        self, revisions: dict[UUID, NotebookRevision | None], entries=(), *, current=True
+    ) -> None:
         self.revisions = revisions
         self.entries = entries
+        self.current = current
         self.calls: list[tuple[str, object]] = []
 
     async def get_revision_by_id(self, context: SecurityContext, revision_id: UUID):
         self.calls.append(("get", revision_id))
         return self.revisions.get(revision_id)
+
+    async def is_current_revision(self, context: SecurityContext, revision_id: UUID):
+        return self.current and revision_id in self.revisions
 
     async def list_active_entries(self, context: SecurityContext, **kwargs):
         self.calls.append(("list", kwargs))
@@ -253,6 +259,17 @@ async def test_index_revision_resolves_source_chunks_and_uses_profile() -> None:
     assert all(item[0].source_revision_id == str(rev.revision_id) for item in store.items)
     assert all(call[1] is EmbeddingPurpose.PASSAGE for call in provider.calls)
     assert indexer.profile.dimensions == 2
+
+
+@pytest.mark.asyncio
+async def test_indexer_suppresses_obsolete_revision_before_provider_call() -> None:
+    rev = revision()
+    notebook = _Notebook({rev.revision_id: rev}, current=False)
+    provider = _Provider()
+    indexer = NotebookEmbeddingIndexer(notebook, _VectorStore(), provider, profile())
+    result = await indexer.index_revision(SecurityContext(uuid4(), uuid4()), rev.revision_id)
+    assert result.unavailable is True and result.indexed_chunks == 0
+    assert provider.calls == []
 
 
 @pytest.mark.asyncio

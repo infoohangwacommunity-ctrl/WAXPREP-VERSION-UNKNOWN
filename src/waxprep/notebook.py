@@ -6,13 +6,18 @@ remain source owners; source references are links, not copied source content.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Protocol
 from uuid import UUID, uuid4
 
+import structlog
+
 from waxprep.security import SecurityContext
+
+logger = structlog.get_logger()
 
 
 class NotebookError(Exception):
@@ -258,6 +263,8 @@ class NotebookRepository(Protocol):
         self, context: SecurityContext, revision_id: UUID
     ) -> NotebookRevision | None: ...
 
+    async def is_current_revision(self, context: SecurityContext, revision_id: UUID) -> bool: ...
+
     async def create_entry(
         self,
         context: SecurityContext,
@@ -327,7 +334,13 @@ class SourceReferenceVerifier(Protocol):
 class NotebookCurator:
     """Validate provenance and perform typed Notebook mutations, never arbitrary SQL."""
 
-    def __init__(self, repository: NotebookRepository, verifier: SourceReferenceVerifier) -> None:
+    def __init__(
+        self,
+        repository: NotebookRepository,
+        verifier: SourceReferenceVerifier,
+        *,
+        after_revision_commit: Callable[[SecurityContext], Awaitable[int]] | None = None,
+    ) -> None:
         if any(
             not callable(getattr(repository, name, None))
             for name in ("create_entry", "revise_entry", "change_entry_status", "update_overview")
@@ -335,8 +348,11 @@ class NotebookCurator:
             raise TypeError("repository must implement all Notebook mutations")
         if not callable(getattr(verifier, "verify", None)):
             raise TypeError("verifier must implement source-reference verification")
+        if after_revision_commit is not None and not callable(after_revision_commit):
+            raise TypeError("after_revision_commit must be callable or None")
         self._repository = repository
         self._verifier = verifier
+        self._after_revision_commit = after_revision_commit
 
     async def create_entry(
         self,
@@ -361,7 +377,7 @@ class NotebookCurator:
             content,
             require_student_statement=kind is NotebookEntryKind.DIRECT_STATEMENT,
         )
-        return await self._repository.create_entry(
+        result = await self._repository.create_entry(
             context,
             operation_id=operation_id,
             expected_notebook_version=expected_notebook_version,
@@ -373,6 +389,8 @@ class NotebookCurator:
             valid_from=valid_from,
             valid_until=valid_until,
         )
+        await self._dispatch_index_work(context)
+        return result
 
     async def revise_entry(
         self,
@@ -399,7 +417,7 @@ class NotebookCurator:
             content,
             require_student_statement=kind is NotebookEntryKind.DIRECT_STATEMENT,
         )
-        return await self._repository.revise_entry(
+        result = await self._repository.revise_entry(
             context,
             operation_id=operation_id,
             entry_id=entry_id,
@@ -413,6 +431,29 @@ class NotebookCurator:
             valid_from=valid_from,
             valid_until=valid_until,
         )
+        await self._dispatch_index_work(context)
+        return result
+
+    async def dispatch_pending_embedding_work(self, context: SecurityContext) -> int:
+        """Drain one bounded owner-scoped outbox page for crash recovery."""
+        if not isinstance(context, SecurityContext):
+            raise TypeError("context must be a SecurityContext")
+        dispatch = self._after_revision_commit
+        if dispatch is None:
+            return 0
+        return await dispatch(context)
+
+    async def _dispatch_index_work(self, context: SecurityContext) -> None:
+        """Best-effort broker handoff after the source transaction already committed."""
+        try:
+            await self.dispatch_pending_embedding_work(context)
+        except Exception as exc:
+            # Never turn a committed Notebook write into an apparent failed write.
+            # The transactional row remains pending for a later owner-scoped drain.
+            logger.warning(
+                "notebook_embedding_dispatch_deferred",
+                error_type=type(exc).__name__,
+            )
 
     async def change_entry_status(
         self,

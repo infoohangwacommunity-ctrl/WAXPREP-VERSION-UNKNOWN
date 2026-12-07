@@ -18,6 +18,7 @@ from waxprep.composition.application import (
 from waxprep.composition.errors import CompositionError
 from waxprep.config import Environment, Settings
 from waxprep.database.errors import DatabaseConfigurationError
+from waxprep.database.postgres import PostgresDatabase
 from waxprep.embeddings import EmbeddingPurpose, NotebookEmbeddingIndexer
 from waxprep.main import create_app
 
@@ -69,6 +70,41 @@ def test_selected_adapter_factory_composes_notebook_indexer_and_ci_semantic_sour
     )
     assert "semantic" in search_descriptor.purpose
     assert "hybrid" in search_descriptor.purpose
+
+
+def test_notebook_curator_enqueues_only_when_embedding_is_selected() -> None:
+    selected_root = CompositionRoot(
+        settings(database=True),
+        database_factory=PostgresDatabase,
+        embedding_provider_factories={"vendor_api": lambda _settings, _profile: _Provider()},
+    )
+    selected = selected_root.build(lifecycle=None, supervisor=None)
+    assert selected.notebook_curator is not None
+    assert selected.notebook_curator._repository._embedding_work_enabled is True
+
+    disabled_settings = Settings(
+        _env_file=None,
+        environment=Environment.TEST,
+        database_enabled=True,
+        database_url=SecretStr("postgresql+asyncpg://waxprep:pw@127.0.0.1/waxprep"),
+        database_tls_mode="disable",
+    )
+    disabled_root = CompositionRoot(disabled_settings, database_factory=PostgresDatabase)
+    disabled = disabled_root.build(lifecycle=None, supervisor=None)
+    assert disabled.notebook_curator is not None
+    assert disabled.notebook_curator._repository._embedding_work_enabled is False
+
+
+def test_worker_composes_notebook_embedding_job_for_selected_postgres_adapter() -> None:
+    root = CompositionRoot(
+        settings(database=True),
+        database_factory=lambda configured: PostgresDatabase(configured),
+        embedding_provider_factories={"vendor_api": lambda _settings, _profile: _Provider()},
+    )
+    dependencies = root.build_worker(lifecycle=None, supervisor=None)
+    assert dependencies.database is not None
+    assert dependencies.adapters.embedding is not None
+    assert "notebook.embedding.revision.index" in dependencies.job_registry.task_names
 
 
 def test_default_openai_compatible_factory_and_unavailable_profiles_fail_closed() -> None:

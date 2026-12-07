@@ -288,6 +288,9 @@ class NotebookEmbeddingIndexer:
         revision = await self._notebook.get_revision_by_id(context, revision_id)
         if revision is None:
             return IndexingResult(0, str(revision_id), None, unavailable=True)
+        is_current = getattr(self._notebook, "is_current_revision", None)
+        if callable(is_current) and not await is_current(context, revision_id):
+            return IndexingResult(0, str(revision_id), None, unavailable=True)
         text = f"{revision.title}\n{revision.content}"
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         chunks = _chunks(text, self._profile)

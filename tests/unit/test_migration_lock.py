@@ -7,6 +7,7 @@ from sqlalchemy.sql.elements import TextClause
 
 import waxprep.database.conversation_schema  # noqa: F401
 import waxprep.database.embedding_schema  # noqa: F401
+import waxprep.database.embedding_work_schema  # noqa: F401
 import waxprep.database.notebook_knowledge_schema  # noqa: F401
 import waxprep.database.notebook_schema  # noqa: F401
 import waxprep.database.object_schema  # noqa: F401
@@ -91,6 +92,7 @@ def test_metadata_defines_shared_waxprep_schema_and_stable_naming_convention() -
         "waxprep.student_notebook_knowledge_evidence",
         "waxprep.student_notebook_knowledge_decisions",
         "waxprep.semantic_embeddings",
+        "waxprep.notebook_embedding_work",
     }
     assert principals.c.id.primary_key
     assert tenants.c.id.primary_key
