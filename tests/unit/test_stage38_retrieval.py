@@ -66,16 +66,23 @@ async def test_semantic_mode_preserves_local_distance_and_adds_rank_only() -> No
     assert [value.source_id for value in page.hits] == ["revision-1", "revision-2"]
     assert page.hits[0].score == 0.23
     assert page.hits[0].fusion_score == pytest.approx(1 / 61)
+    assert any("no continuation cursor" in note for note in page.notes)
     assert lexical.requests == []
 
 
 @pytest.mark.asyncio
 async def test_hybrid_uses_reciprocal_ranks_not_raw_scores_and_deduplicates_sources() -> None:
     lexical = _Search(
-        RetrievalPage((
-            hit("student_notebook_revision", "revision-1", 5000),
-            hit("conversation_history", "conversation-1", 0.001),
-        ))
+        RetrievalPage(
+            (
+                hit("student_notebook_revision", "revision-1", 5000),
+                hit("conversation_history", "conversation-1", 0.001),
+            ),
+            next_cursor="lexical-next",
+            notes=(
+                "Federated results are partial; continue with the returned source-bound cursor.",
+            ),
+        )
     )
     semantic = _Search(
         RetrievalPage((
@@ -95,6 +102,10 @@ async def test_hybrid_uses_reciprocal_ranks_not_raw_scores_and_deduplicates_sour
     assert first.strategy is RetrievalMatchStrategy.HYBRID
     assert lexical.requests[0].mode is RetrievalMode.LEXICAL
     assert semantic.requests[0].mode is RetrievalMode.HYBRID
+    assert any("bounded and not exhaustive" in note for note in page.notes)
+    assert any("without cursor continuation" in note for note in page.notes)
+    assert all("continue with the returned source-bound cursor" not in note for note in page.notes)
+    assert page.next_cursor is None
 
 
 @pytest.mark.asyncio

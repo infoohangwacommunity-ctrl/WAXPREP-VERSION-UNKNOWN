@@ -68,7 +68,13 @@ class Stage38SearchCoordinator:
                 )
                 for index, hit in enumerate(semantic_page.hits, start=1)
             )
-            return RetrievalPage(hits, notes=semantic_page.notes)
+            notes = tuple(
+                dict.fromkeys((
+                    *semantic_page.notes,
+                    "Semantic retrieval is bounded and has no continuation cursor.",
+                ))
+            )
+            return RetrievalPage(hits, notes=notes)
 
         lexical_page = await self._lexical.search(
             context,
@@ -108,7 +114,14 @@ class Stage38SearchCoordinator:
             )
             for rank, (_key, (score, hit)) in enumerate(ordered, start=1)
         )
-        notes = tuple(dict.fromkeys((*lexical_page.notes, *semantic_page.notes)))
+        notes = tuple(
+            note
+            for note in (*lexical_page.notes, *semantic_page.notes)
+            if "continue with the returned source-bound cursor" not in note
+        )
+        if lexical_page.next_cursor is not None:
+            notes += ("Hybrid retrieval is a bounded page without cursor continuation.",)
+        notes = tuple(dict.fromkeys((*notes, "Hybrid retrieval is bounded and not exhaustive.")))
         return RetrievalPage(hits, notes=notes)
 
 
