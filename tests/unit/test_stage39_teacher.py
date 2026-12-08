@@ -331,3 +331,62 @@ async def test_cancellation_during_history_write_propagates():
             "Explain", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4()
         )
     assert model.requests == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("notebook_status", ["stale", "incomplete", "ready"])
+async def test_notebook_status_survives_successful_retrieval_to_teacher(notebook_status):
+    from pydantic import BaseModel, ConfigDict
+
+    from waxprep.context.intelligence import CapabilityDescriptor, PlanCall, ToolResult
+    from waxprep.notebook import NotebookOverview, NotebookReadStatus
+
+    class Reader:
+        async def read_overview(self, context):
+            return NotebookOverview(
+                notebook_id=uuid4(),
+                version=1,
+                status=NotebookReadStatus(notebook_status),
+                content="overview",
+                entry_ids=(),
+                updated_at=datetime.now(UTC),
+            )
+
+    class Arguments(BaseModel):
+        model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    class Capability:
+        argument_model = Arguments
+        descriptor = CapabilityDescriptor(
+            name="test.read",
+            purpose="read",
+            input_schema=Arguments.model_json_schema(),
+            max_result_bytes=20000,
+            read_only=True,
+        )
+
+        def validate_context(self, arguments, request, evidence):
+            return None
+
+        async def execute(self, context, arguments):
+            return ToolResult(evidence=())
+
+    planner = StaticPlanner([
+        PlannerPlan(
+            calls=(PlanCall(capability="test.read", arguments={}, purpose="read"),),
+            sufficient=False,
+        ),
+        PlannerPlan(calls=(), sufficient=True),
+    ])
+    model = RecordingModel()
+    teacher_result = await TutoringTurnCoordinator(
+        InvestigationController(planner, [Capability()], notebook_reader=Reader()),
+        TeacherEngine(model),
+        RecordingHistory(),
+    ).respond("Explain", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4())
+    expected_incomplete = notebook_status != "ready"
+    assert teacher_result.context_incomplete is expected_incomplete
+    payload = json.loads(model.requests[0].ci_context)
+    assert payload["investigation_status"] == ("partial" if expected_incomplete else "completed")
+    if expected_incomplete:
+        assert f"Notebook overview is {notebook_status}" in payload["unresolved_questions"][0]

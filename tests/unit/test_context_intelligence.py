@@ -858,3 +858,57 @@ def test_continuation_key_unknown_invalid_and_non_paged_arguments() -> None:
     assert executor.continuation_key(call("valid")) == "source.read"
     invalid = PlanCall(capability="source.read", arguments={"value": 7}, purpose="inspect")
     assert executor.continuation_key(invalid) == "source.read"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "notebook_status", [NotebookReadStatus.STALE, NotebookReadStatus.INCOMPLETE]
+)
+@pytest.mark.parametrize("path", ["no_call", "resume", "failed_call", "limit"])
+async def test_degraded_notebook_preserves_status_across_investigation_paths(notebook_status, path):
+    context = SecurityContext(uuid4(), uuid4())
+
+    class Reader:
+        async def read_overview(self, context):
+            return NotebookOverview(
+                notebook_id=uuid4(),
+                version=1,
+                status=notebook_status,
+                content="overview",
+                entry_ids=(),
+                updated_at=datetime.now(UTC),
+            )
+
+    request = InvestigationRequest(task="Inspect")
+    continuation = None
+    if path == "resume":
+        continuation = InvestigationContinuation(
+            task=request.task,
+            principal_id=context.principal_id,
+            tenant_id=context.tenant_id,
+            evidence=(),
+        )
+    if path in {"failed_call", "limit"}:
+        first = (
+            call()
+            if path == "limit"
+            else PlanCall(capability="missing", arguments={}, purpose="inspect")
+        )
+        plans = [
+            PlannerPlan(calls=(first,), sufficient=False),
+            PlannerPlan(calls=(), sufficient=True),
+        ]
+    else:
+        plans = [PlannerPlan(calls=(), sufficient=True)]
+    kwargs = {"max_rounds": 1} if path == "limit" else {}
+    result = await InvestigationController(
+        StaticPlanner(plans), [Capability()], notebook_reader=Reader(), **kwargs
+    ).investigate(request, context, continuation=continuation)
+    assert result.status is (
+        InvestigationStatus.LIMIT_REACHED if path == "limit" else InvestigationStatus.PARTIAL
+    )
+    assert any(
+        f"Notebook overview is {notebook_status.value}" in q
+        for q in result.packet.unresolved_questions
+    )
+    assert result.continuation is not None

@@ -473,6 +473,7 @@ class InvestigationController:
             if continuation is not None
             else InvestigationStatus.NO_RETRIEVAL
         )
+        notebook_degraded = False
         if self._notebook_reader is not None:
             evidence = [
                 item for item in evidence if item.kind is not EvidenceKind.NOTEBOOK_OVERVIEW
@@ -509,6 +510,7 @@ class InvestigationController:
                     )
                 )
                 if overview.status in {NotebookReadStatus.STALE, NotebookReadStatus.INCOMPLETE}:
+                    notebook_degraded = True
                     unresolved = (
                         f"Notebook overview is {overview.status.value}; it may not reflect all current entries.",
                     )
@@ -650,6 +652,12 @@ class InvestigationController:
             )
             if status in {InvestigationStatus.NO_RETRIEVAL, InvestigationStatus.COMPLETED}:
                 status = InvestigationStatus.PARTIAL
+        # A successful unrelated read cannot make a stale/incomplete Notebook fresh.
+        if notebook_degraded and status in {
+            InvestigationStatus.NO_RETRIEVAL,
+            InvestigationStatus.COMPLETED,
+        }:
+            status = InvestigationStatus.PARTIAL
         selected_evidence = tuple(item for item in evidence if item.evidence_id in set(selected))
         rendered, included_evidence, omitted_evidence_ids = self._render(
             request.task, selected_evidence, unresolved

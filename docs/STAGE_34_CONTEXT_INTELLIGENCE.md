@@ -89,7 +89,7 @@ Each evidence value identifies source system and source record, optional source 
 - A verbatim excerpt check proves that an excerpt occurs in supplied source text, not that it entails the candidate assertion.
 - Conversation `recorded_at`, Stage 33B `discovered_at`, and CI retrieval time are not interchangeable event/validity times.
 
-The planner selects evidence IDs only from evidence provided to it for the investigation. The context assembler returns selected evidence with its source links. If all selected evidence will not fit the character bound, it omits complete evidence records and returns their IDs in `omitted_evidence_ids`; it does not truncate a source quote while still presenting it as complete evidence. The rendered text states when evidence was omitted.
+A stale or incomplete first-read Notebook overview keeps the current investigation partial, even when other source operations succeed; a later successful read does not establish Notebook freshness. The planner selects evidence IDs only from evidence provided to it for the investigation. The context assembler returns selected evidence with its source links. If all selected evidence will not fit the character bound, it omits complete evidence records and returns their IDs in `omitted_evidence_ids`; it does not truncate a source quote while still presenting it as complete evidence. The rendered text states when evidence was omitted.
 
 This borrows the provenance distinctions between entities, activities and agents from the [W3C PROV Primer](https://www.w3.org/TR/prov-primer/), without introducing PROV serialization, a graph database, or a universal provenance framework.
 
