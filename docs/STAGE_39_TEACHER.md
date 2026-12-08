@@ -40,7 +40,15 @@ completed answer. This does not retain partial text durably or establish deliver
 idempotency, turn pairing or recovery. Previously stored assistant text lacks
 completion metadata and may include incomplete answers; this change does not
 identify or repair historical records. No message delivery or automatic channel ingress
-is implemented. Investigation errors, adapter errors and cancellation propagate.
+is implemented. Investigation errors, adapter errors and cancellation propagate. Cancellation is
+cooperative: when it reaches a dependency await, an adapter that suppresses or
+delays cancellation can change that behavior. An exception or cancellation at
+either append is not evidence that its transaction rolled back: an acknowledgement
+may have been lost. Earlier acknowledged participant writes remain; at CI or model
+awaits, remote work and side effects may also already have happened. After a
+model or assistant-write interruption the caller has no returned `TeachingResult`,
+even when a model generated text or an assistant append committed. No compensation
+or reconciliation is provided.
 No automatic retries, logging of student text, or background task are introduced. The default fake
 model is a deterministic placeholder, not evidence of live educational ability.
 
