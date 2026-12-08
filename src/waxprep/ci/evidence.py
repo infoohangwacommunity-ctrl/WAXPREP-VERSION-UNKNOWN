@@ -771,7 +771,7 @@ def _validate_native_exploration_result(
             for finding in findings:
                 if not isinstance(finding, dict) or not isinstance(finding.get("name"), str):
                     raise EvidenceError("Atheris report contains a malformed finding record")
-                kind = finding.get("kind")
+                kind: object = finding.get("kind")
                 if not isinstance(kind, str) or kind not in {"crash", "timeout", "leak"}:
                     raise EvidenceError("Atheris finding has an unknown artifact kind")
                 _exploration_int(finding.get("size_bytes"), "Atheris finding size", minimum=1)
