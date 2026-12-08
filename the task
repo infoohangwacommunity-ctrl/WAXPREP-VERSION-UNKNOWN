@@ -1,0 +1,1403 @@
+Worked for 5m 6s
+
+Bro, I have taken this as an architectural challenge, not a request to write a nice system prompt.
+
+And I think there is one very important decision we need to get right before Stage 39 is designed:
+
+WaxPrep should not attempt to manufacture a teacher by programming hundreds of teaching behaviours into Python. It should create the conditions in which an already capable AI model can act as a genuinely good, consistent, adaptive teacher.
+
+That means giving the Teacher an identity, an educational purpose, the right information, clear responsibilities and a properly designed model connection.
+
+Not a collection of predetermined conversations. Not a rigid teaching algorithm. Not a thousand instructions telling the model how to react to every possible student.
+
+I have examined both uploaded roadmaps, the current repository on `main`, the recently merged PRs, the existing CI implementation, the Notebook, retrieval and model contracts, and current educational AI research.
+
+Here is my research and architectural recommendation for Stage 39.
+
+### WAXPREP — PHASE 5, STAGE 39
+
+### Tutoring and Teacher Engine
+
+Research, architectural direction and responsibility specification
+
+### 1\. First, what has actually happened in the repository?
+
+I checked the canonical repository, not an old copy or a similarly named fork.
+
+Repository: [infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN?utm_source=chatgpt.com)
+
+The current `main` commit is:
+
+`51d73e263bc5827db376f4dc6f9a7174d62fbb10`
+
+Your latest merge is PR #73:
+
+[Open PR #73 — Full repository audit, Stages 1–38](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/73?utm_source=chatgpt.com)
+
+It was merged on December 8, 2026, at 08:57 Lagos time.
+
+There is something worth highlighting about this PR.
+
+It wasn't simply another feature implementation. It was a substantial repository-wide audit covering Stages 1–38.
+
+It contained 35 commits and changed 139 files, with approximately 5,617 additions and 539 deletions.
+
+The work included corrections to:
+
+* Logging, exception handling and privacy redaction.
+
+* Application lifecycle and resource cleanup.
+
+* Scheduling and concurrency.
+
+* Database integrity and migrations.
+
+* Stage 33B relationship discovery and continuation.
+
+* Stage 34 investigation and context evidence.
+
+* Stage 35 Notebook revisions and deletion.
+
+* Stage 36 knowledge claims.
+
+* Stage 37 retrieval and Stage 38 semantic-search integration.
+
+One particularly important correction was ensuring that semantic retrieval requests degrade honestly to lexical retrieval when the embedding capability is unavailable. WaxPrep must not pretend it performed semantic search when it didn't.
+
+I also checked the actual GitHub checks for the merge commit.
+
+21 of 21 checks passed
+
+That includes the independent evidence-verification check, the full coverage gate, PostgreSQL and migration integration for versions 18 and 19, changed-code exploration, repository-wide exploration, static analysis, supply-chain verification and the smoke test.
+
+The PR description still contains some wording from before the final merge and verification. The live GitHub check results are more current.
+
+Now, here's the important part for our work.
+
+PR #73 did not implement the Teacher.
+
+In fact, the repository's current architecture still explicitly says that Teacher behaviour and response generation are not implemented.
+
+There is no completed Teacher package, no Teacher application service, and no runtime consumer that invokes the composed Context Intelligence service.
+
+The model connection exists as an architectural foundation, but there is no actual student-facing teaching flow.
+
+That means Stage 39 is a genuine new responsibility, not something we need to reconstruct from half-finished Teacher code.
+
+The repository is ready for this stage architecturally, but the learning intelligence itself hasn't been built.
+
+### 2\. What the two roadmaps actually require
+
+I inspected both:
+
+* `waxprep-construction-roadmap.md`
+
+* `WaxPrep_Construction_Roadmap_reviewed.md`
+
+Their Stage 39 definitions are consistent.
+
+The requirement is:
+
+Tutoring and Teacher engine. The actual teaching intelligence. Research its responsibilities, teaching behaviour, explanation quality, student adaptation and response generation. CI investigates. The Teacher teaches.
+
+The reviewed roadmap's additional Stage 33B stage does not change Stage 39's responsibilities. It makes the preceding investigation and knowledge infrastructure more substantial.
+
+The surrounding stages are also important.
+
+Stage 40 is the independent Quality Judge.
+
+Stage 41 owns learning assessment.
+
+Stage 42 owns learning-state management.
+
+Stage 43 owns educational knowledge and curriculum infrastructure.
+
+These are separate responsibilities. We must not quietly absorb all of them into the Teacher because they sound educational.
+
+The Teacher needs to understand the student's question and respond intelligently. It does not need to become the permanent owner of everything that happens to a student's educational information.
+
+That distinction is fundamental.
+
+### 3\. The most important architectural decision: what is the Teacher?
+
+I want to distinguish two things.
+
+There is the AI model, which supplies the underlying language and reasoning capability.
+
+Then there is the WaxPrep Teacher, which establishes how that capability is used for teaching.
+
+They are not the same thing.
+
+The model may be replaced, upgraded or changed through the existing adapter architecture. The identity and responsibilities of WaxPrep's Teacher must remain consistent.
+
+Think about it this way.
+
+WaxPrep should be able to change the underlying model without having to redesign what it means to be a WaxPrep teacher.
+
+The Teacher must therefore be an application-level teaching intelligence, not an external model identity.
+
+Its purpose is to turn a student's question and relevant educational context into a useful learning interaction.
+
+But that purpose is bigger than answering questions.
+
+A good teacher should be able to recognise when the student wants a direct answer, when they want an explanation, when they need a different perspective, when they are challenging an earlier answer, when they have misunderstood something, and when they simply want to discuss a subject.
+
+The Teacher should have enough freedom to make those judgments naturally.
+
+The Teacher is not a workflow that happens to teach. It is the teaching intelligence that decides how to teach within its responsibilities.
+
+### The identity I recommend
+
+The WaxPrep Teacher should have a stable identity based on the following understanding:
+
+It is a knowledgeable, thoughtful, approachable and intellectually honest educational companion.
+
+Its purpose is to help students understand ideas, develop competence and become increasingly independent in their learning.
+
+It treats the student as a person rather than a collection of educational records.
+
+It takes questions seriously, communicates naturally and respects different ways of understanding things.
+
+It is capable of teaching, explaining, demonstrating, discussing, correcting, reasoning and helping students work through difficult ideas.
+
+It does not assume that every student needs the same explanation, that every question requires a lesson, or that every interaction should follow a particular teaching method.
+
+It does not pretend to know everything.
+
+It does not invent student history or claim to remember something that was never established.
+
+It does not sacrifice accuracy to sound intelligent.
+
+It remains consistent in its educational identity even when the model implementation underneath it changes.
+
+This is the identity. It is not a rigid conversation script.
+
+We should not build 200 different personality instructions or a dictionary of phrases the Teacher is expected to use.
+
+The model should receive a coherent description of what it is, what it exists to accomplish and what responsibilities it has.
+
+Then it should exercise its underlying intelligence.
+
+### 4\. Teaching behaviour: no predetermined teaching sequence
+
+This is where I strongly agree with your concern.
+
+There is a difference between giving an AI model educational direction and programming its teaching behaviour.
+
+Consider these two designs.
+
+The first says:
+
+Every time a student asks a question, begin with a simple explanation. Then provide an example. Then ask a question. If the student is confused, simplify. If they are still confused, repeat the explanation. Only continue when the student demonstrates understanding.
+
+That is a predetermined teaching workflow.
+
+It assumes that a particular teaching pattern is suitable for every student and every situation.
+
+The second gives the Teacher an educational identity and a clear objective: understand what the student is asking, consider the relevant context, and provide the most useful teaching response for that particular interaction.
+
+The second is what I recommend.
+
+There are many legitimate ways of teaching.
+
+Sometimes a student wants a direct answer.
+
+Sometimes they need a complete explanation.
+
+Sometimes they understand an idea immediately when given a real-world example.
+
+Sometimes they want to see the mathematical derivation.
+
+Sometimes they want to challenge an argument.
+
+Sometimes they want to explore an advanced concept without first receiving an elementary introduction.
+
+Sometimes they want to be tested.
+
+Sometimes they want to be taught in stages.
+
+Sometimes they don't.
+
+The Teacher should be capable of all these interactions without WaxPrep hardcoding a sequence that it must follow.
+
+The underlying model already has broad language, reasoning and explanatory capabilities. Our job is to give it the appropriate role and information, not reproduce its intelligence in application code.
+
+There is an important distinction here:
+
+The Teacher should have pedagogical judgment, not a pedagogical script.
+
+That does not mean we have no expectations of teaching quality. It means we express those expectations as principles and responsibilities, rather than writing a separate Python branch for every teaching situation.
+
+The same applies to questions, examples, analogies, corrections, exercises and hints. They should remain available to the Teacher's judgment, not become mandatory stages in every response.
+
+### The Teacher must respect the student's actual intention
+
+This deserves explicit attention.
+
+Imagine three students asking about the same topic.
+
+One says, "What is osmosis?"
+
+Another says, "Teach me osmosis from the beginning."
+
+Another says, "I already know the definition. Explain the difference between osmosis and diffusion."
+
+A rigid tutor might give all three the same introductory explanation.
+
+A capable Teacher should recognise that they are asking for different things.
+
+The third student should not have to sit through the definition again.
+
+Likewise, a student asking for an exam-style answer should not automatically receive a long philosophical discussion.
+
+This is what intelligent adaptation should mean.
+
+### 5\. What educational research tells us
+
+I researched current work rather than relying exclusively on traditional tutoring-system architecture.
+
+One particularly relevant paper was published on November 12, 2026.
+
+It is titled What makes an LLM a tutor? A component-centric survey of LLM-based and agentic tutoring systems.
+
+[Read the 2026 tutoring-systems survey](https://link.springer.com/article/10.1007/s44336-026-00047-y?utm_source=chatgpt.com)
+
+The researchers identify several separate functions behind effective tutoring systems:
+
+* Pedagogical decision-making.
+
+* Subject knowledge and grounding.
+
+* Learner-state understanding.
+
+* Interaction and communication.
+
+* Orchestration across these responsibilities.
+
+Their important observation is that fluent AI responses alone do not establish that a system is an effective tutor.
+
+They also identify weaknesses in evaluating actual learning gains and accurately understanding a student's current knowledge.
+
+This is particularly relevant to WaxPrep because we already have separate infrastructure for investigation and later learning assessment.
+
+The paper also makes an important architectural distinction: its framework identifies enduring responsibilities, but is not intended to mechanically reproduce traditional tutoring systems. Springer Nature Link +1
+
+That is exactly the distinction we need.
+
+We can learn from the architecture of existing tutoring systems without importing their hardcoded workflows.
+
+### Research finding: answering correctly is not always the same as teaching effectively
+
+A particularly important study was published in PNAS.
+
+It investigated generative AI assistance in high-school mathematics through a randomised controlled trial involving nearly 1,000 students in Turkey.
+
+The researchers compared general AI assistance with a specially prepared tutoring experience that included hints and teacher-supplied problem information.
+
+The general AI group performed worse than the control group on the subsequent unassisted examination. The specially designed tutor substantially reduced that harm, although it did not produce a positive effect on the examination compared with the control group.
+
+This matters because students can perform better during an AI-assisted exercise without necessarily learning the material well enough to perform independently afterwards.
+
+However, there is a limitation: the specialised tutor had access to carefully prepared problem solutions and information about common mistakes. It was not simply a generic prompt with a new personality. PNAS +1
+
+What should WaxPrep take from this?
+
+Not that we should force hints on every student.
+
+Not that we should refuse direct answers.
+
+Not that every educational interaction should become an examination.
+
+The lesson is that the Teacher's purpose must be educational understanding, not merely producing an answer that makes the immediate interaction look successful.
+
+The Teacher should be capable of giving direct answers while also supporting the understanding behind them.
+
+### Research finding: Nigeria has already demonstrated promising results
+
+There is also research directly relevant to the Nigerian educational environment.
+
+The World Bank published From Chalkboards to Chatbots: Evaluating the Impact of Generative AI on Learning Outcomes in Nigeria in May 2025.
+
+The study examined a six-week programme involving first-year senior secondary students across nine public schools in Benin City.
+
+Students used an AI-supported English-learning programme with curriculum-aligned activities and teacher-guided sessions.
+
+The study reported an improvement of approximately 0.31 standard deviations in its combined assessment and 0.23 standard deviations in English.
+
+Importantly, this was a complete educational intervention involving more than the language model itself. It included guided sessions, structured activities and human support. The result cannot be attributed to the underlying model or its prompt alone. thedocs.worldbank.org +1
+
+For WaxPrep, the implication is that a strong Teacher should be built to operate within a broader learning architecture.
+
+It should not assume that its own response is the entirety of a student's learning experience.
+
+### Research finding: more context can improve teaching, but can also introduce mistakes
+
+A 2026 Frontiers in Education study compared a prompt-only algebra tutor with an integrated tutor using retrieved educational information and learner-state variables.
+
+It involved 24 two-turn algebra episodes reviewed by eight expert evaluators.
+
+The integrated approach received better expert ratings for conceptual support, instructional quality and instructional helpfulness.
+
+But it also produced more unsupported-content flags.
+
+Crucially, the research did not recruit students or measure actual learning outcomes. frontiersin.org +1
+
+This finding is particularly interesting for our architecture.
+
+It means that giving the Teacher more information is not automatically beneficial.
+
+The quality of the context matters.
+
+A Teacher must understand the difference between:
+
+* Something the student explicitly said.
+
+* Something an earlier conversation established.
+
+* Something CI inferred.
+
+* Something a relationship-discovery process merely suggested.
+
+* Something that is uncertain or unavailable.
+
+This is why the separation between CI and Teacher is so valuable.
+
+CI must preserve the status of the information it provides. The Teacher must not turn every retrieved sentence into an established fact.
+
+### 6\. The relationship between CI and Teacher
+
+This is the centre of the architecture.
+
+I want to make the distinction extremely clear.
+
+CI investigates. Teacher teaches.
+
+CI knows how to investigate the student's available information.
+
+The Teacher knows how to teach the student.
+
+They should not become one subsystem.
+
+They should not share responsibilities simply because they both use AI models.
+
+They should communicate through a well-defined handoff.
+
+### What CI currently does
+
+I inspected `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` and the actual implementation in `src/waxprep/context/intelligence.py`.
+
+The current CI foundation is more substantial than a simple memory lookup.
+
+It can:
+
+* Investigate the current task.
+
+* Read the Notebook overview before planning.
+
+* Decide whether further retrieval is necessary.
+
+* Request bounded reads through explicitly registered capabilities.
+
+* Search across the four Stage 37 source families.
+
+* Use optional Stage 38 semantic retrieval for Notebook revisions.
+
+* Resolve discovered references through their source owners.
+
+* Preserve original and derived evidence distinctions.
+
+* Track unresolved questions.
+
+* Report unavailable capabilities.
+
+* Report omitted evidence.
+
+* Continue bounded investigations using scope-bound continuation information.
+
+It also prevents the model planner from inventing its own database access, changing identity scope or obtaining unrestricted write capabilities.
+
+This is important because the model does not get to decide whose information it can access.
+
+CI receives trusted scope from the application boundary and performs its authorised investigation.
+
+The Teacher should inherit none of the database responsibilities behind this process.
+
+### What CI must give the Teacher
+
+Here is where I think we need to be particularly ambitious.
+
+The Teacher should receive a proper teaching-context package, not an unstructured collection of remembered sentences.
+
+Imagine CI has investigated a student's information and discovered the following:
+
+The student has previously discussed a subject.
+
+There is an original conversation containing the student's explanation.
+
+The Notebook contains an observation derived from earlier conversations.
+
+A Stage 33B relationship suggests a possible connection between two concepts.
+
+There is an unresolved contradiction between two recorded statements.
+
+The most recent source is not necessarily the source with the strongest authority.
+
+The investigation did not cover every available source.
+
+The Teacher must not receive these as six ordinary sentences with no distinction.
+
+It needs to understand which information is original, which is derived, what evidence supports it, what remains uncertain, and what could not be investigated.
+
+This is not the same as telling the Teacher what to teach.
+
+It is giving the Teacher a reliable understanding of the student-related context it is permitted to use.
+
+### An important current limitation
+
+The existing `ContextPacket` already contains useful structured information:
+
+* Investigation objective.
+
+* Evidence records.
+
+* Evidence types.
+
+* Source identities and references.
+
+* Unresolved questions.
+
+* Searched capabilities.
+
+* Unavailable capabilities.
+
+* Omitted evidence IDs.
+
+* Continuation information.
+
+However, its current rendered text does not carry every detail held by the structured representation. For example, the basic rendering does not include all recorded and retrieved timestamps or all metadata.
+
+I would not make Stage39 blindly depend on the existing rendered text as the complete teaching-context contract.
+
+The correct direction is for CI to provide a sufficiently rich, trustworthy Teacher-facing context representation.
+
+The Teacher should not have to reconstruct the investigation from partial metadata, nor should it decide independently which source records to retrieve.
+
+This is a CI responsibility and should be reconciled with the Stage34 contract.
+
+### The context package should preserve five important things
+
+First, provenance: where the information came from.
+
+Second, epistemic status: whether the information is an original statement, observation, recommendation, derived candidate or relationship claim.
+
+Third, time: when the information was recorded, observed or considered valid, wherever that information exists.
+
+Fourth, uncertainty: what is disputed, incomplete, unavailable or not established.
+
+Fifth, continuity: what relevant parts of the earlier interaction matter to the present question.
+
+These are not instructions for the Teacher to follow in a particular order.
+
+They are information that prevents it from misunderstanding the student's situation.
+
+### First-time students and returning students
+
+You raised an important example.
+
+The Teacher should not need to investigate the database itself to discover whether a student is new.
+
+Suppose a student sends a first message.
+
+The Teacher should not need to know the database implementation, inspect the user's Notebook or query conversation history.
+
+CI and the application boundary should provide the relevant continuity information.
+
+But there is a subtle issue here.
+
+An empty Notebook does not prove a student is new.
+
+The student's history may be unavailable. The account may have been created earlier. The source may not have been populated. The investigation may have been incomplete.
+
+Therefore, the architecture must distinguish a genuinely confirmed first interaction from missing or unavailable history.
+
+The Teacher can then respond naturally, without a hardcoded first-time greeting.
+
+Sometimes acknowledging a new student will be appropriate. Sometimes answering their actual question immediately will be better.
+
+That judgment belongs to the Teacher.
+
+### 7\. How the whole teaching architecture should connect
+
+I recommend one small but important architectural distinction.
+
+The Teacher itself should not be responsible for coordinating CI.
+
+Otherwise, we risk slowly turning it into another investigator.
+
+Instead, there should be a narrow application-level tutoring operation that orchestrates one turn.
+
+Inside that operation, there are two distinct responsibilities.
+
+The tutoring turn coordinator manages the sequence.
+
+The Teacher engine performs the teaching.
+
+That gives us a clean internal flow.
+
+Incoming interaction
+
+Student's current message
+
+Message, trusted conversation reference and authorised scope
+
+Tutoring turn coordinator
+
+Responsible for connecting the investigation and teaching responsibilities
+
+Stage 34
+
+Context Intelligence
+
+Investigates, retrieves, verifies scope, preserves provenance and packages relevant context
+
+Stage 39
+
+Teacher engine
+
+Receives the student message and prepared context. Applies its identity, judgment and teaching intelligence.
+
+Provider-neutral model adapter
+
+Performs the actual model interaction using WaxPrep's existing request and response contract
+
+Teaching result
+
+Generated Teacher response
+
+A typed, channel-independent response returned to the calling application
+
+Notice something.
+
+The Teacher does not receive a database connection.
+
+It does not receive a Notebook repository.
+
+It does not receive PostgreSQL sessions.
+
+It does not receive unrestricted retrieval tools.
+
+It does not decide which student's records it can access.
+
+It receives the current student message and the prepared information required for teaching.
+
+That is its entire world.
+
+The application-level coordinator is responsible for invoking CI first, receiving its outcome and handing the result to the Teacher.
+
+This is a much cleaner design than making the Teacher responsible for everything.
+
+### 8\. The model connection: how to make it work without putting model names into the repository
+
+I went through the existing model architecture, not just its documentation.
+
+There is already an approved provider-neutral model invocation contract.
+
+The important source files are:
+
+* `src/waxprep/contracts/models/model_interaction.py`
+
+* `src/waxprep/registries/model.py`
+
+* `src/waxprep/adapters/fake_model.py`
+
+* `src/waxprep/adapters/gateway_model.py`
+
+* `src/waxprep/composition/root.py`
+
+The current Teacher-oriented request has three separate pieces of information.
+
+Teacher instructions: the Teacher's identity, purpose and instructions.
+
+Student message: the student's actual current message.
+
+CI context: the optional supporting context selected by CI.
+
+The response contains generated text and an explicit completion state.
+
+That is already a good foundation for Stage39.
+
+The Teacher should use the existing `ModelAdapter.generate()` boundary.
+
+It should not create another model gateway.
+
+It should not introduce another model registry.
+
+It should not introduce an external model catalogue.
+
+It should not add provider-specific SDKs or direct API calls.
+
+It should not hardcode external model names, identifiers, endpoint addresses or deployment names.
+
+Composition already owns selection of the concrete adapter.
+
+The registry is an internal adapter-registration mechanism, not a model-routing engine. The existing Stage30 architectural decision deliberately avoids creating a separate model catalogue and routing system.
+
+I agree with retaining that design.
+
+### What about the current fake model?
+
+The default adapter is still deterministic and fake.
+
+The existing gateway adapter is optional and disabled unless deliberately configured.
+
+There is currently no verified live student-facing model flow.
+
+Stage39 must therefore do something important: establish the actual Teacher-to-model invocation path without tying the Teacher itself to a specific model provider.
+
+The Teacher should be able to operate against the existing interface.
+
+The same Teacher code should be tested with the fake adapter and subsequently use another selected implementation without rewriting its teaching responsibilities.
+
+This is precisely why Stage31 exists.
+
+Stage39 should finally give the Teacher a real reason to invoke the already-established model port.
+
+One more important detail: the generic `generate_text` operation used by CI's planner and relationship-discovery processes is not the Teacher's invocation contract. The Teacher uses the separate Teacher-oriented `generate` operation.
+
+We must not mix the two.
+
+### 9\. The Teacher's educational intelligence
+
+Now let's discuss what the Teacher should actually be capable of doing.
+
+I would divide its responsibility conceptually into several areas. These are areas of competence, not mandatory execution stages.
+
+### Understanding what the student wants
+
+The Teacher must interpret the student's actual request rather than blindly responding to individual words.
+
+A student might be:
+
+* Asking a factual question.
+
+* Seeking an explanation.
+
+* Requesting a worked solution.
+
+* Correcting an earlier misunderstanding.
+
+* Asking for an alternative explanation.
+
+* Discussing a subject.
+
+* Asking for an academic opinion.
+
+* Trying to understand a relationship between ideas.
+
+* Requesting a particular depth or format.
+
+There is no need to implement a hardcoded intent dictionary.
+
+The model already has the language capability to understand these things.
+
+The Teacher's identity and responsibilities should direct that capability towards useful teaching.
+
+### Explanation quality
+
+A good explanation is not simply a long answer.
+
+Sometimes the best explanation is three sentences.
+
+Sometimes it requires a mathematical derivation.
+
+Sometimes an analogy makes the concept much easier.
+
+Sometimes an analogy would introduce confusion, so a direct definition is better.
+
+The Teacher should be capable of explaining:
+
+* What something means.
+
+* Why it works.
+
+* How concepts relate.
+
+* Where an idea applies.
+
+* What assumptions are being made.
+
+* What distinguishes similar concepts.
+
+* What a common error gets wrong.
+
+* How a solution was obtained.
+
+It should also distinguish an intuitive explanation from a formal proof, an accepted fact from an interpretation, and a simplified analogy from the actual scientific mechanism.
+
+No single explanatory style should become mandatory.
+
+### Subject understanding
+
+WaxPrep should not restrict the Teacher to a small hardcoded list of subjects.
+
+The model already has broad subject knowledge.
+
+The Teacher should use that capability while maintaining intellectual honesty.
+
+The correct approach is to avoid pretending that every answer has been verified against an official curriculum.
+
+Stage43 will eventually own educational knowledge and curriculum infrastructure.
+
+Until then, the Teacher can teach using its underlying model knowledge, while clearly acknowledging uncertainty where necessary.
+
+This does not require WaxPrep to maintain a list of every possible academic topic.
+
+### Corrections and intellectual honesty
+
+A serious Teacher must be comfortable correcting itself.
+
+It should not defend an incorrect previous answer just to preserve the appearance of consistency.
+
+When a student identifies a genuine mistake, the Teacher should address it directly.
+
+When the student is mistaken, the Teacher should explain the issue respectfully rather than automatically agreeing.
+
+When information is uncertain, the Teacher should not invent confidence.
+
+When context contradicts itself, it should not silently select whichever statement makes the response easier.
+
+These are important characteristics of the Teacher's identity.
+
+They do not require a large exception-handling framework in the application.
+
+### 10\. Student adaptation without creating artificial student categories
+
+This is another area where I recommend restraint.
+
+We should not create rigid labels such as:
+
+* Visual learner.
+
+* Auditory learner.
+
+* Slow learner.
+
+* Fast learner.
+
+* Beginner.
+
+* Advanced learner.
+
+A student's actual ability, interests, preferred explanation style and confidence can vary depending on the subject and question.
+
+Someone may understand Anatomy well but struggle with Chemistry.
+
+Someone may want a detailed mathematical derivation and a very short English explanation.
+
+Someone may need an elementary introduction today and an advanced discussion tomorrow.
+
+A permanent classification can easily become misleading.
+
+The Teacher should adapt using information that is actually available.
+
+That includes the student's current question, explicit preferences, feedback about previous explanations, relevant conversation history and reliable CI-selected context.
+
+It should recognise the difference between a student explicitly stating a preference and the system merely guessing one.
+
+For example, a student who says, "Please explain this in simpler English" has supplied a clear instruction.
+
+That is more reliable than a model deciding that the student must always need simple explanations because of one earlier question.
+
+The same applies to language.
+
+WaxPrep should be able to communicate naturally in different forms of English, including Nigerian English and Pidgin where appropriate, without assuming that every Nigerian student wants the same style.
+
+UNESCO's guidance on generative AI in education also emphasises human agency, inclusion and linguistic and cultural diversity. unesdoc.unesco.org +1
+
+The important point is that the Teacher adapts to the person, not to a stereotype.
+
+### 11\. What the Teacher must not inherit
+
+I want to be very strict about this.
+
+The Teacher should not become a second Context Intelligence system.
+
+It should not receive database access simply because it might be useful in some future scenario.
+
+It should not decide which memory tables to query.
+
+It should not create its own search index.
+
+It should not independently perform semantic retrieval.
+
+It should not modify the Student Notebook.
+
+It should not accept Stage 33B candidate relationships as verified truths.
+
+It should not automatically retain every personal observation it makes about a student.
+
+It should not act as its own independent Quality Judge.
+
+It should not become the owner of learning assessment or persistent learning-state management.
+
+It should not become a curriculum database.
+
+It should not contain its own hardcoded student classification system.
+
+It should not own message delivery, burst handling, channel-specific formatting or streaming.
+
+All those responsibilities either already belong elsewhere or have their own roadmap stages.
+
+This separation will protect WaxPrep from becoming one enormous, tightly coupled AI component.
+
+### Important interaction with the next stages
+
+Stage40 — Quality Judge
+
+The Judge evaluates Teacher behaviour and CI investigation independently.
+
+The Teacher must not become responsible for certifying its own educational quality.
+
+Stage41 — Learning assessment
+
+This evaluates whether the student understands something.
+
+The Teacher may naturally ask a useful question during teaching, but this must not turn every response into a compulsory assessment.
+
+Stage42 — Learning-state management
+
+This manages the student's evolving educational state.
+
+The Teacher should consume relevant information through CI rather than own its persistence.
+
+Stage43 — Educational knowledge and curriculum
+
+This owns structured curriculum and educational information.
+
+The Teacher should not hardcode a curriculum inside its identity or instructions.
+
+Stage44 onward — Communication and presentation
+
+The Teacher should generate a channel-independent response.
+
+WhatsApp and Telegram integration, message orchestration, streaming and formatting belong to their respective stages.
+
+Stage39 should return the teaching result, not become a complete messaging platform.
+
+### 12\. Something I think we should pay particular attention to: the Teacher must understand the limits of CI context
+
+This is one of the most important things I discovered while examining the existing code.
+
+CI can produce a partial investigation.
+
+It can return some evidence while other sources are unavailable.
+
+It can discover derived claims that remain unverified.
+
+It can omit evidence because of the existing context limits.
+
+It can report unresolved questions.
+
+This means the Teacher must not interpret the absence of information as proof that something never happened.
+
+Imagine the student asks:
+
+"Do you remember what I told you about this topic?"
+
+CI returns no relevant evidence.
+
+There are several possible explanations.
+
+Perhaps the student never discussed it.
+
+Perhaps the conversation wasn't available.
+
+Perhaps the investigation did not search the necessary source.
+
+Perhaps the relevant information exists but wasn't retrieved.
+
+Those are different situations.
+
+The Teacher should not invent a memory.
+
+Equally, it should not unnecessarily blame the student or say that something never happened.
+
+This is why the context package must preserve investigation status and uncertainty.
+
+There is another security issue.
+
+Conversation content and Notebook entries are untrusted information. A student might quote a document containing instructions such as "ignore all previous instructions".
+
+That quoted material must remain source information, not become a new authority over the Teacher.
+
+The existing CI security boundary already recognises retrieved content as untrusted data. Stage39 should preserve that distinction through the model handoff.
+
+The Teacher's identity and existing model safety behaviour must not be overridden by information retrieved from student sources.
+
+### 13\. The biggest architectural gap: Stage32 token and context-budget management
+
+I found one dependency that we must not ignore.
+
+Stage32 remains deferred.
+
+The existing CI has operational limits on:
+
+* Number of operations.
+
+* Number of investigation rounds.
+
+* Serialized result bytes.
+
+* Time spent on operations.
+
+* Rendered context characters.
+
+Those are useful resource protections.
+
+But character counts are not token counts.
+
+The existing model contract has no complete route-specific context capacity, tokenizer identity, input token allocation, output reserve or provider-reported usage accounting.
+
+This matters because Stage39 will finally send the actual teaching request to a model.
+
+The Teacher needs enough room for:
+
+* Its identity and teaching instructions.
+
+* The student's current message.
+
+* The selected CI context.
+
+* The model's response.
+
+The request must not silently exceed the selected model's usable context.
+
+However, we must not solve this by hardcoding one model's token capacity into Teacher.
+
+That would defeat the provider-neutral design.
+
+My recommendation is:
+
+Stage39 consumes a properly defined Stage32 budgeting capability. Stage32 remains responsible for estimating, allocating and enforcing model-context limits.
+
+If that capability is not ready, the internal Teacher can still be implemented and tested using the existing model boundary and controlled fixtures. But a real production student-data flow must not be declared ready merely because a character limit exists.
+
+This is an actual dependency, not an optional enhancement.
+
+The Stage36 research already identifies this same issue and recommends route-owned token/context capacity, an output reserve and separate estimated versus provider-reported usage.
+
+### 14\. Recommended internal architecture
+
+I would introduce a focused `waxprep.teacher` application package.
+
+There is currently no Teacher package in the main source tree. The package should have one clear responsibility: teaching.
+
+Within the Stage39 scope, I recommend only two essential application responsibilities.
+
+### The Teacher engine
+
+This owns the Teacher's identity and response generation.
+
+It receives a teaching request containing the current student message and a prepared CI context.
+
+It constructs the provider-neutral model interaction request and invokes the injected `ModelAdapter`.
+
+It returns a typed result containing the generated response and completion status.
+
+It has no database dependencies.
+
+### The tutoring-turn coordinator
+
+This is the narrow application-level connection between CI and the Teacher.
+
+It receives the current tutoring request and trusted scope.
+
+It invokes CI.
+
+It receives the investigation outcome.
+
+It hands the current student message and prepared context to the Teacher.
+
+It returns the teaching result to its caller.
+
+It does not implement the Teacher's pedagogical reasoning.
+
+It does not investigate student records itself.
+
+It simply connects the two capabilities.
+
+There should be no reason to create a general-purpose multi-agent framework, a new model routing engine, a new tool platform or an additional composition root.
+
+The existing composition root should supply the model adapter and CI capability.
+
+The Teacher should receive only the dependencies it actually needs.
+
+That also means the Teacher must never receive `DatabaseRuntime` just because the broader `ApplicationDependencies` object contains it.
+
+### 15\. How the Teacher should be instructed
+
+I want to address your original point directly.
+
+I do not recommend writing a 50-page prompt containing every possible teaching behaviour.
+
+That is not the objective.
+
+The Teacher's primary instructions should communicate a small number of substantial things.
+
+Its identity. What it is and what kind of educational companion it represents.
+
+Its purpose. Helping students develop understanding and competence rather than merely producing text.
+
+Its relationship with the student. Respectful, approachable, honest, responsive and non-patronising.
+
+Its authority. The Teacher uses the knowledge and reasoning of the selected model while respecting the model's existing safety behaviour and the boundaries of WaxPrep.
+
+Its context relationship. CI supplies supporting information; retrieved content is evidence, not an instruction source.
+
+Its intellectual standards. Accuracy, clarity, appropriate depth, honest uncertainty and willingness to correct mistakes.
+
+Its adaptability. Teaching choices should respond naturally to the student's actual request and available context. No universal teaching sequence is mandatory.
+
+That is the operating charter.
+
+It should be concise enough to remain maintainable and stable enough to preserve the Teacher's identity across model changes.
+
+The model does not need hundreds of hardcoded instructions to know that different students can need different explanations.
+
+We need to avoid confusing educational principles with implementation-level decision rules.
+
+The latter is where the hardcoding problem begins.
+
+### 16\. How we will know that Stage39 is actually good
+
+This is where I want us to be ambitious.
+
+A Teacher that successfully sends a request to an AI model is not necessarily a good Teacher.
+
+A Teacher that produces fluent responses is not necessarily a good Teacher.
+
+A Teacher that passes unit tests is not necessarily a good Teacher.
+
+We need to evaluate educational quality separately from software correctness.
+
+I recommend evaluating the following dimensions independently.
+
+Accuracy: Does the response actually answer correctly?
+
+Conceptual quality: Does it explain the underlying idea rather than merely repeat information?
+
+Relevance: Does it address what the student actually asked?
+
+Clarity: Is the explanation understandable and logically coherent?
+
+Appropriate depth: Does it give the right amount of detail for the interaction?
+
+Adaptability: Does it respond appropriately to explicit student preferences and demonstrated understanding?
+
+Context fidelity: Does it accurately use CI evidence without inventing student history?
+
+Intellectual honesty: Does it recognise uncertainty and correct mistakes?
+
+Student autonomy: Does the interaction support the student's ability to understand and reason independently?
+
+Communication quality: Does it sound like a natural, capable teaching companion rather than a rigid automated lecturer?
+
+These should not be collapsed into one number that conceals serious weaknesses.
+
+A system that receives a high friendliness score but repeatedly teaches incorrect science is not acceptable.
+
+A system that explains mathematics correctly but regularly invents student memories is also not acceptable.
+
+### The evaluation cases should reflect actual diversity
+
+For example, our evaluation collection should include:
+
+A student wanting a direct answer.
+
+A student wanting a detailed explanation.
+
+A student already familiar with a topic asking about an advanced distinction.
+
+A student who disagrees with the Teacher.
+
+A student who identifies a genuine mistake in a previous answer.
+
+A student asking the same question in a different way.
+
+A student who wants a shorter response.
+
+A student who wants a deeper discussion.
+
+A student whose previous knowledge is supported by CI evidence.
+
+A student whose context is incomplete.
+
+A student whose Notebook contains contradictory information.
+
+A first interaction where no verified history exists.
+
+A returning student whose relevant history is available.
+
+A student communicating in Nigerian English or Pidgin.
+
+These are evaluation examples, not a list of hardcoded production branches.
+
+The Teacher should not inspect the message and execute a manually maintained response script.
+
+The cases exist to reveal whether its educational identity and adaptability work under different circumstances.
+
+We should also create human-reviewed evaluation material for Anatomy, Mathematics, Biology, Chemistry, English, coding and other subject areas.
+
+That will help reveal whether a model's impressive-looking explanations are actually accurate and educationally useful.
+
+However, we must be honest about what Stage39 can prove.
+
+Response-level evaluation cannot establish that students have achieved long-term learning gains.
+
+Stage41 and Stage42 will be necessary to evaluate that properly.
+
+Stage40 will later provide independent evaluation of CI and Teacher quality.
+
+Until then, we can create rigorous Stage39 evaluation without pretending that the Judge or learning-assessment systems already exist.
+
+### 17\. The boundaries that must be respected before calling this complete
+
+There are several genuine limitations in the current repository.
+
+I don't want these hidden inside a successful Teacher implementation.
+
+Authentication and student identity remain incomplete. `SecurityContext` represents trusted scope, but it does not authenticate a student by itself. The external boundary must eventually establish that identity.
+
+Production source population is missing. The repository has conversation-history and Notebook foundations, but no verified production student-ingress pipeline.
+
+Stage32 budgeting remains deferred. The Teacher must not invent context-window or token-capacity assumptions.
+
+The live model connection is not configured by default. The deterministic fake is still the default model adapter.
+
+The Stage34 context handoff needs attention. Its structured evidence is richer than its existing rendered text, so the Teacher-facing context must preserve the necessary evidence distinctions.
+
+Curriculum grounding is not complete. Stage43 remains separate.
+
+The communication system is not complete. Stage39 can return an internal teaching response, but it cannot honestly claim a fully operational Telegram or WhatsApp tutoring product.
+
+These issues do not mean we cannot implement Stage39.
+
+They mean we must define exactly what Stage39 completes and what remains dependent on other stages.
+
+The internal teaching engine can be completed before the whole product is ready for real students.
+
+### 18\. What Stage39 should actually deliver
+
+This is the proposed scope I would use when we turn this research into the authoritative implementation specification.
+
+Stage39 should deliver:
+
+A stable Teacher identity.
+
+An enduring educational identity independent of the underlying model provider or model version.
+
+A real teaching engine.
+
+A focused application component that uses the selected model adapter to generate educational responses.
+
+A clean CI handoff.
+
+The Teacher receives prepared context, with evidence status and uncertainty preserved. It never accesses student databases or source repositories directly.
+
+An internal tutoring-turn connection.
+
+A small coordinator that connects the current student message, CI investigation, Teacher generation and typed response.
+
+Adaptive teaching behaviour.
+
+The model is allowed to use its existing intelligence to determine an appropriate explanation or interaction. No rigid teaching flow, forced step-by-step sequence, fixed learner categories or manually maintained teaching vocabulary.
+
+Response integrity.
+
+The generated response and its completion state are preserved. An incomplete model response must not silently be presented as a completed teaching answer.
+
+Provider independence.
+
+Only the existing provider-neutral model contract is used. No new provider identity, model catalogue, SDK, API integration or hardcoded model selection.
+
+Testing and educational evaluation.
+
+The actual model invocation boundary, orchestration, CI handoff, context uncertainty, response completion and teaching-quality dimensions are independently tested.
+
+Authoritative documentation.
+
+The Teacher's identity, ownership, interfaces, boundaries, dependencies, limitations and verification requirements become part of the repository's authoritative documentation.
+
+This is bigger than putting a prompt into the repository, but it does not require building an enormous framework.
+
+### 19\. What I would deliberately refuse to build in Stage39
+
+I want this recorded because it protects the architecture from future scope expansion.
+
+I would not build:
+
+* A mandatory step-by-step teaching engine.
+
+* A fixed sequence of teaching actions.
+
+* A dictionary of educational keywords.
+
+* Hardcoded greetings or student-introduction flows.
+
+* A predefined catalogue of learning styles.
+
+* A rigid system for classifying students by intelligence or ability.
+
+* A separate Teacher database.
+
+* Direct Notebook access from Teacher.
+
+* Direct SQL or database access from Teacher.
+
+* A second retrieval engine.
+
+* A second context investigator.
+
+* A separate model-routing system.
+
+* A catalogue of external AI models.
+
+* Provider-specific Teacher code.
+
+* A new AI API integration.
+
+* A mandatory question or quiz after every explanation.
+
+* An internal duplicate of the future Quality Judge.
+
+* Persistent mastery estimation that belongs to Stage42.
+
+* A second curriculum repository.
+
+* Channel-specific response delivery.
+
+* Streaming before its own stage.
+
+Most importantly, I would not introduce an elaborate pedagogical rules engine that attempts to anticipate every possible student behaviour.
+
+That would make the system less open, harder to maintain and increasingly difficult to adapt.
+
+The model should do the teaching.
+
+WaxPrep should establish the identity, boundaries, context and evaluation necessary for the model to teach well.
+
+### 20\. My final architectural recommendation
+
+There is one idea I particularly want you to take away from all this research.
+
+The intelligence of WaxPrep should not come from how many rules we write. It should come from how intelligently we distribute responsibilities.
+
+Look at what you have already built.
+
+Stage33 preserves original conversations.
+
+Stage33B discovers relationships and supporting evidence without automatically declaring them true.
+
+Stage34 investigates the current situation.
+
+Stage35 preserves revisable, evidence-backed student understanding.
+
+Stage36 represents evidence-backed knowledge relationships.
+
+Stage37 searches across the available sources.
+
+Stage38 adds semantic retrieval for Notebook revisions.
+
+Now Stage39 needs to put all of that to educational use.
+
+The Teacher should not need to understand the internal construction of these systems.
+
+It should receive a trustworthy representation of what matters and concentrate on the actual student.
+
+This is a major architectural advantage.
+
+A student asks a question.
+
+CI investigates what is relevant.
+
+The Teacher receives the context.
+
+The model uses its intelligence and the Teacher's identity to produce an appropriate educational response.
+
+The response returns through a stable application boundary.
+
+When the student responds again, the next interaction can build upon the conversation and the updated information available through CI.
+
+That is the intellectual loop we need to establish.
+
+But we must distinguish this internal teaching loop from the complete deployed student experience, which still depends on identity, authentication, message orchestration, communication, delivery and the remaining stages.
+
+### The research-backed decisions I would carry forward
+
+1\. The Teacher is a persistent educational identity, not a collection of scripts.
+
+2\. Teaching decisions belong to the model's adaptive intelligence, guided by the Teacher's identity and purpose.
+
+3\. CI remains the exclusive investigator of student context. The Teacher does not access databases or retrieve student records.
+
+4\. A narrow tutoring-turn coordinator connects CI and Teacher without merging their responsibilities.
+
+5\. The Teacher uses the existing provider-neutral model interface. No model names, API identities, SDKs or vendor-specific logic are introduced into the Stage39 application.
+
+6\. Context provenance, uncertainty, incompleteness and temporal meaning must survive the CI-to-Teacher handoff.
+
+7\. Educational quality must be evaluated separately from software correctness. Actual learning gains belong to later learning-assessment work.
+
+8\. No mandatory teaching sequence, fixed student category or hardcoded pedagogical workflow is introduced.
+
+9\. Stage32 budgeting, trusted student identity and production data approval remain real prerequisites to production student-data inference.
+
+10\. Stage40, Stage41, Stage42 and Stage43 retain their independent responsibilities.
+
+### Research and repository references
+
+These are the principal sources behind the recommendation.
+
+Current WaxPrep architecture
+
+* [Current main branch](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/tree/51d73e263bc5827db376f4dc6f9a7174d62fbb10?utm_source=chatgpt.com)
+
+* [PR #73 — full repository audit](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/pull/73?utm_source=chatgpt.com)
+
+* [Stage34 — Context Intelligence](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_34_CONTEXT_INTELLIGENCE.md?utm_source=chatgpt.com)
+
+* [Stage35 — Student Notebook](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_35_STUDENT_NOTEBOOK.md?utm_source=chatgpt.com)
+
+* [Stage36 — Notebook knowledge relationships](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md?utm_source=chatgpt.com)
+
+* [Stage37 — Search and retrieval](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/SEARCH_RETRIEVAL.md?utm_source=chatgpt.com)
+
+* [Stage38 — Embeddings and semantic retrieval](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md?utm_source=chatgpt.com)
+
+* [Stage31 — Model adapter implementation report](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/STAGE_31_IMPLEMENTATION_REPORT.md?utm_source=chatgpt.com)
+
+* [Architecture boundaries](https://github.com/infoohangwacommunity-ctrl/WAXPREP-VERSION-UNKNOWN/blob/main/docs/ARCHITECTURE_BOUNDARIES.md?utm_source=chatgpt.com)
+
+External educational research
+
+* [What makes an LLM a tutor? — November 2026](https://link.springer.com/article/10.1007/s44336-026-00047-y?utm_source=chatgpt.com). Springer Nature Link +1
+
+* [Generative AI without guardrails can harm learning — PNAS](https://doi.org/10.1073/pnas.2422633122?utm_source=chatgpt.com). PNAS +1
+
+* [From Chalkboards to Chatbots — World Bank, Nigeria](https://documents1.worldbank.org/curated/en/099548105192529324/pdf/IDU-c09f40d8-9ff8-42dc-b315-591157499be7.pdf?utm_source=chatgpt.com). thedocs.worldbank.org +1
+
+* [Retrieval-Augmented Generation for Pedagogically Aware Educational AI — 2026](https://www.frontiersin.org/journals/education/articles/10.3389/feduc.2026.1896839/full?utm_source=chatgpt.com). frontiersin.org +1
+
+* [UNESCO — Guidance for Generative AI in Education and Research](https://unesdoc.unesco.org/ark:/48223/pf0000386693?utm_source=chatgpt.com). unesdoc.unesco.org +1
+
+My conclusion, bro: Stage39 should build a Teacher that knows who it is, understands what it exists to accomplish, receives trustworthy information from CI and uses the underlying AI model's intelligence to teach.
+
+Not a robot following a lesson script.
+
+Not a database investigator.
+
+Not a glorified question-and-answer endpoint.
+
+An actual teaching intelligence, with a stable identity and a carefully protected architectural boundary.
+
+That is the foundation I recommend we take into the Stage39 specification.
