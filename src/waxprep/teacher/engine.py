@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -24,6 +25,74 @@ TEACHER_IDENTITY = (
     "unsearched context is not proof of absence. Evidence with content_omitted=true "
     "contains a placeholder, not original source text. Never invent student history."
 )
+
+
+# Resource ceiling for the Teacher's serialized CI document, not a model window.
+MAX_TEACHER_CONTEXT_BYTES = 256_000
+MAX_TEACHER_INPUT_CHARACTERS = 12_000
+
+
+class TeacherRequestLimitError(ValueError):
+    """The Teacher input cannot be safely prepared within its resource bound."""
+
+
+def validate_student_message(message: str) -> None:
+    """Reject invalid or overlong input without including its content in errors."""
+    if not isinstance(message, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise TeacherRequestLimitError("Teacher student message is invalid")
+    if not message:
+        raise TeacherRequestLimitError("Teacher student message is invalid")
+    if len(message) > MAX_TEACHER_INPUT_CHARACTERS:
+        raise TeacherRequestLimitError("Teacher student message exceeds the character limit")
+    try:
+        message.encode("utf-8")
+    except UnicodeEncodeError:
+        raise TeacherRequestLimitError("Teacher student message is not valid UTF-8") from None
+
+
+def _preflight_context(investigation: InvestigationOutcome) -> None:
+    """Bound input traversal and subsequent serialization before copying evidence.
+
+    Length counts are conservative: serialized JSON can be larger. This preflight
+    is only an allocation/work guard; the exact encoded-byte check follows it.
+    """
+    packet = investigation.packet
+
+    def projected_strings() -> Iterable[str]:
+        yield packet.objective
+        yield from packet.unresolved_questions
+        yield from packet.searched_capabilities
+        yield from packet.unavailable_capabilities
+        yield from packet.omitted_evidence_ids
+        yield from investigation.continuation_evidence_ids
+        yield from investigation.failures
+        for item in packet.evidence:
+            yield from (
+                item.evidence_id,
+                item.source_system,
+                item.source_id,
+                item.source_locator or "",
+                item.kind.value,
+                item.content,
+                item.recorded_at or "",
+                item.retrieved_at,
+            )
+            for key, value in item.metadata.items():
+                if key != "retrieval_cursor":
+                    yield key
+                    yield value
+
+    characters = 0
+    count = 0
+    for value in projected_strings():
+        count += 1
+        characters += len(value)
+        if count > MAX_TEACHER_CONTEXT_BYTES or characters > MAX_TEACHER_CONTEXT_BYTES:
+            raise TeacherRequestLimitError("Teacher context exceeds the preparation limit")
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            raise TeacherRequestLimitError("Teacher context is not valid UTF-8") from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +120,8 @@ class TeacherEngine:
         self, student_message: str, investigation: InvestigationOutcome
     ) -> TeachingResult:
         """Preserve evidence distinctions and the model's explicit completion state."""
+        validate_student_message(student_message)
+        _preflight_context(investigation)
         packet = investigation.packet
         context = {
             "investigation_status": investigation.status.value,
@@ -60,7 +131,7 @@ class TeacherEngine:
             # Other metadata remains available; this is not general secret filtering.
             "evidence": [
                 {
-                    **item.model_dump(mode="json"),
+                    **item.model_dump(mode="json", exclude={"metadata"}),
                     "metadata": {
                         key: value
                         for key, value in item.metadata.items()
@@ -78,10 +149,13 @@ class TeacherEngine:
             "continuation_evidence_ids": investigation.continuation_evidence_ids,
             "failures": investigation.failures,
         }
+        serialized_context = json.dumps(context, ensure_ascii=True, separators=(",", ":"))
+        if len(serialized_context) > MAX_TEACHER_CONTEXT_BYTES:
+            raise TeacherRequestLimitError("Teacher context exceeds the serialized byte limit")
         request = ModelInteractionRequest(
             teacher_instructions=TEACHER_IDENTITY,
             student_message=student_message,
-            ci_context=json.dumps(context, ensure_ascii=True, separators=(",", ":")),
+            ci_context=serialized_context,
         )
         response = await self._model.generate(request)
         # Runtime validation remains necessary for untyped or defective adapters.

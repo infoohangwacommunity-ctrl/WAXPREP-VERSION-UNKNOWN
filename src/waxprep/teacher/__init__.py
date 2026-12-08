@@ -1,6 +1,11 @@
 """Internal, channel-independent teaching without source or database access."""
 
-from waxprep.teacher.engine import TEACHER_IDENTITY, TeacherEngine, TeachingResult
+from waxprep.teacher.engine import (
+    TEACHER_IDENTITY,
+    TeacherEngine,
+    TeacherRequestLimitError,
+    TeachingResult,
+)
 from waxprep.teacher.turn import (
     ContextUnavailableError,
     HistoryUnavailableError,
@@ -12,6 +17,7 @@ __all__ = [
     "HistoryUnavailableError",
     "TEACHER_IDENTITY",
     "TeacherEngine",
+    "TeacherRequestLimitError",
     "TeachingResult",
     "TutoringTurnCoordinator",
 ]

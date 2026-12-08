@@ -9,7 +9,7 @@ from waxprep.context.intelligence import InvestigationOutcome, InvestigationRequ
 from waxprep.contracts.models.model_interaction import ModelCompletion
 from waxprep.conversation_history import ConversationRecord, ConversationSpeaker
 from waxprep.security import SecurityContext
-from waxprep.teacher.engine import TeacherEngine, TeachingResult
+from waxprep.teacher.engine import TeacherEngine, TeachingResult, validate_student_message
 
 
 class ContextUnavailableError(Exception):
@@ -66,6 +66,7 @@ class TutoringTurnCoordinator:
             raise TypeError("context must be a SecurityContext")
         if not isinstance(conversation_id, UUID):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError("conversation_id must be a UUID")
+        validate_student_message(student_message)
         request = InvestigationRequest(task=student_message, conversation_id=str(conversation_id))
         await self._history.append_record(
             context, conversation_id, ConversationSpeaker.PARTICIPANT, student_message

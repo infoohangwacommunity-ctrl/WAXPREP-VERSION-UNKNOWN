@@ -71,6 +71,30 @@ Do not use this handoff to expose real student data until those boundaries are
 repaired and independently verified. `SecurityContext` represents a supplied
 scope; creating one does not authenticate a student or prove active membership.
 
+## Teacher preparation resource limit
+
+Before persistence or investigation, the coordinator rejects empty student messages,
+messages longer than 12,000 characters or invalid UTF-8 with a content-free
+`TeacherRequestLimitError`. Direct Teacher calls apply the same nonempty/UTF-8 contract.
+Before making a Teacher model call, the engine first limits aggregate input
+projected characters and field count to 256,000 each before evidence copies,
+checks projected text is valid UTF-8, then limits
+the ASCII JSON CI document to 256,000 bytes. Exceeding either limit raises the
+same content-free error; it never truncates or silently omits selected evidence.
+This deliberately conservative local resource ceiling is not a provider model
+context size, token budget or guarantee that a request will fit. The gateway's
+nested JSON escaping adds overhead beyond this bound. The preflight excludes the reserved cursor metadata, matching the projection.
+The input check happens
+before the first write; a context failure can only be determined after CI and
+may leave the already-committed participant record, as with other failures.
+The check does not cap memory already consumed obtaining a CI outcome, planner
+requests, transport bodies, response size, aggregate concurrency, or model cost.
+Separate protections at those boundaries remain necessary.
+
+Resource references: [OWASP API4 resource consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/)
+recommends limits on input size and resources; [Claude context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows)
+distinguishes provider request size and model-specific token limits.
+
 ## Limits and release gates
 
 - Stage 32 model-specific token accounting, context-window allocation and output
