@@ -18,6 +18,17 @@ explicit completed/incomplete status, plus investigation status and an
 incomplete-context indicator. `generate_text` belongs to CI planning, not the
 Teacher response.
 
+### Boundary with future message orchestration
+
+This coordinator is a small internal integration path for a message that the
+caller has already established as the current request. It does not decide what
+incoming messages constitute a turn, group bursts, handle late arrivals, manage
+channel delivery, or implement a durable turn lifecycle. The roadmap assigns
+message-to-turn orchestration to Stage 44 and grouping and burst handling to
+Stage 45. Those stages remain separate, unimplemented work; this coordinator is
+not their final architecture. Persistence limitations below apply regardless of
+that future design.
+
 The application composition root injects the selected model and its existing
 investigator. If CI is not composed (for example with the default database-free
 setup), `respond` fails with `ContextUnavailableError`; it does not silently
