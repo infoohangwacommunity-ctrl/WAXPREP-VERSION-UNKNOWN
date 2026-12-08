@@ -583,7 +583,12 @@ def _validate_native_exploration_result(
     if orchestration.get("source_commit") != expected_commit:
         raise EvidenceError("exploration orchestration report is bound to another source commit")
     orchestration_status = orchestration.get("status")
-    if orchestration_status not in {"completed", "findings", "failed", "timed_out"}:
+    if not isinstance(orchestration_status, str) or orchestration_status not in {
+        "completed",
+        "findings",
+        "failed",
+        "timed_out",
+    }:
         raise EvidenceError("exploration orchestration has an unrecognized or unsupported status")
     plan = orchestration.get("plan")
     if not isinstance(plan, list) or len(plan) != 1:
@@ -766,7 +771,8 @@ def _validate_native_exploration_result(
             for finding in findings:
                 if not isinstance(finding, dict) or not isinstance(finding.get("name"), str):
                     raise EvidenceError("Atheris report contains a malformed finding record")
-                if finding.get("kind") not in {"crash", "timeout", "leak"}:
+                kind = finding.get("kind")
+                if not isinstance(kind, str) or kind not in {"crash", "timeout", "leak"}:
                     raise EvidenceError("Atheris finding has an unknown artifact kind")
                 _exploration_int(finding.get("size_bytes"), "Atheris finding size", minimum=1)
                 digest = finding.get("sha256")
