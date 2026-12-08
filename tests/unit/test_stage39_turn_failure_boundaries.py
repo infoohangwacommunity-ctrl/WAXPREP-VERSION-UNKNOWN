@@ -51,7 +51,7 @@ class BoundaryHarness:
             raise AssertionError("test gate unexpectedly opened")
         raise self.error
 
-    async def append_record(self, context, conversation_id, speaker, content):
+    async def append_record(self, context, conversation_id, speaker, content, *, completion=None):
         assert context == self.scope
         assert conversation_id == self.conversation_id
         record = ConversationRecord(
@@ -61,6 +61,7 @@ class BoundaryHarness:
             speaker=speaker,
             content=content,
             recorded_at=datetime.now(UTC),
+            completion=completion,
         )
 
         def persist():

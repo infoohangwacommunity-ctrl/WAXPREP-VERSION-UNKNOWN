@@ -22,7 +22,11 @@ from waxprep.context.intelligence import (
     StaticPlanner,
 )
 from waxprep.contracts.models.model_interaction import ModelCompletion, ModelInteractionResponse
-from waxprep.conversation_history import ConversationRecord, ConversationSpeaker
+from waxprep.conversation_history import (
+    ConversationCompletion,
+    ConversationRecord,
+    ConversationSpeaker,
+)
 from waxprep.security import SecurityContext
 from waxprep.teacher import (
     ContextUnavailableError,
@@ -88,7 +92,7 @@ class RecordingHistory:
         self.events = events if events is not None else []
         self.fail_on = fail_on
 
-    async def append_record(self, context, conversation_id, speaker, content):
+    async def append_record(self, context, conversation_id, speaker, content, *, completion=None):
         self.events.append(speaker.value)
         if self.fail_on == speaker:
             raise RuntimeError("history failure")
@@ -99,6 +103,7 @@ class RecordingHistory:
             speaker=speaker,
             content=content,
             recorded_at=datetime.now(UTC),
+            completion=completion,
         )
         self.records.append((context, record))
         return record
@@ -181,6 +186,7 @@ async def test_coordinator_uses_actual_ci_before_teacher_with_scope():
         for scope, record in history.records
     )
     assert result.response.text == "answer"
+    assert history.records[-1][1].completion is ConversationCompletion.COMPLETED
     assert result.investigation_status is InvestigationStatus.NO_RETRIEVAL
     assert result.context_incomplete is False
     sent = json.loads(model.requests[0].ci_context)
@@ -271,10 +277,14 @@ async def test_saving_happens_before_investigation_and_return_after_both_writes(
     result = await TutoringTurnCoordinator(Investigator(), TeacherEngine(Model()), history).respond(
         "  original input\n", context, conversation_id=conversation_id
     )
-    assert events == ["participant", "investigate", "model"]
+    assert events == ["participant", "investigate", "model", "assistant"]
     assert result.response.completion is ModelCompletion.INCOMPLETE
     assert result.response.text == "  partial reply\n"
-    assert [record.speaker for _, record in history.records] == [ConversationSpeaker.PARTICIPANT]
+    assert [record.speaker for _, record in history.records] == [
+        ConversationSpeaker.PARTICIPANT,
+        ConversationSpeaker.ASSISTANT,
+    ]
+    assert history.records[-1][1].completion is ConversationCompletion.INCOMPLETE
 
 
 @pytest.mark.asyncio
@@ -319,7 +329,9 @@ async def test_model_failure_preserves_student_without_assistant():
 @pytest.mark.asyncio
 async def test_cancellation_during_history_write_propagates():
     class CancelledHistory:
-        async def append_record(self, context, conversation_id, speaker, content):
+        async def append_record(
+            self, context, conversation_id, speaker, content, *, completion=None
+        ):
             raise asyncio.CancelledError
 
     controller = InvestigationController(

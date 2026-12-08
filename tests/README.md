@@ -205,6 +205,9 @@ are not part of the acceptance decision. See
   The negative-domain properties follow rules that are actually part of the
   relevant model contract; the generic channel registry intentionally has no
   closed name syntax and is not tested against an invented naming rule.
+- `test_teacher_properties.py` exercises Unicode/metadata projection, independent
+  incomplete-context signals, and invalid-message rejection before side effects.
+  These bounded generated examples are not an exhaustive fuzzing or mutation campaign.
 - `test_occurrence_identity_property.py` covers timezone-equivalent instants,
   distinct instants, and distinct schedule identities. A duplicate call with the
   identical inputs was removed from the runtime suite because it added no

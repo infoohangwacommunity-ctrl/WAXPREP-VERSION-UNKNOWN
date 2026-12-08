@@ -11,6 +11,7 @@ from sqlalchemy.engine import RowMapping
 from waxprep.conversation_history import (
     MAX_HISTORY_PAGE_SIZE,
     Conversation,
+    ConversationCompletion,
     ConversationListPage,
     ConversationNotFoundError,
     ConversationRecord,
@@ -124,6 +125,7 @@ class PostgresConversationHistoryRepository:
             conversation_records.c.order_number,
             conversation_records.c.speaker,
             conversation_records.c.content,
+            conversation_records.c.completion,
             conversation_records.c.recorded_at,
         ).where(
             conversation_records.c.id == record_id,
@@ -141,6 +143,8 @@ class PostgresConversationHistoryRepository:
         conversation_id: UUID,
         speaker: ConversationSpeaker,
         content: str,
+        *,
+        completion: ConversationCompletion | None = None,
     ) -> ConversationRecord:
         """Append one original text record and commit its order atomically."""
         if not isinstance(conversation_id, UUID):
@@ -149,6 +153,11 @@ class PostgresConversationHistoryRepository:
             raise TypeError("speaker must be a ConversationSpeaker")
         if not isinstance(content, str):
             raise TypeError("content must be text")
+
+        if completion is not None and not isinstance(completion, ConversationCompletion):
+            raise TypeError("completion must be a ConversationCompletion or None")
+        if completion is not None and speaker is not ConversationSpeaker.ASSISTANT:
+            raise ValueError("completion applies only to assistant records")
 
         async with self._database.authorized_transaction(context) as session:
             order_number = await session.scalar(
@@ -173,6 +182,7 @@ class PostgresConversationHistoryRepository:
                     order_number=order_number,
                     speaker=speaker,
                     content=content,
+                    completion=completion.value if completion is not None else None,
                 )
                 .returning(
                     conversation_records.c.id,
@@ -180,6 +190,7 @@ class PostgresConversationHistoryRepository:
                     conversation_records.c.order_number,
                     conversation_records.c.speaker,
                     conversation_records.c.content,
+                    conversation_records.c.completion,
                     conversation_records.c.recorded_at,
                 )
             )
@@ -219,6 +230,7 @@ class PostgresConversationHistoryRepository:
                 conversation_records.c.order_number,
                 conversation_records.c.speaker,
                 conversation_records.c.content,
+                conversation_records.c.completion,
                 conversation_records.c.recorded_at,
             ).where(
                 conversation_records.c.conversation_id == conversation_id,
@@ -256,4 +268,7 @@ class PostgresConversationHistoryRepository:
             speaker=ConversationSpeaker(row["speaker"]),
             content=row["content"],
             recorded_at=row["recorded_at"],
+            completion=(
+                ConversationCompletion(row["completion"]) if row["completion"] is not None else None
+            ),
         )

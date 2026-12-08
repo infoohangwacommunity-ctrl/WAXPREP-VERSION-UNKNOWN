@@ -102,6 +102,7 @@ async def test_exact_boundary_and_authorized_resolution(length, omitted):
         "conversation_id": str(cid),
         "order_number": "5",
         "speaker": "participant",
+        "completion": "unknown",
     }
     if length == 0:
         assert item.content == "Original conversation record is empty."

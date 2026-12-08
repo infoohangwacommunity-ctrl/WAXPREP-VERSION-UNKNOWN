@@ -27,6 +27,13 @@ class ConversationNotFoundError(ConversationHistoryError):
     """The conversation does not exist or is not visible to this actor."""
 
 
+class ConversationCompletion(StrEnum):
+    """Explicit assistant output state; None means historical or not applicable."""
+
+    COMPLETED = "completed"
+    INCOMPLETE = "incomplete"
+
+
 class ConversationSpeaker(StrEnum):
     """The two participants represented by the initial private text history."""
 
@@ -90,8 +97,13 @@ class ConversationRecord:
     speaker: ConversationSpeaker
     content: str
     recorded_at: datetime
+    completion: ConversationCompletion | None = None
 
     def __post_init__(self) -> None:
+        if self.completion is not None and not isinstance(self.completion, ConversationCompletion):
+            raise TypeError("completion must be a ConversationCompletion or None")
+        if self.completion is not None and self.speaker is not ConversationSpeaker.ASSISTANT:
+            raise ValueError("completion applies only to assistant records")
         if not isinstance(self.record_id, UUID):
             raise TypeError("record_id must be a UUID")
         if not isinstance(self.conversation_id, UUID):
@@ -153,6 +165,8 @@ class ConversationHistoryRepository(Protocol):
         conversation_id: UUID,
         speaker: ConversationSpeaker,
         content: str,
+        *,
+        completion: ConversationCompletion | None = None,
     ) -> ConversationRecord: ...
 
     async def get_recent_records(

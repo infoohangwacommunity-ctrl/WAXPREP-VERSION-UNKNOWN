@@ -8,10 +8,9 @@
 conversation UUID and a `SecurityContext` supplied by a trusted caller. It first
 appends the exact student message as a `participant` record through the existing
 conversation-history port. It asks the Stage 34 investigator to investigate,
-then sends its outcome to `TeacherEngine.teach`. For a completed result, it appends
-the exact generated text as an `assistant` record before returning the typed result.
-For an incomplete result it returns the partial text and completion state without
-appending an assistant record. The engine sends the current message, the stable
+then sends its outcome to `TeacherEngine.teach`. It appends the exact generated
+text as an `assistant` record together with its explicit completed or incomplete
+state before returning the typed result. The engine sends the current message, the stable
 educational identity and structured investigation context separately through
 `ModelAdapter.generate`. Its `TeachingResult` carries the adapter's text and
 explicit completed/incomplete status, plus investigation status and an
@@ -44,13 +43,13 @@ cannot always tell whether the last append committed. No automatic retry or
 exactly-once guarantee exists and a repeated call can create duplicates; callers
 must not blindly retry without an idempotency and reconciliation design. Concurrent
 turns can interleave; order numbers reflect append order, not guaranteed paired
-turns. Because the history schema cannot represent completion status, this
-coordinator does not append incomplete generated text. The student record remains
-and the caller receives the partial result; it must not present that text as a
-completed answer. This does not retain partial text durably or establish delivery,
-idempotency, turn pairing or recovery. Previously stored assistant text lacks
-completion metadata and may include incomplete answers; this change does not
-identify or repair historical records. No message delivery or automatic channel ingress
+turns. The conversation-history schema records explicit assistant completion state.
+Legacy records and non-Teacher writes without status remain unknown, not silently
+classified as completed. The context source exposes the state for resolved and
+recent records; search hits remain candidate references and must be resolved to
+obtain the state. Migration 39a adds the nullable column and checks valid values;
+downgrading drops and permanently loses all recorded completion states. This
+status is not a turn pairing, delivery or retry guarantee. No message delivery or automatic channel ingress
 is implemented. Investigation errors, adapter errors and cancellation propagate. Cancellation is
 cooperative: when it reaches a dependency await, an adapter that suppresses or
 delays cancellation can change that behavior. An exception or cancellation at

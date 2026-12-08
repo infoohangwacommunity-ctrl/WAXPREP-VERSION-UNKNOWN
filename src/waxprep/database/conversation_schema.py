@@ -62,6 +62,7 @@ conversation_records = Table(
     Column("order_number", BigInteger, nullable=False),
     Column("speaker", String(16), nullable=False),
     Column("content", Text, nullable=False),
+    Column("completion", String(16), nullable=True),
     Column(
         "search_vector",
         TSVECTOR(),
@@ -82,6 +83,11 @@ conversation_records = Table(
     ),
     CheckConstraint("order_number > 0", name="order_number_positive"),
     CheckConstraint("speaker IN ('participant', 'assistant')", name="speaker_supported"),
+    CheckConstraint(
+        "completion IS NULL OR (speaker = 'assistant' "
+        "AND completion IN ('completed', 'incomplete'))",
+        name="completion_supported",
+    ),
     UniqueConstraint(
         "conversation_id",
         "order_number",

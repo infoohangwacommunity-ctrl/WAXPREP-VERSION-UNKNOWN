@@ -37,31 +37,17 @@ RUN_ID = "123456-2"
 def _catalog() -> dict[str, Any]:
     return {
         "engines": [
-            {"name": "mutmut", "type": "mutation-testing", "version": "3.10.0"},
-            {"name": "atheris-libfuzzer", "type": "coverage-guided-fuzzing", "version": "3.1.0"},
+            {"name": name, "type": ENGINE_TYPES[name], "version": ENGINE_VERSIONS[name]}
+            for name in ENGINE_TYPES
         ],
         "targets": [
             {
-                "name": "core-pure",
-                "description": "Focused mutation pilot for the pure core utilities module.",
-                "capability_tags": ["mutation-testing"],
-                "options": {
-                    "mutation_target": "src/waxprep/core/pure.py",
-                    "tests": ["tests/unit/test_core_pure.py"],
-                },
-            },
-            {
-                "name": "cron-parser",
-                "description": "Bounded Atheris exploration of the cron expression parser.",
-                "capability_tags": ["coverage-guided-fuzzing"],
-                "options": {"atheris_target": "cron-parser"},
-            },
-            {
-                "name": "contract-validation",
-                "description": "Bounded Atheris exploration of OperationResult JSON validation.",
-                "capability_tags": ["coverage-guided-fuzzing"],
-                "options": {"atheris_target": "contract-validation"},
-            },
+                "name": name,
+                "description": contract.description,
+                "capability_tags": [contract.capability_tag],
+                "options": contract.options,
+            }
+            for name, contract in TARGET_CONTRACTS.items()
         ],
     }
 
@@ -87,7 +73,14 @@ def _native(
         payload = {
             "schema_version": 1,
             "run_id": "waxprep-mutmut-test-run",
-            "source": {"commit": COMMIT, "target": "src/waxprep/core/pure.py"},
+            "source": {
+                "commit": COMMIT,
+                "target": TARGET_CONTRACTS[target].options["mutation_target"],
+                "tests": TARGET_CONTRACTS[target].options["tests"],
+                "target_sha256": hashlib.sha256(b"fixture mutation source\n").hexdigest(),
+                "checkout_clean_before_run": True,
+            },
+            "process_exit_code": 0,
             "tool": {"name": "mutmut", "version": "3.10.0"},
             "limits": {"timeout_seconds": 180, "max_children": 2},
             "outcomes": outcomes,
@@ -559,7 +552,9 @@ def test_complete_exploration_bundle_passes_independent_validation(
     envelope = _build_envelope(tmp_path / lane, lane=lane)
     result = _validate(envelope, lane=lane)
     assert result["lane"] == lane
-    assert len(result["selected_targets"]) == (2 if lane == "changed-code" else 3)
+    assert len(result["selected_targets"]) == (
+        2 if lane == "changed-code" else len(SUPPORTED_PAIRS)
+    )
     assert result["artifact_count"] >= 4
 
 
@@ -577,7 +572,10 @@ def _make_source_repo(root: Path) -> Path:
     _git(root, "config", "user.email", "ci@example.invalid")
     _git(root, "config", "user.name", "CI test")
     (root / "source.txt").write_text("committed content\\n", encoding="utf-8")
-    _git(root, "add", "source.txt")
+    mutation_source = root / "src/waxprep/core/pure.py"
+    mutation_source.parent.mkdir(parents=True)
+    mutation_source.write_bytes(b"fixture mutation source\n")
+    _git(root, "add", "source.txt", "src")
     _git(root, "commit", "-q", "-m", "source")
     return root
 
@@ -1464,7 +1462,11 @@ def test_failed_result_can_omit_native_report_but_success_cannot(
         original_validate = evidence_module._validate_native_exploration_result
 
         def validate_one_without_native(
-            selected_run: dict[str, Any], *, expected_commit: str, lane: str
+            selected_run: dict[str, Any],
+            *,
+            expected_commit: str,
+            lane: str,
+            repository_root: Path | None = None,
         ) -> dict[str, Any]:
             if selected_run.get("engine") == "mutmut" and selected_run.get("target") == "core-pure":
                 return {
@@ -1474,7 +1476,12 @@ def test_failed_result_can_omit_native_report_but_success_cannot(
                     "status": "completed",
                     "summary": result["summary"],
                 }
-            return original_validate(selected_run, expected_commit=expected_commit, lane=lane)
+            return original_validate(
+                selected_run,
+                expected_commit=expected_commit,
+                lane=lane,
+                repository_root=repository_root,
+            )
 
         monkeypatch.setattr(
             evidence_module, "_validate_native_exploration_result", validate_one_without_native
@@ -1763,7 +1770,12 @@ def test_mutmut_verifier_uses_registered_target_not_the_core_sentinel(
         evidence_module.TARGET_CONTRACTS,
         "teacher-engine",
         evidence_module.TARGET_CONTRACTS["core-pure"].__class__(
-            "test", "mutation-testing", {"mutation_target": "src/waxprep/teacher/engine.py"}
+            "test",
+            "mutation-testing",
+            {
+                "mutation_target": "src/waxprep/teacher/engine.py",
+                "tests": ["tests/unit/test_core_pure.py"],
+            },
         ),
     )
     assert (
@@ -1799,4 +1811,113 @@ def test_mutmut_verifier_rejects_invalid_registered_source(
     with pytest.raises(EvidenceError, match="another commit or source target"):
         evidence_module._validate_native_exploration_result(
             run, expected_commit=COMMIT, lane="repository-wide"
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("tests", ["tests/unit/weak.py"], "focused tests"),
+        ("tests", [], "focused tests"),
+        ("checkout_clean_before_run", False, "clean checkout"),
+        ("checkout_clean_before_run", 1, "clean checkout"),
+        ("target_sha256", "not-a-digest", "invalid source digest"),
+    ],
+)
+def test_mutmut_native_rejects_forged_source_metadata(tmp_path, field, value, message):
+    path = _build_envelope(tmp_path / "forgery")
+    run = next(x for x in json.loads(path.read_text())["runs"] if x["engine"] == "mutmut")
+    run["orchestration"]["results"][0]["engine_evidence"]["report"]["source"][field] = value
+    with pytest.raises(EvidenceError, match=message):
+        evidence_module._validate_native_exploration_result(
+            run, expected_commit=COMMIT, lane="repository-wide"
+        )
+
+
+@pytest.mark.parametrize("exit_code", [None, 1, True, "0"])
+def test_mutmut_native_rejects_nonzero_or_invalid_exit(tmp_path, exit_code):
+    path = _build_envelope(tmp_path / "forgery")
+    run = next(x for x in json.loads(path.read_text())["runs"] if x["engine"] == "mutmut")
+    run["orchestration"]["results"][0]["engine_evidence"]["report"]["process_exit_code"] = exit_code
+    with pytest.raises(EvidenceError, match="native process"):
+        evidence_module._validate_native_exploration_result(
+            run, expected_commit=COMMIT, lane="repository-wide"
+        )
+
+
+def test_mutmut_native_digest_verified_against_exact_commit(tmp_path, monkeypatch):
+    source = _make_source_repo(tmp_path / "source")
+    commit = current_commit(source)
+    monkeypatch.setitem(globals(), "COMMIT", commit)
+    path = _build_envelope(tmp_path / "bundle")
+    run = next(x for x in json.loads(path.read_text())["runs"] if x["engine"] == "mutmut")
+
+    def validate():
+        return evidence_module._validate_native_exploration_result(
+            run, expected_commit=commit, lane="repository-wide", repository_root=source
+        )
+
+    assert validate()["status"] == "completed"
+    native_source = run["orchestration"]["results"][0]["engine_evidence"]["report"]["source"]
+    native_source["target_sha256"] = "0" * 64
+    with pytest.raises(EvidenceError, match="does not match assessed commit"):
+        validate()
+
+
+def test_changed_code_impact_is_recomputed_from_exact_git_commits(tmp_path, monkeypatch):
+    source = _make_source_repo(tmp_path / "source")
+    base = current_commit(source)
+    (source / "src/waxprep/core/pure.py").write_text("x = 1\n")
+    _git(source, "add", "src/waxprep/core/pure.py")
+    _git(source, "commit", "-q", "-m", "change")
+    commit = current_commit(source)
+    monkeypatch.setitem(globals(), "COMMIT", commit)
+    monkeypatch.setitem(globals(), "BASE", base)
+    path = _build_envelope(tmp_path / "bundle", lane="changed-code")
+    envelope = json.loads(path.read_text())
+    impact = evidence_module.build_impact_report(source, base, commit).to_dict()
+    envelope["impact"] = impact
+    count, tree = commit_tree_identity(source, commit)
+    envelope["inventory"] = {"tracked_files": count, "tree_sha": tree}
+    # This fixture selects cron; use the real analyzer impact to test mismatch before selection.
+    forged = json.loads(json.dumps(envelope))
+    forged["impact"]["affected_python_modules"] = []
+    path.write_text(json.dumps(forged))
+    with pytest.raises(EvidenceError, match="independently recomputed"):
+        _validate(path, lane="changed-code", repository_root=source)
+    verified_impact = dict(impact)
+    verified_impact["analysis_complete"] = True
+    envelope["impact"] = verified_impact
+    path.write_text(json.dumps(envelope))
+    monkeypatch.setattr(
+        evidence_module,
+        "build_impact_report",
+        lambda *args: SimpleNamespace(to_dict=lambda: verified_impact),
+    )
+    with pytest.raises(EvidenceError, match="selection does not match"):
+        _validate(path, lane="changed-code", repository_root=source)
+    monkeypatch.setattr(
+        evidence_module,
+        "build_impact_report",
+        lambda *args: (_ for _ in ()).throw(evidence_module.ImpactAnalysisError("broken analyzer")),
+    )
+    path.write_text(json.dumps(envelope))
+    with pytest.raises(EvidenceError, match="cannot independently recompute"):
+        _validate(path, lane="changed-code", repository_root=source)
+
+
+def test_mutmut_native_digest_git_failure_is_rejected(tmp_path, monkeypatch):
+    source = _make_source_repo(tmp_path / "source")
+    commit = current_commit(source)
+    monkeypatch.setitem(globals(), "COMMIT", commit)
+    path = _build_envelope(tmp_path / "bundle")
+    run = next(x for x in json.loads(path.read_text())["runs"] if x["engine"] == "mutmut")
+
+    def fail_git(*args, **kwargs):
+        raise subprocess.CalledProcessError(128, args[0], stderr=b"missing commit")
+
+    monkeypatch.setattr(evidence_module.subprocess, "run", fail_git)
+    with pytest.raises(EvidenceError, match="cannot verify mutmut source digest"):
+        evidence_module._validate_native_exploration_result(
+            run, expected_commit=commit, lane="repository-wide", repository_root=source
         )

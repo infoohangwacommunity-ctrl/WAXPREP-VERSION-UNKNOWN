@@ -32,7 +32,7 @@ class History:
     def __init__(self):
         self.items = []
 
-    async def append_record(self, context, conversation_id, speaker, content):
+    async def append_record(self, context, conversation_id, speaker, content, *, completion=None):
         self.items.append((speaker, content))
 
 

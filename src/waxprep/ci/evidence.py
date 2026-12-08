@@ -37,6 +37,7 @@ from waxprep.ci.exploration_policy import (
 from waxprep.ci.exploration_policy import (
     expected_pairs as policy_expected_pairs,
 )
+from waxprep.ci.impact import ImpactAnalysisError, build_impact_report
 from waxprep.ci.inventory import InventoryError, commit_tree_identity
 
 EVIDENCE_SUFFIX = ".json"
@@ -560,7 +561,7 @@ def _expected_exploration_pairs(lane: str, impact: object) -> set[tuple[str, str
 
 
 def _validate_native_exploration_result(
-    run: Mapping[str, Any], *, expected_commit: str, lane: str
+    run: Mapping[str, Any], *, expected_commit: str, lane: str, repository_root: Path | None = None
 ) -> dict[str, Any]:
     engine = run.get("engine")
     target = run.get("target")
@@ -686,6 +687,37 @@ def _validate_native_exploration_result(
             or native["source"].get("target") != mutation_target
         ):
             raise EvidenceError("mutmut native report is bound to another commit or source target")
+        source = native["source"]
+        if (
+            source.get("tests") != TARGET_CONTRACTS[str(target)].options.get("tests")
+            or not isinstance(source.get("tests"), list)
+            or not source["tests"]
+            or source.get("checkout_clean_before_run") is not True
+        ):
+            raise EvidenceError("mutmut report does not bind the focused tests or clean checkout")
+        digest = source.get("target_sha256")
+        if not isinstance(digest, str) or not _SHA256_PATTERN.fullmatch(digest):
+            raise EvidenceError("mutmut report has an invalid source digest")
+        if type(native.get("process_exit_code")) is not int or native["process_exit_code"] != 0:
+            raise EvidenceError("mutmut native process did not exit successfully")
+        if repository_root is not None:
+            try:
+                source_bytes = subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        str(repository_root),
+                        "show",
+                        f"{expected_commit}:{mutation_target}",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    timeout=30,
+                ).stdout
+            except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                raise EvidenceError(f"cannot verify mutmut source digest: {exc}") from exc
+            if hashlib.sha256(source_bytes).hexdigest() != digest:
+                raise EvidenceError("mutmut source digest does not match assessed commit")
         if not isinstance(outcomes, dict) or not isinstance(mutants, list):
             raise EvidenceError("mutmut report has malformed outcome evidence")
         categories = ("killed", "survived", "timeout", "invalid", "undetermined")
@@ -946,6 +978,25 @@ def validate_exploration_envelope(
                 f"(expected tree {inventory['tree_sha']} with {inventory['tracked_files']} files; "
                 f"checked-out tree is {actual_tree} with {actual_count} files)"
             )
+    if repository_root is not None and expected_lane == "changed-code":
+        try:
+            actual_impact = build_impact_report(
+                resolved_root, normalized_expected_base, expected_commit
+            ).to_dict()
+        except (
+            OSError,
+            ValueError,
+            subprocess.SubprocessError,
+            InventoryError,
+            ImpactAnalysisError,
+        ) as exc:
+            raise EvidenceError(
+                f"cannot independently recompute changed-code impact: {exc}"
+            ) from exc
+        if envelope.get("impact") != actual_impact:
+            raise EvidenceError(
+                "changed-code impact differs from independently recomputed commit diff"
+            )
     catalog = envelope.get("target_inventory")
     if (
         not isinstance(catalog, dict)
@@ -1048,7 +1099,10 @@ def validate_exploration_envelope(
         if not isinstance(run, dict):
             raise EvidenceError("exploration engine run is malformed")
         summary = _validate_native_exploration_result(
-            run, expected_commit=expected_commit, lane=expected_lane
+            run,
+            expected_commit=expected_commit,
+            lane=expected_lane,
+            repository_root=repository_root,
         )
         pair = (summary["engine"], summary["target"])
         if pair in seen_runs or pair not in expected_pairs:

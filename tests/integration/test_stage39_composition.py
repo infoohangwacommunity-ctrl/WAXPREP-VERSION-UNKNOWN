@@ -90,14 +90,17 @@ async def test_real_gateway_adapter_receives_separate_teacher_and_ci_fields():
             def __init__(self):
                 self.items = []
 
-            async def append_record(self, context, conversation_id, speaker, content):
-                self.items.append((speaker, content))
+            async def append_record(
+                self, context, conversation_id, speaker, content, *, completion=None
+            ):
+                self.items.append((speaker, content, completion))
 
         history = History()
         response = await TutoringTurnCoordinator(
             controller, TeacherEngine(adapter), history
         ).respond("Explain osmosis", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4())
-        assert [item[1] for item in history.items] == ["Explain osmosis"]
+        assert [item[1] for item in history.items] == ["Explain osmosis", "unfinished"]
+        assert history.items[-1][2].value == "incomplete"
         assert response.response.text == "unfinished"
     finally:
         await adapter.stop()

@@ -581,14 +581,14 @@ class InvestigationController:
             selected = plan.selected_evidence_ids
             unresolved = tuple(dict.fromkeys((*unresolved, *plan.unresolved_questions)))
             if not plan.calls:
-                if had_retrieval:
+                if not plan.sufficient:
+                    status = InvestigationStatus.PARTIAL
+                elif had_retrieval:
                     status = (
                         InvestigationStatus.COMPLETED
                         if not failures
                         else InvestigationStatus.PARTIAL
                     )
-                elif not plan.sufficient:
-                    status = InvestigationStatus.PARTIAL
                 elif resuming and not failures and not continuation_by_capability:
                     status = InvestigationStatus.COMPLETED
                 break

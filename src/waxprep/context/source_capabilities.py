@@ -653,6 +653,7 @@ def _conversation_record_evidence(
             "conversation_id": str(record.conversation_id),
             "order_number": str(record.order_number),
             "speaker": record.speaker.value,
+            "completion": record.completion.value if record.completion is not None else "unknown",
         },
     )
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -132,6 +133,24 @@ class MutmutEngine:
             or source.get("target") != mutation_target
         ):
             return RunStatus.FAILED, {}, "mutmut report target does not match the requested target"
+        if (
+            source.get("tests") != target.options.get("tests")
+            or source.get("checkout_clean_before_run") is not True
+        ):
+            return (
+                RunStatus.FAILED,
+                {},
+                "mutmut report does not bind the focused tests or clean checkout",
+            )
+        if not isinstance(source.get("target_sha256"), str) or not re.fullmatch(
+            r"[0-9a-f]{64}", source["target_sha256"]
+        ):
+            return RunStatus.FAILED, {}, "mutmut report has an invalid source digest"
+        if (
+            type(raw_report.get("process_exit_code")) is not int
+            or raw_report["process_exit_code"] != 0
+        ):
+            return RunStatus.FAILED, {}, "mutmut native process did not exit successfully"
         if not isinstance(tool, dict) or tool.get("version") != MUTMUT_VERSION:
             return RunStatus.FAILED, {}, "mutmut report does not confirm the pinned tool version"
         if not isinstance(outcomes, dict):
