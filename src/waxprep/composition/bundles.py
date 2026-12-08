@@ -25,6 +25,7 @@ from waxprep.registries.tool import Tool, ToolRegistry
 from waxprep.scheduling.registry import ScheduleManager
 from waxprep.scheduling.runtime import SchedulingRuntime
 from waxprep.scheduling.store import ScheduleStore
+from waxprep.teacher import TutoringTurnCoordinator
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +75,7 @@ class ApplicationDependencies:
     adapters: AdapterSelection
     database: DatabaseRuntime | None
     context_intelligence: InvestigationController | None
+    tutoring_turn: TutoringTurnCoordinator
     notebook_curator: NotebookCurator | None
     notebook_knowledge_curator: NotebookKnowledgeCurator | None
     notebook_embedding_indexer: NotebookEmbeddingIndexer | None

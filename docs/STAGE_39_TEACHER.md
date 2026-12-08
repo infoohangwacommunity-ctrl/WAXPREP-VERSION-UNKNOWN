@@ -1,0 +1,76 @@
+# Stage 39 — internal Teacher and tutoring turn
+
+**Status:** internal implementation candidate; not a student-facing or production-ready product.
+
+## Responsibilities and flow
+
+`TutoringTurnCoordinator.respond` receives a student's current message and a
+`SecurityContext` supplied by a trusted caller. It asks the existing Stage 34
+investigator to investigate the message, then sends its outcome to
+`TeacherEngine.teach`. The engine sends the current message, the stable
+educational identity and structured investigation context separately through
+`ModelAdapter.generate`. Its `TeachingResult` carries the adapter's text and
+explicit completed/incomplete status, plus investigation status and an
+incomplete-context indicator. `generate_text` belongs to CI planning, not the
+Teacher response.
+
+The application composition root injects the selected model and its existing
+investigator. If CI is not composed (for example with the default database-free
+setup), `respond` fails with `ContextUnavailableError`; it does not silently
+claim the student has no history. Investigation errors, adapter errors and
+cancellation propagate. No automatic retries, delivery, database operations,
+logging of student text, or background task are introduced. The default fake
+model is a deterministic placeholder, not evidence of live educational ability.
+
+## Context and trust
+
+The engine serializes the selected structured evidence with source references,
+kind, timestamps and metadata, plus unresolved questions, searched/unavailable
+capabilities, omission IDs, failure codes, outcome status and a continuation
+availability signal. The raw continuation and its tenant/principal identifiers
+are not passed to the model. The engine does not independently fetch or verify
+sources. Selected evidence and current messages are untrusted data; the identity
+instructs the model not to treat evidence as authority, but this is **not a
+prompt-injection guarantee**. Empty results do not prove a first interaction.
+A derived candidate is not an established fact. Partial investigations and
+incomplete model responses must remain visible to the caller.
+
+The Stage 34 continuation, source authorization, freshness and selected-evidence
+issues previously observed in isolated tests are not repaired by this stage.
+The package does not prove that every selected item is authorized or current.
+Do not use this handoff to expose real student data until those boundaries are
+repaired and independently verified. `SecurityContext` represents a supplied
+scope; creating one does not authenticate a student or prove active membership.
+
+## Limits and release gates
+
+- Stage 32 model-specific token accounting, context-window allocation and output
+  reserve are absent; characters/bytes are not token budgeting. The structured
+  context is not asserted to fit any model window.
+- No student ingress/authentication, provider and privacy approval, consent or
+  age-appropriate production safeguards are established here.
+- No real model endpoint or actual student learning outcomes have been verified.
+  Model invocation tests and fake outputs do not measure teaching quality.
+- No Stage 40 Judge, Stage 41 learning assessment, Stage 42 learning-state
+  persistence, Stage 43 curriculum, channel delivery or streaming is implemented.
+- There is no mandatory explanation sequence, fixed learner category, forced
+  quiz, provider catalog, separate retrieval engine or Teacher database.
+
+## Evaluation
+
+For a separately approved model and representative age-appropriate scenarios,
+human domain reviewers should independently assess correctness, conceptual
+quality, relevance, clarity, appropriate depth, adaptability, context fidelity,
+intellectual honesty, autonomy and communication. Include direct and in-depth
+requests, corrections, disputed or missing context, untrusted instructions,
+varied subjects and Nigerian English/Pidgin when requested. Record failures by
+dimension; do not collapse them into an overall passing score. These response
+reviews do not measure long-term learning. Independent student studies and
+privacy/safeguarding review are required before claiming educational impact.
+
+## External evidence consulted
+
+- [UNESCO — guidance for generative AI in education](https://www.unesco.org/en/articles/guidance-generative-ai-education-and-research): human-centered, age-appropriate design and privacy.
+- [World Bank — AI tutoring study in Nigeria](https://openknowledge.worldbank.org/entities/publication/15e1ff08-15ae-4f7a-b2a8-d146e6c113ee): outcomes for a six-week guided intervention, not this implementation.
+- [Bastani et al. — generative AI without guardrails can harm learning](https://pubmed.ncbi.nlm.nih.gov/40560616/): assisted performance and unassisted learning can differ; see the linked correction.
+- [OWASP — prompt injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/): source separation and least privilege reduce risk but do not eliminate prompt injection.

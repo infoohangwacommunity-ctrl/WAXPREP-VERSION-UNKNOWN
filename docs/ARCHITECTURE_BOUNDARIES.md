@@ -15,8 +15,8 @@ contracts are owned by the documents linked below.
 WaxPrep is an engineering foundation for a future tutoring product. It has
 application lifecycle, composition, contracts, background execution, scheduling,
 configuration, observability, security, an initial internal Context Intelligence
-investigator, and CI acceptance infrastructure. It does **not** yet implement
-Teacher behavior, authenticated student-facing model orchestration/channels,
+investigator, an internal Stage 39 Teacher and tutoring-turn coordinator, and CI acceptance infrastructure. It does **not** yet implement
+authenticated student-facing model orchestration/channels,
 student profiles or a built-in durable schedule store. Stages 21–24 add PostgreSQL connectivity, migrations,
 provider-neutral access and transaction scope; Stage 25 adds limited identity/tenant
 persistence. See the identity contract for its boundaries. See
@@ -56,6 +56,7 @@ layer diagram:
 | `waxprep.conversation_history` | Stage 33 immutable conversation/history values, append/read, bounded conversation metadata listing and exact source-record resolution | No database, SQLAlchemy, channel, model, CI, Notebook, graph, or delivery dependencies |
 | `waxprep.relationship_discovery` | Stage 33B source-versioned candidates, run/orchestration ports, evidence assessments, retrieval-candidate federation and bounded graph paths | No database, SQLAlchemy, graph provider, search/embedding engine, identity merge, or Context Intelligence imports |
 | `waxprep.context` | Stage 34 request-scoped investigation planning, mandatory initial Notebook overview read, controlled read-capability execution, evidence selection and scope-bound continuation; consumes the explicitly composed Stage 37 federation extended by Stage 38 when an embedding provider is configured, plus source-owner resolution capabilities | Does not own source data, authentication, lifecycle policy, search execution/ranking, embeddings, teaching, or database adapters |
+| `waxprep.teacher` | Stage 39 internal Teacher identity, provider-neutral generation and CI-to-Teacher turn coordination | No source or database access; not authenticated ingress, production approval, a Judge or a delivery channel; see [Stage 39](STAGE_39_TEACHER.md) |
 | `waxprep.notebook` | Stage 35 open-vocabulary Notebook values, revisions, source references and separate curation port | No database/provider imports; direct statements require source-verifier support; Notebook writes are not planner tools |
 | `waxprep.notebook_knowledge` | Stage 36 open-vocabulary Notebook knowledge-item references, evidence-bearing relationship claims, temporal context and separate curator port | No database/provider imports, automatic identity merge, truth oracle or planner write tools |
 | `waxprep.embeddings` | Stage 38 provider-neutral embedding profile/vector/reference contracts and Notebook revision indexing/backfill orchestration | No provider SDK, SQLAlchemy, database engine, source text persistence, truth decision or universal model assumption; provider implementations are injected through composition |
@@ -121,7 +122,7 @@ checked.
 
 ### Import Linter contracts
 
-The configuration contains **12 active contracts** (IDs 1 and 3–13; ID 2 is an
+The configuration contains **13 active contracts** (IDs 1 and 3–14; ID 2 is an
 explicitly disabled, unsupported contract definition and is not counted). The
 configuration is the source of truth for the exact forbidden-import lists.
 
@@ -134,7 +135,8 @@ configuration is the source of truth for the exact forbidden-import lists.
 | 9 | Background package cannot import composition or the ASGI entrypoint |
 | 10–11 | Scheduling isolation from listed outer packages; scheduler entrypoint cannot import the ASGI application |
 | 12 | CI acceptance tooling cannot import application layers |
-| 13 | Application/domain capabilities (including `waxprep.identity`, `waxprep.security`, `waxprep.storage`, `waxprep.notebook`, `waxprep.notebook_knowledge` and `waxprep.retrieval`) cannot import database providers |
+| 13 | Application/domain capabilities (including `waxprep.teacher`) cannot import database providers |
+| 14 | Teacher cannot import persistence, concrete adapters, composition or transport |
 
 Contract 13 includes `waxprep.identity`, `waxprep.security`, `waxprep.storage`, `waxprep.notebook`, `waxprep.notebook_knowledge` and `waxprep.retrieval`, keeping identity, request-scope, object, Notebook, relationship-claim and retrieval contracts provider-neutral. Some architectural statements are also covered by focused tests or review rather
 than Import Linter. Do not infer that an unlisted edge has been mechanically

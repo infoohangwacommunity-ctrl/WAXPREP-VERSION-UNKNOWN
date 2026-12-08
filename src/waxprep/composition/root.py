@@ -83,6 +83,7 @@ from waxprep.scheduling.registry import (
 )
 from waxprep.scheduling.runtime import SchedulingRuntime
 from waxprep.scheduling.store import ScheduleStore
+from waxprep.teacher import TeacherEngine, TutoringTurnCoordinator
 
 
 class _LifecycleDatabaseHandle:
@@ -194,6 +195,24 @@ class CompositionRoot:
         )
         graph.register(
             ProviderSpec(
+                TeacherEngine,
+                lambda selection: TeacherEngine(selection.model),
+                dependencies=(AdapterSelection,),
+                lifetime=Lifetime.APPLICATION,
+                name="teacher-engine",
+            )
+        )
+        graph.register(
+            ProviderSpec(
+                TutoringTurnCoordinator,
+                TutoringTurnCoordinator,
+                dependencies=(InvestigationController, TeacherEngine),
+                lifetime=Lifetime.APPLICATION,
+                name="tutoring-turn-coordinator",
+            )
+        )
+        graph.register(
+            ProviderSpec(
                 NotebookCurator,
                 self._build_notebook_curator,
                 dependencies=(DatabaseRuntime, AdapterSelection, BackgroundRuntime),
@@ -264,6 +283,7 @@ class CompositionRoot:
                     AdapterSelection,
                     DatabaseRuntime,
                     InvestigationController,
+                    TutoringTurnCoordinator,
                     NotebookCurator,
                     NotebookKnowledgeCurator,
                     NotebookEmbeddingIndexer,
