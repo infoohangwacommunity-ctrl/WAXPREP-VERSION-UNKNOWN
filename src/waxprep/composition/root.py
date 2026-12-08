@@ -61,6 +61,7 @@ from waxprep.context.source_capabilities import (
     RecentConversationCapability,
     RelevantAssertionsCapability,
 )
+from waxprep.conversation_history import ConversationHistoryRepository
 from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.database.runtime import DatabaseRuntime
 from waxprep.embeddings import EmbeddingProfile, EmbeddingProvider, NotebookEmbeddingIndexer
@@ -204,9 +205,22 @@ class CompositionRoot:
         )
         graph.register(
             ProviderSpec(
+                ConversationHistoryRepository,
+                self._build_conversation_history,
+                dependencies=(DatabaseRuntime,),
+                lifetime=Lifetime.APPLICATION,
+                name="conversation-history",
+            )
+        )
+        graph.register(
+            ProviderSpec(
                 TutoringTurnCoordinator,
                 TutoringTurnCoordinator,
-                dependencies=(InvestigationController, TeacherEngine),
+                dependencies=(
+                    InvestigationController,
+                    TeacherEngine,
+                    ConversationHistoryRepository,
+                ),
                 lifetime=Lifetime.APPLICATION,
                 name="tutoring-turn-coordinator",
             )
@@ -567,6 +581,19 @@ class CompositionRoot:
             RelationshipDiscoveryNotebookVerifier(relationships),
         ))
         return NotebookKnowledgeCurator(PostgresNotebookKnowledgeRepository(database), verifier)
+
+    def _build_conversation_history(
+        self, _database: DatabaseRuntime | None
+    ) -> ConversationHistoryRepository | None:
+        """Expose the source-owned writer only for a composed PostgreSQL runtime."""
+        from waxprep.database.postgres import PostgresDatabase
+
+        database = self._database_resource
+        if not isinstance(database, PostgresDatabase):
+            return None
+        from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+
+        return PostgresConversationHistoryRepository(database)
 
     def _build_context_intelligence(
         self,

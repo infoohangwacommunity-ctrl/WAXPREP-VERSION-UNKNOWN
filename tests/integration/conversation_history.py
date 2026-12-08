@@ -185,6 +185,39 @@ async def exercise_live_conversation_history(url: str) -> None:
         other_resolution = await resolver.execute(context_other, resolver_args)
         assert peer_resolution.evidence == other_resolution.evidence == ()
 
+        # The Stage 39 coordinator must persist both original sides under the
+        # same restricted source owner used above, not merely call a fake writer.
+        from waxprep.context.intelligence import InvestigationController, PlannerPlan, StaticPlanner
+        from waxprep.contracts.models.model_interaction import (
+            ModelCompletion,
+            ModelInteractionResponse,
+        )
+        from waxprep.teacher import TeacherEngine, TutoringTurnCoordinator
+
+        class TeacherModel:
+            async def generate(self, request):
+                return ModelInteractionResponse(
+                    text="  original teacher reply\n", completion=ModelCompletion.COMPLETED
+                )
+
+        teacher_ci = InvestigationController(
+            StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+        )
+        turn = TutoringTurnCoordinator(teacher_ci, TeacherEngine(TeacherModel()), repository)
+        generated = await turn.respond(
+            "  original student question\n", context_owner, conversation_id=conversation_id
+        )
+        assert generated.response.text == "  original teacher reply\n"
+        page = await repository.get_recent_records(context_owner, conversation_id)
+        assert [(record.speaker, record.content) for record in page.records][-2:] == [
+            (ConversationSpeaker.PARTICIPANT, "  original student question\n"),
+            (ConversationSpeaker.ASSISTANT, "  original teacher reply\n"),
+        ]
+        with pytest.raises(ConversationNotFoundError):
+            await turn.respond("not allowed", context_peer, conversation_id=conversation_id)
+        after_denied = await repository.get_recent_records(context_owner, conversation_id)
+        assert after_denied.records == page.records
+
         async def append(index: int) -> int:
             record = await repository.append_record(
                 context_owner,
@@ -197,19 +230,19 @@ async def exercise_live_conversation_history(url: str) -> None:
         concurrent_orders = await asyncio.wait_for(
             asyncio.gather(*(append(index) for index in range(16))), timeout=20
         )
-        assert sorted(concurrent_orders) == list(range(3, 19))
+        assert sorted(concurrent_orders) == list(range(5, 21))
 
         latest = await repository.get_recent_records(context_owner, conversation_id, page_size=5)
-        assert [record.order_number for record in latest.records] == [14, 15, 16, 17, 18]
-        assert latest.next_before_order == 14
+        assert [record.order_number for record in latest.records] == [16, 17, 18, 19, 20]
+        assert latest.next_before_order == 16
         earlier = await repository.get_recent_records(
             context_owner,
             conversation_id,
             page_size=5,
             before_order=latest.next_before_order,
         )
-        assert [record.order_number for record in earlier.records] == [9, 10, 11, 12, 13]
-        assert earlier.next_before_order == 9
+        assert [record.order_number for record in earlier.records] == [11, 12, 13, 14, 15]
+        assert earlier.next_before_order == 11
         assert all(record.conversation_id == conversation_id for record in latest.records)
 
         # A different principal in the same tenant cannot append to or read the conversation.
@@ -230,7 +263,7 @@ async def exercise_live_conversation_history(url: str) -> None:
                 text("SELECT content FROM waxprep.conversation_records WHERE conversation_id=:id"),
                 {"id": conversation_id},
             )
-            assert len(result.all()) == 18
+            assert len(result.all()) == 20
 
         # The generated search projection is indexed in the source table; every
         # page still applies its trusted owner/tenant scope and exposes no text.

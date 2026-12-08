@@ -23,6 +23,7 @@ def test_teacher_coordinator_is_composed_without_database():
     assert dependencies.context_intelligence is None
     assert dependencies.tutoring_turn._teacher._model is dependencies.adapters.model
     assert dependencies.tutoring_turn._investigator is None
+    assert dependencies.tutoring_turn._history is None
 
 
 def test_teacher_coordinator_receives_actual_composed_ci():
@@ -36,6 +37,9 @@ def test_teacher_coordinator_receives_actual_composed_ci():
     dependencies = CompositionRoot(settings).build(lifecycle=None, supervisor=None)
     assert dependencies.context_intelligence is not None
     assert dependencies.tutoring_turn._investigator is dependencies.context_intelligence
+    from waxprep.database.conversation_history import PostgresConversationHistoryRepository
+
+    assert isinstance(dependencies.tutoring_turn._history, PostgresConversationHistoryRepository)
     assert dependencies.tutoring_turn._teacher._model is dependencies.adapters.model
 
 
@@ -45,7 +49,9 @@ async def test_default_composed_turn_does_not_invent_empty_history():
         lifecycle=None, supervisor=None
     )
     with pytest.raises(ContextUnavailableError):
-        await dependencies.tutoring_turn.respond("Hello", SecurityContext(uuid4(), uuid4()))
+        await dependencies.tutoring_turn.respond(
+            "Hello", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4()
+        )
 
 
 @pytest.mark.asyncio
@@ -79,9 +85,19 @@ async def test_real_gateway_adapter_receives_separate_teacher_and_ci_fields():
         controller = InvestigationController(
             StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
         )
-        response = await TutoringTurnCoordinator(controller, TeacherEngine(adapter)).respond(
-            "Explain osmosis", SecurityContext(uuid4(), uuid4())
-        )
+
+        class History:
+            def __init__(self):
+                self.items = []
+
+            async def append_record(self, context, conversation_id, speaker, content):
+                self.items.append((speaker, content))
+
+        history = History()
+        response = await TutoringTurnCoordinator(
+            controller, TeacherEngine(adapter), history
+        ).respond("Explain osmosis", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4())
+        assert [item[1] for item in history.items] == ["Explain osmosis", "unfinished"]
     finally:
         await adapter.stop()
     assert response.response.completion is ModelCompletion.INCOMPLETE

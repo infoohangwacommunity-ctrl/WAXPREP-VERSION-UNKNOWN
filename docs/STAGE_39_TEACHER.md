@@ -4,10 +4,12 @@
 
 ## Responsibilities and flow
 
-`TutoringTurnCoordinator.respond` receives a student's current message and a
-`SecurityContext` supplied by a trusted caller. It asks the existing Stage 34
-investigator to investigate the message, then sends its outcome to
-`TeacherEngine.teach`. The engine sends the current message, the stable
+`TutoringTurnCoordinator.respond` receives a student's current message, an existing
+conversation UUID and a `SecurityContext` supplied by a trusted caller. It first
+appends the exact student message as a `participant` record through the existing
+conversation-history port. It asks the Stage 34 investigator to investigate,
+then sends its outcome to `TeacherEngine.teach`. It appends the exact generated
+text as an `assistant` record before returning the typed result. The engine sends the current message, the stable
 educational identity and structured investigation context separately through
 `ModelAdapter.generate`. Its `TeachingResult` carries the adapter's text and
 explicit completed/incomplete status, plus investigation status and an
@@ -17,9 +19,24 @@ Teacher response.
 The application composition root injects the selected model and its existing
 investigator. If CI is not composed (for example with the default database-free
 setup), `respond` fails with `ContextUnavailableError`; it does not silently
-claim the student has no history. Investigation errors, adapter errors and
-cancellation propagate. No automatic retries, delivery, database operations,
-logging of student text, or background task are introduced. The default fake
+claim the student has no history. If the writer is unavailable it fails with
+`HistoryUnavailableError`. The source-owned history adapter is injected by the
+composition root; Teacher does not receive a database handle. The conversation
+must already exist and its owner/tenant scope is checked by the existing writer.
+
+Each append commits separately. A failure or cancellation after the student append
+can leave a student-only record; an assistant write can fail after generation and
+no answer is returned as saved. A commit acknowledgement may be lost: the caller
+cannot always tell whether the last append committed. No automatic retry or
+exactly-once guarantee exists and a repeated call can create duplicates; callers
+must not blindly retry without an idempotency and reconciliation design. Concurrent
+turns can interleave; order numbers reflect append order, not guaranteed paired
+turns. Incomplete generated text is stored as an assistant record but the current
+history schema does **not** persist completion status; the immediate typed return
+still exposes it. Do not treat stored text alone as proof of a completed or
+successfully delivered response. No message delivery or automatic channel ingress
+is implemented. Investigation errors, adapter errors and cancellation propagate.
+No automatic retries, logging of student text, or background task are introduced. The default fake
 model is a deterministic placeholder, not evidence of live educational ability.
 
 ## Context and trust
@@ -74,3 +91,9 @@ privacy/safeguarding review are required before claiming educational impact.
 - [World Bank — AI tutoring study in Nigeria](https://openknowledge.worldbank.org/entities/publication/15e1ff08-15ae-4f7a-b2a8-d146e6c113ee): outcomes for a six-week guided intervention, not this implementation.
 - [Bastani et al. — generative AI without guardrails can harm learning](https://pubmed.ncbi.nlm.nih.gov/40560616/): assisted performance and unassisted learning can differ; see the linked correction.
 - [OWASP — prompt injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/): source separation and least privilege reduce risk but do not eliminate prompt injection.
+
+## Persistence research
+
+- [PostgreSQL transaction semantics](https://www.postgresql.org/docs/current/tutorial-transactions.html): atomicity applies to each transaction, not across separate model and database calls.
+- [AWS: making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/): uncertain outcomes need explicit idempotency/reconciliation, not automatic blind retry.
+- [Python asyncio task cancellation](https://docs.python.org/3/library/asyncio-task.html): cancellation must propagate after cleanup; a cancellation can leave the prior committed message intact.

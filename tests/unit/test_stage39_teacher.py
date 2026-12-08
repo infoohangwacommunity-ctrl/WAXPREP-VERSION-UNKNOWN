@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -21,8 +22,14 @@ from waxprep.context.intelligence import (
     StaticPlanner,
 )
 from waxprep.contracts.models.model_interaction import ModelCompletion, ModelInteractionResponse
+from waxprep.conversation_history import ConversationRecord, ConversationSpeaker
 from waxprep.security import SecurityContext
-from waxprep.teacher import ContextUnavailableError, TeacherEngine, TutoringTurnCoordinator
+from waxprep.teacher import (
+    ContextUnavailableError,
+    HistoryUnavailableError,
+    TeacherEngine,
+    TutoringTurnCoordinator,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -73,6 +80,28 @@ class RecordingModel:
     async def generate(self, request):
         self.requests.append(request)
         return ModelInteractionResponse(text="answer", completion=self.completion)
+
+
+class RecordingHistory:
+    def __init__(self, events=None, fail_on=None):
+        self.records = []
+        self.events = events if events is not None else []
+        self.fail_on = fail_on
+
+    async def append_record(self, context, conversation_id, speaker, content):
+        self.events.append(speaker.value)
+        if self.fail_on == speaker:
+            raise RuntimeError("history failure")
+        record = ConversationRecord(
+            record_id=uuid4(),
+            conversation_id=conversation_id,
+            order_number=len(self.records) + 1,
+            speaker=speaker,
+            content=content,
+            recorded_at=datetime.now(UTC),
+        )
+        self.records.append((context, record))
+        return record
 
 
 @pytest.mark.asyncio
@@ -138,8 +167,18 @@ async def test_coordinator_uses_actual_ci_before_teacher_with_scope():
     controller = InvestigationController(
         StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
     )
-    result = await TutoringTurnCoordinator(controller, TeacherEngine(model)).respond(
-        "What is osmosis?", context, conversation_id="conversation-1"
+    history = RecordingHistory()
+    conversation_id = uuid4()
+    result = await TutoringTurnCoordinator(controller, TeacherEngine(model), history).respond(
+        "What is osmosis?", context, conversation_id=conversation_id
+    )
+    assert [(record.speaker, record.content) for _, record in history.records] == [
+        (ConversationSpeaker.PARTICIPANT, "What is osmosis?"),
+        (ConversationSpeaker.ASSISTANT, "answer"),
+    ]
+    assert all(
+        scope == context and record.conversation_id == conversation_id
+        for scope, record in history.records
     )
     assert result.response.text == "answer"
     assert result.investigation_status is InvestigationStatus.NO_RETRIEVAL
@@ -156,14 +195,18 @@ async def test_unavailable_fails_closed_and_investigation_failure_prevents_model
     teacher = TeacherEngine(model)
     context = SecurityContext(uuid4(), uuid4())
     with pytest.raises(ContextUnavailableError):
-        await TutoringTurnCoordinator(None, teacher).respond("Explain", context)
+        await TutoringTurnCoordinator(None, teacher, None).respond(
+            "Explain", context, conversation_id=uuid4()
+        )
 
     class BrokenInvestigator:
         async def investigate(self, request, context):
             raise RuntimeError("investigation failed")
 
     with pytest.raises(RuntimeError, match="investigation failed"):
-        await TutoringTurnCoordinator(BrokenInvestigator(), teacher).respond("Explain", context)
+        await TutoringTurnCoordinator(BrokenInvestigator(), teacher, RecordingHistory()).respond(
+            "Explain", context, conversation_id=uuid4()
+        )
     assert model.requests == []
 
 
@@ -176,7 +219,114 @@ async def test_cancellation_propagates_without_teacher_call():
             raise asyncio.CancelledError
 
     with pytest.raises(asyncio.CancelledError):
-        await TutoringTurnCoordinator(CancelledInvestigator(), TeacherEngine(model)).respond(
-            "Explain", SecurityContext(uuid4(), uuid4())
+        await TutoringTurnCoordinator(
+            CancelledInvestigator(), TeacherEngine(model), RecordingHistory()
+        ).respond("Explain", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4())
+    assert model.requests == []
+
+
+@pytest.mark.asyncio
+async def test_history_unavailable_and_invalid_scope_fail_before_write():
+    model = RecordingModel()
+    controller = InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+    )
+    context = SecurityContext(uuid4(), uuid4())
+    with pytest.raises(HistoryUnavailableError):
+        await TutoringTurnCoordinator(controller, TeacherEngine(model), None).respond(
+            "hello", context, conversation_id=uuid4()
+        )
+    history = RecordingHistory()
+    service = TutoringTurnCoordinator(controller, TeacherEngine(model), history)
+    with pytest.raises(TypeError, match="SecurityContext"):
+        await service.respond("hello", None, conversation_id=uuid4())
+    with pytest.raises(TypeError, match="UUID"):
+        await service.respond("hello", context, conversation_id="wrong")
+    with pytest.raises(ValueError):
+        await service.respond("", context, conversation_id=uuid4())
+    assert not history.records and not model.requests
+
+
+@pytest.mark.asyncio
+async def test_saving_happens_before_investigation_and_return_after_both_writes():
+    events = []
+    history = RecordingHistory(events)
+    context = SecurityContext(uuid4(), uuid4())
+    conversation_id = uuid4()
+
+    class Investigator:
+        async def investigate(self, request, scope):
+            events.append("investigate")
+            assert scope == context and request.conversation_id == str(conversation_id)
+            assert history.records[0][1].content == "  original input\n"
+            return outcome()
+
+    class Model:
+        async def generate(self, request):
+            events.append("model")
+            return ModelInteractionResponse(
+                text="  partial reply\n", completion=ModelCompletion.INCOMPLETE
+            )
+
+    result = await TutoringTurnCoordinator(Investigator(), TeacherEngine(Model()), history).respond(
+        "  original input\n", context, conversation_id=conversation_id
+    )
+    assert events == ["participant", "investigate", "model", "assistant"]
+    assert result.response.completion is ModelCompletion.INCOMPLETE
+    assert history.records[1][1].content == "  partial reply\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failed_speaker", [ConversationSpeaker.PARTICIPANT, ConversationSpeaker.ASSISTANT]
+)
+async def test_write_errors_propagate_without_automatic_retry(failed_speaker):
+    model = RecordingModel()
+    history = RecordingHistory(fail_on=failed_speaker)
+    controller = InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+    )
+    with pytest.raises(RuntimeError, match="history failure"):
+        await TutoringTurnCoordinator(controller, TeacherEngine(model), history).respond(
+            "Explain", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4()
+        )
+    if failed_speaker is ConversationSpeaker.PARTICIPANT:
+        assert history.records == [] and model.requests == []
+        assert history.events == ["participant"]
+    else:
+        assert len(history.records) == 1 and len(model.requests) == 1
+        assert history.events == ["participant", "assistant"]
+
+
+@pytest.mark.asyncio
+async def test_model_failure_preserves_student_without_assistant():
+    class FailedModel:
+        async def generate(self, request):
+            raise RuntimeError("model unavailable")
+
+    history = RecordingHistory()
+    controller = InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+    )
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        await TutoringTurnCoordinator(controller, TeacherEngine(FailedModel()), history).respond(
+            "Explain", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4()
+        )
+    assert [record.speaker for _, record in history.records] == [ConversationSpeaker.PARTICIPANT]
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_history_write_propagates():
+    class CancelledHistory:
+        async def append_record(self, context, conversation_id, speaker, content):
+            raise asyncio.CancelledError
+
+    controller = InvestigationController(
+        StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+    )
+    model = RecordingModel()
+    with pytest.raises(asyncio.CancelledError):
+        await TutoringTurnCoordinator(controller, TeacherEngine(model), CancelledHistory()).respond(
+            "Explain", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4()
         )
     assert model.requests == []
