@@ -40,7 +40,12 @@ For future protected data operations, Stage 26's `PostgresDatabase.authorized_tr
 
 **Durability:** commit is delegated to PostgreSQL. Crash durability depends on server/storage configuration including WAL and synchronous-commit settings, which this package does not provision or verify. Backups, restore, PITR, replication and disaster-recovery targets remain later-stage/operations work.
 
-A transaction cannot atomically commit to an unrelated external service. A future transactional outbox requires its own authorized event contract, schema and dispatcher; this stage adds none.
+A transaction cannot atomically commit to an unrelated external service. Stage 24
+alone added no outbox. Later code defines an owner-scoped source-event outbox
+and, when Notebook embedding work is enabled, inserts a Notebook work item in the
+revision transaction. Their dispatch and recovery semantics are operation-specific;
+these database handoffs do not make broker or external-provider execution atomic or
+prove end-to-end delivery.
 
 ## Verification
 

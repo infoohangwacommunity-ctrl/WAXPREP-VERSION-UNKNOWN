@@ -72,16 +72,18 @@ make check
 ```
 
 `make check` runs: ruff lint, ruff format check, mypy (strict), Import Linter,
-contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit,
-local Markdown-link and documentation-index check, repository inventory, tests,
-and coverage with `fail_under = 100` for both line and branch coverage.
+contract check, semgrep, the hardcoding detector, lockfile check, supply-chain
+gate, CI workflow audit, local Markdown-link and documentation-index check,
+repository inventory, tests,
+and one aggregate coverage threshold of `fail_under = 100`, with branch measurement
+and the configured omissions.
 
 Individual targets, if you want to iterate faster:
 
 ```bash
-make lint          # ruff check src/ tests/
+make lint          # ruff check src/ tests/ migrations/
 make format        # ruff format --check
-make type          # mypy src/
+make type          # mypy src/ migrations/
 make import-linter # architecture contracts
 make contracts     # schema + compatibility
 make docs-check    # Markdown links + complete docs index
