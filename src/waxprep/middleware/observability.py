@@ -13,6 +13,8 @@ outage cannot turn a healthy request into a 500.
 
 from __future__ import annotations
 
+import json
+import logging
 import sys
 import time
 from typing import Any
@@ -30,7 +32,16 @@ from waxprep.observability.telemetry import (
     telemetry,
 )
 
-logger = structlog.get_logger()
+# These failure events deliberately bypass structlog's ambient context merger.
+# Neither exception details nor unrelated bound request context are safe here.
+logger = logging.getLogger(__name__)
+
+
+def _warn_observability_failure(event: str) -> None:
+    """Emit only a fixed event and reason, without traceback or ambient context."""
+    logger.warning(
+        json.dumps({"event": event, "reason": "telemetry_operation_failed", "level": "warning"})
+    )
 
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):
@@ -54,7 +65,7 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
             span = span_context.__enter__()
         except Exception:  # noqa: BLE001 - tracing setup must not break a request
             span_context = None
-            logger.warning("observability_span_start_failed", exc_info=True)
+            _warn_observability_failure("observability_span_start_failed")
 
         trace_ids: dict[str, str] = {}
         try:
@@ -63,7 +74,7 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                 structlog.contextvars.bind_contextvars(**trace_ids)
         except Exception:  # noqa: BLE001 - context binding must not break a request
             trace_ids = {}
-            logger.warning("observability_context_bind_failed", exc_info=True)
+            _warn_observability_failure("observability_context_bind_failed")
 
         status_code = 500
         try:
@@ -80,12 +91,12 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                 try:
                     span_context.__exit__(*request_exception)
                 except Exception:  # noqa: BLE001 - span cleanup must not break a request
-                    logger.warning("observability_span_cleanup_failed", exc_info=True)
+                    _warn_observability_failure("observability_span_cleanup_failed")
             if trace_ids:
                 try:
                     structlog.contextvars.unbind_contextvars(*trace_ids)
                 except Exception:  # noqa: BLE001 - context cleanup must not break a request
-                    logger.warning("observability_context_unbind_failed", exc_info=True)
+                    _warn_observability_failure("observability_context_unbind_failed")
 
     @staticmethod
     def _safe_route(request: Request) -> str:
@@ -102,7 +113,7 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
             span.set_attribute("http.response.status_class", status_class(status_code))
             span.set_attribute("http.route", self._safe_route(request))
         except Exception:  # noqa: BLE001 - observability must never break a request
-            logger.warning("observability_span_failed", exc_info=True)
+            _warn_observability_failure("observability_span_failed")
 
     @classmethod
     def _record(cls, request: Request, status_code: int, duration_ms: float) -> None:
@@ -115,4 +126,4 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                 duration_ms=duration_ms,
             )
         except Exception:  # noqa: BLE001 - observability must never break a request
-            logger.warning("observability_metric_failed", exc_info=True)
+            _warn_observability_failure("observability_metric_failed")
