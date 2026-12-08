@@ -677,10 +677,13 @@ def _validate_native_exploration_result(
             or native.get("campaign_timed_out") is not False
         ):
             raise EvidenceError("mutmut report is not a completed campaign")
+        mutation_target = TARGET_CONTRACTS[str(target)].options.get("mutation_target")
         if (
-            not isinstance(native.get("source"), dict)
+            not isinstance(mutation_target, str)
+            or not mutation_target
+            or not isinstance(native.get("source"), dict)
             or native["source"].get("commit") != expected_commit
-            or native["source"].get("target") != "src/waxprep/core/pure.py"
+            or native["source"].get("target") != mutation_target
         ):
             raise EvidenceError("mutmut native report is bound to another commit or source target")
         if not isinstance(outcomes, dict) or not isinstance(mutants, list):
@@ -691,6 +694,8 @@ def _validate_native_exploration_result(
             counts[category] = _exploration_int(outcomes.get(category), f"mutmut {category} count")
         if sum(counts.values()) != len(mutants) or not sum(counts.values()):
             raise EvidenceError("mutmut report has a zero or inconsistent mutant denominator")
+        actual_counts = dict.fromkeys(categories, 0)
+        mutant_ids: set[str] = set()
         for mutant in mutants:
             if (
                 not isinstance(mutant, dict)
@@ -698,6 +703,9 @@ def _validate_native_exploration_result(
                 or not mutant["id"]
             ):
                 raise EvidenceError("mutmut report contains an invalid mutant identity")
+            if mutant["id"] in mutant_ids:
+                raise EvidenceError("mutmut report contains a duplicate mutant identity")
+            mutant_ids.add(mutant["id"])
             outcome = mutant.get("outcome")
             exit_code = mutant.get("exit_code")
             if outcome not in categories or (
@@ -717,6 +725,11 @@ def _validate_native_exploration_result(
                 expected_outcome = "undetermined"
             if outcome != expected_outcome:
                 raise EvidenceError("mutmut mutant outcome contradicts its raw exit code")
+            actual_counts[outcome] += 1
+        if actual_counts != counts:
+            raise EvidenceError("mutmut counts contradict individual mutant outcomes")
+        if counts["timeout"] or counts["invalid"] or counts["undetermined"]:
+            raise EvidenceError("mutmut report has non-interpretable mutant outcomes")
         expected_status = "findings" if counts["survived"] else "completed"
         if result_status != expected_status:
             raise EvidenceError("mutmut campaign status contradicts its survivor count")

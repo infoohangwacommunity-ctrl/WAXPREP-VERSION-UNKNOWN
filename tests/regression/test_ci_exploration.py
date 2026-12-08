@@ -1035,11 +1035,10 @@ def test_mutmut_exit_codes_keep_distinct_timeout_invalid_and_undetermined_outcom
         native["outcomes"][outcome] += 1
         result["summary"] = dict(native["outcomes"])
 
-        validated = evidence_module._validate_native_exploration_result(
-            run, expected_commit=COMMIT, lane="repository-wide"
-        )
-
-        assert validated["summary"][outcome] == 1
+        with pytest.raises(EvidenceError, match="non-interpretable mutant outcomes"):
+            evidence_module._validate_native_exploration_result(
+                run, expected_commit=COMMIT, lane="repository-wide"
+            )
 
 
 @pytest.mark.parametrize("status", ["failed", "timed_out"])
@@ -1717,3 +1716,87 @@ def test_rejects_report_for_unselected_or_duplicate_engine_target(tmp_path: Path
     envelope_path.write_text(json.dumps(envelope), encoding="utf-8")
     with pytest.raises(EvidenceError, match="omits a required selected|duplicate"):
         _validate(envelope_path)
+
+
+def test_mutmut_counts_cannot_hide_a_survivor(tmp_path: Path) -> None:
+    path = _build_envelope(tmp_path / "hidden-survivor")
+    envelope = json.loads(path.read_text(encoding="utf-8"))
+    run = next(item for item in envelope["runs"] if item["engine"] == "mutmut")
+    native = run["orchestration"]["results"][0]["engine_evidence"]["report"]
+    native["mutants"][0].update(exit_code=0, outcome="survived")
+    with pytest.raises(EvidenceError, match="counts contradict individual mutant outcomes"):
+        evidence_module._validate_native_exploration_result(
+            run, expected_commit=COMMIT, lane="repository-wide"
+        )
+
+
+def test_mutmut_rejects_duplicate_identities(tmp_path: Path) -> None:
+    path = _build_envelope(tmp_path / "duplicate-mutant")
+    envelope = json.loads(path.read_text(encoding="utf-8"))
+    run = next(item for item in envelope["runs"] if item["engine"] == "mutmut")
+    native = run["orchestration"]["results"][0]["engine_evidence"]["report"]
+    native["mutants"].append(dict(native["mutants"][0]))
+    native["outcomes"]["killed"] += 1
+    run["orchestration"]["results"][0]["summary"]["killed"] += 1
+    with pytest.raises(EvidenceError, match="duplicate mutant identity"):
+        evidence_module._validate_native_exploration_result(
+            run, expected_commit=COMMIT, lane="repository-wide"
+        )
+
+
+def test_mutmut_verifier_uses_registered_target_not_the_core_sentinel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _build_envelope(tmp_path / "new-target")
+    envelope = json.loads(path.read_text(encoding="utf-8"))
+    run = next(item for item in envelope["runs"] if item["engine"] == "mutmut")
+    run["target"] = "teacher-engine"
+    orchestration = run["orchestration"]
+    orchestration["plan"][0]["target"] = "teacher-engine"
+    orchestration["results"][0]["target"] = "teacher-engine"
+    native = orchestration["results"][0]["engine_evidence"]["report"]
+    native["source"]["target"] = "src/waxprep/teacher/engine.py"
+    monkeypatch.setattr(
+        evidence_module, "EXPLORATION_SUPPORTED_PAIRS", (("mutmut", "teacher-engine"),)
+    )
+    monkeypatch.setitem(
+        evidence_module.TARGET_CONTRACTS,
+        "teacher-engine",
+        evidence_module.TARGET_CONTRACTS["core-pure"].__class__(
+            "test", "mutation-testing", {"mutation_target": "src/waxprep/teacher/engine.py"}
+        ),
+    )
+    assert (
+        evidence_module._validate_native_exploration_result(
+            run, expected_commit=COMMIT, lane="repository-wide"
+        )["status"]
+        == "completed"
+    )
+    native["source"]["target"] = "src/waxprep/core/pure.py"
+    with pytest.raises(EvidenceError, match="another commit or source target"):
+        evidence_module._validate_native_exploration_result(
+            run, expected_commit=COMMIT, lane="repository-wide"
+        )
+
+
+@pytest.mark.parametrize("mutation_target", [None, "", 7])
+def test_mutmut_verifier_rejects_invalid_registered_source(
+    tmp_path: Path, monkeypatch, mutation_target
+):
+    path = _build_envelope(tmp_path / "bad-contract")
+    envelope = json.loads(path.read_text(encoding="utf-8"))
+    run = next(item for item in envelope["runs"] if item["engine"] == "mutmut")
+    native = run["orchestration"]["results"][0]["engine_evidence"]["report"]
+    native["source"]["target"] = mutation_target
+    contract = evidence_module.TARGET_CONTRACTS["core-pure"]
+    monkeypatch.setitem(
+        evidence_module.TARGET_CONTRACTS,
+        "core-pure",
+        contract.__class__(
+            contract.description, contract.capability_tag, {"mutation_target": mutation_target}
+        ),
+    )
+    with pytest.raises(EvidenceError, match="another commit or source target"):
+        evidence_module._validate_native_exploration_result(
+            run, expected_commit=COMMIT, lane="repository-wide"
+        )

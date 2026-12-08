@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -271,7 +272,7 @@ def test_mutmut_normalization_preserves_native_counts_and_never_accepts_unknowns
     engine = MutmutEngine(REPO_ROOT)
     base = {
         "schema_version": 1,
-        "source": {"commit": COMMIT},
+        "source": {"commit": COMMIT, "target": "src/waxprep/core/pure.py"},
         "tool": {"version": MUTMUT_VERSION},
         "campaign_status": "complete",
         "campaign_timed_out": False,
@@ -305,7 +306,7 @@ def test_mutmut_never_counts_invalid_or_undetermined_mutants_as_a_pass() -> None
     engine = MutmutEngine(REPO_ROOT)
     report = {
         "schema_version": 1,
-        "source": {"commit": COMMIT},
+        "source": {"commit": COMMIT, "target": "src/waxprep/core/pure.py"},
         "tool": {"version": MUTMUT_VERSION},
         "campaign_status": "complete",
         "outcomes": {"killed": 3, "survived": 0, "timeout": 0, "invalid": 1, "undetermined": 0},
@@ -515,3 +516,37 @@ def test_report_path_must_not_overwrite_existing_file(tmp_path: Path) -> None:
         from scripts.exploration.orchestrator import validate_output_path
 
         validate_output_path(REPO_ROOT, output)
+
+
+def test_mutmut_normalizer_rejects_native_target_substitution() -> None:
+    target = next(item for item in builtin_targets() if item.name == "core-pure")
+    report = {
+        "schema_version": 1,
+        "source": {"commit": COMMIT, "target": "src/waxprep/teacher/engine.py"},
+        "tool": {"version": MUTMUT_VERSION},
+        "campaign_status": "complete",
+        "campaign_timed_out": False,
+        "outcomes": {"killed": 1, "survived": 0, "timeout": 0, "invalid": 0, "undetermined": 0},
+    }
+    status, _, error = MutmutEngine(REPO_ROOT).normalize(
+        target=target, expected_commit=COMMIT, exit_code=0, timed_out=False, raw_report=report
+    )
+    assert status is RunStatus.FAILED
+    assert "target" in (error or "")
+
+
+@pytest.mark.parametrize("mutation_target", [None, "", 7])
+def test_mutmut_normalizer_fails_closed_for_invalid_target_contract(mutation_target) -> None:
+    target = next(item for item in builtin_targets() if item.name == "core-pure")
+    target = dataclasses.replace(target, options={"mutation_target": mutation_target})
+    report = {
+        "source": {"commit": COMMIT, "target": mutation_target},
+        "tool": {"version": MUTMUT_VERSION},
+        "campaign_status": "complete",
+        "campaign_timed_out": False,
+        "outcomes": {"killed": 1, "survived": 0, "timeout": 0, "invalid": 0, "undetermined": 0},
+    }
+    status, _, _ = MutmutEngine(REPO_ROOT).normalize(
+        target=target, expected_commit=COMMIT, exit_code=0, timed_out=False, raw_report=report
+    )
+    assert status is RunStatus.FAILED

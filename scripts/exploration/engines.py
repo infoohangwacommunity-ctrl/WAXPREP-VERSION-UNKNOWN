@@ -125,6 +125,13 @@ class MutmutEngine:
                 {},
                 "mutmut report is missing or mismatches the requested source commit",
             )
+        mutation_target = target.options.get("mutation_target")
+        if (
+            not isinstance(mutation_target, str)
+            or not mutation_target
+            or source.get("target") != mutation_target
+        ):
+            return RunStatus.FAILED, {}, "mutmut report target does not match the requested target"
         if not isinstance(tool, dict) or tool.get("version") != MUTMUT_VERSION:
             return RunStatus.FAILED, {}, "mutmut report does not confirm the pinned tool version"
         if not isinstance(outcomes, dict):
