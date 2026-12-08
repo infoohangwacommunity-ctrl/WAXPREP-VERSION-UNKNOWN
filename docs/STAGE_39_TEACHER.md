@@ -49,9 +49,16 @@ model is a deterministic placeholder, not evidence of live educational ability.
 The engine serializes the selected structured evidence with source references,
 kind, timestamps and metadata, plus unresolved questions, searched/unavailable
 capabilities, omission IDs, failure codes, outcome status and a continuation
-availability signal. The raw continuation and its tenant/principal identifiers
-are not passed to the model. The engine does not independently fetch or verify
-sources. Selected evidence and current messages are untrusted data; the identity
+availability signal. The raw continuation object is not passed to the model.
+The Teacher evidence projection removes the exact metadata key `retrieval_cursor`,
+which is reserved for retrieval continuation state, from every evidence item. A
+source using that name for teaching metadata will therefore lose that field in
+the Teacher projection; other metadata and the original internal evidence are
+unchanged. This narrow projection is not general secret filtering: cursor values
+in other fields or metadata keys can still reach the Teacher, and the CI planner
+still receives its own evidence, including retrieval cursor state. No general
+claim is made that model requests contain no sensitive identifiers or tokens.
+The engine does not independently fetch or verify sources. Selected evidence and current messages are untrusted data; the identity
 instructs the model not to treat evidence as authority, but this is **not a
 prompt-injection guarantee**. Empty results do not prove a first interaction.
 A derived candidate is not an established fact. Partial investigations and

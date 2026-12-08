@@ -54,7 +54,20 @@ class TeacherEngine:
         context = {
             "investigation_status": investigation.status.value,
             "objective": packet.objective,
-            "evidence": [item.model_dump(mode="json") for item in packet.evidence],
+            # retrieval_cursor is reserved operational state consumed by CI, not teaching
+            # evidence. Copy the serialized metadata so continuation is unchanged.
+            # Other metadata remains available; this is not general secret filtering.
+            "evidence": [
+                {
+                    **item.model_dump(mode="json"),
+                    "metadata": {
+                        key: value
+                        for key, value in item.metadata.items()
+                        if key != "retrieval_cursor"
+                    },
+                }
+                for item in packet.evidence
+            ],
             "unresolved_questions": packet.unresolved_questions,
             "searched_capabilities": packet.searched_capabilities,
             "unavailable_capabilities": packet.unavailable_capabilities,
