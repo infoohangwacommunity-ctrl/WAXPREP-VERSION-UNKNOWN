@@ -1,6 +1,6 @@
 # Stage 39 — internal Teacher and tutoring turn
 
-**Status:** internal implementation candidate; not a student-facing or production-ready product.
+**Status:** Draft internal implementation candidate; not a student-facing or production-ready product.
 
 ## Responsibilities and flow
 
