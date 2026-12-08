@@ -8,8 +8,10 @@
 conversation UUID and a `SecurityContext` supplied by a trusted caller. It first
 appends the exact student message as a `participant` record through the existing
 conversation-history port. It asks the Stage 34 investigator to investigate,
-then sends its outcome to `TeacherEngine.teach`. It appends the exact generated
-text as an `assistant` record before returning the typed result. The engine sends the current message, the stable
+then sends its outcome to `TeacherEngine.teach`. For a completed result, it appends
+the exact generated text as an `assistant` record before returning the typed result.
+For an incomplete result it returns the partial text and completion state without
+appending an assistant record. The engine sends the current message, the stable
 educational identity and structured investigation context separately through
 `ModelAdapter.generate`. Its `TeachingResult` carries the adapter's text and
 explicit completed/incomplete status, plus investigation status and an
@@ -31,10 +33,13 @@ cannot always tell whether the last append committed. No automatic retry or
 exactly-once guarantee exists and a repeated call can create duplicates; callers
 must not blindly retry without an idempotency and reconciliation design. Concurrent
 turns can interleave; order numbers reflect append order, not guaranteed paired
-turns. Incomplete generated text is stored as an assistant record but the current
-history schema does **not** persist completion status; the immediate typed return
-still exposes it. Do not treat stored text alone as proof of a completed or
-successfully delivered response. No message delivery or automatic channel ingress
+turns. Because the history schema cannot represent completion status, this
+coordinator does not append incomplete generated text. The student record remains
+and the caller receives the partial result; it must not present that text as a
+completed answer. This does not retain partial text durably or establish delivery,
+idempotency, turn pairing or recovery. Previously stored assistant text lacks
+completion metadata and may include incomplete answers; this change does not
+identify or repair historical records. No message delivery or automatic channel ingress
 is implemented. Investigation errors, adapter errors and cancellation propagate.
 No automatic retries, logging of student text, or background task are introduced. The default fake
 model is a deterministic placeholder, not evidence of live educational ability.
@@ -97,3 +102,6 @@ privacy/safeguarding review are required before claiming educational impact.
 - [PostgreSQL transaction semantics](https://www.postgresql.org/docs/current/tutorial-transactions.html): atomicity applies to each transaction, not across separate model and database calls.
 - [AWS: making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/): uncertain outcomes need explicit idempotency/reconciliation, not automatic blind retry.
 - [Python asyncio task cancellation](https://docs.python.org/3/library/asyncio-task.html): cancellation must propagate after cleanup; a cancellation can leave the prior committed message intact.
+- [Python typing documentation](https://docs.python.org/3/library/typing.html): annotations are not enforced at runtime; narrow runtime checks protect untyped call boundaries.
+- [Pyright's runtime validation discussion](https://github.com/microsoft/pyright/issues/236): targeted suppressions retain explicit validation without disabling the rule globally.
+- [Vulture documentation](https://github.com/jendrikseipp/vulture): a protocol signature can trigger an unused-argument diagnostic even when its public parameter is required.

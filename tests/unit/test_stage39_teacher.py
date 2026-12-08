@@ -271,9 +271,10 @@ async def test_saving_happens_before_investigation_and_return_after_both_writes(
     result = await TutoringTurnCoordinator(Investigator(), TeacherEngine(Model()), history).respond(
         "  original input\n", context, conversation_id=conversation_id
     )
-    assert events == ["participant", "investigate", "model", "assistant"]
+    assert events == ["participant", "investigate", "model"]
     assert result.response.completion is ModelCompletion.INCOMPLETE
-    assert history.records[1][1].content == "  partial reply\n"
+    assert result.response.text == "  partial reply\n"
+    assert [record.speaker for _, record in history.records] == [ConversationSpeaker.PARTICIPANT]
 
 
 @pytest.mark.asyncio

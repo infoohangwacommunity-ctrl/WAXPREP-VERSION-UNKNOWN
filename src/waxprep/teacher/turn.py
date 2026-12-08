@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from waxprep.context.intelligence import InvestigationOutcome, InvestigationRequest
+from waxprep.contracts.models.model_interaction import ModelCompletion
 from waxprep.conversation_history import ConversationRecord, ConversationSpeaker
 from waxprep.security import SecurityContext
 from waxprep.teacher.engine import TeacherEngine, TeachingResult
@@ -55,14 +56,15 @@ class TutoringTurnCoordinator:
     async def respond(
         self, student_message: str, context: SecurityContext, *, conversation_id: UUID
     ) -> TeachingResult:
-        """Return only after the exact response is appended; do not retry writes."""
+        """Persist completed responses only; return incomplete text without storing it."""
         if self._investigator is None:
             raise ContextUnavailableError("Context investigation is not configured")
         if self._history is None:
             raise HistoryUnavailableError("Conversation history is not configured")
-        if not isinstance(context, SecurityContext):
+        # Callers may be untyped; annotations do not enforce the trust boundary.
+        if not isinstance(context, SecurityContext):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError("context must be a SecurityContext")
-        if not isinstance(conversation_id, UUID):
+        if not isinstance(conversation_id, UUID):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError("conversation_id must be a UUID")
         request = InvestigationRequest(task=student_message, conversation_id=str(conversation_id))
         await self._history.append_record(
@@ -70,7 +72,10 @@ class TutoringTurnCoordinator:
         )
         outcome = await self._investigator.investigate(request, context)
         result = await self._teacher.teach(student_message, outcome)
-        await self._history.append_record(
-            context, conversation_id, ConversationSpeaker.ASSISTANT, result.response.text
-        )
+        # History cannot represent completion state. Never save a truncated answer
+        # as though it were a complete assistant record.
+        if result.response.completion is ModelCompletion.COMPLETED:
+            await self._history.append_record(
+                context, conversation_id, ConversationSpeaker.ASSISTANT, result.response.text
+            )
         return result

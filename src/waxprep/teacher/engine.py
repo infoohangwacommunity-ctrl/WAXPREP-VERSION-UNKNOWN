@@ -69,7 +69,8 @@ class TeacherEngine:
             ci_context=json.dumps(context, ensure_ascii=True, separators=(",", ":")),
         )
         response = await self._model.generate(request)
-        if not isinstance(response, ModelInteractionResponse):
+        # Runtime validation remains necessary for untyped or defective adapters.
+        if not isinstance(response, ModelInteractionResponse):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError("model returned an invalid teaching response")
         return TeachingResult(
             response=response,
