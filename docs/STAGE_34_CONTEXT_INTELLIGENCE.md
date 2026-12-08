@@ -38,7 +38,7 @@ Composition currently registers twelve read-only capabilities when a real `Postg
 |---|---|---|
 | `retrieval.search` | Stage 37 federates lexical, exact-phrase, prefix and fuzzy-lexical candidates across conversation records, Stage 33B assertions, active Notebook revisions and Stage 36 claims. When Stage 38 is explicitly configured, the same capability can request semantic or hybrid search; the vector leg currently covers active Notebook revisions only. Returns ranked source references, not original text. | Stage 37 lexical modes support inclusive recorded-time bounds, optional source selection, allowlisted source-qualified filters and returned-cursor continuation. Stage 38 semantic/hybrid modes are bounded relevance pages without cursor continuation and fall back to lexical results with a note when request options are unsupported or the selected sources contain no Notebook revisions. Hybrid uses ordinal reciprocal-rank fusion: other selected sources contribute lexical candidates; only Notebook revisions can contribute semantic candidates. Resolve every hit through its source owner. |
 | `conversation.list_metadata` | Lists bounded owner-private conversation metadata, no message bodies | Keyset pagination. Its opaque cursor must have been returned by earlier evidence. |
-| `conversation.resolve_record` | Resolves one conversation record ID to its original text | The ID must occur in authorized prior evidence, including an applicable Stage 33B source reference. Unknown/out-of-scope IDs return no source evidence. |
+| `conversation.resolve_record` | Resolves one conversation record ID to source-linked evidence; text may be omitted at limits | The ID must occur in authorized prior evidence, including an applicable Stage 33B source reference. Unknown/out-of-scope IDs return no source evidence. |
 | `conversation.read_recent` | Reads a bounded chronological page from a known conversation | Conversation ID must be supplied by the trusted request or discovered earlier; older-page cursor must be returned by an earlier page. Existing repository limit: 100 records. |
 | `relationship_discovery.find_relevant` | Stage 33B model-mediated relevance over one owner-scoped keyset page | The 20 limit is a page size, not the total candidate universe. Older pages are available through a source-evidence cursor; no embedding or truth judgment is implied. |
 | `relationship.resolve_assertion` | Resolves a search-discovered Stage 33B assertion through its owner repository | Candidate wording, source excerpt, model confidence and un-normalized temporal context remain explicitly unverified. |
@@ -128,3 +128,36 @@ These references inform design and tests; they are not proof of CI quality or a 
 Unit tests exercise plan validation, no-retrieval, sequential follow-up, malformed outputs, unknown tools, forged evidence IDs, source-reference grounding, duplicate/limit/timeout/error behavior, safe bounded rendering, source-adapter mapping, and the grounded read-only retrieval capability. PostgreSQL adapter unit tests cover scoped metadata discovery, record resolution, and candidate-pool SQL. Live PostgreSQL 18/19 integration has been extended to verify scoped conversation metadata discovery and source-record resolution using the repository's restricted runtime role; hosted acceptance is still required for those checks.
 
 The repository mandates full line **and** branch coverage, strict mypy, Import Linter, documentation checks, PostgreSQL 18/19 tests, and exact-final-commit hosted acceptance. Local tests are not equivalent to hosted acceptance. No live PostgreSQL service, authentication provider, production data producer, external model call, or provider privacy approval is inferred from unit/fake composition tests.
+
+### Bounded conversation record representation
+
+Conversation history remains exact and owner-scoped, including empty and oversized
+records. CI's conversation adapters return source-linked evidence
+for each record in an authorized page. Records with actual non-empty content are
+original-kind; empty records and omitted-content placeholders are metadata, not
+original source quotations. If original text exceeds the 20,000-character
+evidence limit or cannot fit the page's bounded serialized-result budget, the
+adapter returns a placeholder with `content_omitted=true`; the placeholder is not
+a quote or summary. An empty original is represented explicitly as empty without
+marking content omitted. Page order and the source cursor are preserved. The
+source record itself is never changed. Selected omitted-content records retain
+their provenance and are named in `omitted_evidence_ids`; an investigation that
+saw omitted content remains partial and warns about it even if the planner did not
+select that record. Teacher receives these signals rather than treating omitted
+content as absence. This is not a full-text or token budget: very large records
+cannot be read in full by these CI capabilities. Multiple pages or prior context
+can exceed the independent cumulative planner-input bound; this returns a
+`LIMIT_REACHED` slice with a `planner_input_limit` failure and any valid cursor
+checkpoint. If fetched evidence was never seen by the planner before that limit,
+it is explicitly marked incomplete; the checkpoint can advance beyond such
+evidence, and does not guarantee its recovery on continuation. This is not an
+assertion that the unexamined content was empty. Continuation
+is a scope-bound application handoff, not an authorization token or durable job;
+source authorization is rechecked on each resumed source call. Checkpoints and
+source content require the same privacy protection as the underlying history.
+
+[Google AIP-158](https://google.aip.dev/158) emphasizes that pagination tokens
+are not authorization and each request must be authorized. The
+[OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)
+reinforces excluding sensitive source text from logs. These are design inputs,
+not claims of complete security, recall, or a token budget.
