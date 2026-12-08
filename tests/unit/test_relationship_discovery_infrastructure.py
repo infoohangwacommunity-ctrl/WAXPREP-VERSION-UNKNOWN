@@ -393,6 +393,12 @@ class _FakeRunRepository:
         )
         return self.run
 
+    async def release_run_lease(self, context, run_id, *, lease_token):
+        if self.run.lease_token != lease_token:
+            return False
+        self.run = replace_run(self.run, lease_token=None)
+        return True
+
     async def cancel_run(self, context, run_id, *, lease_token):
         if self.run.lease_token != lease_token:
             raise DiscoveryInfrastructureError("discovery run lease was lost")
@@ -446,6 +452,48 @@ async def test_durable_worker_stops_at_budget_and_resumes_from_saved_cursor() ->
     assert second.run.status is DiscoveryRunState.PUBLISHED
     assert processor.comparison_cursors == [None, "cursor-1"]
     assert not second.work_budget_reached
+
+
+@pytest.mark.asyncio
+async def test_task_cancellation_preserves_run_checkpoint_for_lease_recovery() -> None:
+    revision = make_revision()
+    snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
+    repository = _FakeRunRepository()
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class InterruptOnceProcessor(_FakeProcessor):
+        extraction_calls = 0
+
+        async def extract(self, source_snapshot, model_provenance):
+            self.extraction_calls += 1
+            if self.extraction_calls == 1:
+                entered.set()
+                await release.wait()
+            return await super().extract(source_snapshot, model_provenance)
+
+    processor = InterruptOnceProcessor()
+    worker = DurableDiscoveryWorker(
+        repository, _FakeOwner(snapshot), processor, task_supervisor=_FakeTaskSupervisor()
+    )
+    key = DiscoveryRunKey(revision, "event-retry", "33b-v2")
+    task = asyncio.create_task(worker.process(CONTEXT, key, provenance()))
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert repository.run is not None
+    assert repository.run.status is DiscoveryRunState.EXTRACTING
+    assert repository.run.checkpoint.stage is DiscoveryRunState.QUEUED
+    assert repository.run.status is not DiscoveryRunState.CANCELLED
+    assert repository.run.lease_token is None
+
+    # The idempotency key reuses the same run and the processor can immediately
+    # complete from the last committed checkpoint.
+    recovered = await worker.process(CONTEXT, key, provenance())
+    assert recovered.run.status is DiscoveryRunState.PUBLISHED
+    assert processor.extraction_calls == 2
 
 
 @pytest.mark.asyncio
@@ -788,3 +836,33 @@ async def test_durable_worker_starts_scoped_heartbeat_through_lifecycle_supervis
     assert len(supervisor.tasks) == 1
     assert supervisor.names == [f"stage33b-lease-{outcome.run.run_id}"]
     assert supervisor.tasks[0].done()
+
+
+@pytest.mark.asyncio
+async def test_cancellation_remains_cancellation_when_lease_release_fails() -> None:
+    revision = make_revision()
+    snapshot = ResolvedSourceSnapshot(revision, TENANT, OWNER, source_text())
+    entered = asyncio.Event()
+
+    class BrokenReleaseRepository(_FakeRunRepository):
+        async def release_run_lease(self, context, run_id, *, lease_token):
+            raise DiscoveryInfrastructureError("lease already lost")
+
+    class BlockedProcessor(_FakeProcessor):
+        async def extract(self, source_snapshot, model_provenance):
+            entered.set()
+            await asyncio.Event().wait()
+
+    worker = DurableDiscoveryWorker(
+        BrokenReleaseRepository(),
+        _FakeOwner(snapshot),
+        BlockedProcessor(),
+        task_supervisor=_FakeTaskSupervisor(),
+    )
+    task = asyncio.create_task(
+        worker.process(CONTEXT, DiscoveryRunKey(revision, "cancel-release", "33b-v2"), provenance())
+    )
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task

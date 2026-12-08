@@ -130,8 +130,13 @@ async def _start_background(app_state: AppState) -> None:
         raise CompositionError("Background cannot initialize without composed dependencies")
     try:
         await dependencies.background.start()
-    except BaseException:
-        await dependencies.background.stop()
+    except BaseException as error:
+        try:
+            await dependencies.background.stop()
+        except BaseException as cleanup_error:
+            error.add_note(
+                f"Background cleanup after startup failure also failed: {cleanup_error!r}"
+            )
         raise
 
 

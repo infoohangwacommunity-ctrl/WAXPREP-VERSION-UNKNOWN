@@ -47,15 +47,9 @@ from waxprep.observability.logging import configure_logging
 from waxprep.observability.metrics import metrics
 from waxprep.observability.telemetry import route_template
 
-# Logging is configured once from validated settings. This is an
-# explicit call rather than an import side effect so CLI entry points, tests
-# and future workers share one contract. It creates no lifecycle resources.
-configure_logging(
-    level=settings.log_level.value,
-    json_output=settings.log_json,
-    service_version="0.1.0",
-    environment=settings.environment.value,
-)
+# The module logger is lazy; logging is configured during ASGI startup rather
+# than as an import side effect, so importing this entrypoint cannot reconfigure
+# the host process's root logger.
 logger = structlog.get_logger()
 
 # Bounded readiness reasons. Named constants keep the vocabulary in one place
@@ -134,6 +128,14 @@ def _ensure_app_resources(app: FastAPI) -> tuple[AppState, ApplicationLifecycle]
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """ASGI lifespan: explicit startup, then failure-safe termination."""
     app_state, lifecycle = _ensure_app_resources(app)
+    selected_root = cast(CompositionRoot | None, getattr(app.state, "composition_root", None))
+    logging_settings = selected_root.settings if selected_root is not None else settings
+    configure_logging(
+        level=logging_settings.log_level.value,
+        json_output=logging_settings.log_json,
+        service_version="0.1.0",
+        environment=logging_settings.environment.value,
+    )
     app_state.reset()
     try:
         await lifecycle.start()
@@ -164,10 +166,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     )
     return JSONResponse(
         status_code=exc.status_code,
-        content={
-            "detail": "HTTP error",
-            "path": request.url.path,
-        },
+        headers=exc.headers,
+        content={"detail": "HTTP error"},
     )
 
 

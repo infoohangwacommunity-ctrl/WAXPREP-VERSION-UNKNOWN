@@ -6,18 +6,18 @@
 
 ## 1. Required categories
 
-| Category | What it proves |
+| Category | What representative tests exercise |
 |---|---|
 | Construction | Components receive the correct objects |
 | Interface | Selected adapters satisfy their Protocols |
-| Isolation | Separate apps do not share application-scope state |
+| Isolation | Selected separately constructed apps receive separate dependency bundles |
 | Override | Tests substitute registries/adapters without globals |
 | Lifetime | Longer-lived providers cannot depend on shorter ones |
-| Cleanup | Lifecycle releases registries exactly once |
+| Cleanup | Selected lifecycle and registry cleanup paths |
 | Circular dependency | Cycles are rejected with a path |
 | Missing dependency | Incomplete graphs cannot assemble |
-| Concurrency | Concurrent builds do not share app-scope instances |
-| Failure injection | Failed composition cannot expose partial state |
+| Concurrency | Selected concurrent graph builds receive distinct instances |
+| Failure injection | Selected failed compositions do not return a dependency bundle |
 | Static architecture | Inner packages cannot import composition/adapters |
 
 ## 2. Graph invariants
@@ -45,14 +45,19 @@ Tests assert:
 - Production startup never calls `register_defaults()`.
 - The composition root selects channel/model/tool adapters.
 - The registries receive the selected adapter instances.
-- Two `create_app()` instances own separate dependency bundles and registries.
-- Composition failure rolls back startup and leaves no dependencies in state.
+- The existing integration test constructs two default apps and checks distinct
+  dependency bundles; it does not establish isolation for a shared root, overrides,
+  every adapter or concurrent lifecycle.
+- A selected composition failure leaves no dependencies in app state. Rollback is
+  attempted; a cleared reference alone does not prove resource cleanup succeeded.
 - `AppState.reset()` clears registries, readiness and dependencies.
 - `ApplicationDependencies` is shallowly immutable: fields cannot be replaced,
   but contained registries/lifecycle/supervisor remain application-owned and
   mutable under their own rules.
-- Component registration is the single four-component application graph:
-  configuration → composition → registries → telemetry (optional).
+- The registration list is configuration, composition, model-adapter,
+  embedding-adapter, database, registries, background and telemetry. Mandatory
+  settings and actual startup outcomes vary; inspect component dependencies and
+  the lifecycle report rather than treating the list as proof of active services.
 
 ## 4. Static enforcement
 
@@ -83,7 +88,9 @@ make check
 
 ## 6. Coverage is not proof
 
-100% line coverage is required, but the acceptance evidence is the invariants
-above: lifetime rejection, cycle/missing detection, isolation, overrides,
-failure rollback and structural enforcement. A green suite with a global
-container would not satisfy Stage 18.
+The configured coverage gate is 100% for the measured `waxprep` source, with
+branch measurement and configured omissions. Coverage is not proof that every
+resource or failure case was exercised. The tests above provide evidence for
+their actual scenarios, not universal isolation or successful cleanup; review
+shared-root ownership, simultaneous lifespans, cancellation and cleanup failures
+separately. Do not lower the existing gate.

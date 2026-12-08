@@ -111,7 +111,10 @@ class SchedulingRuntime:
         decision — recurrence, policies, claim, dispatch, cursor advance — can be
         tested deterministically without a running process.
         """
-        instant = (now or self._clock.now()).astimezone(UTC)
+        supplied_now = self._clock.now() if now is None else now
+        if not isinstance(supplied_now, datetime) or supplied_now.utcoffset() is None:
+            raise ValueError("tick now must be a timezone-aware datetime")
+        instant = supplied_now.astimezone(UTC)
         acted: list[ScheduleOccurrence] = []
         for record in await self._store.list_schedules():
             if record.state is not ScheduleState.ACTIVE:
@@ -146,9 +149,16 @@ class SchedulingRuntime:
     async def _mark_completed(self, record: ScheduleRecord, now: datetime) -> None:
         if record.state is ScheduleState.COMPLETED:
             return
-        await self._store.save_schedule(
-            evolve(record, state=ScheduleState.COMPLETED, updated_at=now)
-        )
+        completed = evolve(record, state=ScheduleState.COMPLETED, updated_at=now)
+        if not await self._store.compare_and_swap_schedule(
+            completed, expected_revision=record.revision
+        ):
+            logger.info(
+                "schedule_completion_not_applied",
+                schedule=record.name,
+                expected_revision=record.revision,
+            )
+            return
         logger.info("schedule_completed", schedule=record.name)
 
     def _due_instants(self, record: ScheduleRecord, now: datetime) -> tuple[datetime, ...]:

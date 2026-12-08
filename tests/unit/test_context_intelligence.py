@@ -202,6 +202,104 @@ async def test_plan_may_select_only_evidence_returned_by_this_investigation():
 
 
 @pytest.mark.asyncio
+async def test_distinct_retrieval_queries_keep_independent_continuation_cursors():
+    class SearchArguments(BaseModel):
+        model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+        query: str
+        cursor: str | None = None
+
+    class SearchCapability:
+        argument_model = SearchArguments
+        descriptor = CapabilityDescriptor(
+            name="retrieval.search",
+            purpose="Search independently paged source streams",
+            input_schema=SearchArguments.model_json_schema(),
+            max_result_bytes=20_000,
+            read_only=True,
+        )
+
+        async def execute(self, context, arguments):
+            cursor_id = f"search-cursor:{arguments.query}"
+            if arguments.cursor is not None:
+                assert arguments.cursor == cursor_id
+                return ToolResult(evidence=())
+            cursor = Evidence(
+                evidence_id=cursor_id,
+                source_system="retrieval",
+                source_id=arguments.query,
+                kind=EvidenceKind.METADATA,
+                content="Continue this exact search stream.",
+                retrieved_at=datetime.now(UTC).isoformat(),
+                metadata={"query": arguments.query, "cursor": cursor_id},
+            )
+            return ToolResult(evidence=(cursor,), continuation_evidence_ids=(cursor_id,))
+
+        def validate_context(self, arguments, request, current_evidence):
+            if arguments.cursor is not None and not any(
+                item.evidence_id == f"search-cursor:{arguments.query}"
+                and item.metadata.get("cursor") == arguments.cursor
+                for item in current_evidence
+            ):
+                raise PlanRejectedError("cursor was not returned for this query")
+
+    first = PlanCall(
+        capability="retrieval.search",
+        arguments={"query": "first query"},
+        purpose="Search first stream",
+    )
+    second = PlanCall(
+        capability="retrieval.search",
+        arguments={"query": "second query"},
+        purpose="Search second stream",
+    )
+    context = SecurityContext(uuid4(), uuid4())
+    result = await InvestigationController(
+        StaticPlanner([
+            PlannerPlan(calls=(first, second), sufficient=False),
+            PlannerPlan(calls=(), sufficient=True),
+        ]),
+        [SearchCapability()],
+    ).investigate(InvestigationRequest(task="Compare two searches"), context)
+
+    assert result.status is InvestigationStatus.PARTIAL
+    assert result.continuation is not None
+    cursor_map = dict(result.continuation.cursor_evidence_by_capability)
+    assert len(cursor_map) == 2
+    assert {ids[0] for ids in cursor_map.values()} == {
+        "search-cursor:first query",
+        "search-cursor:second query",
+    }
+
+    resumed = await InvestigationController(
+        StaticPlanner([
+            PlannerPlan(
+                calls=(
+                    PlanCall(
+                        capability="retrieval.search",
+                        arguments={"query": "first query", "cursor": "search-cursor:first query"},
+                        purpose="Continue first stream",
+                    ),
+                    PlanCall(
+                        capability="retrieval.search",
+                        arguments={"query": "second query", "cursor": "search-cursor:second query"},
+                        purpose="Continue second stream",
+                    ),
+                ),
+                sufficient=False,
+            ),
+            PlannerPlan(calls=(), sufficient=True),
+        ]),
+        [SearchCapability()],
+    ).investigate(
+        InvestigationRequest(task="Compare two searches"),
+        SecurityContext(result.continuation.principal_id, result.continuation.tenant_id),
+        continuation=result.continuation,
+    )
+    assert resumed.status is InvestigationStatus.COMPLETED
+    assert resumed.continuation is None
+
+
+@pytest.mark.asyncio
 async def test_investigation_reports_available_source_continuation_as_partial():
     cursor = Evidence(
         evidence_id="source-cursor:older",
@@ -749,3 +847,14 @@ async def test_stale_notebook_overview_makes_investigation_partial():
     assert result.packet.unresolved_questions == (
         "Notebook overview is stale; it may not reflect all current entries.",
     )
+
+
+def test_continuation_key_unknown_invalid_and_non_paged_arguments() -> None:
+    from waxprep.context.intelligence import _Executor
+
+    executor = _Executor([Capability()])
+    unknown = PlanCall(capability="unknown", arguments={}, purpose="inspect")
+    assert executor.continuation_key(unknown) == "unknown"
+    assert executor.continuation_key(call("valid")) == "source.read"
+    invalid = PlanCall(capability="source.read", arguments={"value": 7}, purpose="inspect")
+    assert executor.continuation_key(invalid) == "source.read"

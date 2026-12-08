@@ -104,6 +104,22 @@ lifecycle:
 7. Stage 16 then releases the background component (broker shutdown), composition
    and configuration in reverse order.
 
+If worker database, embedding transport, or background startup raises or is
+cancelled, the worker attempts `stop()` on that resource before propagating the
+original error; lifecycle rollback then releases previously started components.
+The cleanup attempt has a separate cooperative timeout equal to the default lifecycle
+component budget. A cleanup exception or timeout is noted by type on the startup
+error; if cancellation first arrives during cleanup of an ordinary startup failure,
+cancellation propagates instead. A second cancellation during cleanup of a cancelled
+startup interrupts cleanup and the original cancellation propagates. The worker's
+type-only note does not sanitize errors or notes created inside individual adapters.
+Resource implementations must make `stop()` safe after partial startup and repeated
+calls. Taskiq and PostgreSQL also own cleanup within their startup boundaries;
+custom runtimes must actually implement this contract. This is a cleanup attempt,
+not a guarantee against process kill, resource failure or cleanup that suppresses cancellation.
+It does not establish broker delivery or retry. This worker change does not
+establish the same partial-start guarantee for every other process entrypoint.
+
 The worker never imports FastAPI. The HTTP app starts without a worker. No second
 lifecycle manager or DI container exists.
 

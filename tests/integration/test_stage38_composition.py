@@ -21,6 +21,7 @@ from waxprep.database.errors import DatabaseConfigurationError
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.embeddings import EmbeddingPurpose, NotebookEmbeddingIndexer
 from waxprep.main import create_app
+from waxprep.retrieval.stage38 import Stage38SearchCoordinator
 
 
 class _Provider:
@@ -198,6 +199,10 @@ def test_non_postgres_or_missing_provider_does_not_compose_indexer() -> None:
     )
     no_provider = CompositionRoot(no_provider_settings).build(lifecycle=None, supervisor=None)
     assert no_provider.notebook_embedding_indexer is None
+    assert no_provider.context_intelligence is not None
+    search_capability = no_provider.context_intelligence._executor._capabilities["retrieval.search"]
+    assert isinstance(search_capability._source, Stage38SearchCoordinator)
+    assert search_capability._source._semantic is None
 
 
 def test_lifecycle_starts_and_stops_custom_embedding_adapter_through_app() -> None:

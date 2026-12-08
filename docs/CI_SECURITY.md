@@ -25,9 +25,10 @@ when the workflow permissions are correct. Enable the dependency graph (and
 Dependabot alerts) in repository security settings; this is a repository
 configuration prerequisite, not a code change.
 
-`pull_request` (not `pull_request_target`) is used, so a fork's code never runs
-with a privileged token or with repository secrets. No secrets are referenced by
-the CI workflow at all.
+The workflows use `pull_request` rather than `pull_request_target` for PRs.
+Fork token and secret access also depends on repository and organization settings;
+review the effective configuration and each job before relying on that boundary.
+Do not infer protection for untrusted artifacts or expressions from the trigger alone.
 
 ## 2. Action pinning
 
@@ -35,32 +36,53 @@ Every third-party action is pinned to a full 40-character commit SHA:
 
 | Action | Pinned commit |
 | --- | --- |
-| `actions/checkout` | `11bd71901bbe5b1630ceea73d27597364c9af683` |
+| `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
 | `actions/setup-python` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
-| `astral-sh/setup-uv` | `1db35dd8eee11c5894872e0b383ae6c406cf738d` |
+| `astral-sh/setup-uv` | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` |
 | `actions/cache/restore` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
 | `actions/cache/save` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 | `actions/download-artifact` | `018cc2cf5baa6db3ef3c5f8a56943fffe632ef53` |
 | `actions/dependency-review-action` | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
 
-Tags are mutable. `uv run python -m waxprep.ci.cli audit` fails the pipeline if a
-workflow reference is a tag or branch instead of a SHA, or if a container action
-is used. Dependabot updates the pinned SHAs through its `github-actions`
-ecosystem entries.
+Tags are mutable. The current `uv run python -m waxprep.ci.cli audit` checks
+references matching its line-based `uses:` pattern; it does not establish that
+all valid workflow syntax was assessed. A full SHA identifies bytes, not the
+intended action repository or the safety of those bytes. Dependabot is configured
+for the `github-actions` ecosystem; review each proposed update.
+
+### Audit policy and limitations
+
+The current auditor reads workflow paths from the mutable worktree. It does not
+bind those reads or other scanners to the same immutable commit snapshot. It
+checks presence of top-level permissions, not every effective job permission,
+and parses YAML with `safe_load`; this is not a full GitHub Actions grammar or
+security analysis. It does not prove safe artifacts or expressions, action
+provenance, repository settings, or race-free file reads.
+
+A proposed hardening would conservatively reject duplicate
+keys, aliases, unsupported event and permission shapes, and `pull_request_target`,
+check job-level permissions and require the primary workflow. Its proposed
+Dependency Review read exception is narrowly scoped. These are proposed policy
+checks, **not guarantees of the current auditor**. A candidate would still need
+immutable, root-confined inputs and scanner binding before it could support an
+acceptance-boundary claim.
 
 ## 3. Cache integrity
 
-- The uv cache key includes `hashFiles('uv.lock')`, so a lockfile change misses
-  the cache and warm-restores from the same OS only.
-- A cache hit only skips the *download*. Every job still runs
-  `uv sync --extra dev --frozen` before any check, so the environment is always
-  rebuilt from the lockfile and its hashes.
+- The uv cache key includes `hashFiles('uv.lock')` and the runner OS. An exact
+  lockfile-key miss can still restore a same-OS prefix match through `restore-keys`;
+  it is not necessarily a cold cache. Do not put credentials in cache paths.
+- The `quality-setup` job uses `uv sync --extra dev` without `--frozen` on a
+  cache miss; other job commands and extras vary. Consult the current workflow
+  rather than assuming every job performs the same frozen sync. The separate
+  lockfile checks described below are not proof of a particular hosted run.
 - The cache stores package downloads, never the project's virtual environment
   or build output. Feature-branch pushes and same-repository PRs may populate
   branch-scoped caches; fork PRs cannot write the default-branch cache. Cache
-  contents are never treated as evidence: all jobs run `uv sync --frozen`,
-  package hashes are checked, and the lockfile is audited. Exploration jobs run
+  contents are not themselves acceptance evidence. The pipeline contains frozen
+  syncs, lockfile checks and an audit; verify each job and run independently rather
+  than assuming universal behavior or cache authenticity. Exploration jobs run
   with no secrets, no write token and `persist-credentials: false`.
 - Exploration artifacts and PR-produced inputs are untrusted data. Acceptance
   parses JSON and validates schema, commit/run identity, target, budget, tool
@@ -104,12 +126,13 @@ Both were evaluated for Stage 10 and **deferred**, not adopted:
   a separate Rust toolchain, which needs its own pinned install and update path.
   Its most immediately relevant checks for this repository — mutable action
   references, missing `permissions`, dangerous `pull_request_target` usage — are
-  already enforced by `waxprep.ci.workflows` and covered by regression tests.
+  partially checked by `waxprep.ci.workflows`; its syntax and trust-boundary
+  limitations above require further work and adversarial testing.
 - **OpenSSF Scorecard** assesses repository-level practices (branch protection,
-  review requirements, token permissions, signed releases). WaxPrep accepts
-  direct pushes to `main` and publishes no releases, so several checks would
-  report conditions that are currently intentional. Adding it now would produce
-  a score that describes repository policy rather than this commit's quality.
+  review requirements, token permissions, signed releases). Its findings depend
+  on live GitHub settings and repository practices; the committed policy file
+  alone does not establish those settings. A score describes repository practice
+  rather than proving this commit's quality.
 
 Both remain recommended for a later, dedicated security stage, where the
 toolchain, pinning strategy and the repository-policy decisions they measure can

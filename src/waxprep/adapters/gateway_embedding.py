@@ -28,6 +28,7 @@ from waxprep.errors.taxonomy import (
     DependencyUnavailableError,
     ProviderRejectedError,
     RateLimitedError,
+    WaxPrepError,
 )
 
 
@@ -80,8 +81,11 @@ class GatewayEmbeddingAdapter(EmbeddingProvider):
             parts = urlsplit(value.strip())
             hostname = parts.hostname
             _ = parts.port
-        except ValueError as error:
-            raise ConfigurationError("The embedding gateway base URL is invalid") from error
+        except ValueError:
+            parts = None
+            hostname = None
+        if parts is None:
+            raise ConfigurationError("The embedding gateway base URL is invalid") from None
         try:
             loopback = hostname is not None and ipaddress.ip_address(hostname).is_loopback
         except ValueError:
@@ -185,18 +189,24 @@ class GatewayEmbeddingAdapter(EmbeddingProvider):
         }
         if self._profile.output_dimensions_parameter:
             payload["dimensions"] = self._profile.dimensions
+        failure: WaxPrepError
         try:
             response = await client.post(self._base_url + self._PATH, headers=headers, json=payload)
-        except httpx.TimeoutException as error:
-            raise DependencyTimeoutError() from error
-        except httpx.RequestError as error:
-            raise DependencyUnavailableError() from error
-        self._raise_for_status(response)
-        try:
-            document = response.json()
-        except ValueError as error:
-            raise ProviderRejectedError("The embedding gateway returned malformed JSON") from error
-        return self._decode(document, len(texts), self._profile)
+        except httpx.TimeoutException:
+            failure = DependencyTimeoutError()
+        except httpx.RequestError:
+            failure = DependencyUnavailableError()
+        else:
+            self._raise_for_status(response)
+            try:
+                document = response.json()
+            except ValueError:
+                raise ProviderRejectedError(
+                    "The embedding gateway returned malformed JSON"
+                ) from None
+            return self._decode(document, len(texts), self._profile)
+        # Avoid attaching HTTPX errors that can retain requests and credentials.
+        raise failure from None
 
     @staticmethod
     def _decode(
@@ -227,10 +237,10 @@ class GatewayEmbeddingAdapter(EmbeddingProvider):
             try:
                 vector = EmbeddingVector(tuple(values))
                 vector.validate_profile(profile)
-            except (TypeError, ValueError) as error:
+            except TypeError, ValueError:
                 raise ProviderRejectedError(
                     "The embedding gateway returned invalid vector values"
-                ) from error
+                ) from None
             decoded[index] = vector
         return tuple(vector for vector in decoded if vector is not None)
 
@@ -241,6 +251,6 @@ class GatewayEmbeddingAdapter(EmbeddingProvider):
         """Decode a body in tests without exposing provider payloads."""
         try:
             document = json.loads(body)
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise ProviderRejectedError("The embedding gateway returned malformed JSON") from error
+        except UnicodeDecodeError, ValueError:
+            raise ProviderRejectedError("The embedding gateway returned malformed JSON") from None
         return GatewayEmbeddingAdapter._decode(document, expected_count, profile)

@@ -1,6 +1,6 @@
 # Stage 37 Implementation Report
 
-**Status:** Active — Stage 37 implementation and review clarification passed hosted acceptance  
+**Status:** Review — non-authoritative historical Stage 37 implementation and hosted acceptance record  
 **Implementation scope:** PostgreSQL lexical/exact/prefix/fuzzy federation, filters/history/evaluation/observability across four source owners; no Stage 38 embeddings  
 **Base main commit:** `758d6ce04da28cf3eff5c40571252ce1659f450c`  
 **Pull request:** #68  
@@ -9,6 +9,8 @@
 **Accepted ranking clarification head:** `2a79a1cae611e7a6227341586d606301b0407c7e`  
 **Previously verified report head:** `76e92cd44129fe82e9d5ac8e0c483df173bc1f01`  
 **Report date:** 2026-12-06
+
+For the current retrieval contract, see [`SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md). This report records the Stage 37 scope and evidence at its cited heads; later Stage 38 added Notebook-revision embeddings as described in [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md). Historical checks are not evidence of current-head acceptance.
 
 ## Delivered scope
 

@@ -72,16 +72,18 @@ make check
 ```
 
 `make check` runs: ruff lint, ruff format check, mypy (strict), Import Linter,
-contract check, semgrep, lockfile check, supply-chain gate, CI workflow audit,
-local Markdown-link and documentation-index check, repository inventory, tests,
-and coverage with `fail_under = 100` for both line and branch coverage.
+contract check, semgrep, the hardcoding detector, lockfile check, supply-chain
+gate, CI workflow audit, local Markdown-link and documentation-index check,
+repository inventory, tests,
+and one aggregate coverage threshold of `fail_under = 100`, with branch measurement
+and the configured omissions.
 
 Individual targets, if you want to iterate faster:
 
 ```bash
-make lint          # ruff check src/ tests/
+make lint          # ruff check src/ tests/ migrations/
 make format        # ruff format --check
-make type          # mypy src/
+make type          # mypy src/ migrations/
 make import-linter # architecture contracts
 make contracts     # schema + compatibility
 make docs-check    # Markdown links + complete docs index
@@ -138,12 +140,13 @@ has executed for that exact commit and the acceptance job has succeeded. See
 
 ### Branch protection on `main`
 
-`main` is protected by settings that live outside this repository. The intended
-state is committed in [`.github/branch-protection.json`](../.github/branch-protection.json)
-so a change to it is reviewable. `CI Acceptance — Independent Evidence
-Verification` is a required check; force-pushes and deletion are blocked; there
-is no required reviewer (solo maintainer) and `enforce_admins` is off (escape
-hatch). The full explanation, including how to push if you are blocked, is in
+The desired state is committed in
+[`.github/branch-protection.json`](../.github/branch-protection.json) so changes
+are reviewable. It lists `CI Acceptance — Independent Evidence Verification`
+as a required check, blocks force-pushes and deletion, requires no reviewer,
+and leaves `enforce_admins` off. This is a declaration, not evidence that the
+live GitHub settings match; rulesets and bypass privileges also require
+independent verification. See
 [`docs/CI_OPERATIONS.md`](CI_OPERATIONS.md#9-required-checks-in-branch-protection).
 
 ```bash
@@ -157,9 +160,11 @@ uv run python -m waxprep.ci.cli protection --repository <owner>/<repo> --apply -
 uv run python -m waxprep.ci.cli protection --repository <owner>/<repo> --apply
 ```
 
-Never remove the required check "temporarily" without a recorded reason.
-`protection --check` and `tests/regression/test_ci_protection.py` both flag
-drift.
+Do not change the declared policy without a recorded reason and owner review.
+The check command compares selected live branch-protection fields to the
+declaration; `tests/regression/test_ci_protection.py` exercises comparisons
+against synthetic settings, not live GitHub. A failed or ambiguous API query
+requires investigation rather than an assumption about the live state.
 
 ## 7. Configuration changes
 

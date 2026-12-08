@@ -26,6 +26,8 @@ Deliberate non-goals:
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from itertools import islice
 from typing import Any, Final
 
 REDACTED: Final[str] = "[REDACTED]"
@@ -74,15 +76,34 @@ MAX_DEPTH: Final[int] = 6
 MAX_ITEMS: Final[int] = 100
 _MAX_STRING: Final[int] = 8192
 
+# A closing marker can be missing or lie beyond the string-size limit. Once a
+# private-key header appears, consume the rest of the bounded string unless a
+# closing marker is found; an incomplete block must never expose its body.
 _PEM_BLOCK = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
     re.DOTALL,
 )
-_BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]{8,}")
+# Scrub even a one-character visible credential: truncation can cut a long
+# credential before it reaches a conventional minimum token length.
+_BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]+")
+# Quoted values may contain backslash-escaped delimiters or be truncated.
+# Consume through a real closing delimiter or the end of the bounded string;
+# atomic groups avoid backtracking within an unterminated quoted value.
+# Unquoted sensitive headers are consumed to the end of the line.
+_SENSITIVE_HEADER = re.compile(
+    r"(?i)(\b(?:authorization|cookie|set-cookie)[\"']?\s*[:=]\s*)"
+    r"(?:'(?>(?:\\[\s\S]|[^'\\])*)\\?'?|\"(?>(?:\\[\s\S]|[^\"\\])*)\\?\"?|[^\r\n}]*)"
+)
 _URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*://)[^/\s:@]+:[^/\s@]+@")
+# A truncated URL may not yet expose its @ delimiter. Treat an unfinished
+# authority containing a colon as sensitive, even if it could be a host:port.
+_TRUNCATED_URL_AUTHORITY = re.compile(
+    r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*://)[^/\s:@]+:[^/\s@]*\Z"
+)
 _KEY_VALUE = re.compile(
     r"(?i)\b([a-z0-9_.\-]*(?:password|passwd|secret|token|api[_\-]?key|private[_\-]?key)"
-    r"[a-z0-9_.\-]*)\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)"
+    r"[a-z0-9_.\-]*)[\"']?\s*[:=]\s*"
+    r"(\"(?>(?:\\[\s\S]|[^\"\\])*)\\?\"?|'(?>(?:\\[\s\S]|[^'\\])*)\\?'?|[^\s,;&\"']+)"
 )
 # Well-known provider token shapes. Matched by prefix, not by full validation.
 _PROVIDER_TOKENS = re.compile(
@@ -125,8 +146,11 @@ def redact_text(value: str) -> str:
     if not value:
         return value
     text = value[:_MAX_STRING]
+    if len(value) > _MAX_STRING and "://" in text:
+        text = _TRUNCATED_URL_AUTHORITY.sub(lambda m: f"{m.group('scheme')}{REDACTED}", text)
     text = _PEM_BLOCK.sub(REDACTED, text)
     text = _BEARER.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
+    text = _SENSITIVE_HEADER.sub(lambda m: f"{m.group(1)}{REDACTED}", text)
     text = _URL_CREDENTIALS.sub(lambda m: f"{m.group('scheme')}{REDACTED}@", text)
     text = _KEY_VALUE.sub(lambda m: f"{m.group(1)}={REDACTED}", text)
     return _PROVIDER_TOKENS.sub(REDACTED, text)
@@ -147,18 +171,16 @@ def redact(value: Any, *, _depth: int = 0) -> Any:
         return redact_text(value)
     if isinstance(value, bytes):
         return REDACTED
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         scrubbed: dict[Any, Any] = {}
-        for index, (key, item) in enumerate(value.items()):
-            if index >= MAX_ITEMS:
-                break
+        for key, item in islice(value.items(), MAX_ITEMS):
             safe_key = redact_text(key) if isinstance(key, str) else key
             scrubbed[safe_key] = (
                 REDACTED if is_sensitive_key(key) else redact(item, _depth=_depth + 1)
             )
         return scrubbed
     if isinstance(value, (list, tuple, set, frozenset)):
-        items = list(value)[:MAX_ITEMS]
+        items = list(islice(iter(value), MAX_ITEMS))
         scrubbed_items = [redact(item, _depth=_depth + 1) for item in items]
         return scrubbed_items if not isinstance(value, tuple) else tuple(scrubbed_items)
     # Unknown object: its repr may embed credentials, so do not leak it.

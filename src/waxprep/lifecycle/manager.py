@@ -169,14 +169,17 @@ class ApplicationLifecycle:
             return self._report
 
     def _prepare_start(self) -> None:
+        # Reset can fail when a previous shutdown still has leaked tasks. Do this
+        # before changing lifecycle state so that rejected restarts remain in a
+        # diagnosable FAILED terminal state rather than getting stuck at STARTING.
+        if self._background is not None:
+            self._background.reset()
         self._state_machine.transition_to(LifecycleState.STARTING)
         self._report = LifecycleReport(final_state=LifecycleState.STARTING)
         self._stack = AsyncExitStack()
         self._cleanup_started = False
         self._cleanup_completed = False
         self._cleanup_cancelled = False
-        if self._background is not None:
-            self._background.reset()
         logger.info(
             "lifecycle_starting",
             components=[component.name for component in self._components],
@@ -345,8 +348,29 @@ class ApplicationLifecycle:
         except asyncio.CancelledError:
             self._cleanup_cancelled = True
             self._report.cleanup_cancelled = True
-            logger.warning("lifecycle_background_stop_cancelled")
-            return
+            logger.warning("lifecycle_background_stop_caller_cancelled")
+            last_results = getattr(self._background, "last_results", ())
+            results = last_results if isinstance(last_results, tuple) else ()
+        except Exception as exc:
+            active = tuple(getattr(self._background, "active_tasks", ()))
+            results = tuple(
+                TaskResult(
+                    name=name,
+                    outcome=TaskOutcome.TIMED_OUT,
+                    error_type=type(exc).__name__,
+                )
+                for name in active
+            )
+            if not active:
+                self._report.cleanup.append(
+                    ComponentResult(
+                        name="background",
+                        outcome=OperationOutcome.FAILED,
+                        duration_ms=0,
+                        mandatory=True,
+                        error_type=type(exc).__name__,
+                    )
+                )
         self._report.background = results
         leaked = tuple(result.name for result in results if result.outcome is TaskOutcome.TIMED_OUT)
         if leaked:

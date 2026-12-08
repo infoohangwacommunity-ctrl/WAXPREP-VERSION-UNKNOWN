@@ -61,8 +61,15 @@ def write_reports(
     directory.mkdir(parents=True, exist_ok=True)
     coverage = directory / "coverage.xml"
     branch_attribute = "" if branch_rate is None else f' branch-rate="{branch_rate}"'
+    line_count = round(float(rate) * 10000)
+    branch_count = round(float(branch_rate or "1") * 10000)
     coverage.write_text(
-        f'<?xml version="1.0" ?><coverage line-rate="{rate}"{branch_attribute}></coverage>',
+        f'<?xml version="1.0" ?><coverage line-rate="{rate}"{branch_attribute} '
+        f'lines-valid="10000" lines-covered="{line_count}" '
+        f'branches-valid="10000" branches-covered="{branch_count}">'
+        '<packages><package><classes><class filename="example.py">'
+        '<lines><line number="1" hits="1"/></lines>'
+        "</class></classes></package></packages></coverage>",
         "utf-8",
     )
     sbom = directory / "sbom.json"
@@ -435,6 +442,24 @@ def test_accept_rejects_a_report_without_branch_measurement(tmp_path: Path) -> N
 
     assert status == 1
     assert any("no branch-rate attribute" in failure for failure in written["failures"])
+
+
+def test_accept_records_malformed_partial_branch_counters_as_rejection(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    write_evidence(evidence)
+    coverage, sbom = write_reports(tmp_path / "reports")
+    content = coverage.read_text(encoding="utf-8")
+    content = content.replace('branches-valid="10000"', 'branches-valid="nope"')
+    content = content.replace(' branches-covered="10000"', "")
+    coverage.write_text(content, encoding="utf-8")
+
+    status = main(accept_arguments(tmp_path, evidence, coverage, sbom))
+    written = json.loads((tmp_path / "acceptance.json").read_text(encoding="utf-8"))
+    assert status == 1
+    assert written["accepted"] is False
+    assert any(
+        "requires both branches-valid and branches-covered" in f for f in written["failures"]
+    )
 
 
 def test_accept_rejects_a_failing_required_job(tmp_path: Path) -> None:

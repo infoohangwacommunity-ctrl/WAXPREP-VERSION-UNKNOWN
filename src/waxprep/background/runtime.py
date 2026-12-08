@@ -22,7 +22,9 @@ class BackgroundRuntime(Protocol):
 
     async def start(self) -> None: ...
 
-    async def stop(self) -> None: ...
+    async def stop(self) -> None:
+        """Release resources safely after success, partial start, or repeated calls."""
+        ...
 
     async def submit(self, envelope: MessageEnvelope[Any]) -> str:
         """Submit a validated envelope and return the framework job id."""

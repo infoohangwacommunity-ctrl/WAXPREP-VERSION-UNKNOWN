@@ -99,6 +99,9 @@ def _run(args: argparse.Namespace) -> int:
 
     path = write_sbom(assessment, Path(args.output))
     print(f"CycloneDX SBOM written to {path}")
+    if not assessment.passed:
+        print("SBOM assessment has blocking findings; evidence is not approved", file=sys.stderr)
+        return 1
     return 0
 
 

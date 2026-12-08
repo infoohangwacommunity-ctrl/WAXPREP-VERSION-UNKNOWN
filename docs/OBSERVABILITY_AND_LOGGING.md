@@ -19,10 +19,7 @@ They share correlation IDs but never duplicate unlimited data.
 
 ## 2. Logging (Stage 13)
 
-Configured once, explicitly, from validated settings — never as an import side
-effect, so CLI entry points, tests and future workers share one contract.
-`configure_logging()` is idempotent: repeated app-factory calls reconfigure in
-place instead of stacking handlers (which would duplicate every event).
+Configured explicitly at process entrypoint startup, never while importing modules. The ASGI lifespan uses its selected composition root's validated settings, or process defaults for an embedded lifespan with a custom lifecycle and no root. The worker configuration component uses its selected composition root's settings. The scheduler configuration component currently uses its module-global settings even when its composition root is injected. Repeated `configure_logging()` calls replace the root logging configuration rather than stacking handlers; they can also replace host-installed root handlers. Logging is process-wide: a later application's startup changes logging for all applications in that process, and shutdown does not restore the previous configuration. Telemetry and metrics are also process-wide, and shutdown can affect another running application. Independent application state therefore does not imply isolated observability; avoid concurrently running applications with conflicting observability settings in one process.
 
 Location: `src/waxprep/observability/logging.py`.
 
@@ -73,8 +70,9 @@ event. Lower layers do not re-log the same stack trace.
 
 ### Redaction
 
-A redaction processor sits in the structlog chain, so a secret is scrubbed
-**before** it is rendered or exported. There is no second unredacted path. See
+Configured structlog events are redacted before rendering, and the configured
+root handler redacts records before output. Other handlers, exporters and sinks
+are not automatically covered; do not put secrets in log events. See
 `SECURITY_AND_SECRETS.md` §3 for the layers.
 
 Never logged: API keys, bearer tokens, passwords, cookies, private keys,
@@ -177,8 +175,20 @@ degrades extraction to `None` without affecting the request.
 
 Request ID, trace ID and span ID remain distinct. Logs emitted while the span is
 active carry `trace_id`/`span_id` from the OpenTelemetry context, so a log line
-can be joined to a trace without either identifier replacing the other. Sensitive
-headers, bodies, prompts, messages and credentials are never attached to spans.
+can be joined to a trace without either identifier replacing the other. The request
+middleware does not intentionally attach headers, bodies, prompts, messages or
+credentials to its spans. WaxPrep-managed spans disable the OpenTelemetry SDK's
+automatic exception event and exception-derived status description: on an escaping
+ordinary exception they attempt to set a bare ERROR status and re-raise the original
+error. Cancellation and other direct `BaseException` subclasses retain the SDK
+default (no automatic ERROR status); an HTTP 5xx response by itself does not set
+an ERROR span status. OpenTelemetry status precedence and statuses or events set
+explicitly by callers still apply. Logging redaction does not protect trace
+exporters. This is not a general data-loss
+prevention guarantee: code passing attributes or manually recording events, other
+instrumentation (including nested third-party spans), SDK/exporter configuration
+and collectors require separate review. A third-party span may still export the
+same exception even when its WaxPrep-managed parent does not.
 
 ### Error and readiness metrics (wired)
 

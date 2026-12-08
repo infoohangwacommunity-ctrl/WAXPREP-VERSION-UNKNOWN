@@ -35,6 +35,12 @@ bounded `category`, a `retryability`, and a `safe_message`.
 | `cancellation` | WAX-3003 | **no** | 503 | (no error log) |
 | `unknown` | — | no | 500 | ERROR |
 
+Domain-specific background error code reservation: **WAX-7006** is
+`NotebookEmbeddingAttemptsExhaustedError` (`unknown`, non-retryable), emitted
+only when the fenced terminal transition is recorded. It reports exhaustion,
+not its underlying cause, delivery, scheduling, or an operator alert. The
+existing WAX-7000 through WAX-7005 background codes remain unchanged.
+
 `category` is bounded and therefore safe as a **metric label**. Exception
 messages, user content and credentials are never categories.
 
@@ -126,14 +132,13 @@ Requirements enforced by `RetryPolicy` and `run_with_retry`:
   timeout.
 - The final failure is re-raised unchanged, so the owning boundary reports it.
 
-Not yet applicable: no retryable operation exists in the current foundation
-(registries are in-process; no outbound HTTP client is used in the request path).
-The policy is implemented and tested so future adapters inherit correct
-behaviour instead of inventing their own loops.
-
-**Deferred with evidence:** channel delivery retries, model-provider retries,
-queue redelivery and dead-letter handling require those components to exist.
-Trigger for implementation: the first real outbound integration.
+The policy does not automatically govern every outbound integration or worker.
+The Notebook embedding worker currently catches general indexing exceptions and
+records bounded retries, including potentially permanent failures; its path
+must be reviewed separately. A recorded deferral is not itself broker redelivery.
+See `SECURITY_AND_SECRETS.md` and `STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`
+for the current scope and limitations. Do not assume channel delivery, model
+provider or queue redelivery uses this policy without verifying that call site.
 
 ## 7. Health and readiness
 

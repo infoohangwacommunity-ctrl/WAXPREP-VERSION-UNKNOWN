@@ -335,10 +335,26 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                 raise DiscoveryInfrastructureError(
                     "comparison batch cursor does not match checkpoint"
                 )
-            staged_ids = set(run.staged_assertion_ids)
+            ordered_staged_ids = run.staged_assertion_ids
+            staged_ids = set(ordered_staged_ids)
             if not staged_ids.intersection(batch.input_assertion_ids):
                 raise DiscoveryInfrastructureError(
                     "comparison omitted this run's candidate assertions"
+                )
+            next_batch_count = checkpoint.completed_batches + 1
+            if next_batch_count > len(ordered_staged_ids):
+                raise DiscoveryInfrastructureError(
+                    "comparison contains more batches than this run has staged candidates"
+                )
+            expected_target = ordered_staged_ids[checkpoint.completed_batches]
+            if expected_target not in batch.input_assertion_ids:
+                raise DiscoveryInfrastructureError(
+                    "comparison batch omitted its staged candidate target"
+                )
+            expected_complete = next_batch_count == len(ordered_staged_ids)
+            if batch.complete is not expected_complete:
+                raise DiscoveryInfrastructureError(
+                    "comparison completion does not match staged candidate exhaustion"
                 )
             prior_ids = set(batch.input_assertion_ids) - staged_ids
             if prior_ids:
@@ -503,8 +519,22 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
             )
             payload = row["staged_candidates"]
             if payload:
+                if len(batches) != len(run.staged_assertion_ids):
+                    raise DiscoveryInfrastructureError(
+                        "durable comparison batches are incomplete: staged candidate targets remain"
+                    )
                 if not batches or not batches[-1]["complete"]:
                     raise DiscoveryInfrastructureError("durable comparison batches are incomplete")
+                for index, (batch, target_id) in enumerate(
+                    zip(batches, run.staged_assertion_ids, strict=True)
+                ):
+                    input_ids = {UUID(str(item)) for item in batch["input_assertion_ids"]}
+                    if target_id not in input_ids or batch["complete"] is not (
+                        index == len(batches) - 1
+                    ):
+                        raise DiscoveryInfrastructureError(
+                            "durable comparison batches do not prove complete candidate exhaustion"
+                        )
             elif batches:
                 raise DiscoveryInfrastructureError(
                     "an empty extraction cannot have comparison batches"
@@ -670,6 +700,30 @@ class PostgresDiscoveryRunRepository(DiscoveryRunRepository):
                 .one()
             )
         return self._to_run(updated)
+
+    async def release_run_lease(
+        self, context: SecurityContext, run_id: UUID, *, lease_token: UUID
+    ) -> bool:
+        """Release an interrupted worker's lease without changing its checkpoint."""
+        _validate_context(context)
+        _validate_run_id(run_id)
+        _validate_lease_token(lease_token)
+        async with self._database.authorized_transaction(context) as session:
+            result = await session.execute(
+                update(relationship_discovery_runs)
+                .where(
+                    relationship_discovery_runs.c.id == run_id,
+                    relationship_discovery_runs.c.tenant_id == context.tenant_id,
+                    relationship_discovery_runs.c.owner_principal_id == context.principal_id,
+                    relationship_discovery_runs.c.lease_token == lease_token,
+                )
+                .values(
+                    lease_expires_at=None,
+                    lease_token=None,
+                    updated_at=func.now(),
+                )
+            )
+        return bool(result.rowcount == 1)
 
     async def fail_run(
         self, context: SecurityContext, run_id: UUID, *, error_code: str, lease_token: UUID

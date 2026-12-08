@@ -43,6 +43,7 @@ from waxprep.lifecycle import (
     BackgroundTaskSupervisor,
     LifecycleComponent,
 )
+from waxprep.observability.logging import configure_logging
 
 logger = structlog.get_logger()
 
@@ -55,6 +56,12 @@ class _SchedulerState:
 
 
 def _initialize_configuration() -> None:
+    configure_logging(
+        level=settings.log_level.value,
+        json_output=settings.log_json,
+        service_version="0.1.0",
+        environment=settings.environment.value,
+    )
     logger.info(
         "scheduler_configuration_loaded",
         environment=settings.environment.value,
@@ -98,8 +105,13 @@ async def _start_background(state: _SchedulerState) -> None:
         raise RuntimeError("Scheduler dependencies are not composed")
     try:
         await state.dependencies.background.start()
-    except BaseException:
-        await state.dependencies.background.stop()
+    except BaseException as error:
+        try:
+            await state.dependencies.background.stop()
+        except BaseException as cleanup_error:
+            error.add_note(
+                f"Scheduler background cleanup after startup failure also failed: {cleanup_error!r}"
+            )
         raise
 
 

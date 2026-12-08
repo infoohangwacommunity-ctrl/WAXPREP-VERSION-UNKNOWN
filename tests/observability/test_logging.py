@@ -1,6 +1,7 @@
 """Stage 13 — logging contract, correlation, and redaction tests."""
 
 import json
+import logging
 
 import pytest
 import structlog
@@ -86,6 +87,127 @@ class TestLoggingContract:
 
 
 class TestLoggingRedaction:
+    @pytest.mark.parametrize("json_output", [True, False])
+    @pytest.mark.parametrize("scheme", ["Bearer", "Basic"])
+    def test_truncated_auth_token_is_redacted_from_stdlib_and_structlog(
+        self, capsys, json_output, scheme
+    ):
+        configure_logging(level="INFO", json_output=json_output)
+        credential = "SYNTHETICSECRET" * 3
+        prefix = "x" * (8192 - len(scheme) - 2 - 5) + " "
+        value = prefix + scheme + " " + credential
+        structlog.get_logger().info("token_probe", detail=value)
+        logging.getLogger("third.party").error("%s", value)
+        out = capsys.readouterr().out
+        assert "SYNTH" not in out
+        assert out.count("x" * 100) >= 2
+
+    @pytest.mark.parametrize("json_output", [True, False])
+    def test_truncated_url_credential_is_redacted_from_logs(self, capsys, json_output):
+        configure_logging(level="INFO", json_output=json_output)
+        authority = "postgresql://user:"
+        prefix = "x " * 4000
+        credential = "SYNTHETICSECRET" * 30
+        value = prefix + authority + credential + "@example.invalid/db"
+        structlog.get_logger().info("url_probe", detail=value)
+        logging.getLogger("third.party").error("%s", value)
+        out = capsys.readouterr().out
+        assert "SYNTHETICSECRET" not in out
+        assert out.count("x " * 100) >= 2
+
+    @pytest.mark.parametrize("json_output", [True, False])
+    @pytest.mark.parametrize("kind", ["exception", "stack"])
+    def test_truncated_auth_in_exception_and_stack_output(self, capsys, json_output, kind):
+        configure_logging(level="INFO", json_output=json_output)
+        # Exception formatting adds a traceback and class name, so locate the
+        # credential well inside the bound and keep its remainder beyond it.
+        value = "x" * 7900 + " Bearer " + "SYNTHETICSECRET" * 40
+        if kind == "exception":
+            try:
+                raise RuntimeError(value)
+            except RuntimeError:
+                logging.getLogger("third.party").exception("exception_probe")
+                structlog.get_logger().exception("structured_exception_probe")
+        else:
+            record = logging.LogRecord(
+                "third.party",
+                logging.ERROR,
+                __file__,
+                1,
+                "stack_probe",
+                (),
+                None,
+                sinfo=value,
+            )
+            logging.getLogger("third.party").handle(record)
+            structlog.get_logger().error("structured_stack_probe", stack=value)
+        out = capsys.readouterr().out
+        assert "SYNTHETICSECRET" not in out
+        assert "probe" in out
+
+    @pytest.mark.parametrize("json_output", [True, False])
+    def test_incomplete_oversized_pem_is_redacted_before_output(self, capsys, json_output):
+        configure_logging(level="INFO", json_output=json_output)
+        value = f"-----BEGIN PRIVATE KEY-----\n{SENTINEL}\n" + "A" * 9000
+        structlog.get_logger().info("pem_probe", detail=value)
+        logging.getLogger("third.party").error("failure %s", value)
+        out = capsys.readouterr().out
+        assert SENTINEL not in out
+        assert out.count("[REDACTED]") >= 2
+
+    @pytest.mark.parametrize("json_output", [True, False])
+    def test_oversized_pem_in_exception_is_redacted(self, capsys, json_output):
+        configure_logging(level="INFO", json_output=json_output)
+        pem = (
+            f"-----BEGIN PRIVATE KEY-----\n{SENTINEL}\n"
+            + "A" * 9000
+            + "\n-----END PRIVATE KEY-----"
+        )
+        try:
+            raise RuntimeError(pem)
+        except RuntimeError:
+            logging.getLogger("third.party").exception("provider failure")
+        out = capsys.readouterr().out
+        assert SENTINEL not in out
+        assert "[REDACTED]" in out
+        assert "RuntimeError" in out
+
+    def test_json_stdlib_record_preserves_and_redacts_exception_and_stack(self, capsys):
+        configure_logging(level="INFO", json_output=True)
+        try:
+            raise RuntimeError(f"token={SENTINEL}")
+        except RuntimeError:
+            logging.getLogger("third.party").error(
+                json.dumps({"event": "json_probe", "password": SENTINEL}),
+                exc_info=True,
+                stack_info=True,
+            )
+        out = capsys.readouterr().out
+        payload = json.loads(next(line for line in out.splitlines() if "json_probe" in line))
+        assert SENTINEL not in out
+        assert payload["password"].startswith("[REDACTED]")
+        assert "RuntimeError" in payload["exception"]
+        assert "[REDACTED]" in payload["exception"]
+        assert "Stack" in payload["stack"]
+
+    def test_stdlib_log_record_is_redacted_before_root_handler_output(self, capsys):
+        configure_logging(level="INFO", json_output=True)
+        logging.getLogger("third.party").error("Authorization: Token %s", SENTINEL)
+        out = capsys.readouterr().out
+        assert SENTINEL not in out
+        assert "[REDACTED]" in out
+
+    def test_stdlib_exception_traceback_is_redacted_before_output(self, capsys):
+        configure_logging(level="INFO", json_output=True)
+        try:
+            raise RuntimeError(f"Authorization: Token {SENTINEL}")
+        except RuntimeError:
+            logging.getLogger("third.party").exception("provider failure")
+        out = capsys.readouterr().out
+        assert SENTINEL not in out
+        assert "RuntimeError" in out
+        assert "[REDACTED]" in out
+
     def test_sensitive_field_value_never_reaches_output(self, capsys):
         configure_logging(level="INFO", json_output=True)
         structlog.get_logger().info("auth_probe", password=SENTINEL)

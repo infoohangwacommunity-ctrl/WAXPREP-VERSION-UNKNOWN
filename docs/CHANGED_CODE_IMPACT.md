@@ -8,7 +8,7 @@
 
 `waxprep.ci.cli impact` compares two committed trees, classifies every changed path, and estimates affected Python modules, contracts, and candidate tests. Its output helps reviewers and later exploration orchestration prioritize work. It is **not** a test-selection authority: it never makes changed-line coverage equivalent to behavioural safety, and it never says repository-wide deterministic checks can be skipped.
 
-The local `make check` / full CI suite remains repository-wide. Integrating impact analysis as a per-event CI lane and adding evidence-bound acceptance is a later Phase 10 task; Phase 5 does not add a second acceptance engine or weaken the existing one.
+The local `make check` / full CI suite remains repository-wide. The `exploration-changed-code` CI job now invokes the changed-code lane, which builds an impact report and emits commit-bound exploration evidence. The report remains a prioritization aid; see the CI acceptance policy for current evidence requirements. This document does not establish that hosted branch protection is configured or that the lane passed on a particular commit.
 
 ## Run it
 

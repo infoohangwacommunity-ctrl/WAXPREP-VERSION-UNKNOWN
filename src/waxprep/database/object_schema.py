@@ -59,6 +59,15 @@ stored_objects = Table(
         "AND available_at IS NOT NULL)",
         name="stored_object_state_fields",
     ),
+    # SQL CHECK accepts NULL, so explicitly require usable provider metadata for
+    # every available object while preserving legitimate zero-byte objects.
+    CheckConstraint(
+        "state <> 'available' OR (size_bytes IS NOT NULL "
+        "AND storage_generation IS NOT NULL AND length(storage_generation) > 0 "
+        "AND checksum_algorithm IS NOT NULL AND length(checksum_algorithm) > 0 "
+        "AND checksum_value IS NOT NULL AND length(checksum_value) > 0)",
+        name="stored_object_available_fields_nonempty",
+    ),
     CheckConstraint("length(storage_key) > 0", name="stored_object_storage_key_nonempty"),
     CheckConstraint(
         "display_name IS NULL OR (length(display_name) > 0 AND length(display_name) <= 255)",

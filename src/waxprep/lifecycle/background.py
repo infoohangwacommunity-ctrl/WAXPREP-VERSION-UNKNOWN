@@ -76,6 +76,11 @@ class BackgroundTaskSupervisor:
     def stopped(self) -> bool:
         return self._stopping
 
+    @property
+    def last_results(self) -> tuple[TaskResult, ...]:
+        """Return the latest completed bounded stop report, if any."""
+        return self._last_results
+
     def reset(self) -> None:
         """Re-arm a stopped supervisor for a new lifecycle execution."""
         if self._tasks:
@@ -137,7 +142,18 @@ class BackgroundTaskSupervisor:
         for task in tasks:
             task.cancel()
 
-        done, pending = await asyncio.wait(tasks, timeout=timeout)
+        deadline = asyncio.get_running_loop().time() + timeout
+        caller_cancelled = False
+        while True:
+            remaining = max(0.0, deadline - asyncio.get_running_loop().time())
+            try:
+                done, pending = await asyncio.wait(tasks, timeout=remaining)
+                break
+            except asyncio.CancelledError:
+                # `asyncio.wait` leaves child tasks untouched when its waiter is
+                # cancelled. Finish this bounded wait so lifecycle can see which
+                # tasks truly stopped before it decides whether to release resources.
+                caller_cancelled = True
         results: list[TaskResult] = []
         for name, task in zip(names, tasks, strict=True):
             if task in pending:
@@ -163,4 +179,6 @@ class BackgroundTaskSupervisor:
             "background_tasks_stopped",
             outcomes=[result.outcome.value for result in results],
         )
+        if caller_cancelled:
+            raise asyncio.CancelledError
         return self._last_results

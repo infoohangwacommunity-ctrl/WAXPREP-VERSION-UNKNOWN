@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from waxprep.detector import (
+    DataFileInspector,
     Severity,
     UniversalHardcodingDetector,
 )
@@ -161,27 +162,6 @@ def check_message(message: str) -> bool:
         assert any(f.rule_id == "WHD-002" for f in findings), (
             "Cross-file import detection is a known limitation requiring data-flow analysis"
         )
-
-        # Use it in protected module
-        code = """
-from vocabulary import GREETINGS
-
-def check_message(message: str) -> bool:
-    return message in GREETINGS
-"""
-        file_path = protected_module_path / "imported_vocab.py"
-        file_path.write_text(code, encoding="utf-8")
-
-        findings = adversarial_detector.scan_file(file_path)
-
-        # The code imports from a separate vocabulary module
-        # WHD-002 detects inline list membership tests
-        # For imported vocabularies, data-flow analysis across files is needed
-        # This is a documented limitation - the test verifies AST-only behavior
-        # The membership test pattern should be detected if the list is inline
-        # Since this uses an import, it's a known cross-file analysis gap
-        # Documented limitation: cross-file import detection requires data-flow analysis
-        pass  # Known limitation: cross-file import detection requires data-flow analysis
 
     @pytest.mark.xfail(reason="Cross-file import detection requires data-flow analysis")
     def test_constant_in_config(
@@ -673,24 +653,88 @@ def handle_command(command: str) -> str:
 class TestDetectorCoverage:
     """Tests to verify comprehensive coverage of detection rules."""
 
-    def test_all_rules_have_at_least_one_test(
+    @pytest.mark.parametrize(
+        ("rule_id", "filename", "source", "blocks"),
+        [
+            (
+                "WHD-001",
+                "example.py",
+                'def handle(message):\n    return message == "hello"\n',
+                True,
+            ),
+            (
+                "WHD-002",
+                "example.py",
+                'def handle(message):\n    return message in ["hello", "hi"]\n',
+                True,
+            ),
+            (
+                "WHD-003",
+                "example.py",
+                'def handle(message):\n    if message == "a": return 1\n    elif message == "b": return 2\n    elif message == "c": return 3\n    else: return 4\n',
+                False,
+            ),
+            (
+                "WHD-004",
+                "example.py",
+                'import re\ndef check(text):\n    return re.search(r"\\bhello\\b", text)\n',
+                False,
+            ),
+            (
+                "WHD-005",
+                "example.py",
+                'response_mapping = {"hello": "greet"}\ndef handle(message):\n    return response_mapping["hello"]\n',
+                False,
+            ),
+            (
+                "WHD-006",
+                "example.py",
+                'def handle(message):\n    if message:\n        if len(message) > 1:\n            if message.startswith("a"):\n                return "x"\n',
+                False,
+            ),
+            ("WHD-007", "example.py", 'def get_greeting():\n    return "Hello, welcome!"\n', False),
+            (
+                "WHD-008",
+                "example.py",
+                'greetings = ["hello", "hi", "hey", "good morning"]\n',
+                False,
+            ),
+            ("WHD-009", "example.json", '{"hello":"greet","hi":"greet","help":"assist"}', False),
+            (
+                "WHD-010",
+                "example.yaml",
+                "words:\n  - hello\n  - hi\n  - help\n  - exam\n  - study\n",
+                False,
+            ),
+            (
+                "WHD-011",
+                "example.md",
+                'If the student says "hello", respond with "greeting"\n',
+                False,
+            ),
+        ],
+        ids=lambda value: str(value) if str(value).startswith("WHD-") else None,
+    )
+    def test_each_rule_emits_its_documented_finding(
         self,
+        rule_id: str,
+        filename: str,
+        source: str,
+        blocks: bool,
+        adversarial_detector: UniversalHardcodingDetector,
         protected_module_path: Path,
+        tmp_path: Path,
     ) -> None:
-        """Each detection rule should be tested."""
-        # This is verified by the test structure itself
-        # WHD-001: test_detector.py::TestWHD001FixedStringComparison
-        # WHD-002: test_detector.py::TestWHD002MembershipTest
-        # WHD-003: test_detector.py::TestWHD003IfElifChain
-        # WHD-004: test_detector.py::TestWHD004RegexMatching
-        # WHD-005: test_detector.py::TestWHD005DictionaryLookup
-        # WHD-006: Covered by edge cases
-        # WHD-007: test_detector.py::TestWHD007LiteralResponse
-        # WHD-008: test_detector.py::TestWHD008HardcodedVocabulary
-        # WHD-009: test_detector.py::TestDataFileInspector
-        # WHD-010: test_detector.py::TestDataFileInspector
-        # WHD-011: Covered by data file inspector
-        pass  # Structure verification
+        """Exercise each declared rule; review findings are not blocking."""
+        path = protected_module_path / filename
+        path.write_text(source, encoding="utf-8")
+        if path.suffix == ".py":
+            findings = adversarial_detector.scan_file(path)
+        else:
+            findings = DataFileInspector(tmp_path).inspect_file(path)
+        matching = [finding for finding in findings if finding.rule_id == rule_id]
+        assert matching, f"No finding for {rule_id}"
+        assert all(finding.blocks_merge is blocks for finding in matching)
 
     def test_detector_runs_without_ai(
         self,

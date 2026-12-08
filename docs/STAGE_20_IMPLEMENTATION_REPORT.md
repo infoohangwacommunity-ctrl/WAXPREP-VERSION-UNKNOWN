@@ -174,7 +174,7 @@ coverage                                      100.00% (fail_under = 100)
 | Finding | Resolution |
 |---|---|
 | 1. Startup order | Store starts before materialisation; the in-memory store refuses every operation until `start()`, so the regression fails a test rather than passing silently. |
-| 2. Payload not delivered | The envelope payload is `ScheduledInvocation` carrying `target.payload` verbatim as immutable `FrozenJSON`; nothing is hardcoded and the scheduler never interprets it. |
+| 2. Scheduled payload contract | The envelope payload is the `ScheduledInvocation` wrapper carrying `target.payload` verbatim as immutable `FrozenJSON`. A scheduled task handler registers for that wrapper and explicitly validates/interprets its inner opaque payload; the generic registry does not unwrap arbitrary task-specific payload types. The scheduler never interprets it. |
 | 3. Factory bypasses durability | Durability is enforced on the *selected store*, not on how it was chosen: any store declaring `durable = False` is rejected in a durable environment, including one returned by a factory. |
 | 4. Multi-scheduler guarantees | Fencing tokens reject stale finalises; progress updates use compare-and-swap on `revision`; lease liveness reads only supplied timestamps, and a `clock_skew_seconds` budget absorbs forward skew so a rival cannot reclaim a live lease. At-least-once (not exactly-once) is stated explicitly. |
 | 5. Deleted schedules return | `delete_schedule` records a tombstone; reconciliation reads `is_deleted` and distinguishes "never materialised" from "intentionally removed". Only an explicit `create` clears it. Drift is reconciled through compare-and-swap so a race never clobbers newer state. |

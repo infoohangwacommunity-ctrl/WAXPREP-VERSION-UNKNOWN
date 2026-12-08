@@ -24,6 +24,7 @@ from waxprep.context.source_capabilities import (
     RecentConversationCapability,
     RelevantAssertionsArguments,
     RelevantAssertionsCapability,
+    _cursor_stream_fingerprint,
 )
 from waxprep.conversation_history import (
     Conversation,
@@ -398,6 +399,9 @@ def test_relevance_and_cross_source_tools_validate_all_references():
             (),
         )
     cursor = _cursor_evidence({
+        "cursor_stream": _cursor_stream_fingerprint(
+            RelevantAssertionsArguments(objective="Review")
+        ),
         "next_before_discovered_at": NOW.isoformat(),
         "next_before_assertion_id": str(assertion_id),
     })
@@ -420,6 +424,16 @@ def test_relevance_and_cross_source_tools_validate_all_references():
         request,
         (cursor,),
     )
+    with pytest.raises(PlanRejectedError, match="not returned"):
+        relevance.validate_context(
+            RelevantAssertionsArguments(
+                objective="Different objective",
+                before_discovered_at=NOW,
+                before_assertion_id=assertion_id,
+            ),
+            request,
+            (cursor,),
+        )
     links = CrossSourceLinksCapability(Relationships())
     link_args = CrossSourceLinksArguments(assertion_ids=(assertion_id,))
     with pytest.raises(PlanRejectedError, match="earlier evidence"):
@@ -460,6 +474,35 @@ async def test_relevance_execution_passes_cursor_and_returns_candidate_continuat
     assert relations.cursor_calls == [(NOW, item.assertion_id)]
     assert len(result.evidence) == 2
     assert result.continuation_evidence_ids == (
-        f"relationship-relevance-cursor:{item.assertion_id}",
+        f"relationship-relevance-cursor:{_cursor_stream_fingerprint(RelevantAssertionsArguments(objective='Review candidate'))}:{item.assertion_id}",
     )
     assert "incomplete" in result.notes[0]
+
+
+@pytest.mark.asyncio
+async def test_distinct_relevance_streams_with_same_last_assertion_have_distinct_cursors():
+    context = SecurityContext(uuid4(), uuid4())
+    item = assertion(
+        RelationshipSource("conversation_history", uuid4(), "record:1"),
+        context,
+        "student",
+        "evidence",
+    )
+    repository = Relationships()
+    repository.assertions = RelationshipAssertionPage((item,), NOW, item.assertion_id)
+    capability = RelevantAssertionsCapability(repository)
+    first_args = RelevantAssertionsArguments(objective="First objective")
+    second_args = RelevantAssertionsArguments(objective="Second objective")
+    first = await capability.execute(context, first_args)
+    second = await capability.execute(context, second_args)
+    assert first.continuation_evidence_ids[0] != second.continuation_evidence_ids[0]
+    evidence = (*first.evidence, *second.evidence)
+    request = InvestigationRequest(task="Compare both objectives")
+    for objective in ("First objective", "Second objective"):
+        capability.validate_context(
+            RelevantAssertionsArguments(
+                objective=objective, before_discovered_at=NOW, before_assertion_id=item.assertion_id
+            ),
+            request,
+            evidence,
+        )

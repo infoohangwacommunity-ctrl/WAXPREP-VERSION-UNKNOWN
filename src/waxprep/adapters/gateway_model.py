@@ -35,6 +35,7 @@ from waxprep.errors.taxonomy import (
     DependencyUnavailableError,
     ProviderRejectedError,
     RateLimitedError,
+    WaxPrepError,
 )
 
 
@@ -91,8 +92,11 @@ class GatewayModelAdapter:
             parts = urlsplit(value.strip())
             hostname = parts.hostname
             _ = parts.port
-        except ValueError as error:
-            raise ConfigurationError("The model gateway base URL is invalid") from error
+        except ValueError:
+            parts = None
+            hostname = None
+        if parts is None:
+            raise ConfigurationError("The model gateway base URL is invalid") from None
         loopback = hostname is not None and GatewayModelAdapter._is_loopback(hostname)
         if (
             parts.scheme not in {"http", "https"}
@@ -185,14 +189,18 @@ class GatewayModelAdapter:
             "Authorization": f"Bearer {self._api_key.get_secret_value()}",
             "Content-Type": "application/json",
         }
+        failure: WaxPrepError
         try:
             response = await client.post(self._base_url + self._PATH, headers=headers, json=payload)
-        except httpx.TimeoutException as error:
-            raise DependencyTimeoutError() from error
-        except httpx.RequestError as error:
-            raise DependencyUnavailableError() from error
-        self._raise_for_status(response)
-        return self._decode_response(response)
+        except httpx.TimeoutException:
+            failure = DependencyTimeoutError()
+        except httpx.RequestError:
+            failure = DependencyUnavailableError()
+        else:
+            self._raise_for_status(response)
+            return self._decode_response(response)
+        # Avoid attaching HTTPX errors that can retain requests and credentials.
+        raise failure from None
 
     @staticmethod
     def _raise_for_status(response: httpx.Response) -> None:
@@ -222,11 +230,13 @@ class GatewayModelAdapter:
     def _decode_response(response: httpx.Response) -> Mapping[str, Any]:
         try:
             document = response.json()
-        except ValueError as error:
-            raise ProviderRejectedError("The model gateway returned malformed JSON") from error
-        if not isinstance(document, Mapping):
-            raise ProviderRejectedError("The model gateway returned an unsupported response")
-        return document
+        except ValueError:
+            pass
+        else:
+            if not isinstance(document, Mapping):
+                raise ProviderRejectedError("The model gateway returned an unsupported response")
+            return document
+        raise ProviderRejectedError("The model gateway returned malformed JSON") from None
 
     @staticmethod
     def _translate_response(document: Mapping[str, Any]) -> ModelInteractionResponse:
@@ -251,5 +261,7 @@ class GatewayModelAdapter:
             )
         try:
             return ModelInteractionResponse(text=text, completion=completion)
-        except ValidationError as error:
-            raise ProviderRejectedError("The model gateway returned invalid text") from error
+        except ValidationError:
+            pass
+        # Pydantic validation errors can contain provider text.
+        raise ProviderRejectedError("The model gateway returned invalid text") from None

@@ -3,8 +3,11 @@
 import pytest
 
 from waxprep.errors import (
+    AuthenticationError,
+    AuthorizationError,
     CancellationError,
     ConfigurationError,
+    ConflictError,
     DependencyTimeoutError,
     DependencyUnavailableError,
     ErrorCategory,
@@ -25,21 +28,24 @@ pytestmark = pytest.mark.unit
 
 class TestTaxonomy:
     def test_every_error_has_stable_code_and_bounded_category(self):
-        errors = [
-            ValidationError(),
-            ConfigurationError(),
-            NotFoundError(),
-            DependencyUnavailableError(),
-            DependencyTimeoutError(),
-            RateLimitedError(),
-            ProviderRejectedError(),
-            InternalInvariantError(),
-            ProgrammingDefectError(),
-            CancellationError(),
-        ]
-        codes = [e.code for e in errors]
-        assert len(codes) == len(set(codes)), "codes must be unique and stable"
-        for error in errors:
+        expected_codes = {
+            ValidationError: "WAX-1001",
+            ConfigurationError: "WAX-1002",
+            AuthenticationError: "WAX-1003",
+            AuthorizationError: "WAX-1004",
+            NotFoundError: "WAX-1005",
+            ConflictError: "WAX-1006",
+            DependencyUnavailableError: "WAX-2001",
+            DependencyTimeoutError: "WAX-2002",
+            RateLimitedError: "WAX-2003",
+            ProviderRejectedError: "WAX-2004",
+            InternalInvariantError: "WAX-3001",
+            ProgrammingDefectError: "WAX-3002",
+            CancellationError: "WAX-3003",
+        }
+        for error_type, code in expected_codes.items():
+            error = error_type()
+            assert error.code == code
             assert isinstance(error.category, ErrorCategory)
 
     def test_default_message_is_safe_and_used_when_none_given(self):
@@ -73,11 +79,13 @@ class TestTaxonomy:
         assert error.is_retryable is False
 
     def test_is_an_exception_with_chained_cause_support(self):
-        with pytest.raises(WaxPrepError):
+        with pytest.raises(WaxPrepError) as caught:
             try:
                 raise ValueError("provider blew up")
             except ValueError as cause:
                 raise NotFoundError("wrapped") from cause
+        assert isinstance(caught.value.__cause__, ValueError)
+        assert str(caught.value.__cause__) == "provider blew up"
 
 
 class TestHttpBoundary:

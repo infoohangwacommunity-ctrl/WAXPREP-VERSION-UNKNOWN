@@ -188,8 +188,9 @@ defect. An internal component bypassing a guaranteed contract is a violation.
 stable `$id` per identity. Committed schemas live in `contracts/schemas/`:
 
 - `manifest.json` lists the current name/version/file;
-- each contract has one `name@version.schema.json`;
-- a version bump adds a new file; old schema files are not overwritten.
+- each current identity has a `name@version.schema.json`;
+- a version bump targets a new filename; the generator rewrites current target
+  files and leaves extra historical files alone.
 
 CI runs two independent checks:
 
@@ -197,15 +198,19 @@ CI runs two independent checks:
 - `enforce --baseline contracts/baseline` — the proposed contract is compatible
   with the previously published baseline.
 
-`contracts/baseline/` is the last accepted published set. A same-version schema
-change is forbidden (published versions are immutable) unless an explicit
-decision is recorded. A new version is classified against the baseline:
+`contracts/baseline/` is the repository comparison baseline, intended to represent
+the last accepted published set. Enforcement trusts the baseline and decisions
+in the checkout; it does not independently verify their provenance or protect
+them from modification. Review changes to them against a trusted prior version.
+A same-version schema change is rejected unless an explicit decision is
+recorded. A new version is classified against the baseline:
 breaking changes require a major increment; conditional changes require an
 explicit entry in `contracts/compatibility-decisions.toml`. The CLI writes
 machine-readable evidence, which CI uploads with the job evidence.
 
-`generate` rewrites the current schema files; review the diff before committing.
-Historical schema files are never overwritten.
+`generate` rewrites the current target files; review the diff before committing.
+Preserve historical files: the drift check does not validate extra historical
+files, and regeneration provides no immutability check.
 
 ## 10. Compatibility and versioning
 

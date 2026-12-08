@@ -70,3 +70,25 @@ The exact test commands/results and final PR head must be recorded after the ful
 4. Define CI-context uncertainty representation in the CI/Teacher contract when those roadmap stages are specified; do not infer a confidence score from context text.
 5. Add no retry/fallback unless the product owner explicitly approves safety, duplicate-cost behavior, data-flow implications and tests.
 6. Keep PR unmerged until team review, exact-head CI acceptance and independent acceptance all pass, and the user explicitly directs any merge.
+
+
+### Gateway failure privacy limits
+
+Model and embedding transport errors are translated without attaching the original
+HTTPX error, which can retain requests and credentials. Model JSON and text
+validation and both configured URL parser failures are similarly translated.
+Embedding JSON/vector validation already suppresses the caught exception in
+ordinary formatted traces. These protections preserve the bounded taxonomy and
+retryability; they do not change the gateway status mapping or cancellation.
+
+`from None` is not data erasure: an ambient caller exception can still be
+retained as `__context__`, and the embedding JSON/vector exceptions remain
+there too. Traceback frames can retain inputs, credentials and responses; never
+capture frame locals or export raw exception objects. Other explicit gateway
+status/validation errors still inherit ambient exception context, which may be
+rendered if a caller logs them while handling another exception. The configured
+HTTP typed-error handler logs bounded fields, and the managed telemetry span
+disables automatic exception recording; other handlers, SDK instrumentation,
+provider diagnostics and exporters require independent review. A synthetic
+unexpected caller failure through the actual general HTTP handler has been
+tested; it is not evidence of a real incident or of every call path.

@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import ClassVar, Protocol
 from uuid import UUID, uuid4
 
 from waxprep.background.registration import JobContributor
@@ -19,19 +19,30 @@ from waxprep.background.runtime import BackgroundRuntime
 from waxprep.contracts.envelopes import MessageEnvelope, MessageKind
 from waxprep.contracts.models.base import ContractModel
 from waxprep.contracts.models.result import (
+    ErrorDetail,
     OperationDeferred,
+    OperationFailure,
     OperationResult,
     OperationStatus,
     OperationSuccess,
 )
 from waxprep.database.postgres import PostgresDatabase
 from waxprep.embeddings import IndexingResult, NotebookEmbeddingIndexer
+from waxprep.errors.taxonomy import ErrorCategory, WaxPrepError
 from waxprep.security import SecurityContext
 
 TASK_NAME = "notebook.embedding.revision.index"
 MAX_DISPATCH_BATCH = 100
 MAX_LEASE_SECONDS = 3_600
 MAX_ATTEMPTS = 8
+
+
+class NotebookEmbeddingAttemptsExhaustedError(WaxPrepError):
+    """The fenced work transition recorded terminal exhaustion, not a retry."""
+
+    code: ClassVar[str] = "WAX-7006"
+    category: ClassVar[ErrorCategory] = ErrorCategory.UNKNOWN
+    default_message: ClassVar[str] = "Notebook embedding work exhausted its attempts"
 
 
 class NotebookEmbeddingWorkPayload(ContractModel):
@@ -438,22 +449,33 @@ class NotebookEmbeddingJobContributor(JobContributor):
             raise
         except Exception as exc:
             delay = min(3_600, 2 ** min(claim.attempts, 10))
-            await self._store.retry(
+            recorded = await self._store.retry(
                 context,
                 claim.work_id,
                 claim.lease_token,
                 failure_code=type(exc).__name__[:64],
                 delay_seconds=delay,
             )
-            return OperationResult(
-                OperationSuccess(
-                    status=OperationStatus.SUCCESS,
-                    detail="Notebook embedding retry was durably scheduled",
+            if recorded and claim.attempts >= MAX_ATTEMPTS:
+                return OperationResult(
+                    OperationFailure(
+                        status=OperationStatus.FAILED,
+                        error=ErrorDetail.from_error(NotebookEmbeddingAttemptsExhaustedError()),
+                    )
                 )
+            # DEFERRED is an observation, not a broker requeue. A scoped caller
+            # still has to drain pending/expired rows; a lost fence gives us no
+            # authority to assert which state the winning worker recorded.
+            return OperationResult(
+                OperationDeferred(status=OperationStatus.DEFERRED, retry_after_seconds=delay)
             )
-        await self._store.finish(
+        recorded = await self._store.finish(
             context, claim.work_id, claim.lease_token, stale=result.unavailable
         )
+        if not recorded:
+            return OperationResult(
+                OperationDeferred(status=OperationStatus.DEFERRED, retry_after_seconds=30)
+            )
         return OperationResult(
             OperationSuccess(
                 status=OperationStatus.SUCCESS,

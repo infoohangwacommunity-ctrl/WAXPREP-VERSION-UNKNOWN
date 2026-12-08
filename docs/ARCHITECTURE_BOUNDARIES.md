@@ -17,7 +17,7 @@ application lifecycle, composition, contracts, background execution, scheduling,
 configuration, observability, security, an initial internal Context Intelligence
 investigator, and CI acceptance infrastructure. It does **not** yet implement
 Teacher behavior, authenticated student-facing model orchestration/channels,
-student profiles or durable scheduling. Stages 21–24 add PostgreSQL connectivity, migrations,
+student profiles or a built-in durable schedule store. Stages 21–24 add PostgreSQL connectivity, migrations,
 provider-neutral access and transaction scope; Stage 25 adds limited identity/tenant
 persistence. See the identity contract for its boundaries. See
 [`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md),
@@ -45,12 +45,12 @@ layer diagram:
 |---|---|---|
 | `waxprep.core` | Generic pure utilities and capability protocols | No tutor or student-domain behaviour; must not depend on infrastructure |
 | `waxprep.registries` | Registration and lookup for selected adapter implementations | Does not choose production implementations; legacy default registration is not the production composition path |
-| `waxprep.adapters` | Current fake adapters used to exercise registry/composition seams | No production WhatsApp, Telegram, model-provider or tool integration is present; adapters do not import `core` |
+| `waxprep.adapters` | Fake adapters and opt-in OpenAI-compatible gateway adapters for model and embedding calls | No production WhatsApp or Telegram channel integration is present; gateway code is not evidence of a configured or verified live provider or student-facing flow; adapters do not import `core` |
 | `waxprep.composition` | Typed dependency graph, concrete implementation selection, lifecycle-only database façade, application/worker/scheduler bundles | Assembly boundary, not a service locator or business-logic layer; concrete database handles are not placed in application bundles |
 | `waxprep.lifecycle` | Ordered component initialization, rollback, readiness, shutdown, resource release and owned-task supervision | Sole owner of application component lifecycle; does not select implementations |
 | `waxprep.contracts` and `contracts/` | Versioned immutable DTOs, envelopes, validation, JSON Schema and compatibility checks | Boundary data and compatibility, not business orchestration |
 | `waxprep.background` and `waxprep.worker` | Open-world job registration, submission/runtime boundary, Taskiq adapter and independent worker entrypoint | Executes accepted work; Stage 33B job contributor is opt-in and does not activate a source producer |
-| `waxprep.scheduling` and `waxprep.scheduler` | Recurrence, occurrence identity, schedule management, storage seam, claims/leases/fencing, dispatch handoff and independent scheduler entrypoint | Decides *when*; hands off through the background runtime; delivery is at-least-once, not exactly-once |
+| `waxprep.scheduling` and `waxprep.scheduler` | Recurrence, occurrence identity, schedule management, storage seam, claims/leases/fencing, dispatch handoff and independent scheduler entrypoint | Decides *when*; hands off through the background runtime; delivery guarantees depend on the store, broker and recovery behavior |
 | `waxprep.identity` and `waxprep.security` | Provider-neutral identity contracts and immutable principal/tenant scope value | No provider imports; scope values do not authenticate callers |
 | `waxprep.storage` | Provider-neutral opaque-object metadata values and storage operation contracts | No SQLAlchemy/database SDK/cloud provider imports; no semantic file-type catalogue |
 | `waxprep.conversation_history` | Stage 33 immutable conversation/history values, append/read, bounded conversation metadata listing and exact source-record resolution | No database, SQLAlchemy, channel, model, CI, Notebook, graph, or delivery dependencies |
@@ -97,9 +97,15 @@ Scheduled work:     ScheduleManager → claim/lease/fence → BackgroundRuntime
 
 These are separate process entrypoints, not one combined web application. The
 scheduler records durable semantics only to the extent provided by its store
-implementation. The currently composed in-memory store is volatile. A crash
-between successful handoff and recording dispatch can cause resubmission; the
-contract is at-least-once. See
+implementation. The default selection uses a volatile in-memory store in
+development/test; outside those environments the normal selector requires a
+factory whose store declares itself durable. Direct store and dependency-graph
+overrides bypass that selector, and a declaration is not proof of real
+durability. No built-in durable schedule store is supplied. A crash between
+successful handoff and recording dispatch can cause resubmission. The current
+in-memory store and dispatch path do not establish durable at-least-once
+delivery across crashes or restarts; real guarantees depend on the store, broker
+and recovery behavior. See
 [`BACKGROUND_EXECUTION.md`](BACKGROUND_EXECUTION.md),
 [`LIFECYCLE_OPERATIONS.md`](LIFECYCLE_OPERATIONS.md) and
 [`SCHEDULING.md`](SCHEDULING.md).
@@ -139,15 +145,19 @@ the relevant architecture tests and the documentation index together.
 
 - Composition is the production selection point. Registries resolve an already
   selected implementation; they are not global service locators.
-- Lifecycle owns acquisition and release ordering. Every resource has one
-  lifecycle owner, and rollback preserves the original startup failure.
+- Lifecycle coordinates acquisition and release ordering. A release callback is
+  registered after successful initialization; partially acquired resources need
+  cleanup at their acquisition boundary. Cleanup is best-effort, and lifecycle
+  reports do not by themselves establish external resource release.
 - Contracts remain independent of concrete providers and product logic.
 - Scheduling hands off typed work and does not absorb worker internals. Claims
-  prevent simultaneous live ownership; fencing protects against stale
-  finalization; a crash can still lead to at-least-once redelivery.
+  and fencing limit some concurrent ownership and stale finalization within
+  the store implementation, but do not establish persistent fencing or
+  exactly-once external effects; a crash can also cause redelivery.
 - The in-memory schedule store is volatile. Do not describe it as durable.
-- Fake adapters and empty package boundaries are test/foundation seams, not
-  evidence that real channels, providers or student-facing behaviour exist.
+- Fake adapters and empty package boundaries are test/foundation seams. Optional
+  gateway adapter code is not evidence of a configured, approved or verified live
+  provider or student-facing behaviour.
 - CI acceptance validates evidence independently and never executes uploaded
   artifact contents.
 

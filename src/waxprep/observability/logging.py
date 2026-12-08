@@ -16,12 +16,14 @@ Event schema (JSON in deployed environments):
     trace_id / span_id  when an active span exists
     error.code / error.category  bounded failure identity, when applicable
 
-Redaction is a processor in the chain, so a secret is scrubbed *before* it
-reaches stdout or an exporter. There is no second, unredacted path.
+Configured structlog events are redacted before rendering, and the configured
+root handler redacts its records before output. Other handlers, exporters and
+sinks are not automatically covered; do not place secrets in log events.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from collections.abc import MutableMapping
@@ -29,12 +31,53 @@ from typing import Any
 
 import structlog
 
-from waxprep.secrets.redaction import redact
+from waxprep.secrets.redaction import redact, redact_text
 
 _configured = False
 
 # Third-party loggers that are noisy at INFO and add no operational value.
 _NOISY_LOGGERS = ("uvicorn.access", "httpx", "httpcore")
+
+
+class _RedactingLogRecordFilter(logging.Filter):
+    """Scrub stdlib log records before the root handler writes them."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # Scrub structured logging arguments while their keys are still available.
+        if record.args:
+            record.args = redact(record.args)
+        try:
+            rendered = record.getMessage()
+        except Exception:  # noqa: BLE001 - malformed logging args must not leak
+            rendered = repr(record.msg)
+        exception = None
+        if record.exc_info:
+            exception = logging.Formatter().formatException(record.exc_info)
+            record.exc_info = None
+            record.exc_text = None
+        stack = record.stack_info
+        record.stack_info = None
+        # A structlog JSON event has already been rendered by this point. Never
+        # truncate or rewrite its serialized syntax: redact its fields and render
+        # it again, preserving valid JSON even for long events and exceptions.
+        try:
+            parsed = json.loads(rendered)
+        except ValueError, TypeError:
+            parsed = None
+        if isinstance(parsed, dict):
+            if exception:
+                parsed["exception"] = exception
+            if stack:
+                parsed["stack"] = stack
+            record.msg = json.dumps(redact(parsed), ensure_ascii=False, default=str)
+        else:
+            if exception:
+                rendered += "\n" + exception
+            if stack:
+                rendered += "\n" + stack
+            record.msg = redact_text(rendered)
+        record.args = ()
+        return True
 
 
 def _add_redaction(
@@ -92,6 +135,8 @@ def configure_logging(
         level=numeric_level,
         force=True,
     )
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(_RedactingLogRecordFilter())
     for name in _NOISY_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
 

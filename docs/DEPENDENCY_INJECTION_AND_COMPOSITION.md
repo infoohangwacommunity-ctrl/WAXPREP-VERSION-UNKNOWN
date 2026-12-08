@@ -234,3 +234,18 @@ Tutor, Context Intelligence, Judge, Student Notebook, real model providers,
 databases, Redis, Telegram/WhatsApp processing, production workers, event
 brokers, message pipelines, a global service locator, a second lifecycle manager,
 plugin discovery, dynamic loading and a third-party IoC container.
+
+### Async registry handler contract
+
+Tool `execute`, channel `handle_message`, and model `generate` are async
+handlers. Registration accepts coroutine functions, callable instances whose
+actual type-level `__call__` is async, and ordinary `functools.partial` wrappers
+of these. Async decorators work; a synchronous wrapper can opt in explicitly
+with `inspect.markcoroutinefunction` only when it really returns an awaitable.
+Registration never invokes a handler to inspect its result, and rejects
+unmarked synchronous callables even if they might return an awaitable. Callable
+classes are not callable instances for this purpose. A `partial` subclass is
+judged by its own call operator because it can override the wrapped target.
+The model handler must additionally retain its inspectable signature of exactly
+one required positional request argument. Registration does not validate return
+types or guarantee that a marked function honors its declaration.

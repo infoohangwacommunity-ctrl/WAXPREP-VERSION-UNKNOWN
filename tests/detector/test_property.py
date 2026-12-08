@@ -9,8 +9,7 @@ import string
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import pytest
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from waxprep.detector import (
@@ -115,8 +114,8 @@ class TestModuleBoundaryProperties:
             allowed = is_allowed_module(path)
 
             # Protected and allowed should be mutually exclusive
-            assert protected != allowed or not (protected and allowed), (
-                f"Module {path} cannot be both protected and allowed"
+            assert (protected, allowed) == (expected_protected, expected_allowed), (
+                f"Unexpected classification for {path}"
             )
 
 
@@ -144,7 +143,8 @@ def check(text: str) -> bool:
 """
 
             # Write to file
-            file_path = Path(tmp_dir) / "test.py"
+            file_path = Path(tmp_dir) / "waxprep" / "messaging" / "sample.py"
+            file_path.parent.mkdir(parents=True)
             file_path.write_text(code, encoding="utf-8")
 
             # Run detector twice
@@ -152,6 +152,7 @@ def check(text: str) -> bool:
             findings2 = detector2.scan_file(file_path)
 
             # Results should be identical
+            assert any(f.rule_id == "WHD-002" and f.blocks_merge for f in findings1)
             assert len(findings1) == len(findings2), "Detector should be deterministic"
 
             for f1, f2 in zip(findings1, findings2):
@@ -281,8 +282,8 @@ def check(text: str) -> bool:
         """Collections of strings should be detectable."""
         # Filter to ensure they look like vocabulary
         vocab_strings = [s for s in strings if s[0].isalpha()]
-        if len(vocab_strings) < 2:
-            pytest.skip("Not enough alphabetic strings for vocabulary test")
+        # Reject an invalid generated example, not the entire property test.
+        assume(len(vocab_strings) >= 2)
 
         with TemporaryDirectory() as tmp_dir:
             mod_path = Path(tmp_dir) / "waxprep" / "context"
@@ -401,7 +402,8 @@ def handle(message: str) -> str:
             findings1 = detector1.scan_project()
             findings2 = detector2.scan_project()
 
-            # Results should be identical
+            # Ensure equality is not a vacuous comparison of empty scans.
+            assert any(f.rule_id == "WHD-001" and f.blocks_merge for f in findings1)
             assert len(findings1) == len(findings2)
             for f1, f2 in zip(findings1, findings2):
                 assert f1.to_dict() == f2.to_dict()
@@ -432,13 +434,3 @@ def handle(message: str) -> str:
             assert result["blocked"] is True
             assert result["blocking_findings"] >= 1
             assert result["high_severity"] >= 1
-
-
-# =============================================================================
-# Runner for property tests
-# =============================================================================
-
-
-def test_run_all_property_tests() -> None:
-    """This is a marker test to run all property tests via pytest."""
-    pass  # Actual tests are marked with @given

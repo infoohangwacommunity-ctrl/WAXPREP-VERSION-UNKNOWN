@@ -888,28 +888,42 @@ class TestCancellation:
         assert "release:b" in recorder.events
         assert "release:a" in recorder.events
 
-    def test_cancellation_during_background_stop_still_releases_resources(self):
+    def test_cancelling_shutdown_wait_does_not_release_resources_under_live_task(self):
         recorder = Recorder()
-        lifecycle = ApplicationLifecycle()
-
-        class CancellingSupervisor:
-            def reset(self) -> None:
-                return None
-
-            async def stop(self, _timeout: float):
-                raise asyncio.CancelledError
-
-        lifecycle.attach_background(CancellingSupervisor())  # type: ignore[arg-type]
+        supervisor = BackgroundTaskSupervisor()
+        lifecycle = ApplicationLifecycle(background=supervisor)
         lifecycle.register(recorder.component("a"))
+        cancellation_seen = asyncio.Event()
+        allow_task_exit = asyncio.Event()
+
+        async def non_cooperative_task():
+            try:
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                cancellation_seen.set()
+                await allow_task_exit.wait()
 
         async def scenario():
             await lifecycle.start()
+            owned = supervisor.start("non_cooperative", non_cooperative_task())
+            await asyncio.sleep(0)
+            shutdown = asyncio.create_task(lifecycle.shutdown())
+            await cancellation_seen.wait()
+            shutdown.cancel()
+            await asyncio.sleep(0)
+            assert "release:a" not in recorder.events
+            assert not shutdown.done()
+
+            allow_task_exit.set()
             with pytest.raises(asyncio.CancelledError):
-                await lifecycle.shutdown()
+                await shutdown
+            await owned
             assert lifecycle.report.cleanup_cancelled is True
+            assert lifecycle.report.background[0].outcome is TaskOutcome.COMPLETED
+            assert lifecycle.state is LifecycleState.FAILED
+            assert "release:a" in recorder.events
 
         run(scenario())
-        assert "release:a" in recorder.events
 
 
 # ── Concurrency ─────────────────────────────────────────────────────────────
@@ -1023,6 +1037,9 @@ class TestLeakedBackgroundTaskPolicy:
             assert lifecycle.state is LifecycleState.FAILED
             assert "release:a" not in recorder.events
             assert supervisor.active_tasks == ("stubborn",)
+            with pytest.raises(TaskSupervisorError, match="active tasks"):
+                await lifecycle.start()
+            assert lifecycle.state is LifecycleState.FAILED
 
             second = await lifecycle.shutdown()
             assert second is report
@@ -1385,3 +1402,25 @@ def test_supervisor_finalize_tolerates_an_untracked_task() -> None:
         supervisor._finalize("untracked", task)
 
     run(scenario())
+
+
+@pytest.mark.parametrize("active", [(), ("running-job",)])
+def test_background_supervisor_stop_failure_is_recorded_without_masking_leaks(active):
+    from waxprep.lifecycle.manager import ApplicationLifecycle
+    from waxprep.lifecycle.report import OperationOutcome
+
+    class BrokenSupervisor:
+        active_tasks = active
+
+        async def stop(self, timeout):
+            raise RuntimeError("stop failed")
+
+    manager = ApplicationLifecycle(background=BrokenSupervisor())
+    asyncio.run(manager._stop_background())
+    if active:
+        assert manager.report.leaked_tasks == active
+        assert manager.report.cleanup_skipped
+        assert manager.report.background[0].error_type == "RuntimeError"
+    else:
+        assert manager.report.cleanup[-1].name == "background"
+        assert manager.report.cleanup[-1].outcome is OperationOutcome.FAILED

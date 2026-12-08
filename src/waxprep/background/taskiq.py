@@ -65,7 +65,19 @@ class TaskiqBackgroundRuntime:
     async def start(self) -> None:
         if self._active:
             return
-        await self._broker.startup()
+        try:
+            await self._broker.startup()
+        except BaseException as error:
+            # Broker startup can acquire partial resources before raising. Its
+            # runtime owns that cleanup because lifecycle registers release only
+            # after successful initialization. Preserve the startup error.
+            try:
+                await self._broker.shutdown()
+            except BaseException as cleanup_error:
+                error.add_note(
+                    f"Taskiq broker cleanup after startup failure also failed: {cleanup_error!r}"
+                )
+            raise
         self._active = True
 
     async def stop(self) -> None:

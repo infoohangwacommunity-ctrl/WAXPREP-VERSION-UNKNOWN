@@ -312,10 +312,23 @@ class Telemetry:
             return
 
         tracer = provider.get_tracer("waxprep")
-        with tracer.start_as_current_span(name, context=parent) as current:
-            for key, value in (attributes or {}).items():
-                current.set_attribute(key, value)
-            yield current
+        # The SDK defaults to exporting exception messages and stack traces on
+        # unhandled errors, including data outside our logging redaction path.
+        with tracer.start_as_current_span(
+            name, context=parent, record_exception=False, set_status_on_exception=False
+        ) as current:
+            try:
+                for key, value in (attributes or {}).items():
+                    current.set_attribute(key, value)
+                yield current
+            except Exception:
+                try:
+                    from opentelemetry.trace import StatusCode
+
+                    current.set_status(StatusCode.ERROR)
+                except Exception:  # noqa: BLE001 - telemetry must not replace the original failure
+                    pass
+                raise
 
     @staticmethod
     def current_ids() -> dict[str, str]:

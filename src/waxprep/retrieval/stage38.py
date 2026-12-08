@@ -14,6 +14,7 @@ from waxprep.retrieval import (
     RetrievalRequest,
     RetrievalSortOrder,
 )
+from waxprep.retrieval.federation import UnknownRetrievalSourceError
 from waxprep.security import SecurityContext
 
 _RRF_CONSTANT = 60
@@ -36,10 +37,12 @@ class Stage38SearchCoordinator:
     ranks, and repeated discovery of one source revision is one result.
     """
 
+    source_system = "retrieval_federation"
+
     def __init__(
         self,
         lexical: SearchPort,
-        semantic: SemanticNotebookRetrieval,
+        semantic: SemanticNotebookRetrieval | None = None,
     ) -> None:
         self._lexical = lexical
         self._semantic = semantic
@@ -47,6 +50,23 @@ class Stage38SearchCoordinator:
     async def search(self, context: SecurityContext, request: RetrievalRequest) -> RetrievalPage:
         if request.mode not in (RetrievalMode.SEMANTIC, RetrievalMode.HYBRID):
             return await self._lexical.search(context, request)
+        self._validate_registered_sources(request)
+        if self._semantic is None:
+            page = await self._lexical.search(context, replace(request, mode=RetrievalMode.LEXICAL))
+            return self._with_note(
+                page,
+                "No Stage 38 embedding provider is configured; returned Stage 37 lexical results.",
+            )
+        if (
+            request.source_systems is not None
+            and "student_notebook_revision" not in request.source_systems
+        ):
+            page = await self._lexical.search(context, replace(request, mode=RetrievalMode.LEXICAL))
+            return self._with_note(
+                page,
+                "Stage 38 currently indexes only Notebook revisions; returned Stage 37 lexical "
+                "results for the selected sources.",
+            )
         if not self._semantic_request_supported(request):
             page = await self._lexical.search(context, replace(request, mode=RetrievalMode.LEXICAL))
             return self._with_note(
@@ -77,6 +97,7 @@ class Stage38SearchCoordinator:
                 dict.fromkeys((
                     *semantic_only_page.notes,
                     "Semantic retrieval is bounded and has no continuation cursor.",
+                    "Stage 38 semantic matching is currently indexed for active Notebook revisions only.",
                 ))
             )
             return RetrievalPage(hits, notes=notes)
@@ -112,7 +133,7 @@ class Stage38SearchCoordinator:
             )
 
         fused: dict[tuple[str, str], tuple[float, RetrievalHit]] = {}
-        for page in (lexical_page, semantic_page):
+        for page_index, page in enumerate((lexical_page, semantic_page)):
             ranks: dict[tuple[str, str], int] = {}
             page_seen: set[tuple[str, str]] = set()
             for hit in page.hits:
@@ -125,6 +146,10 @@ class Stage38SearchCoordinator:
                 ranks.setdefault(key, len(ranks) + 1)
                 contribution = 1.0 / (_RRF_CONSTANT + ranks[key])
                 old_score, old_hit = fused.get(key, (0.0, hit))
+                # For a Notebook revision found by both legs, keep the semantic
+                # best-chunk locator while retaining reciprocal-rank fusion.
+                if page_index == 1 and hit.source_system == "student_notebook_revision":
+                    old_hit = hit
                 fused[key] = (old_score + contribution, old_hit)
         ordered = sorted(
             fused.items(),
@@ -152,8 +177,34 @@ class Stage38SearchCoordinator:
         )
         if lexical_page.next_cursor is not None:
             notes += ("Hybrid retrieval is a bounded page without cursor continuation.",)
-        notes = tuple(dict.fromkeys((*notes, "Hybrid retrieval is bounded and not exhaustive.")))
+        notes = tuple(
+            dict.fromkeys((
+                *notes,
+                "Hybrid retrieval is bounded and not exhaustive.",
+                "The Stage 38 semantic leg currently covers active Notebook revisions only; "
+                "other selected sources contribute lexical candidates.",
+            ))
+        )
         return RetrievalPage(hits, notes=notes)
+
+    def _validate_registered_sources(self, request: RetrievalRequest) -> None:
+        registered_value = getattr(self._lexical, "registered_source_systems", None)
+        if registered_value is None:
+            return
+        registered = set(registered_value)
+        selected = set(request.source_systems or registered)
+        unknown = tuple(sorted(selected - registered))
+        if unknown:
+            raise UnknownRetrievalSourceError(f"unregistered retrieval sources: {unknown}")
+        filter_sources = {item.field.split(".", 1)[0] for item in request.filters}
+        unknown_filters = tuple(sorted(filter_sources - registered))
+        if unknown_filters:
+            raise UnknownRetrievalSourceError(
+                f"structured filters name unregistered sources: {unknown_filters}"
+            )
+        unselected_filters = tuple(sorted(filter_sources - selected))
+        if unselected_filters:
+            raise ValueError(f"structured filter sources are not selected: {unselected_filters}")
 
     @staticmethod
     def _semantic_request_supported(request: RetrievalRequest) -> bool:

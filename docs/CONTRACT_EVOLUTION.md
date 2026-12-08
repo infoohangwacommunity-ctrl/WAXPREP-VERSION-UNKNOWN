@@ -67,12 +67,16 @@ decision in the pull request.
 
 ## 5. Historical schemas
 
-`schema.generate` writes `name@version.schema.json`. A version bump adds a file;
-it does not rewrite an older one. Keep historical files so persisted/queued
-messages can still be understood.
+`generate` writes `name@version.schema.json` for each current identity. A
+version bump targets a new filename; keep prior files so persisted/queued
+messages can still be understood. The generator overwrites the current target
+files without an immutability check and does not remove extra historical files.
 
-CI's `check` verifies that the current models match the current published files.
-A manually edited schema or a model change without regeneration fails.
+CI's `check` verifies current generated files and manifest against current
+models. It does not validate extra historical files. A current schema edit or
+schema-affecting model change without corresponding regeneration fails this
+drift check; the separate baseline check evaluates compatibility against the
+repository baseline.
 
 ## 6. Migration
 
@@ -85,7 +89,11 @@ A manually edited schema or a model change without regeneration fails.
 
 ## 7. Automatic baseline enforcement
 
-`contracts/baseline/` holds the last accepted published schema set.
+`contracts/baseline/` is the repository comparison baseline, intended to hold
+the last accepted published schema set. The command trusts the baseline and
+decisions provided in the checkout; it does not independently verify their
+provenance or protect them from modification. Review changes to them against a
+trusted prior version.
 `contracts/compatibility-decisions.toml` records reviewed exceptions and
 conditional decisions.
 
@@ -94,7 +102,8 @@ The quality gate runs `waxprep.contracts.cli enforce` and fails when:
 - a published version is modified without an explicit exception;
 - a breaking change does not increment the major version;
 - a conditional change has no explicit decision;
-- a contract is removed or its version regresses without a decision;
+- a contract is removed without a decision;
+- a contract version regresses, regardless of decisions;
 - the baseline manifest/schema set is missing or malformed.
 
 New contracts are compatible additions. The command writes a machine-readable

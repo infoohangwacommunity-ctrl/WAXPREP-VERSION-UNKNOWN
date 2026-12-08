@@ -273,28 +273,30 @@ def _require_consistent_rate(
     covered_attribute: str,
     valid_attribute: str,
     path: Path,
+    minimum: float,
 ) -> None:
-    """Reject a report whose stated rate is contradicted by its own counters.
-
-    A report can otherwise claim ``line-rate="1.0"`` while covering 3 of 1000
-    lines. When the counters are present the rate must agree with them; when
-    they are absent the rate is all the evidence there is and is accepted as
-    before (a report with no counters is not fabricated, merely minimal).
-    """
+    """Require positive measurement counts and reconcile them with the stated rate."""
     raw_valid = root.get(valid_attribute)
     raw_covered = root.get(covered_attribute)
     if raw_valid is None or raw_covered is None:
-        return
-    try:
-        valid = int(raw_valid)
-        covered = int(raw_covered)
-    except ValueError as exc:
+        raise EvidenceError(
+            f"coverage report {path} requires both {valid_attribute} and {covered_attribute}"
+        )
+    # Bound integer size before conversion and reject alternate Python integer syntax.
+    if not all(re.fullmatch(r"-?[0-9]{1,18}", value) for value in (raw_valid, raw_covered)):
         raise EvidenceError(
             f"coverage report {path} has non-integer {valid_attribute}/{covered_attribute}"
-        ) from exc
+        )
+    valid = int(raw_valid)
+    covered = int(raw_covered)
     if valid < 0 or covered < 0:
         raise EvidenceError(
             f"coverage report {path} has negative {valid_attribute}/{covered_attribute}"
+        )
+    if valid == 0:
+        measurement = "branches" if valid_attribute == "branches-valid" else "lines"
+        raise EvidenceError(
+            f"coverage report {path} records {valid_attribute}=0: no {measurement} were measured"
         )
     if covered > valid:
         raise EvidenceError(
@@ -302,12 +304,19 @@ def _require_consistent_rate(
             f"{valid_attribute}={valid}"
         )
     stated = _require_rate(root, rate_attribute, path)
-    derived = covered / valid if valid else (1.0 if stated == 1.0 else 0.0)
+    derived = covered / valid
     if abs(stated - derived) > _RATE_TOLERANCE:
         raise EvidenceError(
             f"coverage report {path} records {rate_attribute}={stated!r} but "
             f"{covered_attribute}/{valid_attribute}={covered}/{valid} yields "
             f"{derived!r}; the rate contradicts its own counters"
+        )
+    # coverage.py rounds XML rates; a rounded 1 must not disguise missed items.
+    if minimum == 1.0 and stated == 1.0 and covered != valid:
+        raise EvidenceError(
+            f"coverage report {path} records {rate_attribute}=1.0 but "
+            f"{covered_attribute}/{valid_attribute}={covered}/{valid}; "
+            "the rate contradicts its own counters"
         )
 
 
@@ -354,8 +363,36 @@ def validate_coverage_xml(
             f"coverage report {path} has root element '{root.tag}', expected '{COVERAGE_ROOT_TAG}'"
         )
 
+    # Coverage.py emits class/line nodes for source files; root totals alone are
+    # not evidence that any source file was measured. This is a structural
+    # check, not a binding of the report to the current checkout or run.
+    if not any(
+        cls.get("filename", "").strip()
+        and any(
+            re.fullmatch(r"[1-9][0-9]{0,17}", line.get("number", ""))
+            and re.fullmatch(r"[0-9]{1,18}", line.get("hits", ""))
+            for line in cls.findall("./lines/line")
+        )
+        for cls in root.findall("./packages/package/classes/class")
+    ):
+        raise EvidenceError(f"coverage report {path} contains no measured source-file lines")
+
     rate = _require_rate(root, COVERAGE_RATE_ATTRIBUTE, path)
-    _require_consistent_rate(root, COVERAGE_RATE_ATTRIBUTE, "lines-covered", "lines-valid", path)
+    _require_consistent_rate(
+        root, COVERAGE_RATE_ATTRIBUTE, "lines-covered", "lines-valid", path, minimum
+    )
+    # A positive covered count needs at least one source line with a hit.
+    if int(root.get("lines-covered", "0")) > 0 and not any(
+        cls.get("filename", "").strip()
+        and any(
+            re.fullmatch(r"[1-9][0-9]{0,17}", line.get("number", ""))
+            and re.fullmatch(r"[0-9]{1,18}", line.get("hits", ""))
+            and int(line.get("hits", "0")) > 0
+            for line in cls.findall("./lines/line")
+        )
+        for cls in root.findall("./packages/package/classes/class")
+    ):
+        raise EvidenceError(f"coverage report {path} claims covered lines but has no source hits")
     if rate < minimum:
         raise EvidenceError(
             f"coverage report {path} records {COVERAGE_RATE_ATTRIBUTE}={rate!r}, "
@@ -367,14 +404,13 @@ def validate_coverage_xml(
 
     branch_rate = _require_rate(root, COVERAGE_BRANCH_RATE_ATTRIBUTE, path)
     _require_consistent_rate(
-        root, COVERAGE_BRANCH_RATE_ATTRIBUTE, "branches-covered", "branches-valid", path
+        root,
+        COVERAGE_BRANCH_RATE_ATTRIBUTE,
+        "branches-covered",
+        "branches-valid",
+        path,
+        minimum_branch,
     )
-    measured = root.get("branches-valid")
-    if measured is not None and int(measured) == 0:
-        raise EvidenceError(
-            f"coverage report {path} records branches-valid=0: no branches were "
-            "measured, so branch coverage is unproven rather than complete"
-        )
     if branch_rate < minimum_branch:
         raise EvidenceError(
             f"coverage report {path} records {COVERAGE_BRANCH_RATE_ATTRIBUTE}={branch_rate!r}, "
@@ -547,7 +583,12 @@ def _validate_native_exploration_result(
     if orchestration.get("source_commit") != expected_commit:
         raise EvidenceError("exploration orchestration report is bound to another source commit")
     orchestration_status = orchestration.get("status")
-    if orchestration_status not in {"completed", "findings", "failed", "timed_out"}:
+    if not isinstance(orchestration_status, str) or orchestration_status not in {
+        "completed",
+        "findings",
+        "failed",
+        "timed_out",
+    }:
         raise EvidenceError("exploration orchestration has an unrecognized or unsupported status")
     plan = orchestration.get("plan")
     if not isinstance(plan, list) or len(plan) != 1:
@@ -730,7 +771,8 @@ def _validate_native_exploration_result(
             for finding in findings:
                 if not isinstance(finding, dict) or not isinstance(finding.get("name"), str):
                     raise EvidenceError("Atheris report contains a malformed finding record")
-                if finding.get("kind") not in {"crash", "timeout", "leak"}:
+                kind = finding.get("kind")
+                if not isinstance(kind, str) or kind not in {"crash", "timeout", "leak"}:
                     raise EvidenceError("Atheris finding has an unknown artifact kind")
                 _exploration_int(finding.get("size_bytes"), "Atheris finding size", minimum=1)
                 digest = finding.get("sha256")
