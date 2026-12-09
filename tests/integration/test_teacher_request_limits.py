@@ -23,6 +23,7 @@ from waxprep.context.intelligence import (
 )
 from waxprep.security import SecurityContext
 from waxprep.teacher import TeacherEngine, TeacherRequestLimitError, TutoringTurnCoordinator
+from waxprep.teacher import engine as teacher_engine
 from waxprep.teacher.engine import MAX_TEACHER_CONTEXT_BYTES, MAX_TEACHER_INPUT_CHARACTERS
 
 pytestmark = pytest.mark.integration
@@ -176,6 +177,38 @@ class Capture:
 
         self.requests.append(request)
         return ModelInteractionResponse(text="ok", completion=ModelCompletion.COMPLETED)
+
+
+@pytest.mark.parametrize("metadata_fields,should_fail", [(5, False), (6, True)])
+def test_preflight_field_count_limit_independent_of_character_limit(
+    metadata_fields, should_fail, monkeypatch
+):
+    from waxprep.context.intelligence import Evidence, EvidenceKind
+
+    class EmptyMetadata(dict):
+        # Simulate repeated empty metadata strings to isolate the traversal
+        # count from the independent projected-character ceiling.
+        def items(self):
+            return iter(("", "") for _ in range(metadata_fields))
+
+    base = make_outcome("")
+    evidence = Evidence(
+        evidence_id="e",
+        source_system="s",
+        source_id="i",
+        kind=EvidenceKind.ORIGINAL,
+        content="x",
+        retrieved_at="now",
+    ).model_copy(update={"metadata": EmptyMetadata()})
+    investigation = base.model_copy(
+        update={"packet": base.packet.model_copy(update={"evidence": (evidence,)})}
+    )
+    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", 20)
+    if should_fail:
+        with pytest.raises(TeacherRequestLimitError, match="preparation"):
+            teacher_engine._preflight_context(investigation)
+    else:
+        teacher_engine._preflight_context(investigation)
 
 
 @pytest.mark.asyncio
