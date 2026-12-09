@@ -597,9 +597,12 @@ def _make_source_repo(root: Path) -> Path:
     _git(root, "config", "user.email", "ci@example.invalid")
     _git(root, "config", "user.name", "CI test")
     (root / "source.txt").write_text("committed content\\n", encoding="utf-8")
-    mutation_source = root / "src/waxprep/core/pure.py"
-    mutation_source.parent.mkdir(parents=True)
-    mutation_source.write_bytes(b"fixture mutation source\n")
+    for engine, target in SUPPORTED_PAIRS:
+        if engine != "mutmut":
+            continue
+        mutation_source = root / TARGET_CONTRACTS[target].options["mutation_target"]
+        mutation_source.parent.mkdir(parents=True, exist_ok=True)
+        mutation_source.write_bytes(b"fixture mutation source\n")
     _git(root, "add", "source.txt", "src")
     _git(root, "commit", "-q", "-m", "source")
     return root
