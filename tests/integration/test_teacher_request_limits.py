@@ -211,6 +211,23 @@ def test_preflight_field_count_limit_independent_of_character_limit(
         teacher_engine._preflight_context(investigation)
 
 
+def test_preflight_cumulative_projected_characters_and_exact_threshold(monkeypatch):
+    """Each projected field contributes to the work budget; exact ceiling is allowed."""
+    base = make_outcome("")
+    # The objective and unresolved question are both projected. Their combined
+    # size is tested, rather than a single oversize field, to protect cumulative
+    # accounting from regression.
+    packet = base.packet.model_copy(
+        update={"objective": "a" * 6, "unresolved_questions": ("b" * 5,)}
+    )
+    investigation = base.model_copy(update={"packet": packet})
+    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", 11)
+    teacher_engine._preflight_context(investigation)
+    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", 10)
+    with pytest.raises(TeacherRequestLimitError, match="preparation"):
+        teacher_engine._preflight_context(investigation)
+
+
 @pytest.mark.asyncio
 async def test_exact_serialized_limit_on_non_evidence_and_overflow():
     model = Capture()
@@ -226,6 +243,41 @@ async def test_exact_serialized_limit_on_non_evidence_and_overflow():
     with pytest.raises(TeacherRequestLimitError, match="preparation"):
         await engine.teach("x", make_outcome("a" * (MAX_TEACHER_CONTEXT_BYTES + 1)))
     assert len(model.requests) == before
+
+
+@pytest.mark.asyncio
+async def test_serialized_json_byte_limit_counts_utf8_not_unicode_codepoints(monkeypatch):
+    """Escaping keeps the size guard a byte bound even for multibyte context text."""
+    model = Capture()
+    engine = TeacherEngine(model)
+    outcome = make_outcome("😀")
+    await engine.teach("x", outcome)
+    context_json = model.requests[-1].ci_context
+    decoded = json.loads(context_json)
+    compact_ascii_json = json.dumps(decoded, ensure_ascii=True, separators=(",", ":"))
+    assert context_json == compact_ascii_json
+    escaped_json_bytes = len(compact_ascii_json.encode("utf-8"))
+
+    # The projected context is well below this preflight ceiling by codepoints,
+    # but the ASCII-escaped JSON representation exceeds it by one byte.
+    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", escaped_json_bytes - 1)
+    with pytest.raises(TeacherRequestLimitError, match="serialized byte"):
+        await engine.teach("x", outcome)
+    assert len(model.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_compact_serialization_exact_byte_threshold(monkeypatch):
+    """The compact wire representation at the byte ceiling is accepted."""
+    model = Capture()
+    engine = TeacherEngine(model)
+    outcome = make_outcome("question")
+    await engine.teach("x", outcome)
+    exact_bytes = len(model.requests[-1].ci_context.encode("utf-8"))
+
+    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", exact_bytes)
+    await engine.teach("x", outcome)
+    assert len(model.requests[-1].ci_context.encode("utf-8")) == exact_bytes
 
 
 @pytest.mark.asyncio
