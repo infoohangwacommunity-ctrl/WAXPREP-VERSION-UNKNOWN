@@ -48,6 +48,19 @@ class TargetContract:
     options: dict[str, Any]
 
 
+# One reviewed module mapping keeps impact reports aligned with the targets that
+# exploration actually runs. Fuzz targets are not backed by a single source file.
+TARGET_MODULES = {
+    "core-pure": ("waxprep.core.pure",),
+    "teacher-engine": ("waxprep.teacher.engine",),
+    "teacher-turn": ("waxprep.teacher.turn",),
+    "cron-parser": ("waxprep.scheduling.recurrence",),
+    "contract-validation": (
+        "waxprep.contracts.validation",
+        "waxprep.contracts.models.result",
+    ),
+}
+
 TARGET_CONTRACTS = {
     "core-pure": TargetContract(
         description="Focused mutation pilot for the pure core utilities module.",
@@ -66,6 +79,9 @@ TARGET_CONTRACTS = {
                 "tests/unit/test_stage39_teacher.py",
                 "tests/unit/test_teacher_incomplete_signals.py",
                 "tests/unit/test_teacher_properties.py",
+                # These integration-level boundary tests are self-contained and
+                # exercise the real coordinator-to-gateway request preparation path.
+                "tests/integration/test_teacher_request_limits.py",
             ],
         },
     ),
