@@ -22,6 +22,8 @@ ENGINE_VERSIONS = {"mutmut": "3.10.0", "atheris-libfuzzer": "3.1.0"}
 ENGINE_DISTRIBUTIONS = {"mutmut": "mutmut", "atheris-libfuzzer": "atheris"}
 SUPPORTED_PAIRS = (
     ("mutmut", "core-pure"),
+    ("mutmut", "teacher-engine"),
+    ("mutmut", "teacher-turn"),
     ("atheris-libfuzzer", "contract-validation"),
     ("atheris-libfuzzer", "cron-parser"),
 )
@@ -55,6 +57,29 @@ TARGET_CONTRACTS = {
             "tests": ["tests/unit/test_core_pure.py"],
         },
     ),
+    "teacher-engine": TargetContract(
+        description="Focused mutation pilot for the Stage 39 Teacher engine.",
+        capability_tag="mutation-testing",
+        options={
+            "mutation_target": "src/waxprep/teacher/engine.py",
+            "tests": [
+                "tests/unit/test_stage39_teacher.py",
+                "tests/unit/test_teacher_incomplete_signals.py",
+                "tests/unit/test_teacher_properties.py",
+            ],
+        },
+    ),
+    "teacher-turn": TargetContract(
+        description="Focused mutation pilot for the Stage 39 turn coordinator.",
+        capability_tag="mutation-testing",
+        options={
+            "mutation_target": "src/waxprep/teacher/turn.py",
+            "tests": [
+                "tests/unit/test_stage39_turn_failure_boundaries.py",
+                "tests/unit/test_stage39_teacher.py",
+            ],
+        },
+    ),
     "cron-parser": TargetContract(
         description="Bounded Atheris exploration of the cron expression parser.",
         capability_tag="coverage-guided-fuzzing",
@@ -78,6 +103,10 @@ def expected_pairs(lane: str, modules: Iterable[str] = ()) -> set[tuple[str, str
     selected = {("mutmut", "core-pure")}
     if "waxprep.scheduling.recurrence" in changed_modules:
         selected.add(("atheris-libfuzzer", "cron-parser"))
+    if "waxprep.teacher.engine" in changed_modules:
+        selected.add(("mutmut", "teacher-engine"))
+    if "waxprep.teacher.turn" in changed_modules:
+        selected.add(("mutmut", "teacher-turn"))
     if changed_modules.intersection({
         "waxprep.contracts.validation",
         "waxprep.contracts.models.result",

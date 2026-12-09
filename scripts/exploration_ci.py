@@ -107,6 +107,10 @@ def select_pairs(lane: str, impact: ImpactReport | None) -> tuple[dict[str, Any]
             )
         elif target == "cron-parser":
             reason = "changed or reverse-dependent module waxprep.scheduling.recurrence"
+        elif target == "teacher-engine":
+            reason = "changed or reverse-dependent module waxprep.teacher.engine"
+        elif target == "teacher-turn":
+            reason = "changed or reverse-dependent module waxprep.teacher.turn"
         else:
             reason = "changed or reverse-dependent contract validation boundary"
         selected[pair] = reason

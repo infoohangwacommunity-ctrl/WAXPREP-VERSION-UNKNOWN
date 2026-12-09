@@ -526,6 +526,19 @@ def test_shared_policy_selects_expected_pairs_for_each_lane() -> None:
         ("atheris-libfuzzer", "cron-parser"),
         ("atheris-libfuzzer", "contract-validation"),
     }
+    assert expected_pairs("changed-code", {"waxprep.teacher.engine"}) == {
+        ("mutmut", "core-pure"),
+        ("mutmut", "teacher-engine"),
+    }
+    assert expected_pairs("changed-code", {"waxprep.teacher.turn"}) == {
+        ("mutmut", "core-pure"),
+        ("mutmut", "teacher-turn"),
+    }
+    assert expected_pairs("changed-code", {"waxprep.teacher.engine", "waxprep.teacher.turn"}) == {
+        ("mutmut", "core-pure"),
+        ("mutmut", "teacher-engine"),
+        ("mutmut", "teacher-turn"),
+    }
     with pytest.raises(ValueError, match="unknown exploration lane"):
         expected_pairs("future-lane")
 
@@ -541,6 +554,18 @@ def test_lane_selector_explicitly_accounts_for_each_registered_pair() -> None:
         ("mutmut", "core-pure"),
         ("atheris-libfuzzer", "cron-parser"),
     }
+    teacher_change = SimpleNamespace(
+        changed_python_modules=("waxprep.teacher.engine",),
+        affected_python_modules=(),
+    )
+    teacher_decisions = select_pairs("changed-code", teacher_change)  # type: ignore[arg-type]
+    assert {(item["engine"], item["target"]) for item in teacher_decisions if item["selected"]} == {
+        ("mutmut", "core-pure"),
+        ("mutmut", "teacher-engine"),
+    }
+    assert any(
+        item["target"] == "teacher-turn" and not item["selected"] for item in teacher_decisions
+    )
     assert all(item["reason"] for item in decisions)
     assert len(select_pairs("repository-wide", None)) == len(SUPPORTED_PAIRS)
 
@@ -715,7 +740,7 @@ def test_fuzz_crash_is_preserved_and_verified_as_a_finding(tmp_path: Path) -> No
         if item["engine"] == "atheris-libfuzzer" and item["target"] == "cron-parser"
     )
     assert fuzz["status"] == "findings"
-    assert result["artifact_count"] == 9
+    assert result["artifact_count"] == 13
 
 
 @pytest.mark.parametrize(
@@ -1432,7 +1457,7 @@ def test_valid_minimized_atheris_artifact_is_accepted(tmp_path: Path) -> None:
 
     result = _validate(path)
 
-    assert result["artifact_count"] == 10
+    assert result["artifact_count"] == 14
 
 
 @pytest.mark.parametrize(
