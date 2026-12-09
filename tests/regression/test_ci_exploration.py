@@ -14,7 +14,11 @@ import pytest
 
 import waxprep.ci.evidence as evidence_module
 from scripts.exploration_ci import SUPPORTED_PAIRS, _copy_campaign_files, select_pairs
-from waxprep.ci.evidence import EvidenceError, validate_exploration_envelope
+from waxprep.ci.evidence import (
+    EvidenceError,
+    _unexamined_affected_modules,
+    validate_exploration_envelope,
+)
 from waxprep.ci.exploration_policy import (
     BUDGETS,
     ENGINE_DISTRIBUTIONS,
@@ -1241,6 +1245,24 @@ def test_exploration_envelope_rejects_bad_json_symlink_and_oversize(tmp_path: Pa
     symlink.symlink_to(valid)
     with pytest.raises(EvidenceError, match="must not be a symlink"):
         _validate(symlink)
+
+
+def test_unexamined_module_calculation_uses_only_targets_that_ran() -> None:
+    impact = {
+        "affected_python_modules": [
+            "waxprep.teacher.engine",
+            "waxprep.teacher.turn",
+            "waxprep.teacher.extra",
+            "waxprep.core.pure",
+        ]
+    }
+    assert _unexamined_affected_modules(
+        impact,
+        [
+            {"target": "teacher-engine"},
+            {"target": "core-pure"},
+        ],
+    ) == ["waxprep.teacher.extra", "waxprep.teacher.turn"]
 
 
 def test_changed_code_report_accounts_for_unmapped_modules(tmp_path: Path) -> None:
