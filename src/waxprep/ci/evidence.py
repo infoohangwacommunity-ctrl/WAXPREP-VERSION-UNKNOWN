@@ -63,9 +63,11 @@ def _unexamined_affected_modules(
     affected = impact.get("affected_python_modules", [])
     if not isinstance(affected, list):
         return []
-    examined = {
-        module for summary in summaries for module in TARGET_MODULES.get(summary.get("target"), ())
-    }
+    examined: set[str] = set()
+    for summary in summaries:
+        target = summary.get("target")
+        if isinstance(target, str):
+            examined.update(TARGET_MODULES.get(target, ()))
     return sorted(set(affected) - examined)
 
 

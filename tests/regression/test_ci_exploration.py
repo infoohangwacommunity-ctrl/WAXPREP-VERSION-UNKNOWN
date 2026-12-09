@@ -1265,6 +1265,15 @@ def test_unexamined_module_calculation_uses_only_targets_that_ran() -> None:
     ) == ["waxprep.teacher.extra", "waxprep.teacher.turn"]
 
 
+def test_unexamined_module_calculation_handles_missing_and_malformed_input() -> None:
+    assert _unexamined_affected_modules(None, []) == []
+    assert _unexamined_affected_modules({"affected_python_modules": "invalid"}, []) == []
+    assert _unexamined_affected_modules(
+        {"affected_python_modules": ["waxprep.teacher.engine"]},
+        [{}, {"target": None}, {"target": "unregistered"}],
+    ) == ["waxprep.teacher.engine"]
+
+
 def test_changed_code_report_accounts_for_unmapped_modules(tmp_path: Path) -> None:
     path = _build_envelope(tmp_path / "unmapped", lane="changed-code")
     payload = json.loads(path.read_text(encoding="utf-8"))
