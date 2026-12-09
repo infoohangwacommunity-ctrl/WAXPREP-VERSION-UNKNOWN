@@ -306,7 +306,7 @@ def run_lane(
         "artifacts": sorted(files, key=lambda item: item["path"]),
         "limitations": [
             "Campaign completion is bounded evidence, not exhaustive exploration.",
-            "The registry currently covers core-pure, cron-parser, and contract-validation only.",
+            "The bounded registry covers only its reviewed mutation and fuzz targets; it is not exhaustive repository-wide exploration.",
             "Unmapped affected modules remain listed in the changed-code impact report.",
             "Atheris enforces network-syscall denial and resource limits; the Mutmut pilot runs only reviewed tests against an isolated checkout with no credentials and read-only repository token scope.",
         ],
