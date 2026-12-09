@@ -33,6 +33,7 @@ from waxprep.ci.exploration_policy import (
     EXPLORATION_SCHEMA_VERSION,
     SUPPORTED_PAIRS,
     TARGET_CONTRACTS,
+    TARGET_MODULES,
 )
 from waxprep.ci.exploration_policy import (
     expected_pairs as policy_expected_pairs,
@@ -51,6 +52,21 @@ RUN_ID_PATTERN = re.compile(r"^[1-9][0-9]*(?:-[1-9][0-9]*)?$")
 
 class EvidenceError(RuntimeError):
     """Raised when evidence or a required report is missing or invalid."""
+
+
+def _unexamined_affected_modules(
+    impact: Mapping[str, Any] | None, summaries: list[dict[str, Any]]
+) -> list[str]:
+    """List affected modules not covered by any target that actually ran."""
+    if not isinstance(impact, Mapping):
+        return []
+    affected = impact.get("affected_python_modules", [])
+    if not isinstance(affected, list):
+        return []
+    examined = {
+        module for summary in summaries for module in TARGET_MODULES.get(summary.get("target"), ())
+    }
+    return sorted(set(affected) - examined)
 
 
 def parse_status(raw: str) -> Status:
@@ -1250,19 +1266,7 @@ def validate_exploration_envelope(
             }
             for summary in summaries
         ],
-        "unexamined_modules": (
-            sorted(
-                set(impact.get("affected_python_modules", []))
-                - {
-                    "waxprep.core.pure",
-                    "waxprep.scheduling.recurrence",
-                    "waxprep.contracts.validation",
-                    "waxprep.contracts.models.result",
-                }
-            )
-            if isinstance(impact, dict)
-            else []
-        ),
+        "unexamined_modules": _unexamined_affected_modules(impact, summaries),
         "limitations": envelope.get("limitations", []),
         "artifact_count": len(manifest),
         "artifact_bytes": total,
