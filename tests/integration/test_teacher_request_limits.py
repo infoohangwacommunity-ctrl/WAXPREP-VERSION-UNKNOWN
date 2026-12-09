@@ -211,6 +211,29 @@ def test_preflight_field_count_limit_independent_of_character_limit(
         teacher_engine._preflight_context(investigation)
 
 
+def test_preflight_optional_evidence_fields_are_empty_when_absent(monkeypatch):
+    """Absent provenance strings contribute no placeholder characters to the bound."""
+    base = make_outcome("")
+    item = Evidence(
+        evidence_id="e",
+        source_system="test",
+        source_id="source",
+        kind=EvidenceKind.ORIGINAL,
+        content="x",
+        retrieved_at="now",
+        source_locator=None,
+        recorded_at=None,
+    )
+    investigation = base.model_copy(
+        update={"packet": base.packet.model_copy(update={"evidence": (item,)})}
+    )
+
+    # Projected strings total 24 characters here. The threshold isolates the
+    # optional fallbacks: substituting a non-empty placeholder must be rejected.
+    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", 24)
+    teacher_engine._preflight_context(investigation)
+
+
 def test_preflight_cumulative_projected_characters_and_exact_threshold(monkeypatch):
     """Each projected field contributes to the work budget; exact ceiling is allowed."""
     base = make_outcome("")

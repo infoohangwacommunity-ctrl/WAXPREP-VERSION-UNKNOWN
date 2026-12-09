@@ -152,7 +152,8 @@ class TeacherEngine:
             "failures": investigation.failures,
         }
         serialized_context = json.dumps(context, ensure_ascii=True, separators=(",", ":"))
-        if len(serialized_context) > MAX_TEACHER_CONTEXT_BYTES:
+        serialized_context_bytes = serialized_context.encode("utf-8")
+        if len(serialized_context_bytes) > MAX_TEACHER_CONTEXT_BYTES:
             raise TeacherRequestLimitError("Teacher context exceeds the serialized byte limit")
         request = ModelInteractionRequest(
             teacher_instructions=TEACHER_IDENTITY,
