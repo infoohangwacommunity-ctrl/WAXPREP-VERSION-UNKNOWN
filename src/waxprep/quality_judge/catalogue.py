@@ -81,7 +81,9 @@ def load_approved_guidance(
             raise CatalogueError("approved guidance must link to a synthetic source")
         relative = source.get("path")
         digest = source.get("sha256")
-        if not _text(relative, maximum=240) or not _text(digest, maximum=64):
+        if not isinstance(relative, str) or not _text(relative, maximum=240):
+            raise CatalogueError("source reference is malformed")
+        if not isinstance(digest, str) or not _text(digest, maximum=64):
             raise CatalogueError("source reference is malformed")
         if Path(relative).is_absolute() or ".." in Path(relative).parts or "\\" in relative:
             raise CatalogueError("source path is unsafe")
@@ -97,12 +99,13 @@ def load_approved_guidance(
             or hashlib.sha256(source_bytes).hexdigest() != digest
         ):
             raise CatalogueError("source fixture digest mismatch")
-        if not _text(record.get("id"), maximum=100) or record["id"] in seen:
+        record_id = record.get("id")
+        if not isinstance(record_id, str) or not _text(record_id, maximum=100) or record_id in seen:
             raise CatalogueError("record id is missing or duplicated")
         guidance = record.get("guidance")
-        if not _text(guidance, maximum=MAX_GUIDANCE_CHARS):
+        if not isinstance(guidance, str) or not _text(guidance, maximum=MAX_GUIDANCE_CHARS):
             raise CatalogueError("guidance is malformed or too long")
-        seen.add(record["id"])
+        seen.add(record_id)
         approved.append(guidance.strip())
         if len(approved) == max_items:
             break

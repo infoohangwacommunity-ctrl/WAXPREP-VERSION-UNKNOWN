@@ -223,7 +223,12 @@ def test_catalogue_bad_path_digest_schema_and_non_synthetic_record_rejected(tmp_
     catalogue.write_text(json.dumps(changed), encoding="utf-8")
     with pytest.raises(CatalogueError, match="digest"):
         load_approved_guidance(catalogue, fixture_root=tmp_path, role="ci")
-    for path, synthetic in [("../escape.json", True), ("fixture.json", False)]:
+    for path, synthetic in [
+        ("../escape.json", True),
+        ("fixture.json", False),
+        (str(source), True),
+        ("folder\\fixture.json", True),
+    ]:
         changed = json.loads(json.dumps(base))
         changed["records"][0]["source"].update(path=path, synthetic=synthetic)
         catalogue.write_text(json.dumps(changed), encoding="utf-8")
@@ -330,6 +335,28 @@ def test_catalogue_rejects_missing_duplicate_malformed_and_oversized_sources(
 
 
 @pytest.mark.unit
+def test_catalogue_rejects_nontext_digest(tmp_path: Path) -> None:
+    source = tmp_path / "fixture.json"
+    source.write_text("{}", encoding="utf-8")
+    catalogue = tmp_path / "catalogue.json"
+    document = {
+        "schema_version": 1,
+        "records": [
+            {
+                "id": "one",
+                "human_decision": "approved",
+                "roles": ["ci"],
+                "guidance": "Guidance.",
+                "source": {"synthetic": True, "path": "fixture.json", "sha256": 42},
+            }
+        ],
+    }
+    catalogue.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(CatalogueError, match="malformed"):
+        load_approved_guidance(catalogue, fixture_root=tmp_path, role="ci")
+
+
+@pytest.mark.unit
 def test_catalogue_rejects_escaping_symlink_and_oversized_serialization(tmp_path: Path) -> None:
     source = tmp_path / "source.json"
     source.write_text("{}", encoding="utf-8")
@@ -356,3 +383,46 @@ def test_catalogue_rejects_escaping_symlink_and_oversized_serialization(tmp_path
         load_approved_guidance(path, fixture_root=tmp_path, role="ci")
     with pytest.raises(CatalogueError, match="size"):
         catalogue_bytes({"schema_version": 1, "records": ["x" * 32_769]})
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_model_constructed_non_synthetic_snapshot_is_rejected_before_call() -> None:
+    subject = EvaluationSnapshot.model_construct(
+        synthetic=False,
+        subject_id="bad",
+        kind=SubjectKind.CI_INVESTIGATION,
+        rubric_version="ci-v1",
+        payload_json="{}",
+        available_evidence_ids=(),
+    )
+    generator = FakeGenerator("{}")
+    with pytest.raises(ValueError, match="only synthetic"):
+        await QualityJudge().evaluate(subject, generator)
+    assert generator.request is None
+
+
+@pytest.mark.unit
+def test_catalogue_returns_requested_number_and_rejects_malformed_reference(tmp_path: Path) -> None:
+    fixture = tmp_path / "fixture.json"
+    fixture.write_text("{}", encoding="utf-8")
+    digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+    records = [
+        {
+            "id": f"id-{index}",
+            "human_decision": "approved",
+            "roles": ["ci"],
+            "guidance": f"Guidance {index}",
+            "source": {"synthetic": True, "path": "fixture.json", "sha256": digest},
+        }
+        for index in range(4)
+    ]
+    catalogue = tmp_path / "catalogue.json"
+    catalogue.write_text(json.dumps({"schema_version": 1, "records": records}), encoding="utf-8")
+    assert (
+        len(load_approved_guidance(catalogue, fixture_root=tmp_path, role="ci", max_items=2)) == 2
+    )
+    records[0]["source"] = {"synthetic": True, "path": 42, "sha256": digest}
+    catalogue.write_text(json.dumps({"schema_version": 1, "records": records}), encoding="utf-8")
+    with pytest.raises(CatalogueError, match="malformed"):
+        load_approved_guidance(catalogue, fixture_root=tmp_path, role="ci")
