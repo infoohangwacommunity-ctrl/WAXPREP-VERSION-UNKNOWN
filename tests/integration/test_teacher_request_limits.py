@@ -296,9 +296,10 @@ async def test_serialized_json_byte_limit_counts_utf8_not_unicode_codepoints(mon
     decoded = json.loads(context_json)
     compact_ascii_json = json.dumps(decoded, ensure_ascii=True, separators=(",", ":"))
     assert context_json == compact_ascii_json
+    assert context_json.isascii()
     escaped_bytes = len(compact_ascii_json.encode("utf-8"))
 
-    # The byte bound counts compact JSON bytes, including escaped non-ASCII text.
+    # JSON escaping is part of the bounded serialized-context contract.
     monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", escaped_bytes - 1)
     with pytest.raises(TeacherRequestLimitError) as error:
         await engine.teach("x", outcome)
