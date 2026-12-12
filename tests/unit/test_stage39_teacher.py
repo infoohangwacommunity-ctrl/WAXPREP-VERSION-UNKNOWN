@@ -426,9 +426,7 @@ async def test_evidence_metadata_is_excluded_before_model_serialization(monkeypa
     )
     investigation = outcome()
     investigation = investigation.model_copy(
-        update={
-            "packet": investigation.packet.model_copy(update={"evidence": (evidence,)})
-        }
+        update={"packet": investigation.packet.model_copy(update={"evidence": (evidence,)})}
     )
 
     model = RecordingModel()
