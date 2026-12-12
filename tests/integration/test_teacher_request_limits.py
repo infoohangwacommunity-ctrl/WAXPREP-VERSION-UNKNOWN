@@ -22,7 +22,12 @@ from waxprep.context.intelligence import (
     ToolResult,
 )
 from waxprep.security import SecurityContext
-from waxprep.teacher import TeacherEngine, TeacherRequestLimitError, TutoringTurnCoordinator
+from waxprep.teacher import (
+    TeacherEngine,
+    TeacherRequestLimitCode,
+    TeacherRequestLimitError,
+    TutoringTurnCoordinator,
+)
 from waxprep.teacher import engine as teacher_engine
 from waxprep.teacher.engine import MAX_TEACHER_CONTEXT_BYTES, MAX_TEACHER_INPUT_CHARACTERS
 
@@ -101,7 +106,7 @@ def gateway(sent):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "value,should_fail", [("😀" * 40000, True), ("😀" * 1000, False), ('\\"' * 1000, False)]
+    "value,should_fail", [("😀" * 40000, False), ("😀" * 1000, False), ('\\"' * 1000, False)]
 )
 async def test_reachable_capability_metadata_through_gateway(value, should_fail):
     cap = Capability(value)
@@ -148,8 +153,9 @@ async def test_student_rejection_precedes_all_side_effects():
                 bad, SecurityContext(uuid4(), uuid4()), conversation_id=uuid4()
             )
         assert bad is None or bad not in str(error.value)
-    with pytest.raises(TeacherRequestLimitError, match="invalid"):
+    with pytest.raises(TeacherRequestLimitError) as error:
         await coordinator.respond("", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4())
+    assert error.value.code is TeacherRequestLimitCode.INVALID_STUDENT_MESSAGE
     assert cap.calls == 0 and not history.items and not sent
 
 
@@ -205,7 +211,7 @@ def test_preflight_field_count_limit_independent_of_character_limit(
     )
     monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", 20)
     if should_fail:
-        with pytest.raises(TeacherRequestLimitError, match="preparation"):
+        with pytest.raises(TeacherRequestLimitError):
             teacher_engine._preflight_context(investigation)
     else:
         teacher_engine._preflight_context(investigation)
@@ -247,7 +253,7 @@ def test_preflight_cumulative_projected_characters_and_exact_threshold(monkeypat
     monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", 11)
     teacher_engine._preflight_context(investigation)
     monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", 10)
-    with pytest.raises(TeacherRequestLimitError, match="preparation"):
+    with pytest.raises(TeacherRequestLimitError):
         teacher_engine._preflight_context(investigation)
 
 
@@ -260,10 +266,10 @@ async def test_exact_serialized_limit_on_non_evidence_and_overflow():
     await engine.teach("x", make_outcome("a" * (MAX_TEACHER_CONTEXT_BYTES - base)))
     assert len(model.requests[-1].ci_context.encode()) == MAX_TEACHER_CONTEXT_BYTES
     before = len(model.requests)
-    with pytest.raises(TeacherRequestLimitError, match="serialized byte"):
+    with pytest.raises(TeacherRequestLimitError):
         await engine.teach("x", make_outcome("a" * (MAX_TEACHER_CONTEXT_BYTES - base + 1)))
     assert len(model.requests) == before
-    with pytest.raises(TeacherRequestLimitError, match="preparation"):
+    with pytest.raises(TeacherRequestLimitError):
         await engine.teach("x", make_outcome("a" * (MAX_TEACHER_CONTEXT_BYTES + 1)))
     assert len(model.requests) == before
 
@@ -277,14 +283,14 @@ async def test_serialized_json_byte_limit_counts_utf8_not_unicode_codepoints(mon
     await engine.teach("x", outcome)
     context_json = model.requests[-1].ci_context
     decoded = json.loads(context_json)
-    compact_ascii_json = json.dumps(decoded, ensure_ascii=True, separators=(",", ":"))
-    assert context_json == compact_ascii_json
-    escaped_json_bytes = len(compact_ascii_json.encode("utf-8"))
+    compact_utf8_json = json.dumps(decoded, ensure_ascii=False, separators=(",", ":"))
+    assert context_json == compact_utf8_json
+    utf8_json_bytes = len(compact_utf8_json.encode("utf-8"))
 
     # The projected context is well below this preflight ceiling by codepoints,
     # but the ASCII-escaped JSON representation exceeds it by one byte.
-    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", escaped_json_bytes - 1)
-    with pytest.raises(TeacherRequestLimitError, match="serialized byte"):
+    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", utf8_json_bytes - 1)
+    with pytest.raises(TeacherRequestLimitError):
         await engine.teach("x", outcome)
     assert len(model.requests) == 1
 

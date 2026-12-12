@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from waxprep.teacher.engine import MAX_TEACHER_CONTEXT_BYTES
 
 from waxprep.context.intelligence import (
     Evidence,
@@ -192,7 +193,7 @@ async def test_context_character_limit_is_not_a_serialized_request_byte_limit():
     model = Model()
     await TeacherEngine(model).teach("Explain", outcome)
     # This is the local contract JSON, not a provider's actual HTTP envelope.
-    assert len(model.request.model_dump_json().encode("utf-8")) > 200_000
+    assert len(model.request.model_dump_json().encode("utf-8")) > MAX_TEACHER_CONTEXT_BYTES
     assert len(outcome.packet.rendered) < 24_000
 
 
@@ -243,7 +244,7 @@ async def test_actual_gateway_http_body_size_is_not_bounded_by_rendered_characte
     finally:
         await gateway.stop()
     assert len(seen) == 1
-    assert len(seen[0]) > 200_000
+    assert len(seen[0]) > MAX_TEACHER_CONTEXT_BYTES
     payload = json.loads(seen[0])
     context = json.loads(json.loads(payload["messages"][1]["content"])["ci_context"])
     assert context["evidence"][0]["metadata"]["teaching_detail"] == "😀" * 20_000
