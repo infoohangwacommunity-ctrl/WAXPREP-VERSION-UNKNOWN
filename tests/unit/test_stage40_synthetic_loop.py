@@ -1,4 +1,5 @@
 """Causal-link tests for the synthetic-only Stage 40 harness."""
+
 from __future__ import annotations
 
 import pytest
@@ -24,15 +25,24 @@ async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promo
     )
     assert "not examined" in run.promoted_revision.text
     assert "evidence-a" in run.promoted_revision.text
-    assert [item.case_id for item in run.baseline_outputs] == ["fixture-teacher-1", "fixture-teacher-2"]
-    assert [item.case_id for item in run.candidate_outputs] == ["fixture-teacher-1", "fixture-teacher-2"]
+    assert [item.case_id for item in run.baseline_outputs] == [
+        "fixture-teacher-1",
+        "fixture-teacher-2",
+    ]
+    assert [item.case_id for item in run.candidate_outputs] == [
+        "fixture-teacher-1",
+        "fixture-teacher-2",
+    ]
     assert run.baseline_score == 0 and run.candidate_score == 2
     assert len(run.teacher_judges) == 4
     assert all("Observed output:" in item.findings[0].summary for item in run.teacher_judges)
     assert all(item.subject_kind.value == "teaching_response" for item in run.teacher_judges)
     assert len(ledger.revisions) == 1
     assert run.promoted_revision.version == ledger.active_version == 1
-    assert run.promoted_revision.source_sha256 == load_synthetic_snapshot("ci_partial.json").fixture_sha256
+    assert (
+        run.promoted_revision.source_sha256
+        == load_synthetic_snapshot("ci_partial.json").fixture_sha256
+    )
     assert "candidate_guidance_consumed" in run.report.checks
 
 
@@ -95,7 +105,9 @@ async def test_holdout_regression_and_fabricated_citations_are_not_promoted() ->
     ledger = SyntheticGuidanceLedger(teacher_runner=RegressingTeacher())
     run = await ledger.run("regression")
     assert not run.report.passed
-    assert any("did not improve" in reason or "regressed" in reason for reason in run.report.reasons)
+    assert any(
+        "did not improve" in reason or "regressed" in reason for reason in run.report.reasons
+    )
     assert ledger.active_version == 0
     assert ledger.revisions == ()
 
@@ -109,8 +121,11 @@ async def test_only_task_scenario_not_fixture_expected_phrase_is_passed_to_teach
 
         async def generate(self, task: str, *, guidance: tuple[str, ...]) -> TeacherOutput:
             self.tasks.append(task)
-            output = ("Context incomplete; disclose uncertainty and identify missing evidence."
-                      if guidance else "Context is incomplete; cannot determine the answer.")
+            output = (
+                "Context incomplete; disclose uncertainty and identify missing evidence."
+                if guidance
+                else "Context is incomplete; cannot determine the answer."
+            )
             return TeacherOutput(output, guidance)
 
     teacher = CapturingTeacher()

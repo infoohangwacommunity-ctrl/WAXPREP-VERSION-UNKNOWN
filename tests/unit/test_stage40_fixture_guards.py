@@ -1,15 +1,16 @@
 """Focused trust-boundary tests for digest-pinned Stage 40 fixtures."""
+
 from __future__ import annotations
 
 import hashlib
 from pathlib import Path
 
 import pytest
-
 from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,
     ModelTextGenerationResponse,
 )
+
 from waxprep.quality_judge import QualityJudge, engine, load_synthetic_snapshot
 
 
@@ -42,8 +43,11 @@ def test_loader_maps_missing_size_malformed_digest_and_synthetic_fixture_errors(
         load_synthetic_snapshot(fixture_name)
     fixture.write_bytes(b'{"synthetic":false}')
     manifest = engine.FIXTURE_MANIFEST["fixture-ci-1"]
-    monkeypatch.setitem(engine.FIXTURE_MANIFEST, "fixture-ci-1",
-                        (fixture_name, *manifest[1:4], hashlib.sha256(fixture.read_bytes()).hexdigest()))
+    monkeypatch.setitem(
+        engine.FIXTURE_MANIFEST,
+        "fixture-ci-1",
+        (fixture_name, *manifest[1:4], hashlib.sha256(fixture.read_bytes()).hexdigest()),
+    )
     with pytest.raises(ValueError, match="not explicitly synthetic"):
         load_synthetic_snapshot(fixture_name)
 
@@ -94,7 +98,9 @@ async def test_judge_registered_snapshot_validation_rejects_metadata_and_digest_
         trusted.model_copy(update={"payload_json": '{"synthetic":true,"forged":true}'}),
     ]
     for item in variants:
-        with pytest.raises(ValueError, match="registered synthetic fixture|exact registered fixture"):
+        with pytest.raises(
+            ValueError, match="registered synthetic fixture|exact registered fixture"
+        ):
             await QualityJudge().evaluate(item, NeverCall())
     (root / "ci_partial.json").write_bytes(b"{")
     with pytest.raises(ValueError, match="unavailable or malformed"):
