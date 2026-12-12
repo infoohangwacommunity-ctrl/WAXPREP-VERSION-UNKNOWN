@@ -402,3 +402,38 @@ async def test_notebook_status_survives_successful_retrieval_to_teacher(notebook
     assert payload["investigation_status"] == ("partial" if expected_incomplete else "completed")
     if expected_incomplete:
         assert f"Notebook overview is {notebook_status}" in payload["unresolved_questions"][0]
+
+
+@pytest.mark.asyncio
+async def test_evidence_metadata_is_excluded_before_model_serialization(monkeypatch):
+    """The reserved cursor must not be copied by Pydantic before projection."""
+    original_model_dump = Evidence.model_dump
+    exclusions = []
+
+    def recording_model_dump(self, *args, **kwargs):
+        exclusions.append(kwargs.get("exclude"))
+        return original_model_dump(self, *args, **kwargs)
+
+    monkeypatch.setattr(Evidence, "model_dump", recording_model_dump)
+    evidence = Evidence(
+        evidence_id="e-resource-boundary",
+        source_system="notebook",
+        source_id="source-1",
+        kind=EvidenceKind.ORIGINAL,
+        content="small source content",
+        retrieved_at="2026-02-01",
+        metadata={"retrieval_cursor": "opaque cursor", "valid_from": "2025"},
+    )
+    investigation = outcome()
+    investigation = investigation.model_copy(
+        update={
+            "packet": investigation.packet.model_copy(update={"evidence": (evidence,)})
+        }
+    )
+
+    model = RecordingModel()
+    await TeacherEngine(model).teach("Explain", investigation)
+
+    assert exclusions == [{"metadata"}]
+    projected = json.loads(model.requests[0].ci_context)["evidence"][0]
+    assert projected["metadata"] == {"valid_from": "2025"}

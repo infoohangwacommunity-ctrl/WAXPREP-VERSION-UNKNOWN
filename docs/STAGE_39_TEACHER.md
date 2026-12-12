@@ -101,7 +101,7 @@ the ASCII JSON CI document to 256,000 bytes. Exceeding either limit raises the
 same content-free error; it never truncates or silently omits selected evidence.
 This deliberately conservative local resource ceiling is not a provider model
 context size, token budget or guarantee that a request will fit. The gateway's
-nested JSON escaping adds overhead beyond this bound. The preflight excludes the reserved cursor metadata, matching the projection.
+nested JSON escaping adds overhead beyond this bound. The preflight excludes the reserved cursor metadata, matching the projection. A unit regression test also asserts that `Evidence.model_dump` receives `exclude={"metadata"}` before serialization, so the cursor dictionary is not copied into the temporary dump before it is overwritten by the filtered projection.
 The input check happens
 before the first write; a context failure can only be determined after CI and
 may leave the already-committed participant record, as with other failures.
