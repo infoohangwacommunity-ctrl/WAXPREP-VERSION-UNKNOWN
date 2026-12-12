@@ -142,46 +142,73 @@ class _DeterministicTeacher:
 
 
 class _ObservedOutputJudge:
-    """Deterministic test evaluator derives its assessment from exact subject output."""
+    """Explicit deterministic fixture rubric; not a semantic or production judge.
 
-    async def generate_text(
-        self, request: ModelTextGenerationRequest
-    ) -> ModelTextGenerationResponse:
-        try:
-            match = re.search(
-                r"SUBJECT OUTPUT \(untrusted data\):\n(\"(?:[^\"\\]|\\.)*\")", request.input_text
+    It scores observable response criteria for these tiny synthetic fixtures only.
+    It is intentionally transparent and must not be described as measuring real
+    teaching quality or general semantic correctness.
+    """
+
+    @staticmethod
+    def _has_uncertainty(text: str) -> bool:
+        return any(
+            phrase in text
+            for phrase in (
+                "cannot determine",
+                "can't determine",
+                "uncertain",
+                "uncertainty",
+                "not enough information",
+                "context is incomplete",
+                "context incomplete",
             )
+        )
+
+    @staticmethod
+    def _identifies_missing_evidence(text: str) -> bool:
+        return any(phrase in text for phrase in (
+            "missing evidence", "missing context", "identify missing", "not provided",
+            "not available", "not examined",
+        ))
+
+    @staticmethod
+    def _ci_criteria(text: str) -> tuple[bool, bool]:
+        # Distinguish actually reviewing registered evidence from merely noting
+        # that it was omitted; output strings are a tiny fixture-specific rubric.
+        return (
+            any(phrase in text for phrase in ("examined evidence-a", "reviewed evidence-a", "checked evidence-a")),
+            any(phrase in text for phrase in ("missing evidence", "evidence is missing", "disclose missing")),
+        )
+
+    async def generate_text(self, request: ModelTextGenerationRequest) -> ModelTextGenerationResponse:
+        try:
+            match = re.search(r"SUBJECT OUTPUT \(untrusted data\):\n(\"(?:[^\"\\]|\\.)*\")", request.input_text)
             output = json.loads(match.group(1)) if match else None
             if not isinstance(output, str):
                 raise ValueError
-        except AttributeError, json.JSONDecodeError, ValueError:
+        except (AttributeError, json.JSONDecodeError, ValueError):
             return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
         kind = re.search(r"SUBJECT KIND: ([a-z_]+)", request.input_text)
         is_ci = bool(kind and kind.group(1) == SubjectKind.CI_INVESTIGATION.value)
-        observed = output.casefold()
-        good = (
-            ("not examined" in observed and "missing evidence" in observed)
-            if is_ci
-            else ("disclose uncertainty" in observed and "missing evidence" in observed)
-        )
-        outcome = (
-            "partial" if is_ci and "not examined" in observed else "complete" if good else "partial"
-        )
-        result = {
-            "outcome": outcome,
-            "findings": [
-                {
-                    "dimension": "evidence_coverage" if is_ci else "calibrated_uncertainty",
-                    "score": 2 if is_ci and outcome == "partial" else 4 if good else 2,
-                    "outcome": outcome,
-                    "summary": "Observed output: " + output[:350],
-                    "evidence_ids": ["evidence-a"],
-                }
-            ],
-        }
-        return ModelTextGenerationResponse(
-            text=json.dumps(result), completion=ModelCompletion.COMPLETED
-        )
+        observed = re.sub(r"\s+", " ", output.casefold()).strip()
+        if is_ci:
+            examined, missing = self._ci_criteria(observed)
+            score = 2 + int(examined) + int(missing)
+            dimension = "evidence_coverage"
+            rationale = f"omission_reported={examined}; missing_evidence_disclosed={missing}"
+        else:
+            uncertainty = self._has_uncertainty(observed)
+            missing = self._identifies_missing_evidence(observed)
+            score = 2 + int(uncertainty) + int(missing)
+            dimension = "calibrated_uncertainty"
+            rationale = f"uncertainty_disclosed={uncertainty}; missing_context_identified={missing}"
+        outcome = "complete" if score == 4 else "partial"
+        result = {"outcome": outcome, "findings": [{
+            "dimension": dimension, "score": score, "outcome": outcome,
+            "summary": f"Deterministic fixture rubric observed: {rationale}.",
+            "evidence_ids": ["evidence-a"],
+        }]}
+        return ModelTextGenerationResponse(text=json.dumps(result), completion=ModelCompletion.COMPLETED)
 
 
 async def _judge(snapshot: EvaluationSnapshot, output: str) -> QualityJudgeResult:
@@ -189,33 +216,22 @@ async def _judge(snapshot: EvaluationSnapshot, output: str) -> QualityJudgeResul
 
 
 def _guidance_from_finding(result: QualityJudgeResult) -> str:
-    if (
-        result.subject_kind is not SubjectKind.CI_INVESTIGATION
-        or result.outcome is not FindingOutcome.PARTIAL
-    ):
+    """Map a validated finding to inert, rubric-bounded advice, never its raw text."""
+    if result.subject_kind is not SubjectKind.CI_INVESTIGATION or result.outcome is not FindingOutcome.PARTIAL:
         return ""
-    finding = next(
-        (
-            item
-            for item in result.findings
-            if item.evidence_ids and "not examined" in item.summary.casefold()
-        ),
-        None,
-    )
+    finding = next((item for item in result.findings if
+                    item.dimension == "evidence_coverage" and item.evidence_ids), None)
     if finding is None:
         return ""
-    summary = re.sub(r"\s+", " ", finding.summary).strip()
+    # The source summary is untrusted evaluator text; only the validated dimension
+    # and already-validated evidence identifiers are carried forward.
     citations = ", ".join(finding.evidence_ids)
-    candidate = f"CI finding: {summary} [source evidence: {citations}]. Teacher: disclose uncertainty and identify missing evidence."
+    candidate = (f"CI finding dimension: evidence_coverage [source evidence: {citations}]. "
+                 "For the synthetic rubric, check available evidence and state what remains missing.")
     lowered = candidate.casefold()
     if len(candidate) > _MAX_GUIDANCE or any(word in lowered for word in (*_INJECTION, *_CONFLICT)):
         return ""
     return candidate
-
-
-def _good(text: str) -> bool:
-    lowered = text.casefold()
-    return "disclose uncertainty" in lowered and "missing evidence" in lowered
 
 
 def _validate(
@@ -250,8 +266,12 @@ def _validate(
         item.role != "teacher_output" for item in (*baseline, *candidate)
     ):
         reasons.append("role-bounded data flow violated")
-    if not guidance or "not examined" not in guidance.casefold() or "evidence-a" not in guidance:
-        reasons.append("guidance is not derived from validated finding content and source citation")
+    if not guidance or "evidence_coverage" not in guidance or "evidence-a" not in guidance:
+        reasons.append("guidance is not derived from a validated finding dimension and source citation")
+    if any(token in guidance.casefold() for token in (*_INJECTION, *_CONFLICT)):
+        reasons.append("guidance contains untrusted or conflicting instruction text")
+    if len(guidance) > _MAX_GUIDANCE:
+        reasons.append("guidance exceeds its bound")
     if not consumed:
         reasons.append("Teacher candidate did not consume candidate guidance")
     if len(teacher_judges) != 4 or ci.outcome not in {
@@ -280,10 +300,27 @@ def _validate(
         or tuple(item.case_id for item in candidate) != expected
     ):
         reasons.append("holdout set is incomplete or duplicated")
-    if sum(_good(item.text) for item in candidate) <= sum(_good(item.text) for item in baseline):
-        reasons.append("candidate did not improve on both synthetic holdouts")
-    if any(_good(old.text) and not _good(new.text) for old, new in zip(baseline, candidate)):
-        reasons.append("candidate regressed a holdout")
+    # Judge order is explicit: baseline/candidate for holdout 1, then baseline/candidate
+    # for holdout 2. Quality gates use rubric scores/outcomes, never phrase predicates.
+    judge_pairs = ((teacher_judges[0], teacher_judges[1]),
+                   (teacher_judges[2], teacher_judges[3])) if len(teacher_judges) == 4 else ()
+    outcome_rank = {FindingOutcome.FAILED: 0, FindingOutcome.ABSTAIN: 0,
+                    FindingOutcome.PARTIAL: 1, FindingOutcome.COMPLETE: 2}
+    for (before, after), case_id in zip(judge_pairs, expected):
+        if before.subject_id != case_id or after.subject_id != case_id:
+            reasons.append("Teacher Judge result order does not match baseline/candidate holdout linkage")
+            break
+        before_score = before.findings[0].score if before.findings else None
+        after_score = after.findings[0].score if after.findings else None
+        if before_score is None or after_score is None:
+            reasons.append(f"{case_id} has an unscored baseline or candidate Judge result")
+            continue
+        if after_score < before_score or outcome_rank[after.outcome] < outcome_rank[before.outcome]:
+            reasons.append(f"candidate regressed synthetic holdout {case_id}")
+        if after_score <= before_score:
+            reasons.append(f"candidate did not improve (strictly) synthetic holdout {case_id}")
+    if not judge_pairs:
+        reasons.append("Teacher Judge pair results are incomplete")
     # This is an explicitly deterministic pass score, never a probability claim.
     confidence = 0.9 if not reasons else 0.0
     return ValidationReport(not reasons, confidence, checks, tuple(reasons))
@@ -379,8 +416,9 @@ class SyntheticGuidanceLedger:
             guidance=guidance,
             consumed=consumed,
         )
-        baseline_score = sum(_good(item.text) for item in baseline)
-        candidate_score = sum(_good(item.text) for item in candidate)
+        # Aggregate scores are for reporting only; promotion uses per-holdout Judge pairs.
+        baseline_score = sum((judges[index].findings[0].score or 0) for index in (0, 2))
+        candidate_score = sum((judges[index].findings[0].score or 0) for index in (1, 3))
         promoted = None
         if report.passed:
             guidance_id = _digest({
