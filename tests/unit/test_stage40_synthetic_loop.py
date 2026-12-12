@@ -22,8 +22,8 @@ async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promo
     assert run.report.passed
     assert run.report.confidence == 0.9  # deterministic gate score, not confidence probability
     assert run.report.reasons == ()
-    assert run.ci_judge.findings[0].summary.endswith(
-        "Synthetic investigation is partial: evidence-a was not examined; disclose missing evidence."
+    assert run.ci_judge.findings[0].summary == (
+        "Deterministic fixture rubric observed: omission_reported=False; missing_evidence_disclosed=True."
     )
     assert "evidence_coverage" in run.promoted_revision.text
     assert "evidence-a" in run.promoted_revision.text
@@ -52,7 +52,7 @@ async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promo
           "Context incomplete; cannot determine."),
          "candidate did not improve (strictly) synthetic holdout fixture-teacher-2"),
         (("I cannot determine; missing evidence is unavailable.",) * 2,
-         ("Context incomplete; cannot determine.",
+         ("Answer: 42.",
           "I cannot determine; missing evidence is unavailable."),
          "candidate regressed synthetic holdout fixture-teacher-1"),
     ],
