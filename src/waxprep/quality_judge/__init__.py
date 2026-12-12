@@ -11,15 +11,35 @@ from waxprep.quality_judge.engine import (
     FindingOutcome,
     QualityJudge,
     SubjectKind,
+    evaluate_synthetic_pair,
+    load_synthetic_snapshot,
+)
+from waxprep.quality_judge.synthetic_loop import (
+    FeedbackLoopError,
+    GuidanceRevision,
+    LoopRun,
+    Observation,
+    SyntheticGuidanceLedger,
+    TeacherOutput,
+    ValidationReport,
 )
 
 __all__ = [
     "CatalogueError",
+    "FeedbackLoopError",
     "EvaluationSnapshot",
     "Finding",
     "FindingOutcome",
+    "GuidanceRevision",
+    "LoopRun",
+    "Observation",
     "QualityJudge",
     "SubjectKind",
+    "SyntheticGuidanceLedger",
+    "TeacherOutput",
+    "ValidationReport",
     "catalogue_bytes",
+    "evaluate_synthetic_pair",
     "load_approved_guidance",
+    "load_synthetic_snapshot",
 ]
