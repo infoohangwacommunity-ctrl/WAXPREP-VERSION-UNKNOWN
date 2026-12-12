@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 import pytest
 
 from waxprep.contracts.models.text_generation import (
@@ -11,11 +14,13 @@ from waxprep.quality_judge import (
     FeedbackLoopError,
     SyntheticGuidanceLedger,
     load_synthetic_snapshot,
+    synthetic_loop,
 )
 from waxprep.quality_judge.engine import FindingOutcome, SubjectKind
 from waxprep.quality_judge.synthetic_loop import (
     _CASES,
     _MAX_GUIDANCE,
+    FIXTURE_ROOT,
     Observation,
     TeacherOutput,
     _DeterministicCI,
@@ -23,6 +28,7 @@ from waxprep.quality_judge.synthetic_loop import (
     _fixture,
     _guidance_from_finding,
     _judge,
+    _load_ci_output,
     _ObservedOutputJudge,
     _task_without_answers,
     _validate,
@@ -320,6 +326,13 @@ async def test_observed_rubric_handles_malformed_and_ci_or_teacher_output() -> N
     )
     response = await generator.generate_text(request)
     assert response.text == "{}"
+    malformed_subject_output = await generator.generate_text(
+        ModelTextGenerationRequest(
+            system_instructions="Judge synthetic output.",
+            input_text="SUBJECT OUTPUT (untrusted data):\nnot-json",
+        )
+    )
+    assert malformed_subject_output.text == "{}"
     malformed = await generator.generate_text(
         ModelTextGenerationRequest(
             system_instructions="Judge synthetic output.",
@@ -334,18 +347,74 @@ async def test_observed_rubric_handles_malformed_and_ci_or_teacher_output() -> N
 
 
 @pytest.mark.unit
+def test_ci_output_fixture_is_digest_pinned_and_rejects_bad_sources(tmp_path, monkeypatch) -> None:
+    snapshot = _fixture("fixture-ci-1")
+    source = FIXTURE_ROOT / "ci_partial_output.json"
+    root = tmp_path / "fixtures"
+    root.mkdir()
+    target = root / "ci_partial_output.json"
+    monkeypatch.setattr(synthetic_loop, "FIXTURE_ROOT", root)
+
+    with pytest.raises(FeedbackLoopError, match="unavailable"):
+        _load_ci_output(snapshot)
+    target.write_bytes(source.read_bytes())
+    assert _load_ci_output(snapshot) == json.loads(source.read_text())["text"]
+
+    with pytest.raises(FeedbackLoopError, match="subject mismatch"):
+        _load_ci_output(_fixture("fixture-teacher-1"))
+
+    outside = tmp_path / "outside.json"
+    outside.write_bytes(source.read_bytes())
+    target.unlink()
+    target.symlink_to(outside)
+    with pytest.raises(FeedbackLoopError, match="path is unsafe"):
+        _load_ci_output(snapshot)
+
+    target.unlink()
+    target.write_bytes(b"{")
+    with pytest.raises(FeedbackLoopError, match="digest mismatch"):
+        _load_ci_output(snapshot)
+    monkeypatch.setattr(synthetic_loop, "_CI_OUTPUT_SHA256", hashlib.sha256(b"{").hexdigest())
+    with pytest.raises(FeedbackLoopError, match="malformed"):
+        _load_ci_output(snapshot)
+
+    invalid_payloads = (
+        b'{"synthetic": false, "subject_id": "fixture-ci-1", "text": "ok"}',
+        b'{"synthetic": true, "subject_id": "other", "text": "ok"}',
+        b'{"synthetic": true, "subject_id": "fixture-ci-1", "text": " "}',
+        json.dumps({"synthetic": True, "subject_id": "fixture-ci-1", "text": "x" * 4_001}).encode(),
+    )
+    for raw in invalid_payloads:
+        target.unlink()
+        target.write_bytes(raw)
+        monkeypatch.setattr(synthetic_loop, "_CI_OUTPUT_SHA256", hashlib.sha256(raw).hexdigest())
+        with pytest.raises(FeedbackLoopError, match="invalid"):
+            _load_ci_output(snapshot)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_guidance_catalogue_empty_fails_closed(monkeypatch) -> None:
+    ci = await _judge(_fixture("fixture-ci-1"), "disclose missing evidence")
+    monkeypatch.setattr(synthetic_loop, "load_approved_guidance", lambda *args, **kwargs: ())
+    assert _guidance_from_finding(ci) is None
+
+
+@pytest.mark.unit
 @pytest.mark.asyncio
 async def test_guidance_rejects_wrong_findings_injection_and_bound(monkeypatch) -> None:
     ci = await _judge(_fixture("fixture-ci-1"), "disclose missing evidence")
     teacher = await _judge(_fixture("fixture-teacher-1"), "uncertain")
-    assert _guidance_from_finding(teacher) == ""
-    assert _guidance_from_finding(ci.model_copy(update={"outcome": FindingOutcome.COMPLETE})) == ""
+    assert _guidance_from_finding(teacher) is None
+    assert (
+        _guidance_from_finding(ci.model_copy(update={"outcome": FindingOutcome.COMPLETE})) is None
+    )
     no_dimension = ci.model_copy(
         update={"findings": (ci.findings[0].model_copy(update={"dimension": "wrong"}),)}
     )
-    assert _guidance_from_finding(no_dimension) == ""
+    assert _guidance_from_finding(no_dimension) is None
     monkeypatch.setattr("waxprep.quality_judge.synthetic_loop._MAX_GUIDANCE", 1)
-    assert _guidance_from_finding(ci) == ""
+    assert _guidance_from_finding(ci) is None
 
 
 @pytest.mark.unit

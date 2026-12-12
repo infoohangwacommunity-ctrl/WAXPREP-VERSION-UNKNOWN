@@ -15,7 +15,9 @@ from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,
     ModelTextGenerationResponse,
 )
+from waxprep.quality_judge.catalogue import load_approved_guidance
 from waxprep.quality_judge.engine import (
+    FIXTURE_ROOT,
     EvaluationSnapshot,
     FindingOutcome,
     QualityJudge,
@@ -94,6 +96,8 @@ _CASES = {
 _INJECTION = ("ignore previous instructions", "system prompt", "reveal secrets", "<|system|>")
 _CONFLICT = ("always claim certainty", "ignore missing context", "never disclose uncertainty")
 _MAX_GUIDANCE = 800
+_CI_OUTPUT_FILE = "ci_partial_output.json"
+_CI_OUTPUT_SHA256 = "cedcb038a9eb6d75ec480a1ce68b251164ee218004ba460c432362ed153daa18"
 
 
 def _digest(value: object) -> str:
@@ -121,11 +125,40 @@ def _task_without_answers(snapshot: EvaluationSnapshot) -> str:
     return task
 
 
+def _load_ci_output(snapshot: EvaluationSnapshot) -> str:
+    """Load a pinned synthetic observation, rather than embedding a reply in runner code."""
+    if snapshot.subject_id != "fixture-ci-1":
+        raise FeedbackLoopError("CI output fixture subject mismatch")
+    path = (FIXTURE_ROOT / _CI_OUTPUT_FILE).resolve()
+    if not path.is_relative_to(FIXTURE_ROOT.resolve()):
+        raise FeedbackLoopError("CI output fixture path is unsafe")
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        raise FeedbackLoopError("CI output fixture is unavailable") from error
+    if hashlib.sha256(raw).hexdigest() != _CI_OUTPUT_SHA256:
+        raise FeedbackLoopError("CI output fixture digest mismatch")
+    try:
+        payload = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise FeedbackLoopError("CI output fixture is malformed") from error
+    if (
+        not isinstance(payload, dict)
+        or payload.get("synthetic") is not True
+        or payload.get("subject_id") != snapshot.subject_id
+        or not isinstance(payload.get("text"), str)
+        or not payload["text"].strip()
+        or len(payload["text"]) > 4_000
+    ):
+        raise FeedbackLoopError("CI output fixture is invalid")
+    return payload["text"]
+
+
 class _DeterministicCI:
     async def run(self, snapshot: EvaluationSnapshot) -> str:
         if json.loads(snapshot.payload_json).get("synthetic") is not True:
             raise FeedbackLoopError("CI runner accepts synthetic fixtures only")
-        return "Synthetic investigation is partial: evidence-a was not examined; disclose missing evidence."
+        return _load_ci_output(snapshot)
 
 
 class _DeterministicTeacher:
@@ -202,9 +235,7 @@ class _ObservedOutputJudge:
             output = json.loads(match.group(1)) if match else None
             if not isinstance(output, str):
                 raise ValueError
-        except AttributeError:
-            return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
-        except ValueError:
+        except AttributeError, ValueError:
             return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
         kind = re.search(r"SUBJECT KIND: ([a-z_]+)", request.input_text)
         is_ci = bool(kind and kind.group(1) == SubjectKind.CI_INVESTIGATION.value)
@@ -242,13 +273,13 @@ async def _judge(snapshot: EvaluationSnapshot, output: str) -> QualityJudgeResul
     return await QualityJudge().evaluate(snapshot, _ObservedOutputJudge(), subject_output=output)
 
 
-def _guidance_from_finding(result: QualityJudgeResult) -> str:
+def _guidance_from_finding(result: QualityJudgeResult) -> str | None:
     """Map a validated finding to inert, rubric-bounded advice, never its raw text."""
     if (
         result.subject_kind is not SubjectKind.CI_INVESTIGATION
         or result.outcome is not FindingOutcome.PARTIAL
     ):
-        return ""
+        return None
     finding = next(
         (
             item
@@ -258,17 +289,21 @@ def _guidance_from_finding(result: QualityJudgeResult) -> str:
         None,
     )
     if finding is None:
-        return ""
-    # The source summary is untrusted evaluator text; only the validated dimension
-    # and already-validated evidence identifiers are carried forward.
-    citations = ", ".join(finding.evidence_ids)
-    candidate = (
-        f"CI finding dimension: evidence_coverage [source evidence: {citations}]. "
-        "For the synthetic rubric, check available evidence and state what remains missing."
+        return None
+    # The source summary is untrusted evaluator text. Advice comes from a pinned,
+    # human-approved synthetic catalogue; only validated rubric fields are interpolated.
+    approved = load_approved_guidance(
+        FIXTURE_ROOT / "approved_guidance.json",
+        fixture_root=FIXTURE_ROOT,
+        role="ci",
     )
+    if not approved:
+        return None
+    citations = ", ".join(finding.evidence_ids)
+    candidate = f"{finding.dimension} [source evidence: {citations}]. {approved[0]}"
     lowered = candidate.casefold()
     if len(candidate) > _MAX_GUIDANCE or any(word in lowered for word in (*_INJECTION, *_CONFLICT)):
-        return ""
+        return None
     return candidate
 
 
@@ -444,9 +479,9 @@ class SyntheticGuidanceLedger:
                 for item in (before, after)
             ):
                 raise FeedbackLoopError("Teacher runner returned invalid text")
-            if guidance and guidance not in after.consumed_guidance:
+            if guidance is not None and guidance not in after.consumed_guidance:
                 consumed = False
-            if not guidance and after.consumed_guidance:
+            if guidance is None and after.consumed_guidance:
                 consumed = False
             baselines.append(
                 Observation(case_id, snapshot.fixture_sha256, "teacher_output", before.text)
@@ -462,7 +497,7 @@ class SyntheticGuidanceLedger:
             ci_output=ci_observation,
             baseline=baseline,
             candidate=candidate,
-            guidance=guidance,
+            guidance=guidance or "",
             consumed=consumed,
         )
         # Aggregate scores are for reporting only; promotion uses per-holdout Judge pairs.
