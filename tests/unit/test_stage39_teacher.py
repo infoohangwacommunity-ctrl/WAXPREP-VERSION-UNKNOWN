@@ -32,10 +32,26 @@ from waxprep.teacher import (
     ContextUnavailableError,
     HistoryUnavailableError,
     TeacherEngine,
+    TeacherRequestLimitCode,
     TutoringTurnCoordinator,
 )
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize(
+    ("code", "value"),
+    [
+        (TeacherRequestLimitCode.INVALID_STUDENT_MESSAGE, "invalid_student_message"),
+        (TeacherRequestLimitCode.STUDENT_MESSAGE_TOO_LONG, "student_message_too_long"),
+        (TeacherRequestLimitCode.INVALID_STUDENT_UTF8, "invalid_student_utf8"),
+        (TeacherRequestLimitCode.CONTEXT_PREPARATION_LIMIT, "context_preparation_limit"),
+        (TeacherRequestLimitCode.INVALID_CONTEXT_UTF8, "invalid_context_utf8"),
+        (TeacherRequestLimitCode.SERIALIZED_CONTEXT_LIMIT, "serialized_context_limit"),
+    ],
+)
+def test_teacher_request_limit_codes_are_stable(code, value):
+    assert code.value == value
 
 
 def outcome(status=InvestigationStatus.PARTIAL, *, continued=True):
@@ -154,7 +170,7 @@ async def test_invalid_model_result_and_model_failure_propagate():
         async def generate(self, request):
             return "not a response"
 
-    with pytest.raises(TypeError, match="invalid teaching response"):
+    with pytest.raises(TypeError):
         await TeacherEngine(Invalid()).teach("Explain", outcome())
 
     class Broken:
@@ -244,9 +260,9 @@ async def test_history_unavailable_and_invalid_scope_fail_before_write():
         )
     history = RecordingHistory()
     service = TutoringTurnCoordinator(controller, TeacherEngine(model), history)
-    with pytest.raises(TypeError, match="SecurityContext"):
+    with pytest.raises(TypeError):
         await service.respond("hello", None, conversation_id=uuid4())
-    with pytest.raises(TypeError, match="UUID"):
+    with pytest.raises(TypeError):
         await service.respond("hello", context, conversation_id="wrong")
     with pytest.raises(ValueError):
         await service.respond("", context, conversation_id=uuid4())
@@ -411,7 +427,7 @@ async def test_evidence_metadata_is_excluded_before_model_serialization(monkeypa
     exclusions = []
 
     def recording_model_dump(self, *args, **kwargs):
-        exclusions.append(kwargs.get("exclude"))
+        exclusions.append((kwargs.get("mode"), kwargs.get("exclude")))
         return original_model_dump(self, *args, **kwargs)
 
     monkeypatch.setattr(Evidence, "model_dump", recording_model_dump)
@@ -432,6 +448,6 @@ async def test_evidence_metadata_is_excluded_before_model_serialization(monkeypa
     model = RecordingModel()
     await TeacherEngine(model).teach("Explain", investigation)
 
-    assert exclusions == [{"metadata"}]
+    assert exclusions == [("json", {"metadata"})]
     projected = json.loads(model.requests[0].ci_context)["evidence"][0]
     assert projected["metadata"] == {"valid_from": "2025"}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Protocol
 
 from waxprep.context.intelligence import InvestigationOutcome, InvestigationStatus
@@ -34,22 +35,37 @@ MAX_TEACHER_CONTEXT_BYTES = 256_000
 MAX_TEACHER_INPUT_CHARACTERS = 12_000
 
 
+class TeacherRequestLimitCode(StrEnum):
+    """Stable machine-readable reasons for rejecting Teacher input preparation."""
+
+    INVALID_STUDENT_MESSAGE = "invalid_student_message"
+    STUDENT_MESSAGE_TOO_LONG = "student_message_too_long"
+    INVALID_STUDENT_UTF8 = "invalid_student_utf8"
+    CONTEXT_PREPARATION_LIMIT = "context_preparation_limit"
+    INVALID_CONTEXT_UTF8 = "invalid_context_utf8"
+    SERIALIZED_CONTEXT_LIMIT = "serialized_context_limit"
+
+
 class TeacherRequestLimitError(ValueError):
     """The Teacher input cannot be safely prepared within its resource bound."""
+
+    def __init__(self, code: TeacherRequestLimitCode) -> None:
+        self.code = code
+        super().__init__()
 
 
 def validate_student_message(message: str) -> None:
     """Reject invalid or overlong input without including its content in errors."""
     if not isinstance(message, str):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise TeacherRequestLimitError("Teacher student message is invalid")
+        raise TeacherRequestLimitError(TeacherRequestLimitCode.INVALID_STUDENT_MESSAGE)
     if not message:
-        raise TeacherRequestLimitError("Teacher student message is invalid")
+        raise TeacherRequestLimitError(TeacherRequestLimitCode.INVALID_STUDENT_MESSAGE)
     if len(message) > MAX_TEACHER_INPUT_CHARACTERS:
-        raise TeacherRequestLimitError("Teacher student message exceeds the character limit")
+        raise TeacherRequestLimitError(TeacherRequestLimitCode.STUDENT_MESSAGE_TOO_LONG)
     try:
-        message.encode("utf-8")
+        message.encode()
     except UnicodeEncodeError:
-        raise TeacherRequestLimitError("Teacher student message is not valid UTF-8") from None
+        raise TeacherRequestLimitError(TeacherRequestLimitCode.INVALID_STUDENT_UTF8) from None
 
 
 def _preflight_context(investigation: InvestigationOutcome) -> None:
@@ -90,11 +106,11 @@ def _preflight_context(investigation: InvestigationOutcome) -> None:
         count += 1
         characters += len(value)
         if count > MAX_TEACHER_CONTEXT_BYTES or characters > MAX_TEACHER_CONTEXT_BYTES:
-            raise TeacherRequestLimitError("Teacher context exceeds the preparation limit")
+            raise TeacherRequestLimitError(TeacherRequestLimitCode.CONTEXT_PREPARATION_LIMIT)
         try:
-            value.encode("utf-8")
+            value.encode()
         except UnicodeEncodeError:
-            raise TeacherRequestLimitError("Teacher context is not valid UTF-8") from None
+            raise TeacherRequestLimitError(TeacherRequestLimitCode.INVALID_CONTEXT_UTF8) from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,10 +167,10 @@ class TeacherEngine:
             "continuation_evidence_ids": investigation.continuation_evidence_ids,
             "failures": investigation.failures,
         }
-        serialized_context = json.dumps(context, ensure_ascii=True, separators=(",", ":"))
-        serialized_context_bytes = serialized_context.encode("utf-8")
+        serialized_context = json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+        serialized_context_bytes = serialized_context.encode()
         if len(serialized_context_bytes) > MAX_TEACHER_CONTEXT_BYTES:
-            raise TeacherRequestLimitError("Teacher context exceeds the serialized byte limit")
+            raise TeacherRequestLimitError(TeacherRequestLimitCode.SERIALIZED_CONTEXT_LIMIT)
         request = ModelInteractionRequest(
             teacher_instructions=TEACHER_IDENTITY,
             student_message=student_message,
@@ -163,7 +179,7 @@ class TeacherEngine:
         response = await self._model.generate(request)
         # Runtime validation remains necessary for untyped or defective adapters.
         if not isinstance(response, ModelInteractionResponse):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise TypeError("model returned an invalid teaching response")
+            raise TypeError
         return TeachingResult(
             response=response,
             investigation_status=investigation.status,
