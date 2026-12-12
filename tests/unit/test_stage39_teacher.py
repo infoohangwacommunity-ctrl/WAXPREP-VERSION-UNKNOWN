@@ -31,10 +31,9 @@ from waxprep.security import SecurityContext
 from waxprep.teacher import (
     ContextUnavailableError,
     HistoryUnavailableError,
-    InvalidConversationIdError,
-    InvalidTeacherScopeError,
     TeacherEngine,
     TeacherRequestLimitCode,
+    TeacherRequestLimitError,
     TutoringTurnCoordinator,
 )
 
@@ -54,6 +53,11 @@ pytestmark = pytest.mark.unit
 )
 def test_teacher_request_limit_codes_are_stable(code, value):
     assert code.value == value
+
+
+def test_teacher_request_limit_error_rejects_non_enum_codes():
+    with pytest.raises(TypeError):
+        TeacherRequestLimitError(None)
 
 
 def outcome(status=InvestigationStatus.PARTIAL, *, continued=True):
@@ -262,9 +266,9 @@ async def test_history_unavailable_and_invalid_scope_fail_before_write():
         )
     history = RecordingHistory()
     service = TutoringTurnCoordinator(controller, TeacherEngine(model), history)
-    with pytest.raises(InvalidTeacherScopeError):
+    with pytest.raises(TypeError):
         await service.respond("hello", None, conversation_id=uuid4())
-    with pytest.raises(InvalidConversationIdError):
+    with pytest.raises(TypeError):
         await service.respond("hello", context, conversation_id="wrong")
     with pytest.raises(ValueError):
         await service.respond("", context, conversation_id=uuid4())
