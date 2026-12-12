@@ -161,6 +161,22 @@ async def test_structured_handoff_and_completion(completion):
 
 
 @pytest.mark.asyncio
+async def test_teacher_context_uses_ascii_escaped_compact_json():
+    model = RecordingModel()
+    investigation = outcome()
+    evidence = investigation.packet.evidence[0].model_copy(update={"content": "😀"})
+    packet = investigation.packet.model_copy(update={"evidence": (evidence,)})
+    investigation = investigation.model_copy(update={"packet": packet})
+
+    await TeacherEngine(model).teach("Explain", investigation)
+
+    serialized = model.requests[0].ci_context
+    assert serialized.isascii()
+    assert "\\ud83d\\ude00" in serialized
+    assert json.loads(serialized)["evidence"][0]["content"] == "😀"
+
+
+@pytest.mark.asyncio
 async def test_fake_model_and_no_continuation():
     result = await TeacherEngine(FakeModelAdapter()).teach("Explain", outcome(continued=False))
     assert result.response.completion == ModelCompletion.COMPLETED
