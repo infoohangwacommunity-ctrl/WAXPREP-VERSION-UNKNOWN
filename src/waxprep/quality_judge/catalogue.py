@@ -41,7 +41,11 @@ def load_approved_guidance(
     """
     if role not in _ALLOWED_ROLES:
         raise CatalogueError("unknown guidance role")
-    if isinstance(max_items, bool) or not isinstance(max_items, int) or not 0 <= max_items <= MAX_GUIDANCE_ITEMS:
+    if (
+        isinstance(max_items, bool)
+        or not isinstance(max_items, int)
+        or not 0 <= max_items <= MAX_GUIDANCE_ITEMS
+    ):
         raise CatalogueError("guidance limit is invalid")
     try:
         raw = catalogue_path.read_bytes()
@@ -67,7 +71,10 @@ def load_approved_guidance(
     for record in records:
         if not isinstance(record, dict):
             raise CatalogueError("record must be an object")
-        if record.get("human_decision") != "approved" or role not in record.get("roles", []):
+        roles = record.get("roles", [])
+        if not isinstance(roles, list) or any(not isinstance(item, str) for item in roles):
+            raise CatalogueError("record roles must be a list of strings")
+        if record.get("human_decision") != "approved" or role not in roles:
             continue
         source = record.get("source")
         if not isinstance(source, dict) or source.get("synthetic") is not True:
@@ -85,7 +92,10 @@ def load_approved_guidance(
             source_bytes = source_path.read_bytes()
         except OSError as error:
             raise CatalogueError("source fixture is unavailable") from error
-        if len(source_bytes) > MAX_CATALOGUE_BYTES or hashlib.sha256(source_bytes).hexdigest() != digest:
+        if (
+            len(source_bytes) > MAX_CATALOGUE_BYTES
+            or hashlib.sha256(source_bytes).hexdigest() != digest
+        ):
             raise CatalogueError("source fixture digest mismatch")
         if not _text(record.get("id"), maximum=100) or record["id"] in seen:
             raise CatalogueError("record id is missing or duplicated")
@@ -103,7 +113,9 @@ def catalogue_bytes(document: Mapping[str, object]) -> bytes:
     """Serialize a catalogue deterministically for review and source control."""
     if document.get("schema_version") != 1 or not isinstance(document.get("records"), list):
         raise CatalogueError("catalogue document shape is invalid")
-    encoded = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps(
+        document, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
     if len(encoded) > MAX_CATALOGUE_BYTES:
         raise CatalogueError("catalogue exceeds size limit")
     return encoded

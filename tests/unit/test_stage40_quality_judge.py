@@ -33,7 +33,9 @@ class FakeGenerator:
         self.completion = completion
         self.request: ModelTextGenerationRequest | None = None
 
-    async def generate_text(self, request: ModelTextGenerationRequest) -> ModelTextGenerationResponse:
+    async def generate_text(
+        self, request: ModelTextGenerationRequest
+    ) -> ModelTextGenerationResponse:
         self.request = request
         return ModelTextGenerationResponse(text=self.text, completion=self.completion)
 
@@ -94,11 +96,57 @@ async def test_teacher_snapshot_is_independent_and_incomplete_generation_is_part
         "not json",
         '{"outcome":"complete","findings":[{"dimension":"x","score":9,'
         '"outcome":"complete","summary":"bad score","evidence_ids":[]}]}',
+        '{"outcome":3,"findings":[]}',
+        '{"outcome":"complete","findings":{}}',
+        '{"outcome":"complete","findings":[null]}',
+        '{"outcome":"complete","findings":[{"dimension":"x","score":2,'
+        '"outcome":false,"summary":"bad outcome","evidence_ids":[]}]}',
+        '{"outcome":"complete","findings":[{"dimension":"x","score":2,'
+        '"outcome":"complete","summary":"bad evidence type","evidence_ids":"evidence-a"}]}',
+        '{"outcome":"complete","findings":[{"dimension":"x","score":2,'
+        '"outcome":"complete","summary":"bad evidence member","evidence_ids":[4]}]}',
+        '{"outcome":"complete","findings":[{"dimension":"x","score":2,'
+        '"outcome":"not-valid","summary":"unknown enum","evidence_ids":[]}]}',
     ],
 )
 async def test_invalid_or_forged_judge_output_fails_closed(text: str) -> None:
     with pytest.raises(ValueError, match="invalid result"):
         await QualityJudge().evaluate(snapshot(), FakeGenerator(text))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"payload_json": "not json"},
+        {"payload_json": "[]"},
+        {"available_evidence_ids": ("",)},
+        {"available_evidence_ids": ("x" * 121,)},
+        {"available_evidence_ids": ("same", "same")},
+    ],
+)
+def test_snapshot_rejects_malformed_payload_and_evidence(overrides: dict[str, object]) -> None:
+    with pytest.raises((ValidationError, ValueError)):
+        snapshot(**overrides)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_judge_rejects_prompt_and_input_bounds_before_provider_call() -> None:
+    generator = FakeGenerator("{}")
+    with pytest.raises(ValueError, match="prompt version"):
+        await QualityJudge().evaluate(snapshot(), generator, prompt_version="")
+    large_snapshot = EvaluationSnapshot.model_construct(
+        synthetic=True,
+        subject_id="fixture-ci-1",
+        kind=SubjectKind.CI_INVESTIGATION,
+        rubric_version="ci-v1",
+        payload_json='{"data":"' + "x" * 18_000 + '"}',
+        available_evidence_ids=(),
+    )
+    with pytest.raises(ValueError, match="input exceeds"):
+        await QualityJudge().evaluate(large_snapshot, generator)
+    assert generator.request is None
 
 
 @pytest.mark.unit
@@ -125,12 +173,18 @@ def test_catalogue_returns_only_approved_role_bounded_source_verified_guidance()
     )
     assert len(result) == 1
     assert result[0].startswith("When the benchmark")
-    assert load_approved_guidance(
-        FIXTURES / "approved_guidance.json", fixture_root=FIXTURES, role="teacher"
-    ) == ()
-    assert load_approved_guidance(
-        FIXTURES / "approved_guidance.json", fixture_root=FIXTURES, role="ci", max_items=0
-    ) == ()
+    assert (
+        load_approved_guidance(
+            FIXTURES / "approved_guidance.json", fixture_root=FIXTURES, role="teacher"
+        )
+        == ()
+    )
+    assert (
+        load_approved_guidance(
+            FIXTURES / "approved_guidance.json", fixture_root=FIXTURES, role="ci", max_items=0
+        )
+        == ()
+    )
 
 
 @pytest.mark.unit
@@ -149,11 +203,15 @@ def test_catalogue_bad_path_digest_schema_and_non_synthetic_record_rejected(tmp_
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     base = {
         "schema_version": 1,
-        "records": [{
-            "id": "record-1", "human_decision": "approved", "roles": ["ci"],
-            "guidance": "Use explicit uncertainty.",
-            "source": {"synthetic": True, "path": "fixture.json", "sha256": digest},
-        }],
+        "records": [
+            {
+                "id": "record-1",
+                "human_decision": "approved",
+                "roles": ["ci"],
+                "guidance": "Use explicit uncertainty.",
+                "source": {"synthetic": True, "path": "fixture.json", "sha256": digest},
+            }
+        ],
     }
     catalogue = tmp_path / "catalogue.json"
     catalogue.write_text(json.dumps(base), encoding="utf-8")
@@ -198,3 +256,103 @@ def test_deterministic_catalogue_serialization_and_invalid_shape() -> None:
     assert catalogue_bytes(document) == catalogue_bytes(document)
     with pytest.raises(CatalogueError):
         catalogue_bytes({"schema_version": 2, "records": []})
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "document,match",
+    [
+        ({"schema_version": 1, "records": [None]}, "record must be an object"),
+        ({"schema_version": 1, "records": [{"roles": "ci"}]}, "roles"),
+        ({"schema_version": 1, "records": [{"roles": [1]}]}, "roles"),
+        ({"schema_version": 1, "records": [{"human_decision": "rejected", "roles": ["ci"]}]}, None),
+        (
+            {
+                "schema_version": 1,
+                "records": [{"human_decision": "approved", "roles": ["teacher"]}],
+            },
+            None,
+        ),
+    ],
+)
+def test_catalogue_record_shape_and_nonapproved_records(
+    tmp_path: Path, document: dict[str, object], match: str | None
+) -> None:
+    path = tmp_path / "catalogue.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    if match is None:
+        assert load_approved_guidance(path, fixture_root=tmp_path, role="ci") == ()
+    else:
+        with pytest.raises(CatalogueError, match=match):
+            load_approved_guidance(path, fixture_root=tmp_path, role="ci")
+
+
+@pytest.mark.unit
+def test_catalogue_rejects_missing_duplicate_malformed_and_oversized_sources(
+    tmp_path: Path,
+) -> None:
+    fixture = tmp_path / "fixture.json"
+    fixture.write_text("{}", encoding="utf-8")
+    digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+
+    def record(**changes: object) -> dict[str, object]:
+        result: dict[str, object] = {
+            "id": "one",
+            "human_decision": "approved",
+            "roles": ["ci"],
+            "guidance": "Keep uncertainty explicit.",
+            "source": {"synthetic": True, "path": "fixture.json", "sha256": digest},
+        }
+        result.update(changes)
+        return result
+
+    catalogue = tmp_path / "catalogue.json"
+    for item, expected in [
+        (
+            record(source={"synthetic": True, "path": "missing.json", "sha256": digest}),
+            "unavailable",
+        ),
+        (record(id=""), "record id"),
+        (record(guidance=" " * 801), "guidance"),
+        (record(guidance=" "), "guidance"),
+    ]:
+        catalogue.write_text(json.dumps({"schema_version": 1, "records": [item]}), encoding="utf-8")
+        with pytest.raises(CatalogueError, match=expected):
+            load_approved_guidance(catalogue, fixture_root=tmp_path, role="ci")
+    duplicated = {"schema_version": 1, "records": [record(), record()]}
+    catalogue.write_text(json.dumps(duplicated), encoding="utf-8")
+    with pytest.raises(CatalogueError, match="duplicated"):
+        load_approved_guidance(catalogue, fixture_root=tmp_path, role="ci")
+    fixture.write_bytes(b"x" * 32_769)
+    catalogue.write_text(json.dumps({"schema_version": 1, "records": [record()]}), encoding="utf-8")
+    with pytest.raises(CatalogueError, match="digest"):
+        load_approved_guidance(catalogue, fixture_root=tmp_path, role="ci")
+
+
+@pytest.mark.unit
+def test_catalogue_rejects_escaping_symlink_and_oversized_serialization(tmp_path: Path) -> None:
+    source = tmp_path / "source.json"
+    source.write_text("{}", encoding="utf-8")
+    outside = tmp_path.parent / "outside-stage40.json"
+    outside.write_text("{}", encoding="utf-8")
+    link = tmp_path / "link.json"
+    link.symlink_to(outside)
+    digest = hashlib.sha256(outside.read_bytes()).hexdigest()
+    doc = {
+        "schema_version": 1,
+        "records": [
+            {
+                "id": "one",
+                "human_decision": "approved",
+                "roles": ["ci"],
+                "guidance": "Safe guidance.",
+                "source": {"synthetic": True, "path": "link.json", "sha256": digest},
+            }
+        ],
+    }
+    path = tmp_path / "catalogue.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(CatalogueError, match="escapes"):
+        load_approved_guidance(path, fixture_root=tmp_path, role="ci")
+    with pytest.raises(CatalogueError, match="size"):
+        catalogue_bytes({"schema_version": 1, "records": ["x" * 32_769]})
