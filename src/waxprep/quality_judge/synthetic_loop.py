@@ -235,7 +235,7 @@ class _ObservedOutputJudge:
             output = json.loads(match.group(1)) if match else None
             if not isinstance(output, str):
                 raise ValueError
-        except (AttributeError, ValueError):
+        except AttributeError, ValueError:
             return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
         kind = re.search(r"SUBJECT KIND: ([a-z_]+)", request.input_text)
         is_ci = bool(kind and kind.group(1) == SubjectKind.CI_INVESTIGATION.value)
@@ -519,6 +519,38 @@ class SyntheticGuidanceLedger:
                 validation = _digest({
                     "guidance_id": guidance_id,
                     "checks": report.checks,
+                    "ci_judge": ci_result.model_dump(mode="json"),
+                    "ci_output": {
+                        "case_id": ci_observation.case_id,
+                        "fixture_sha256": ci_observation.fixture_sha256,
+                        "role": ci_observation.role,
+                        "text": ci_observation.text,
+                    },
+                    "teacher_judges": [item.model_dump(mode="json") for item in judges],
+                    "baseline": [
+                        {
+                            "case_id": item.case_id,
+                            "fixture_sha256": item.fixture_sha256,
+                            "role": item.role,
+                            "text": item.text,
+                        }
+                        for item in baseline
+                    ],
+                    "candidate": [
+                        {
+                            "case_id": item.case_id,
+                            "fixture_sha256": item.fixture_sha256,
+                            "role": item.role,
+                            "text": item.text,
+                        }
+                        for item in candidate
+                    ],
+                    "report": {
+                        "passed": report.passed,
+                        "confidence": report.confidence,
+                        "checks": report.checks,
+                        "reasons": report.reasons,
+                    },
                     "previous": previous,
                     "version": len(self._revisions) + 1,
                 })

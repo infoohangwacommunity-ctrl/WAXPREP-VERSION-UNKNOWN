@@ -38,7 +38,18 @@ from waxprep.quality_judge.synthetic_loop import (
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promotion() -> None:
+async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promotion(
+    monkeypatch,
+) -> None:
+    digest_payloads = []
+    original_digest = synthetic_loop._digest
+
+    def capture_digest(value):
+        if isinstance(value, dict) and "teacher_judges" in value:
+            digest_payloads.append(value)
+        return original_digest(value)
+
+    monkeypatch.setattr(synthetic_loop, "_digest", capture_digest)
     ledger = SyntheticGuidanceLedger()
     run = await ledger.run("causal-run")
     assert run.report.passed
@@ -66,6 +77,22 @@ async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promo
     assert all(item.subject_kind.value == "teaching_response" for item in run.teacher_judges)
     assert len(ledger.revisions) == 1
     assert run.promoted_revision.version == ledger.active_version == 1
+    assert len(digest_payloads) == 1
+    digest_input = digest_payloads[0]
+    assert len(digest_input["teacher_judges"]) == 4
+    assert len(digest_input["baseline"]) == len(digest_input["candidate"]) == 2
+    assert digest_input["ci_output"]["text"] == run.ci_outputs[0].text
+    assert digest_input["report"]["passed"] is True
+    assert digest_input["previous"] == "0" * 64
+    original_validation_digest = run.promoted_revision.validation_digest
+    changed_payload = {
+        **digest_input,
+        "candidate": [
+            {**digest_input["candidate"][0], "text": "tampered"},
+            *digest_input["candidate"][1:],
+        ],
+    }
+    assert original_digest(changed_payload) != original_validation_digest
     assert (
         run.promoted_revision.source_sha256
         == load_synthetic_snapshot("ci_partial.json").fixture_sha256
