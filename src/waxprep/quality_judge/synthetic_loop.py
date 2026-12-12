@@ -235,7 +235,7 @@ class _ObservedOutputJudge:
             output = json.loads(match.group(1)) if match else None
             if not isinstance(output, str):
                 raise ValueError
-        except AttributeError, ValueError:
+        except Exception:
             return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
         kind = re.search(r"SUBJECT KIND: ([a-z_]+)", request.input_text)
         is_ci = bool(kind and kind.group(1) == SubjectKind.CI_INVESTIGATION.value)
