@@ -73,7 +73,7 @@ def test_loader_rejects_manifest_traversal_and_judge_checks_trusted_fixture_inte
     fixture.write_bytes((trusted_root / "ci_partial.json").read_bytes())
     monkeypatch.setattr(engine, "FIXTURE_ROOT", root)
     fixture.write_bytes(b"x" * (engine.MAX_SNAPSHOT_CHARS + 1))
-    with pytest.raises(ValueError, match="invalid"):
+    with pytest.raises(ValueError, match="unavailable or malformed"):
         engine._assert_registered_snapshot(trusted)
     fixture.write_bytes(b'{"synthetic":false}')
     with pytest.raises(ValueError, match="invalid"):
