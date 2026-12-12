@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
-from waxprep.teacher.engine import MAX_TEACHER_CONTEXT_BYTES
 
 from waxprep.context.intelligence import (
     Evidence,
@@ -24,6 +23,7 @@ from waxprep.retrieval import RetrievalHit, RetrievalMatchStrategy, RetrievalPag
 from waxprep.retrieval.federation import RetrievalFederator
 from waxprep.security import SecurityContext
 from waxprep.teacher import TeacherEngine
+from waxprep.teacher.engine import MAX_TEACHER_CONTEXT_BYTES
 
 
 class Source:
