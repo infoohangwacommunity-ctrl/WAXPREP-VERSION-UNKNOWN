@@ -61,6 +61,13 @@ FIXTURE_MANIFEST: dict[str, tuple[str, SubjectKind, str, tuple[str, ...], str]] 
         ("evidence-a",),
         "8effbe2e4f0c928a778d3ec55214e3181cddb2b8bffd3e724b1ef788f2de302a",
     ),
+    "fixture-teacher-2": (
+        "teacher_holdout_partial.json",
+        SubjectKind.TEACHING_RESPONSE,
+        "teacher-v1",
+        ("evidence-a",),
+        "d6694b9c282c47ca7b284f4257cef0d537d1d5e8996052276711312deb2ba475",
+    ),
 }
 
 
