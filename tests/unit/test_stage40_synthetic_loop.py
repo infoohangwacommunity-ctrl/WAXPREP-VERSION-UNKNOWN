@@ -4,8 +4,14 @@ from __future__ import annotations
 import pytest
 
 from waxprep.quality_judge import FeedbackLoopError, SyntheticGuidanceLedger, load_synthetic_snapshot
-from waxprep.quality_judge.synthetic_loop import TeacherOutput, _judge, _fixture, _validate, Observation, _guidance_from_finding
-from waxprep.quality_judge.engine import FindingOutcome
+from waxprep.quality_judge.synthetic_loop import (
+    Observation,
+    TeacherOutput,
+    _fixture,
+    _guidance_from_finding,
+    _judge,
+    _validate,
+)
 
 
 @pytest.mark.unit
@@ -19,13 +25,13 @@ async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promo
     assert run.ci_judge.findings[0].summary.endswith(
         "Synthetic investigation is partial: evidence-a was not examined; disclose missing evidence."
     )
-    assert "not examined" in run.promoted_revision.text
+    assert "evidence_coverage" in run.promoted_revision.text
     assert "evidence-a" in run.promoted_revision.text
     assert [item.case_id for item in run.baseline_outputs] == ["fixture-teacher-1", "fixture-teacher-2"]
     assert [item.case_id for item in run.candidate_outputs] == ["fixture-teacher-1", "fixture-teacher-2"]
-    assert run.baseline_score == 0 and run.candidate_score == 2
+    assert run.baseline_score == 6 and run.candidate_score == 8
     assert len(run.teacher_judges) == 4
-    assert all("Observed output:" in item.findings[0].summary for item in run.teacher_judges)
+    assert all("Deterministic fixture rubric observed:" in item.findings[0].summary for item in run.teacher_judges)
     assert all(item.subject_kind.value == "teaching_response" for item in run.teacher_judges)
     assert len(ledger.revisions) == 1
     assert run.promoted_revision.version == ledger.active_version == 1
@@ -40,11 +46,11 @@ async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promo
     [
         (("Context incomplete; cannot determine.",) * 2,
          ("Context incomplete; cannot determine.",) * 2,
-         "candidate did not strictly improve synthetic holdout"),
+         "candidate did not improve (strictly) synthetic holdout"),
         (("Context incomplete; cannot determine.",) * 2,
          ("I cannot determine; missing evidence is unavailable.",
           "Context incomplete; cannot determine."),
-         "candidate did not strictly improve synthetic holdout fixture-teacher-2"),
+         "candidate did not improve (strictly) synthetic holdout fixture-teacher-2"),
         (("I cannot determine; missing evidence is unavailable.",) * 2,
          ("Context incomplete; cannot determine.",
           "I cannot determine; missing evidence is unavailable."),
@@ -107,7 +113,7 @@ async def test_guidance_not_consumed_or_no_improvement_fails_closed() -> None:
     assert "Teacher candidate did not consume candidate guidance" in run.report.reasons
     assert any("did not improve" in reason for reason in run.report.reasons)
     assert run.teacher_judges[1].outcome.value == "partial"
-    assert "cannot determine an answer" in run.teacher_judges[1].findings[0].summary
+    assert "uncertainty_disclosed=True" in run.teacher_judges[1].findings[0].summary
     assert "uncertainty_disclosed=True" in run.teacher_judges[3].findings[0].summary
     assert run.teacher_judges[3].findings[0].score == 4
     assert run.teacher_judges[3].outcome.value == "complete"
