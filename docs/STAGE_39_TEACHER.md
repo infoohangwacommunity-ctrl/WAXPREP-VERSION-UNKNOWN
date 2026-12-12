@@ -146,6 +146,14 @@ privacy/safeguarding review are required before claiming educational impact.
 - [Bastani et al. — generative AI without guardrails can harm learning](https://pubmed.ncbi.nlm.nih.gov/40560616/): assisted performance and unassisted learning can differ; see the linked correction.
 - [OWASP — prompt injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/): source separation and least privilege reduce risk but do not eliminate prompt injection.
 
+## Hosted verification checkpoint — head `9af61a2d4f6bc34e9cc35bb4b7761b2626f3af7f`
+
+The hosted PR quality run `48987530619` completed successfully: all 19 jobs passed, including full line/branch coverage, PostgreSQL 18/19 integration, blocking static analysis, both bounded exploration lanes, and independent evidence acceptance. Acceptance artifact `16622775973` reports `accepted=true` and no failures. The selected mutation campaigns completed with Teacher Engine 106 killed/0 survived, Teacher Turn 43/0, and Core Pure 28/0; no invalid, timed-out, or undetermined mutants were reported. These are bounded campaign results, not exhaustive repository exploration. Dependency Review run `48987530620` passed.
+
+The workflow's synthetic merge commit `f45ca28d2286cbb358bf4879659390bdfca6fcf9` has parents `83395830e37caee418b130f08462c552dd137109` (then-current `main`) and this PR head. The PR API reported base `5e310fa0a37724419f28aa9e79d6102052f350d9`; GitHub shows the first parent is one main commit ahead of that recorded base. The newer main commit is a child of the recorded base. Thus the tested tree includes the PR head plus newer main; the declared base metadata should not be confused with the actual first parent. Reconcile that provenance against the exact run before treating this checkpoint as merge evidence.
+
+The advisory Pyright job concluded non-blocking, but its scan failed. It reported a new `reportUnnecessaryIsInstance` diagnostic at `src/waxprep/teacher/engine.py:53` for the runtime enum-code validation; retain the runtime boundary check and suppress only that line. The repository-wide advisory scan has additional pre-existing diagnostics and is not clean. This checkpoint does not make the PR production-ready or close the limitations listed above; the PR remains draft and requires founder approval before merge.
+
 ## Persistence research
 
 - [PostgreSQL transaction semantics](https://www.postgresql.org/docs/current/tutorial-transactions.html): atomicity applies to each transaction, not across separate model and database calls.
