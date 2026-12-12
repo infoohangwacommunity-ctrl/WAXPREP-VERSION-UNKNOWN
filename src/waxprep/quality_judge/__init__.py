@@ -10,9 +10,9 @@ from waxprep.quality_judge.engine import (
     Finding,
     FindingOutcome,
     QualityJudge,
-    load_synthetic_snapshot,
-    evaluate_synthetic_pair,
     SubjectKind,
+    evaluate_synthetic_pair,
+    load_synthetic_snapshot,
 )
 
 __all__ = [
