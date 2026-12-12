@@ -10,6 +10,8 @@ from waxprep.quality_judge.engine import (
     Finding,
     FindingOutcome,
     QualityJudge,
+    load_synthetic_snapshot,
+    evaluate_synthetic_pair,
     SubjectKind,
 )
 
@@ -19,6 +21,8 @@ __all__ = [
     "Finding",
     "FindingOutcome",
     "QualityJudge",
+    "load_synthetic_snapshot",
+    "evaluate_synthetic_pair",
     "SubjectKind",
     "catalogue_bytes",
     "load_approved_guidance",
