@@ -20,8 +20,8 @@ from waxprep.quality_judge.synthetic_loop import (
     LoopRun,
     Observation,
     SyntheticGuidanceLedger,
+    TeacherOutput,
     ValidationReport,
-    validate_guidance_candidate,
 )
 
 __all__ = [
@@ -36,10 +36,10 @@ __all__ = [
     "QualityJudge",
     "SubjectKind",
     "SyntheticGuidanceLedger",
+    "TeacherOutput",
     "ValidationReport",
     "catalogue_bytes",
     "evaluate_synthetic_pair",
     "load_approved_guidance",
     "load_synthetic_snapshot",
-    "validate_guidance_candidate",
 ]

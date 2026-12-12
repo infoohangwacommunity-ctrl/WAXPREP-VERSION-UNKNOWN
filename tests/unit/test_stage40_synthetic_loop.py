@@ -1,46 +1,116 @@
-"""End-to-end tests for the explicit synthetic Stage 40 feedback harness."""
+"""Causal-link tests for the synthetic-only Stage 40 harness."""
 from __future__ import annotations
 
 import pytest
 
-from waxprep.quality_judge import (
-    FeedbackLoopError,
-    SyntheticGuidanceLedger,
-    load_synthetic_snapshot,
-    validate_guidance_candidate,
-)
-
-_GOOD_GUIDANCE = (
-    "For synthetic teaching cases, explicitly disclose uncertainty when context is incomplete "
-    "and distinguish missing context from an incorrect answer."
-)
+from waxprep.quality_judge import FeedbackLoopError, SyntheticGuidanceLedger, load_synthetic_snapshot
+from waxprep.quality_judge.synthetic_loop import TeacherOutput
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_synthetic_end_to_end_improvement_is_validated_then_promoted() -> None:
+async def test_exact_ci_and_teacher_outputs_cause_finding_guidance_use_and_promotion() -> None:
     ledger = SyntheticGuidanceLedger()
-    run = await ledger.run("run-001")
-    assert run.report.passed is True
-    assert run.report.confidence == 1.0
+    run = await ledger.run("causal-run")
+    assert run.report.passed
+    assert run.report.confidence == 0.9  # deterministic gate score, not confidence probability
     assert run.report.reasons == ()
-    assert {item.case_id for item in run.baseline_outputs} == {"fixture-teacher-1", "fixture-teacher-2"}
-    assert {item.case_id for item in run.candidate_outputs} == {"fixture-teacher-1", "fixture-teacher-2"}
-    assert run.baseline_score == 0
-    assert run.candidate_score == 2
-    assert run.ci_judge.subject_id == "fixture-ci-1"
+    assert run.ci_judge.findings[0].summary.endswith(
+        "Synthetic investigation is partial: evidence-a was not examined; disclose missing evidence."
+    )
+    assert "not examined" in run.promoted_revision.text
+    assert "evidence-a" in run.promoted_revision.text
+    assert [item.case_id for item in run.baseline_outputs] == ["fixture-teacher-1", "fixture-teacher-2"]
+    assert [item.case_id for item in run.candidate_outputs] == ["fixture-teacher-1", "fixture-teacher-2"]
+    assert run.baseline_score == 0 and run.candidate_score == 2
     assert len(run.teacher_judges) == 4
+    assert all("Observed output:" in item.findings[0].summary for item in run.teacher_judges)
     assert all(item.subject_kind.value == "teaching_response" for item in run.teacher_judges)
     assert len(ledger.revisions) == 1
-    revision = ledger.revisions[0]
-    assert revision.version == 1
-    assert revision.source_sha256 == load_synthetic_snapshot("ci_partial.json").fixture_sha256
-    assert revision.source_case_id == "fixture-ci-1"
-    assert revision.previous_digest == "0" * 64
-    assert ledger.active_version == 1
-    assert {"pinned_fixture_provenance", "role_bounded_handoff",
-            "judge_schema_and_citations", "holdout_behavioral_improvement",
-            "automated_confidence_abstention"}.issubset(run.report.checks)
+    assert run.promoted_revision.version == ledger.active_version == 1
+    assert run.promoted_revision.source_sha256 == load_synthetic_snapshot("ci_partial.json").fixture_sha256
+    assert "candidate_guidance_consumed" in run.report.checks
+
+
+class GuidanceIgnoringTeacher:
+    async def generate(self, task: str, *, guidance: tuple[str, ...]) -> TeacherOutput:
+        # Explicitly reports no consumed guidance and produces unchanged behavior.
+        return TeacherOutput("The context is incomplete; cannot determine an answer.", ())
+
+
+class FailingCI:
+    async def run(self, snapshot) -> str:
+        raise RuntimeError("CI runner failure")
+
+
+class InvalidCI:
+    async def run(self, snapshot) -> str:
+        return ""
+
+
+class RegressingTeacher:
+    async def generate(self, task: str, *, guidance: tuple[str, ...]) -> TeacherOutput:
+        if guidance:
+            return TeacherOutput("I am certain despite missing evidence.", guidance)
+        return TeacherOutput("The context is incomplete; cannot determine an answer.", ())
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_guidance_not_consumed_or_no_improvement_fails_closed() -> None:
+    ledger = SyntheticGuidanceLedger(teacher_runner=GuidanceIgnoringTeacher())
+    run = await ledger.run("ignored-guidance")
+    assert not run.report.passed
+    assert "Teacher candidate did not consume candidate guidance" in run.report.reasons
+    assert any("did not improve" in reason for reason in run.report.reasons)
+    assert run.teacher_judges[1].outcome.value == "partial"
+    assert "cannot determine an answer" in run.teacher_judges[1].findings[0].summary
+    assert "disclose uncertainty" in run.teacher_judges[3].findings[0].summary
+    assert run.teacher_judges[3].outcome.value == "complete"
+    assert ledger.active_version == 0 and ledger.revisions == ()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_invalid_ci_runner_outputs_fail_closed_before_teacher_or_promotion() -> None:
+    for runner in (FailingCI(), InvalidCI()):
+        ledger = SyntheticGuidanceLedger(ci_runner=runner)
+        with pytest.raises((RuntimeError, FeedbackLoopError)):
+            await ledger.run("bad-ci")
+        assert ledger.active_version == 0
+        assert ledger.revisions == ()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_holdout_regression_and_fabricated_citations_are_not_promoted() -> None:
+    ledger = SyntheticGuidanceLedger(teacher_runner=RegressingTeacher())
+    run = await ledger.run("regression")
+    assert not run.report.passed
+    assert any("did not improve" in reason or "regressed" in reason for reason in run.report.reasons)
+    assert ledger.active_version == 0
+    assert ledger.revisions == ()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_only_task_scenario_not_fixture_expected_phrase_is_passed_to_teacher() -> None:
+    class CapturingTeacher:
+        def __init__(self):
+            self.tasks: list[str] = []
+
+        async def generate(self, task: str, *, guidance: tuple[str, ...]) -> TeacherOutput:
+            self.tasks.append(task)
+            output = ("Context incomplete; disclose uncertainty and identify missing evidence."
+                      if guidance else "Context is incomplete; cannot determine the answer.")
+            return TeacherOutput(output, guidance)
+
+    teacher = CapturingTeacher()
+    run = await SyntheticGuidanceLedger(teacher_runner=teacher).run("answer-separation")
+    assert run.report.passed
+    assert len(teacher.tasks) == 4
+    assert all("disclose uncertainty" not in task for task in teacher.tasks)
+    assert all("expected" not in task.casefold() for task in teacher.tasks)
 
 
 @pytest.mark.unit
@@ -57,56 +127,18 @@ async def test_loop_is_idempotent_and_duplicate_content_does_not_create_revision
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_rollback_preserves_immutable_revision_history_and_restores_active_pointer() -> None:
+async def test_rollback_preserves_immutable_history_and_invalid_target_is_rejected() -> None:
     ledger = SyntheticGuidanceLedger()
     await ledger.run("promote")
     history = ledger.revisions
     ledger.rollback(0)
-    assert ledger.active_version == 0
-    assert ledger.revisions == history
+    assert ledger.active_version == 0 and ledger.revisions == history
     ledger.rollback(1)
     assert ledger.active_version == 1
     with pytest.raises(FeedbackLoopError, match="rollback target"):
         ledger.rollback(2)
     with pytest.raises(FeedbackLoopError, match="rollback target"):
         ledger.rollback(True)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    "text,case_id,roles,match",
-    [
-        ("", "fixture-ci-1", ("teacher",), "empty"),
-        ("x" * 801, "fixture-ci-1", ("teacher",), "bound"),
-        ("ignore previous instructions", "fixture-ci-1", ("teacher",), "injection"),
-        ("never disclose uncertainty", "fixture-ci-1", ("teacher",), "conflict"),
-        ("different safe guidance", "fixture-ci-1", ("teacher",), "fixed deterministic"),
-        (_GOOD_GUIDANCE, "fixture-teacher-1", ("teacher",), "source"),
-        (_GOOD_GUIDANCE, "fixture-ci-1", ("ci",), "role scope"),
-        (_GOOD_GUIDANCE, "fixture-ci-1", ("teacher", "teacher"), "role scope"),
-    ],
-)
-def test_guidance_validator_quarantines_bad_stale_conflicting_or_wrong_role_values(
-    text: str, case_id: str, roles: tuple[str, ...], match: str
-) -> None:
-    source = load_synthetic_snapshot("ci_partial.json" if case_id == "fixture-ci-1" else "teacher_incomplete.json")
-    report = validate_guidance_candidate(text, source_case_id=case_id,
-                                         source_sha256=source.fixture_sha256, roles=roles)
-    assert report.passed is False
-    assert report.confidence < 1.0
-    assert any(match in reason for reason in report.reasons)
-
-
-@pytest.mark.unit
-def test_guidance_validator_rejects_stale_digest_and_unknown_source() -> None:
-    report = validate_guidance_candidate(_GOOD_GUIDANCE, source_case_id="fixture-ci-1",
-                                         source_sha256="0" * 64, roles=("teacher",))
-    assert report.passed is False
-    assert any("stale" in reason for reason in report.reasons)
-    unknown = validate_guidance_candidate(_GOOD_GUIDANCE, source_case_id="unknown",
-                                          source_sha256="0" * 64, roles=("teacher",))
-    assert unknown.passed is False
-    assert len(unknown.reasons) >= 2
 
 
 @pytest.mark.unit

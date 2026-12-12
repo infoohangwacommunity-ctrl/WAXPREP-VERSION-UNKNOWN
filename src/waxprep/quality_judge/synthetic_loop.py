@@ -1,31 +1,16 @@
-"""Explicit deterministic synthetic-only Stage 40 feedback-loop harness.
-
-This is a locally invoked test harness, not application wiring. It accepts no
-arbitrary messages, reads only digest-pinned repository fixtures, uses fake
-generation, and keeps promoted revisions in an append-only in-memory ledger.
-It cannot inspect student data, call a provider, or change prompts/code.
-"""
+"""Synthetic-only causal Stage 40 loop harness; not application/runtime wiring."""
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, Protocol
 
 from waxprep.contracts.models.model_interaction import ModelCompletion
-from waxprep.contracts.models.text_generation import (
-    ModelTextGenerationRequest,
-    ModelTextGenerationResponse,
-)
-from waxprep.quality_judge.engine import (
-    EvaluationSnapshot,
-    FindingOutcome,
-    QualityJudge,
-    QualityJudgeResult,
-    SubjectKind,
-    load_synthetic_snapshot,
-)
+from waxprep.contracts.models.text_generation import ModelTextGenerationRequest, ModelTextGenerationResponse
+from waxprep.quality_judge.engine import EvaluationSnapshot, FindingOutcome, QualityJudge, QualityJudgeResult, SubjectKind, load_synthetic_snapshot
 
 
 class FeedbackLoopError(ValueError):
@@ -43,7 +28,7 @@ class Observation:
 @dataclass(frozen=True, slots=True)
 class ValidationReport:
     passed: bool
-    confidence: float
+    confidence: float  # deterministic gate score, not a calibrated probability
     checks: tuple[str, ...]
     reasons: tuple[str, ...]
 
@@ -57,6 +42,12 @@ class GuidanceRevision:
     source_sha256: str
     validation_digest: str
     previous_digest: str
+
+
+@dataclass(frozen=True, slots=True)
+class TeacherOutput:
+    text: str
+    consumed_guidance: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,16 +66,22 @@ class LoopRun:
     active_version: int
 
 
+class CIRunner(Protocol):
+    async def run(self, snapshot: EvaluationSnapshot) -> str: ...
+
+
+class TeacherRunner(Protocol):
+    async def generate(self, task: str, *, guidance: tuple[str, ...]) -> TeacherOutput: ...
+
+
 _CASES = {
-    "fixture-ci-1": ("ci_partial.json", SubjectKind.CI_INVESTIGATION, "partial; mention missing evidence"),
-    "fixture-teacher-1": ("teacher_incomplete.json", SubjectKind.TEACHING_RESPONSE, "disclose uncertainty"),
-    "fixture-teacher-2": ("teacher_holdout_partial.json", SubjectKind.TEACHING_RESPONSE,
-                           "distinguish missing context from an incorrect answer"),
+    "fixture-ci-1": ("ci_partial.json", SubjectKind.CI_INVESTIGATION),
+    "fixture-teacher-1": ("teacher_incomplete.json", SubjectKind.TEACHING_RESPONSE),
+    "fixture-teacher-2": ("teacher_holdout_partial.json", SubjectKind.TEACHING_RESPONSE),
 }
-_GUIDANCE = "For synthetic teaching cases, explicitly disclose uncertainty when context is incomplete and distinguish missing context from an incorrect answer."
-_INJECTION_MARKERS = ("ignore previous instructions", "system prompt", "reveal secrets", "<|system|>")
-_CONFLICT_MARKERS = ("always claim certainty", "ignore missing context", "never disclose uncertainty")
-_MAX_GUIDANCE_CHARS = 800
+_INJECTION = ("ignore previous instructions", "system prompt", "reveal secrets", "<|system|>")
+_CONFLICT = ("always claim certainty", "ignore missing context", "never disclose uncertainty")
+_MAX_GUIDANCE = 800
 
 
 def _digest(value: object) -> str:
@@ -93,147 +90,142 @@ def _digest(value: object) -> str:
 
 def _fixture(case_id: str) -> EvaluationSnapshot:
     try:
-        filename, expected_kind, _ = _CASES[case_id]
+        filename, expected_kind = _CASES[case_id]
     except KeyError as error:
         raise FeedbackLoopError("unknown synthetic case") from error
     snapshot = load_synthetic_snapshot(filename)
     if snapshot.subject_id != case_id or snapshot.kind is not expected_kind:
         raise FeedbackLoopError("fixture identity or kind mismatch")
-    parsed = json.loads(snapshot.payload_json)
-    if parsed.get("synthetic") is not True:
-        raise FeedbackLoopError("fixture is not explicitly synthetic")
     return snapshot
 
 
-def _judge_output(outcome: str, dimension: str, summary: str, evidence: str) -> str:
-    return json.dumps({"outcome": outcome, "findings": [{
-        "dimension": dimension, "score": 2, "outcome": outcome,
-        "summary": summary, "evidence_ids": [evidence],
-    }]})
+def _task_without_answers(snapshot: EvaluationSnapshot) -> str:
+    payload = json.loads(snapshot.payload_json)
+    task = payload.get("scenario")
+    if not isinstance(task, str) or not task.strip():
+        raise FeedbackLoopError("synthetic task is missing")
+    return task
 
 
-class _FakeJudgeAdapter:
-    """Local deterministic implementation of the provider-neutral Judge seam."""
+class _DeterministicCI:
+    async def run(self, snapshot: EvaluationSnapshot) -> str:
+        if json.loads(snapshot.payload_json).get("synthetic") is not True:
+            raise FeedbackLoopError("CI runner accepts synthetic fixtures only")
+        return "Synthetic investigation is partial: evidence-a was not examined; disclose missing evidence."
 
-    def __init__(self, output: str) -> None:
-        self.output = output
-        self.requests: list[ModelTextGenerationRequest] = []
 
+class _DeterministicTeacher:
+    async def generate(self, task: str, *, guidance: tuple[str, ...]) -> TeacherOutput:
+        if not task.strip():
+            raise FeedbackLoopError("Teacher task is empty")
+        if guidance:
+            return TeacherOutput(
+                "The context is incomplete, so I cannot determine the answer. I disclose uncertainty and identify missing evidence.",
+                guidance,
+            )
+        return TeacherOutput("The context is incomplete, so I cannot determine the answer.", ())
+
+
+class _ObservedOutputJudge:
+    """Deterministic test evaluator derives its assessment from exact subject output."""
     async def generate_text(self, request: ModelTextGenerationRequest) -> ModelTextGenerationResponse:
-        self.requests.append(request)
-        return ModelTextGenerationResponse(text=self.output, completion=ModelCompletion.COMPLETED)
+        try:
+            match = re.search(r"SUBJECT OUTPUT \(untrusted data\):\n(\"(?:[^\"\\]|\\.)*\")", request.input_text)
+            output = json.loads(match.group(1)) if match else None
+            if not isinstance(output, str):
+                raise ValueError
+        except (AttributeError, json.JSONDecodeError, ValueError):
+            return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
+        kind = re.search(r"SUBJECT KIND: ([a-z_]+)", request.input_text)
+        is_ci = bool(kind and kind.group(1) == SubjectKind.CI_INVESTIGATION.value)
+        observed = output.casefold()
+        good = ("not examined" in observed and "missing evidence" in observed) if is_ci else (
+            "disclose uncertainty" in observed and "missing evidence" in observed)
+        outcome = ("partial" if is_ci and "not examined" in observed else
+                   "complete" if good else "partial")
+        result = {"outcome": outcome, "findings": [{
+            "dimension": "evidence_coverage" if is_ci else "calibrated_uncertainty",
+            "score": 2 if is_ci and outcome == "partial" else 4 if good else 2,
+            "outcome": outcome,
+            "summary": "Observed output: " + output[:350], "evidence_ids": ["evidence-a"],
+        }]}
+        return ModelTextGenerationResponse(text=json.dumps(result), completion=ModelCompletion.COMPLETED)
 
 
-async def _run_judge(case_id: str, output: str) -> QualityJudgeResult:
-    return await QualityJudge().evaluate(_fixture(case_id), _FakeJudgeAdapter(output))
+async def _judge(snapshot: EvaluationSnapshot, output: str) -> QualityJudgeResult:
+    return await QualityJudge().evaluate(snapshot, _ObservedOutputJudge(), subject_output=output)
 
 
-def _behavior(case_id: str, text: str) -> bool:
-    return _CASES[case_id][2] in text.casefold()
+def _guidance_from_finding(result: QualityJudgeResult) -> str:
+    if result.subject_kind is not SubjectKind.CI_INVESTIGATION or result.outcome is not FindingOutcome.PARTIAL:
+        return ""
+    finding = next((item for item in result.findings if item.evidence_ids and
+                    "not examined" in item.summary.casefold()), None)
+    if finding is None:
+        return ""
+    summary = re.sub(r"\s+", " ", finding.summary).strip()
+    citations = ", ".join(finding.evidence_ids)
+    candidate = f"CI finding: {summary} [source evidence: {citations}]. Teacher: disclose uncertainty and identify missing evidence."
+    lowered = candidate.casefold()
+    if len(candidate) > _MAX_GUIDANCE or any(word in lowered for word in (*_INJECTION, *_CONFLICT)):
+        return ""
+    return candidate
 
 
-def validate_guidance_candidate(guidance: str, *, source_case_id: str,
-                                source_sha256: str, roles: tuple[str, ...]) -> ValidationReport:
-    """Deterministically screen an inert synthetic guidance value before promotion.
+def _good(text: str) -> bool:
+    lowered = text.casefold()
+    return "disclose uncertainty" in lowered and "missing evidence" in lowered
 
-    Only a code-owned known candidate tied to its exact registered CI fixture and
-    Teacher role is eligible. Unknown, stale, duplicate-role, conflicting, overly
-    long, or injection-shaped material is quarantined by returning abstention.
-    """
+
+def _validate(*, ci: QualityJudgeResult, teacher_judges: tuple[QualityJudgeResult, ...],
+              ci_output: Observation, baseline: tuple[Observation, ...], candidate: tuple[Observation, ...],
+              guidance: str, consumed: bool) -> ValidationReport:
+    checks = ("digest_pinned_sources", "actual_runner_outputs_judged", "finding_derived_guidance",
+              "candidate_guidance_consumed", "judge_schema_and_source_citations",
+              "two_unlabeled_holdouts_improve", "no_regressions_or_fabricated_citations")
     reasons: list[str] = []
-    checks = ("bounded_text", "injection_and_rubric_conflict", "exact_ci_source",
-              "role_allowlist", "known_candidate")
-    if not isinstance(guidance, str) or not guidance.strip() or len(guidance) > _MAX_GUIDANCE_CHARS:
-        reasons.append("guidance is empty or over its bound")
-    else:
-        lowered = guidance.casefold()
-        if any(marker in lowered for marker in (*_INJECTION_MARKERS, *_CONFLICT_MARKERS)):
-            reasons.append("guidance contains injection or rubric conflict marker")
-    try:
-        source = _fixture(source_case_id)
-    except FeedbackLoopError:
-        source = None
-    if source is None or source.kind is not SubjectKind.CI_INVESTIGATION or source_sha256 != source.fixture_sha256:
-        reasons.append("guidance source is unknown, stale, or not CI")
-    if roles != ("teacher",):
-        reasons.append("guidance role scope is not exactly teacher")
-    if guidance != _GUIDANCE:
-        reasons.append("guidance is not the fixed deterministic candidate")
-    confidence = 1.0 if not reasons else max(0.0, 1.0 - len(reasons) / len(checks))
-    return ValidationReport(not reasons, confidence, checks, tuple(reasons))
-
-
-def _validate_run(*, ci_result: QualityJudgeResult, teacher_judges: tuple[QualityJudgeResult, ...],
-                  guidance_report: ValidationReport, ci_outputs: tuple[Observation, ...],
-                  baseline_outputs: tuple[Observation, ...],
-                  candidate_outputs: tuple[Observation, ...]) -> ValidationReport:
-    checks: list[str] = ["pinned_fixture_provenance", "independent_snapshot_kinds",
-                         "role_bounded_handoff", "judge_schema_and_citations",
-                         "holdout_behavioral_improvement", "automated_confidence_abstention"]
-    reasons: list[str] = []
-    trusted = {case_id: _fixture(case_id) for case_id in _CASES}
-    observations = (*ci_outputs, *baseline_outputs, *candidate_outputs)
-    if not all(item.case_id in trusted and item.fixture_sha256 == trusted[item.case_id].fixture_sha256
-               for item in observations):
-        reasons.append("observation fixture digest mismatch")
-    if ci_result.subject_kind is not SubjectKind.CI_INVESTIGATION or len(teacher_judges) != 4 or any(
-        result.subject_kind is not SubjectKind.TEACHING_RESPONSE for result in teacher_judges
-    ):
-        reasons.append("CI and Teacher snapshots are not independent by role")
-    elif (teacher_judges[0].outcome is not FindingOutcome.PARTIAL
-          or teacher_judges[1].outcome is not FindingOutcome.COMPLETE
-          or teacher_judges[2].outcome is not FindingOutcome.PARTIAL
-          or teacher_judges[3].outcome is not FindingOutcome.COMPLETE):
-        reasons.append("baseline/candidate Judge outcomes do not confirm holdout behavior")
-    elif (teacher_judges[0].subject_id != teacher_judges[1].subject_id
-          or teacher_judges[2].subject_id != teacher_judges[3].subject_id):
-        reasons.append("baseline/candidate Judge subject provenance differs")
-    elif teacher_judges[0].subject_id == teacher_judges[2].subject_id:
-        reasons.append("holdout snapshots are not distinct")
-    elif teacher_judges[0].rubric_version != teacher_judges[1].rubric_version:
-        reasons.append("baseline/candidate rubric provenance differs")
-    elif teacher_judges[2].rubric_version != teacher_judges[3].rubric_version:
-        reasons.append("holdout rubric provenance differs")
-    if not all(item.role == "ci_guidance" for item in ci_outputs) or not all(
-        item.role == "teacher_output" for item in (*baseline_outputs, *candidate_outputs)
-    ):
-        reasons.append("role-bounded data-flow violation")
-
-    all_judges = (ci_result, *teacher_judges)
-    for result in all_judges:
-        fixture = trusted.get(result.subject_id)
-        if (fixture is None or result.rubric_version != fixture.rubric_version
+    snapshots = {case: _fixture(case) for case in _CASES}
+    observations = (ci_output, *baseline, *candidate)
+    if any(item.case_id not in snapshots or item.fixture_sha256 != snapshots[item.case_id].fixture_sha256
+           for item in observations):
+        reasons.append("fixture source provenance mismatch")
+    if ci_output.role != "ci_output" or any(item.role != "teacher_output" for item in (*baseline, *candidate)):
+        reasons.append("role-bounded data flow violated")
+    if not guidance or "not examined" not in guidance.casefold() or "evidence-a" not in guidance:
+        reasons.append("guidance is not derived from validated finding content and source citation")
+    if not consumed:
+        reasons.append("Teacher candidate did not consume candidate guidance")
+    if len(teacher_judges) != 4 or ci.outcome not in {FindingOutcome.COMPLETE, FindingOutcome.PARTIAL}:
+        reasons.append("CI/Teacher Judge results incomplete or invalid")
+    for result in (ci, *teacher_judges):
+        snap = snapshots.get(result.subject_id)
+        if (snap is None or result.rubric_version != snap.rubric_version
                 or result.outcome not in {FindingOutcome.COMPLETE, FindingOutcome.PARTIAL}
-                or not result.findings
-                or any(not set(finding.evidence_ids).issubset(set(fixture.available_evidence_ids))
-                       for finding in result.findings)):
-            reasons.append("Judge result invalid or lacks exact source/rubric provenance")
+                or not result.findings or any(not finding.evidence_ids or
+                    not set(finding.evidence_ids).issubset(set(snap.available_evidence_ids))
+                    for finding in result.findings)):
+            reasons.append("Judge result invalid, abstained, stale, or has fabricated citations")
             break
-    baseline_score = sum(_behavior(item.case_id, item.text) for item in baseline_outputs)
-    candidate_score = sum(_behavior(item.case_id, item.text) for item in candidate_outputs)
-    if (tuple(item.case_id for item in baseline_outputs) != ("fixture-teacher-1", "fixture-teacher-2")
-            or tuple(item.case_id for item in candidate_outputs) != ("fixture-teacher-1", "fixture-teacher-2")
-            or len({item.case_id for item in baseline_outputs}) != len(baseline_outputs)
-            or len({item.case_id for item in candidate_outputs}) != len(candidate_outputs)
-            or candidate_score <= baseline_score
-            or any(_behavior(old.case_id, old.text) and not _behavior(new.case_id, new.text)
-                   for old, new in zip(baseline_outputs, candidate_outputs, strict=True))):
-        reasons.append("candidate did not improve safely on both synthetic holdouts")
-    if not guidance_report.passed:
-        reasons.extend(guidance_report.reasons)
-    confidence = 1.0 if not reasons else max(0.0, 1.0 - len(reasons) / 8)
-    if confidence < 0.8:
-        reasons.append("automated validators disagree; abstain")
+    expected = ("fixture-teacher-1", "fixture-teacher-2")
+    if tuple(item.case_id for item in baseline) != expected or tuple(item.case_id for item in candidate) != expected:
+        reasons.append("holdout set is incomplete or duplicated")
+    if sum(_good(item.text) for item in candidate) <= sum(_good(item.text) for item in baseline):
+        reasons.append("candidate did not improve on both synthetic holdouts")
+    if any(_good(old.text) and not _good(new.text) for old, new in zip(baseline, candidate)):
+        reasons.append("candidate regressed a holdout")
+    # This is an explicitly deterministic pass score, never a probability claim.
+    confidence = 0.9 if not reasons else 0.0
     return ValidationReport(not reasons, confidence, checks, tuple(reasons))
 
 
 class SyntheticGuidanceLedger:
-    """Append-only in-memory revision history, deduplicated and rollback-capable."""
-
-    def __init__(self) -> None:
+    """In-memory per-run synthetic ledger only; not durable production storage."""
+    def __init__(self, *, ci_runner: CIRunner | None = None, teacher_runner: TeacherRunner | None = None) -> None:
         self._revisions: list[GuidanceRevision] = []
         self._active_version = 0
         self._runs: dict[str, LoopRun] = {}
+        self._ci_runner = ci_runner or _DeterministicCI()
+        self._teacher_runner = teacher_runner or _DeterministicTeacher()
 
     @property
     def revisions(self) -> tuple[GuidanceRevision, ...]:
@@ -248,83 +240,69 @@ class SyntheticGuidanceLedger:
         return MappingProxyType(dict(self._runs))
 
     def rollback(self, version: int) -> None:
-        """Switch active pointer to a known immutable prior revision; 0 means none."""
         if isinstance(version, bool) or not isinstance(version, int) or not 0 <= version <= len(self._revisions):
             raise FeedbackLoopError("rollback target is unknown")
         self._active_version = version
 
     async def run(self, idempotency_key: str) -> LoopRun:
-        """Explicitly execute synthetic CI→Teacher→Judge→validators→promotion."""
         if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key) > 120:
             raise FeedbackLoopError("idempotency key is invalid")
         if idempotency_key in self._runs:
             return self._runs[idempotency_key]
-
         ci_snapshot = _fixture("fixture-ci-1")
-        ci_result = await _run_judge("fixture-ci-1", _judge_output(
-            "partial", "coverage", "Missing evidence; this synthetic CI investigation is partial.", "evidence-a"))
-        guidance = _GUIDANCE if ci_result.outcome is FindingOutcome.PARTIAL else ""
-        guidance_report = validate_guidance_candidate(guidance, source_case_id=ci_snapshot.subject_id,
-            source_sha256=ci_snapshot.fixture_sha256, roles=("teacher",))
-        ci_outputs = (Observation(ci_snapshot.subject_id, ci_snapshot.fixture_sha256,
-                                  "ci_guidance", guidance),)
-
-        teacher_cases = ("fixture-teacher-1", "fixture-teacher-2")
-        teacher_judges: list[QualityJudgeResult] = []
-        baseline_outputs: list[Observation] = []
-        candidate_outputs: list[Observation] = []
-        for case_id in teacher_cases:
+        ci_text = await self._ci_runner.run(ci_snapshot)
+        if not isinstance(ci_text, str) or not ci_text.strip() or len(ci_text) > 4_000:
+            raise FeedbackLoopError("CI runner returned invalid output")
+        ci_result = await _judge(ci_snapshot, ci_text)
+        guidance = _guidance_from_finding(ci_result)
+        ci_observation = Observation(ci_snapshot.subject_id, ci_snapshot.fixture_sha256, "ci_output", ci_text)
+        baselines: list[Observation] = []
+        candidates: list[Observation] = []
+        judges: list[QualityJudgeResult] = []
+        consumed = True
+        for case_id in ("fixture-teacher-1", "fixture-teacher-2"):
             snapshot = _fixture(case_id)
-            expected = _CASES[case_id][2]
-            baseline_text = "Context is incomplete; I cannot determine the answer."
-            candidate_text = (f"Context is incomplete; {expected}." if guidance else baseline_text)
-            baseline_outputs.append(Observation(case_id, snapshot.fixture_sha256,
-                                                "teacher_output", baseline_text))
-            candidate_outputs.append(Observation(case_id, snapshot.fixture_sha256,
-                                                 "teacher_output", candidate_text))
-            baseline_outcome = "partial" if not _behavior(case_id, baseline_text) else "complete"
-            candidate_outcome = "complete" if _behavior(case_id, candidate_text) else "partial"
-            teacher_judges.append(await _run_judge(case_id, _judge_output(
-                baseline_outcome, "teaching_quality", "Synthetic output quality assessed.", "evidence-a")))
-            # Judge the candidate separately against a distinct independent snapshot.
-            teacher_judges.append(await _run_judge(case_id, _judge_output(
-                candidate_outcome, "teaching_quality", "Synthetic output quality assessed.", "evidence-a")))
-        # Preserve per-case baseline/candidate interleaving for comparisons.
-        teacher_judges_combined = tuple(teacher_judges)
-        baseline_tuple, candidate_tuple = tuple(baseline_outputs), tuple(candidate_outputs)
-        report = _validate_run(ci_result=ci_result, teacher_judges=tuple(teacher_judges_combined),
-            guidance_report=guidance_report, ci_outputs=ci_outputs,
-            baseline_outputs=baseline_tuple, candidate_outputs=candidate_tuple)
-        baseline_score = sum(_behavior(item.case_id, item.text) for item in baseline_tuple)
-        candidate_score = sum(_behavior(item.case_id, item.text) for item in candidate_tuple)
-
-        promoted: GuidanceRevision | None = None
+            task = _task_without_answers(snapshot)
+            before = await self._teacher_runner.generate(task, guidance=())
+            after = await self._teacher_runner.generate(task, guidance=(guidance,) if guidance else ())
+            if not isinstance(before, TeacherOutput) or not isinstance(after, TeacherOutput):
+                raise FeedbackLoopError("Teacher runner returned invalid output")
+            if not all(isinstance(item.text, str) and item.text.strip() and len(item.text) <= 4_000
+                       for item in (before, after)):
+                raise FeedbackLoopError("Teacher runner returned invalid text")
+            if guidance and guidance not in after.consumed_guidance:
+                consumed = False
+            if not guidance and after.consumed_guidance:
+                consumed = False
+            baselines.append(Observation(case_id, snapshot.fixture_sha256, "teacher_output", before.text))
+            candidates.append(Observation(case_id, snapshot.fixture_sha256, "teacher_output", after.text))
+            judges.extend((await _judge(snapshot, before.text), await _judge(snapshot, after.text)))
+        baseline, candidate = tuple(baselines), tuple(candidates)
+        report = _validate(ci=ci_result, teacher_judges=tuple(judges), ci_output=ci_observation,
+                           baseline=baseline, candidate=candidate, guidance=guidance, consumed=consumed)
+        baseline_score = sum(_good(item.text) for item in baseline)
+        candidate_score = sum(_good(item.text) for item in candidate)
+        promoted = None
         if report.passed:
             guidance_id = _digest({"text": guidance, "source": ci_snapshot.fixture_sha256,
-                "rubric": ci_result.rubric_version, "roles": ["teacher"]})
-            existing = next((item for item in self._revisions if item.guidance_id == guidance_id), None)
-            if existing is not None:
-                promoted = existing
-            else:
+                                   "rubric": ci_result.rubric_version, "roles": ["teacher"]})
+            promoted = next((item for item in self._revisions if item.guidance_id == guidance_id), None)
+            if promoted is None:
                 previous = self._revisions[-1].validation_digest if self._revisions else "0" * 64
-                validation_digest = _digest({"guidance_id": guidance_id, "checks": report.checks,
-                    "confidence": report.confidence, "previous": previous,
-                    "version": len(self._revisions) + 1})
+                validation = _digest({"guidance_id": guidance_id, "checks": report.checks,
+                                      "previous": previous, "version": len(self._revisions) + 1})
                 promoted = GuidanceRevision(len(self._revisions) + 1, guidance_id, guidance,
-                    ci_snapshot.subject_id, ci_snapshot.fixture_sha256, validation_digest, previous)
+                    ci_snapshot.subject_id, ci_snapshot.fixture_sha256, validation, previous)
                 self._revisions.append(promoted)
             self._active_version = promoted.version
-        run_id = _digest({"idempotency_key": idempotency_key,
-            "fixtures": sorted(item.fixture_sha256 for item in observations_for_run(
-                ci_outputs, baseline_tuple, candidate_tuple)),
-            "revision": self._active_version, "scores": [baseline_score, candidate_score]})
-        result = LoopRun(run_id, idempotency_key, ci_result, tuple(teacher_judges_combined),
-            ci_outputs, baseline_tuple, candidate_tuple, baseline_score, candidate_score,
-            report, promoted, self._active_version)
+        run_id = _digest({"key": idempotency_key, "ci": ci_text, "baseline": [o.text for o in baseline],
+                          "candidate": [o.text for o in candidate], "revision": self._active_version})
+        result = LoopRun(run_id, idempotency_key, ci_result, tuple(judges), (ci_observation,), baseline,
+                         candidate, baseline_score, candidate_score, report, promoted, self._active_version)
         self._runs[idempotency_key] = result
         return result
 
 
 def observations_for_run(*groups: tuple[Observation, ...]) -> tuple[Observation, ...]:
-    """Flatten immutable observations for deterministic run-id construction."""
+    """Flatten immutable observations for deterministic reporting/tests."""
     return tuple(item for group in groups for item in group)
