@@ -10,6 +10,7 @@ import pytest
 from waxprep.conversation_history import (
     MAX_HISTORY_PAGE_SIZE,
     Conversation,
+    ConversationCompletion,
     ConversationListPage,
     ConversationNotFoundError,
     ConversationRecord,
@@ -193,6 +194,7 @@ def _record_row(order_number: int, content: str | None = None) -> dict[str, obje
         "speaker": "participant" if order_number % 2 else "assistant",
         "content": content if content is not None else f"record-{order_number}",
         "recorded_at": NOW,
+        "completion": None,
     }
 
 
@@ -432,3 +434,51 @@ async def test_get_recent_records_validates_page_size_and_cursor() -> None:
     with pytest.raises(TypeError, match="conversation_id"):
         await repository.get_recent_records(context, "bad-id")  # type: ignore[arg-type]
     assert session.statements == []
+
+
+def test_completion_validation_keeps_legacy_unknown_and_rejects_invalid_combinations():
+    assert _record().completion is None
+    partial = _record(
+        speaker=ConversationSpeaker.ASSISTANT, completion=ConversationCompletion.INCOMPLETE
+    )
+    assert partial.completion is ConversationCompletion.INCOMPLETE
+    with pytest.raises(ValueError, match="assistant"):
+        _record(completion=ConversationCompletion.COMPLETED)
+    with pytest.raises(TypeError, match="completion"):
+        _record(speaker=ConversationSpeaker.ASSISTANT, completion="complete")
+
+
+@pytest.mark.asyncio
+async def test_completion_storage_uses_explicit_state_and_validates_before_transaction():
+    row = _record_row(2)
+    row["completion"] = "incomplete"
+    session = _FakeSession([_FakeResult([row])], [2])
+    database = _FakeDatabase(session)
+    repo = PostgresConversationHistoryRepository(database)
+    result = await repo.append_record(
+        SecurityContext(uuid4(), uuid4()),
+        row["conversation_id"],
+        ConversationSpeaker.ASSISTANT,
+        "partial",
+        completion=ConversationCompletion.INCOMPLETE,
+    )
+    assert result.completion is ConversationCompletion.INCOMPLETE
+    assert session.statements[1].compile().params["completion"] == "incomplete"
+    assert database.exits == [None]
+    with pytest.raises(ValueError, match="assistant"):
+        await repo.append_record(
+            SecurityContext(uuid4(), uuid4()),
+            uuid4(),
+            ConversationSpeaker.PARTICIPANT,
+            "x",
+            completion=ConversationCompletion.INCOMPLETE,
+        )
+    with pytest.raises(TypeError, match="completion"):
+        await repo.append_record(
+            SecurityContext(uuid4(), uuid4()),
+            uuid4(),
+            ConversationSpeaker.ASSISTANT,
+            "x",
+            completion="incomplete",
+        )
+    assert len(database.contexts) == 1

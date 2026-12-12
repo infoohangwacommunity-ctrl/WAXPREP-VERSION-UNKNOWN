@@ -19,10 +19,23 @@ from waxprep.storage import (
     ObjectRecord,
     ObjectState,
     ObjectStateConflictError,
+    ObjectStorageProvider,
     TransferCapability,
     TransferOperation,
     VerifiedObjectReceipt,
 )
+
+
+@pytest.mark.asyncio
+async def test_storage_protocol_preserves_the_required_upload_size_keyword() -> None:
+    # Exercise the interface stub without constructing a concrete storage provider.
+    with pytest.raises(NotImplementedError):
+        await ObjectStorageProvider.create_upload_capability(
+            cast(ObjectStorageProvider, None),
+            "key",
+            expires_at=datetime.now(UTC),
+            maximum_bytes=10,
+        )
 
 
 def test_available_object_check_requires_every_nonnullable_receipt_field() -> None:

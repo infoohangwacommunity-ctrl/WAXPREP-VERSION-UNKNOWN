@@ -59,6 +59,7 @@ role; the blocking documentation check verifies this mechanically.
 | [`docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md`](STAGE_36_NOTEBOOK_KNOWLEDGE.md) | Stage 36 Notebook-owned evidence-linked relationship claims, Stage 33B provenance seam, CI neighborhood read and explicit limitations | Authoritative |
 | [`docs/SEARCH_RETRIEVAL.md`](SEARCH_RETRIEVAL.md) | Stage 37 retrieval contracts, exact/prefix/fuzzy search, structured and temporal filtering, historical ordering, four-source RRF federation, evaluation, observability and index operations | Authoritative |
 | [`docs/STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) | Stage 38 provider-neutral embedding contracts, provider adapter seam, PostgreSQL/pgvector exact search, CI/Stage 37 integration, research findings and external acceptance gates | Authoritative |
+| [`docs/STAGE_39_TEACHER.md`](STAGE_39_TEACHER.md) | Stage 39 internal Teacher, CI handoff, evaluation boundaries and production gates | Proposed |
 | [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) | Error taxonomy, retry semantics, failure classification | Authoritative |
 | [`docs/OBSERVABILITY_AND_LOGGING.md`](OBSERVABILITY_AND_LOGGING.md) | Structured logging, telemetry and metrics | Authoritative |
 | [`docs/SECURITY_AND_SECRETS.md`](SECURITY_AND_SECRETS.md) | Secret handling, gateway credential inventory, and security controls | Authoritative |
@@ -92,7 +93,7 @@ PostgreSQL lexical/fuzzy-lexical federation across conversations, Stage 33B
 assertions, Notebook revisions and Stage 36 claims, with owner resolution and RRF.
 Stage 38 now contributes a shared provider-neutral embedding/index/search capability and optional CI semantic/hybrid reads. See [`STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md`](STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md) for implementation, security and quality gates. These stages do not add
 authenticated ingress, trusted production source population, a durable backfill
-worker, a Teacher, or a production student-data flow; they are internal foundations,
+worker, or a production student-data flow; Stage 39 adds an internal Teacher and coordinator, not authenticated delivery. These remain internal foundations,
 not a complete production memory product. See the [Stage 29 implementation report](STAGE_29_IMPLEMENTATION_REPORT.md),
 [Stage 31 implementation report](STAGE_31_IMPLEMENTATION_REPORT.md), [Stage 33
 implementation report](STAGE_33_IMPLEMENTATION_REPORT.md), [Stage 34

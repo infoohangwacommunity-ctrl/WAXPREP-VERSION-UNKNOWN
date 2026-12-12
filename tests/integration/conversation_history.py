@@ -24,6 +24,7 @@ from waxprep.context.source_capabilities import (
     ConversationRecordResolutionCapability,
 )
 from waxprep.conversation_history import (
+    ConversationCompletion,
     ConversationNotFoundError,
     ConversationSpeaker,
 )
@@ -185,6 +186,61 @@ async def exercise_live_conversation_history(url: str) -> None:
         other_resolution = await resolver.execute(context_other, resolver_args)
         assert peer_resolution.evidence == other_resolution.evidence == ()
 
+        # The Stage 39 coordinator must persist both original sides under the
+        # same restricted source owner used above, not merely call a fake writer.
+        from waxprep.context.intelligence import InvestigationController, PlannerPlan, StaticPlanner
+        from waxprep.contracts.models.model_interaction import (
+            ModelCompletion,
+            ModelInteractionResponse,
+        )
+        from waxprep.teacher import TeacherEngine, TutoringTurnCoordinator
+
+        class TeacherModel:
+            async def generate(self, request):
+                return ModelInteractionResponse(
+                    text="  original teacher reply\n", completion=ModelCompletion.COMPLETED
+                )
+
+        teacher_ci = InvestigationController(
+            StaticPlanner([PlannerPlan(calls=(), sufficient=True)]), []
+        )
+        turn = TutoringTurnCoordinator(teacher_ci, TeacherEngine(TeacherModel()), repository)
+        generated = await turn.respond(
+            "  original student question\n", context_owner, conversation_id=conversation_id
+        )
+        assert generated.response.text == "  original teacher reply\n"
+        page = await repository.get_recent_records(context_owner, conversation_id)
+        assert [(record.speaker, record.content) for record in page.records][-2:] == [
+            (ConversationSpeaker.PARTICIPANT, "  original student question\n"),
+            (ConversationSpeaker.ASSISTANT, "  original teacher reply\n"),
+        ]
+        assert page.records[-2].completion is None
+        assert page.records[-1].completion is ConversationCompletion.COMPLETED
+
+        class PartialModel:
+            async def generate(self, request):
+                return ModelInteractionResponse(
+                    text="partial", completion=ModelCompletion.INCOMPLETE
+                )
+
+        partial = await TutoringTurnCoordinator(
+            teacher_ci, TeacherEngine(PartialModel()), repository
+        ).respond("question for partial", context_owner, conversation_id=conversation_id)
+        assert partial.response.completion is ModelCompletion.INCOMPLETE
+        page = await repository.get_recent_records(context_owner, conversation_id)
+        assert page.records[-1].content == "partial"
+        assert page.records[-1].completion is ConversationCompletion.INCOMPLETE
+        resolved = await resolver.execute(
+            context_owner,
+            ConversationRecordResolutionArguments(record_id=page.records[-1].record_id),
+        )
+        assert resolved.evidence[0].metadata["completion"] == "incomplete"
+        assert (await repository.get_record_by_id(context_peer, page.records[-1].record_id)) is None
+        with pytest.raises(ConversationNotFoundError):
+            await turn.respond("not allowed", context_peer, conversation_id=conversation_id)
+        after_denied = await repository.get_recent_records(context_owner, conversation_id)
+        assert after_denied.records == page.records
+
         async def append(index: int) -> int:
             record = await repository.append_record(
                 context_owner,
@@ -194,22 +250,31 @@ async def exercise_live_conversation_history(url: str) -> None:
             )
             return record.order_number
 
+        last_order_before_concurrency = after_denied.records[-1].order_number
         concurrent_orders = await asyncio.wait_for(
             asyncio.gather(*(append(index) for index in range(16))), timeout=20
         )
-        assert sorted(concurrent_orders) == list(range(3, 19))
+        assert sorted(concurrent_orders) == list(
+            range(last_order_before_concurrency + 1, last_order_before_concurrency + 17)
+        )
 
         latest = await repository.get_recent_records(context_owner, conversation_id, page_size=5)
-        assert [record.order_number for record in latest.records] == [14, 15, 16, 17, 18]
-        assert latest.next_before_order == 14
+        expected_latest = list(
+            range(last_order_before_concurrency + 12, last_order_before_concurrency + 17)
+        )
+        assert [record.order_number for record in latest.records] == expected_latest
+        assert latest.next_before_order == expected_latest[0]
         earlier = await repository.get_recent_records(
             context_owner,
             conversation_id,
             page_size=5,
             before_order=latest.next_before_order,
         )
-        assert [record.order_number for record in earlier.records] == [9, 10, 11, 12, 13]
-        assert earlier.next_before_order == 9
+        expected_earlier = list(
+            range(last_order_before_concurrency + 7, last_order_before_concurrency + 12)
+        )
+        assert [record.order_number for record in earlier.records] == expected_earlier
+        assert earlier.next_before_order == expected_earlier[0]
         assert all(record.conversation_id == conversation_id for record in latest.records)
 
         # A different principal in the same tenant cannot append to or read the conversation.
@@ -230,7 +295,7 @@ async def exercise_live_conversation_history(url: str) -> None:
                 text("SELECT content FROM waxprep.conversation_records WHERE conversation_id=:id"),
                 {"id": conversation_id},
             )
-            assert len(result.all()) == 18
+            assert len(result.all()) == last_order_before_concurrency + 16
 
         # The generated search projection is indexed in the source table; every
         # page still applies its trusted owner/tenant scope and exposes no text.

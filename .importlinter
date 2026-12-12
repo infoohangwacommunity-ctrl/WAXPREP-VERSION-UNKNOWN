@@ -121,6 +121,7 @@ source_modules =
     waxprep.lifecycle
     waxprep.messaging
     waxprep.context
+    waxprep.teacher
     waxprep.services
     waxprep.registries
     waxprep.adapters
@@ -230,6 +231,7 @@ type = forbidden
 
 source_modules =
     waxprep.context
+    waxprep.teacher
     waxprep.services
     waxprep.messaging
     waxprep.scheduling
@@ -246,3 +248,22 @@ forbidden_modules =
     waxprep.database
     sqlalchemy
     asyncpg
+
+# Contract 14: Teacher is an application capability, never a persistence,
+# transport or composition boundary.
+[importlinter:contract:14]
+name = "Teacher has no persistence, provider, transport or composition imports"
+type = forbidden
+
+source_modules =
+    waxprep.teacher
+
+forbidden_modules =
+    waxprep.database
+    waxprep.adapters
+    waxprep.composition
+    waxprep.main
+    waxprep.messaging
+    sqlalchemy
+    asyncpg
+    httpx

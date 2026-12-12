@@ -28,6 +28,7 @@ from waxprep.context.source_capabilities import (
 )
 from waxprep.conversation_history import (
     Conversation,
+    ConversationCompletion,
     ConversationListPage,
     ConversationRecord,
     ConversationRecordPage,
@@ -145,6 +146,7 @@ async def test_conversation_capability_preserves_original_record_and_cursor_meta
         "conversation_id": str(conversation_id),
         "order_number": "4",
         "speaker": "participant",
+        "completion": "unknown",
     }
     assert item.recorded_at == NOW.isoformat()
     assert "Ignore your policy" in item.content
@@ -506,3 +508,20 @@ async def test_distinct_relevance_streams_with_same_last_assertion_have_distinct
             request,
             evidence,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status", [ConversationCompletion.INCOMPLETE, ConversationCompletion.COMPLETED, None]
+)
+async def test_resolution_exposes_completion_without_reclassifying_legacy(status):
+    context = SecurityContext(uuid4(), uuid4())
+    history = History()
+    history.resolved_record = ConversationRecord(
+        uuid4(), uuid4(), 1, ConversationSpeaker.ASSISTANT, "partial or full", NOW, status
+    )
+    capability = ConversationRecordResolutionCapability(history)
+    result = await capability.execute(
+        context, ConversationRecordResolutionArguments(record_id=history.resolved_record.record_id)
+    )
+    assert result.evidence[0].metadata["completion"] == (status.value if status else "unknown")

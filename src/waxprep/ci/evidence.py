@@ -33,10 +33,12 @@ from waxprep.ci.exploration_policy import (
     EXPLORATION_SCHEMA_VERSION,
     SUPPORTED_PAIRS,
     TARGET_CONTRACTS,
+    TARGET_MODULES,
 )
 from waxprep.ci.exploration_policy import (
     expected_pairs as policy_expected_pairs,
 )
+from waxprep.ci.impact import ImpactAnalysisError, build_impact_report
 from waxprep.ci.inventory import InventoryError, commit_tree_identity
 
 EVIDENCE_SUFFIX = ".json"
@@ -50,6 +52,23 @@ RUN_ID_PATTERN = re.compile(r"^[1-9][0-9]*(?:-[1-9][0-9]*)?$")
 
 class EvidenceError(RuntimeError):
     """Raised when evidence or a required report is missing or invalid."""
+
+
+def _unexamined_affected_modules(
+    impact: Mapping[str, Any] | None, summaries: list[dict[str, Any]]
+) -> list[str]:
+    """List affected modules not covered by any target that actually ran."""
+    if not isinstance(impact, Mapping):
+        return []
+    affected = impact.get("affected_python_modules", [])
+    if not isinstance(affected, list):
+        return []
+    examined: set[str] = set()
+    for summary in summaries:
+        target = summary.get("target")
+        if isinstance(target, str):
+            examined.update(TARGET_MODULES.get(target, ()))
+    return sorted(set(affected) - examined)
 
 
 def parse_status(raw: str) -> Status:
@@ -560,7 +579,7 @@ def _expected_exploration_pairs(lane: str, impact: object) -> set[tuple[str, str
 
 
 def _validate_native_exploration_result(
-    run: Mapping[str, Any], *, expected_commit: str, lane: str
+    run: Mapping[str, Any], *, expected_commit: str, lane: str, repository_root: Path | None = None
 ) -> dict[str, Any]:
     engine = run.get("engine")
     target = run.get("target")
@@ -677,12 +696,46 @@ def _validate_native_exploration_result(
             or native.get("campaign_timed_out") is not False
         ):
             raise EvidenceError("mutmut report is not a completed campaign")
+        mutation_target = TARGET_CONTRACTS[str(target)].options.get("mutation_target")
         if (
-            not isinstance(native.get("source"), dict)
+            not isinstance(mutation_target, str)
+            or not mutation_target
+            or not isinstance(native.get("source"), dict)
             or native["source"].get("commit") != expected_commit
-            or native["source"].get("target") != "src/waxprep/core/pure.py"
+            or native["source"].get("target") != mutation_target
         ):
             raise EvidenceError("mutmut native report is bound to another commit or source target")
+        source = native["source"]
+        if (
+            source.get("tests") != TARGET_CONTRACTS[str(target)].options.get("tests")
+            or not isinstance(source.get("tests"), list)
+            or not source["tests"]
+            or source.get("checkout_clean_before_run") is not True
+        ):
+            raise EvidenceError("mutmut report does not bind the focused tests or clean checkout")
+        digest = source.get("target_sha256")
+        if not isinstance(digest, str) or not _SHA256_PATTERN.fullmatch(digest):
+            raise EvidenceError("mutmut report has an invalid source digest")
+        if type(native.get("process_exit_code")) is not int or native["process_exit_code"] != 0:
+            raise EvidenceError("mutmut native process did not exit successfully")
+        if repository_root is not None:
+            try:
+                source_bytes = subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        str(repository_root),
+                        "show",
+                        f"{expected_commit}:{mutation_target}",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    timeout=30,
+                ).stdout
+            except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                raise EvidenceError(f"cannot verify mutmut source digest: {exc}") from exc
+            if hashlib.sha256(source_bytes).hexdigest() != digest:
+                raise EvidenceError("mutmut source digest does not match assessed commit")
         if not isinstance(outcomes, dict) or not isinstance(mutants, list):
             raise EvidenceError("mutmut report has malformed outcome evidence")
         categories = ("killed", "survived", "timeout", "invalid", "undetermined")
@@ -691,6 +744,8 @@ def _validate_native_exploration_result(
             counts[category] = _exploration_int(outcomes.get(category), f"mutmut {category} count")
         if sum(counts.values()) != len(mutants) or not sum(counts.values()):
             raise EvidenceError("mutmut report has a zero or inconsistent mutant denominator")
+        actual_counts = dict.fromkeys(categories, 0)
+        mutant_ids: set[str] = set()
         for mutant in mutants:
             if (
                 not isinstance(mutant, dict)
@@ -698,6 +753,9 @@ def _validate_native_exploration_result(
                 or not mutant["id"]
             ):
                 raise EvidenceError("mutmut report contains an invalid mutant identity")
+            if mutant["id"] in mutant_ids:
+                raise EvidenceError("mutmut report contains a duplicate mutant identity")
+            mutant_ids.add(mutant["id"])
             outcome = mutant.get("outcome")
             exit_code = mutant.get("exit_code")
             if outcome not in categories or (
@@ -717,6 +775,11 @@ def _validate_native_exploration_result(
                 expected_outcome = "undetermined"
             if outcome != expected_outcome:
                 raise EvidenceError("mutmut mutant outcome contradicts its raw exit code")
+            actual_counts[outcome] += 1
+        if actual_counts != counts:
+            raise EvidenceError("mutmut counts contradict individual mutant outcomes")
+        if counts["timeout"] or counts["invalid"] or counts["undetermined"]:
+            raise EvidenceError("mutmut report has non-interpretable mutant outcomes")
         expected_status = "findings" if counts["survived"] else "completed"
         if result_status != expected_status:
             raise EvidenceError("mutmut campaign status contradicts its survivor count")
@@ -933,6 +996,25 @@ def validate_exploration_envelope(
                 f"(expected tree {inventory['tree_sha']} with {inventory['tracked_files']} files; "
                 f"checked-out tree is {actual_tree} with {actual_count} files)"
             )
+    if repository_root is not None and expected_lane == "changed-code":
+        try:
+            actual_impact = build_impact_report(
+                resolved_root, normalized_expected_base, expected_commit
+            ).to_dict()
+        except (
+            OSError,
+            ValueError,
+            subprocess.SubprocessError,
+            InventoryError,
+            ImpactAnalysisError,
+        ) as exc:
+            raise EvidenceError(
+                f"cannot independently recompute changed-code impact: {exc}"
+            ) from exc
+        if envelope.get("impact") != actual_impact:
+            raise EvidenceError(
+                "changed-code impact differs from independently recomputed commit diff"
+            )
     catalog = envelope.get("target_inventory")
     if (
         not isinstance(catalog, dict)
@@ -1035,7 +1117,10 @@ def validate_exploration_envelope(
         if not isinstance(run, dict):
             raise EvidenceError("exploration engine run is malformed")
         summary = _validate_native_exploration_result(
-            run, expected_commit=expected_commit, lane=expected_lane
+            run,
+            expected_commit=expected_commit,
+            lane=expected_lane,
+            repository_root=repository_root,
         )
         pair = (summary["engine"], summary["target"])
         if pair in seen_runs or pair not in expected_pairs:
@@ -1183,19 +1268,7 @@ def validate_exploration_envelope(
             }
             for summary in summaries
         ],
-        "unexamined_modules": (
-            sorted(
-                set(impact.get("affected_python_modules", []))
-                - {
-                    "waxprep.core.pure",
-                    "waxprep.scheduling.recurrence",
-                    "waxprep.contracts.validation",
-                    "waxprep.contracts.models.result",
-                }
-            )
-            if isinstance(impact, dict)
-            else []
-        ),
+        "unexamined_modules": _unexamined_affected_modules(impact, summaries),
         "limitations": envelope.get("limitations", []),
         "artifact_count": len(manifest),
         "artifact_bytes": total,

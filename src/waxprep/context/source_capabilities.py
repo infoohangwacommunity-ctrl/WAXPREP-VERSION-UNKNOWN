@@ -15,7 +15,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from waxprep.context.intelligence import (
+    MAX_EVIDENCE_CONTENT_CHARACTERS,
     MAX_RESULT_BYTES,
+    SOURCE_CONTENT_OMITTED_NOTE,
     CapabilityDescriptor,
     Evidence,
     EvidenceKind,
@@ -28,6 +30,7 @@ from waxprep.conversation_history import (
     DEFAULT_HISTORY_PAGE_SIZE,
     MAX_HISTORY_PAGE_SIZE,
     ConversationHistoryRepository,
+    ConversationRecord,
 )
 from waxprep.notebook import (
     NotebookEntry,
@@ -619,6 +622,73 @@ class ConversationDiscoveryCapability:
         )
 
 
+# Reserve room below both the executor byte limit and the planner input character
+# limit. Decide whole-record inclusion after building every bounded placeholder, so
+# no page member or cursor is sacrificed to make a large record fit.
+_CONVERSATION_RESULT_BUDGET = 110_000
+_CONVERSATION_OMITTED_PLACEHOLDER = (
+    "Original conversation-record content omitted due to context source limits."
+)
+_CONVERSATION_EMPTY_PLACEHOLDER = "Original conversation record is empty."
+
+
+def _conversation_record_evidence(
+    record: ConversationRecord, retrieved_at: str, *, omit: bool
+) -> Evidence:
+    return Evidence(
+        evidence_id=f"conversation-record:{record.record_id}",
+        source_system=CONVERSATION_HISTORY_SOURCE_SYSTEM,
+        source_id=str(record.record_id),
+        source_locator=f"conversation:{record.conversation_id}:order:{record.order_number}",
+        kind=EvidenceKind.METADATA if omit or not record.content else EvidenceKind.ORIGINAL,
+        content=(
+            _CONVERSATION_OMITTED_PLACEHOLDER
+            if omit
+            else record.content or _CONVERSATION_EMPTY_PLACEHOLDER
+        ),
+        content_omitted=omit,
+        recorded_at=record.recorded_at.isoformat(),
+        retrieved_at=retrieved_at,
+        metadata={
+            "conversation_id": str(record.conversation_id),
+            "order_number": str(record.order_number),
+            "speaker": record.speaker.value,
+            "completion": record.completion.value if record.completion is not None else "unknown",
+        },
+    )
+
+
+def _conversation_result(
+    records: tuple[ConversationRecord, ...],
+    retrieved_at: str,
+    cursor: Evidence | None = None,
+) -> ToolResult:
+    items = [_conversation_record_evidence(record, retrieved_at, omit=True) for record in records]
+    cursor_ids = (cursor.evidence_id,) if cursor is not None else ()
+    # Account for notes, cursor, UTF-8 and JSON escaping, not just Python length.
+    notes: tuple[str, ...] = (SOURCE_CONTENT_OMITTED_NOTE,)
+    if cursor is not None:
+        notes += ("Older conversation records are available through the returned cursor.",)
+    cursor_items = (cursor,) if cursor is not None else ()
+    for index, record in enumerate(records):
+        if len(record.content) > MAX_EVIDENCE_CONTENT_CHARACTERS:
+            continue
+        full = _conversation_record_evidence(record, retrieved_at, omit=False)
+        candidate = (*items[:index], full, *items[index + 1 :], *cursor_items)
+        size = len(
+            ToolResult(evidence=candidate, notes=notes, continuation_evidence_ids=cursor_ids)
+            .model_dump_json()
+            .encode("utf-8")
+        )
+        if size <= _CONVERSATION_RESULT_BUDGET:
+            items[index] = full
+    if not any(item.content_omitted for item in items):
+        notes = tuple(note for note in notes if note != SOURCE_CONTENT_OMITTED_NOTE)
+    return ToolResult(
+        evidence=(*items, *cursor_items), notes=notes, continuation_evidence_ids=cursor_ids
+    )
+
+
 class ConversationRecordResolutionCapability:
     """Resolve a known original conversation record within the trusted owner scope."""
 
@@ -626,7 +696,7 @@ class ConversationRecordResolutionCapability:
     argument_model = ConversationRecordResolutionArguments
     descriptor = _capability_descriptor(
         name,
-        "Resolve one known conversation record ID to its original text, subject to "
+        "Resolve one known conversation record ID; original text may be omitted at limits, subject to "
         "owner authorization. Unknown or inaccessible IDs return no evidence.",
         argument_model,
     )
@@ -669,25 +739,7 @@ class ConversationRecordResolutionCapability:
         record = await self._repository.get_record_by_id(context, arguments.record_id)
         if record is None:
             return ToolResult(evidence=(), notes=("The source record was not available in scope.",))
-        return ToolResult(
-            evidence=(
-                Evidence(
-                    evidence_id=f"conversation-record:{record.record_id}",
-                    source_system="conversation_history",
-                    source_id=str(record.record_id),
-                    source_locator=f"conversation:{record.conversation_id}:order:{record.order_number}",
-                    kind=EvidenceKind.ORIGINAL,
-                    content=record.content,
-                    recorded_at=record.recorded_at.isoformat(),
-                    retrieved_at=_now(),
-                    metadata={
-                        "conversation_id": str(record.conversation_id),
-                        "order_number": str(record.order_number),
-                        "speaker": record.speaker.value,
-                    },
-                ),
-            ),
-        )
+        return _conversation_result((record,), _now())
 
 
 class NotebookEntriesCapability:
@@ -1054,7 +1106,8 @@ class RecentConversationCapability:
     argument_model = RecentConversationArguments
     descriptor = _capability_descriptor(
         name,
-        "Read a bounded chronological page from a known authorized conversation. "
+        "Read a bounded chronological page from a known authorized conversation; "
+        "record content can be omitted at limits. "
         "Requires its conversation_id; does not search other conversations.",
         argument_model,
     )
@@ -1108,49 +1161,21 @@ class RecentConversationCapability:
             before_order=arguments.before_order,
         )
         retrieved_at = _now()
-        evidence = [
-            Evidence(
-                evidence_id=f"conversation-record:{record.record_id}",
-                source_system="conversation_history",
-                source_id=str(record.record_id),
-                source_locator=f"conversation:{record.conversation_id}:order:{record.order_number}",
-                kind=EvidenceKind.ORIGINAL,
-                content=record.content,
-                recorded_at=record.recorded_at.isoformat(),
+        cursor = None
+        if page.next_before_order is not None:
+            cursor = Evidence(
+                evidence_id=f"conversation-history-cursor:{arguments.conversation_id}:{page.next_before_order}",
+                source_system=CONVERSATION_HISTORY_SOURCE_SYSTEM,
+                source_id=str(arguments.conversation_id),
+                kind=EvidenceKind.METADATA,
+                content="Keyset position for reading older records in this authorized conversation.",
                 retrieved_at=retrieved_at,
                 metadata={
-                    "conversation_id": str(record.conversation_id),
-                    "order_number": str(record.order_number),
-                    "speaker": record.speaker.value,
+                    "conversation_id": str(arguments.conversation_id),
+                    "next_before_order": str(page.next_before_order),
                 },
             )
-            for record in page.records
-        ]
-        notes: tuple[str, ...] = ()
-        if page.next_before_order is not None:
-            evidence.append(
-                Evidence(
-                    evidence_id=f"conversation-history-cursor:{arguments.conversation_id}:{page.next_before_order}",
-                    source_system="conversation_history",
-                    source_id=str(arguments.conversation_id),
-                    kind=EvidenceKind.METADATA,
-                    content="Keyset position for reading older records in this authorized conversation.",
-                    retrieved_at=retrieved_at,
-                    metadata={
-                        "conversation_id": str(arguments.conversation_id),
-                        "next_before_order": str(page.next_before_order),
-                    },
-                )
-            )
-            notes = ("Older conversation records are available through the returned cursor.",)
-        cursor_ids = tuple(
-            item.evidence_id
-            for item in evidence
-            if item.evidence_id.startswith("conversation-history-cursor:")
-        )
-        return ToolResult(
-            evidence=tuple(evidence), notes=notes, continuation_evidence_ids=cursor_ids
-        )
+        return _conversation_result(page.records, retrieved_at, cursor)
 
 
 class RelevantAssertionsCapability:

@@ -169,7 +169,7 @@ Verified against the code at this commit. Labels follow
 | Student Notebook | Initial owner-scoped open-vocabulary overview, entries, revisions, provenance, CAS/idempotent writes, Notebook-only archive/delete and Stage 36 evidence-linked claims; no production producer or durable historical semantic-index backfill/checkpoint worker | `docs/STAGE_35_STUDENT_NOTEBOOK.md`, `docs/STAGE_36_NOTEBOOK_KNOWLEDGE.md`, `docs/STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md` |
 | Search and retrieval | Stage 37 provides bounded lexical/exact-phrase/prefix/fuzzy federation over four source-owned PostgreSQL datasets; Stage 38 adds optional semantic/hybrid ranking over active Notebook revisions only. Metadata/temporal filters, historical keyset order, owner resolution, privacy-safe telemetry and judged-qrel evaluation remain defined at their respective source/mode boundaries; no external text corpus is copied | `docs/SEARCH_RETRIEVAL.md`, `docs/STAGE_38_EMBEDDINGS_AND_SEMANTIC_RETRIEVAL.md` |
 | Context investigation/orchestration | Initial Stage 34 controller continues across bounded slices using owner/tenant-bound cursors; no public student route, production authentication, Stage 32 budget, Teacher or live student-data flow | `docs/STAGE_34_CONTEXT_INTELLIGENCE.md` |
-| Tutor/Teacher behavior and response delivery | **Not implemented**; CI returns context only | — |
+| Tutor/Teacher behavior and response delivery | Internal Stage 39 Teacher/coordinator; authenticated student-facing delivery is **not implemented** | [Stage 39](docs/STAGE_39_TEACHER.md) |
 | Scheduler dashboard or HTTP administration API | **Not implemented** | — |
 
 ## Architecture

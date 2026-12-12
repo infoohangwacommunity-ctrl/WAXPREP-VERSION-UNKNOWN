@@ -164,7 +164,10 @@ class ObjectStorageProvider(Protocol):
 
     async def create_upload_capability(
         self, storage_key: str, *, expires_at: datetime, maximum_bytes: int
-    ) -> TransferCapability: ...
+    ) -> TransferCapability:
+        # Protocol signature: preserve the keyword without treating it as dead code.
+        del maximum_bytes
+        raise NotImplementedError
 
     async def inspect_uploaded_object(self, storage_key: str) -> VerifiedObjectReceipt: ...
 

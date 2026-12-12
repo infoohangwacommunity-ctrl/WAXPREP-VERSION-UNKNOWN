@@ -12,7 +12,7 @@ The first implementation is an internal service, not a route or public product c
 
 The product package is `waxprep.context`. It is deliberately separate from `waxprep.ci`, which is engineering acceptance/continuous-integration tooling.
 
-The composed `ApplicationDependencies.context_intelligence` field currently has **no runtime consumer**: no route, handler, background job, or Teacher invokes it. It is a typed composition seam reserved for a later, explicitly authorized caller—most plausibly the Stage 39 Teacher integration after its own data-flow, token-budget, authentication, and provider-approval gates. Adding this field does not make a student-support or tutoring flow callable today. Until that later integration exists, composition only constructs the capability; no investigation runs automatically. Stage 33B's durable source-ingestion worker is a separate producer-side path and is not automatically run by a CI investigation. CI currently registers selected read capabilities (model-mediated relevance, assertion resolution, and bounded one-hop link reads); it does not expose the Stage 33B multi-hop graph traversal, lifecycle dependency enumeration, or entity-match foundation as tools. Those require deliberate tool registration, authorization review and tests before CI can use them.
+Stage 39's internal `ApplicationDependencies.tutoring_turn` coordinator invokes the composed investigator when called and passes the prepared outcome to the Teacher. There is no authenticated student-facing route or automatic investigation; the coordinator fails closed when CI is unavailable. See [Stage 39](STAGE_39_TEACHER.md) for unresolved security, context-budget and production gates. Stage 33B's durable source-ingestion worker is a separate producer-side path and is not automatically run by a CI investigation. CI currently registers selected read capabilities (model-mediated relevance, assertion resolution, and bounded one-hop link reads); it does not expose the Stage 33B multi-hop graph traversal, lifecycle dependency enumeration, or entity-match foundation as tools. Those require deliberate tool registration, authorization review and tests before CI can use them.
 
 ## 2. Implemented request and result flow
 
@@ -38,7 +38,7 @@ Composition currently registers twelve read-only capabilities when a real `Postg
 |---|---|---|
 | `retrieval.search` | Stage 37 federates lexical, exact-phrase, prefix and fuzzy-lexical candidates across conversation records, Stage 33B assertions, active Notebook revisions and Stage 36 claims. When Stage 38 is explicitly configured, the same capability can request semantic or hybrid search; the vector leg currently covers active Notebook revisions only. Returns ranked source references, not original text. | Stage 37 lexical modes support inclusive recorded-time bounds, optional source selection, allowlisted source-qualified filters and returned-cursor continuation. Stage 38 semantic/hybrid modes are bounded relevance pages without cursor continuation and fall back to lexical results with a note when request options are unsupported or the selected sources contain no Notebook revisions. Hybrid uses ordinal reciprocal-rank fusion: other selected sources contribute lexical candidates; only Notebook revisions can contribute semantic candidates. Resolve every hit through its source owner. |
 | `conversation.list_metadata` | Lists bounded owner-private conversation metadata, no message bodies | Keyset pagination. Its opaque cursor must have been returned by earlier evidence. |
-| `conversation.resolve_record` | Resolves one conversation record ID to its original text | The ID must occur in authorized prior evidence, including an applicable Stage 33B source reference. Unknown/out-of-scope IDs return no source evidence. |
+| `conversation.resolve_record` | Resolves one conversation record ID to source-linked evidence; text may be omitted at limits | The ID must occur in authorized prior evidence, including an applicable Stage 33B source reference. Unknown/out-of-scope IDs return no source evidence. |
 | `conversation.read_recent` | Reads a bounded chronological page from a known conversation | Conversation ID must be supplied by the trusted request or discovered earlier; older-page cursor must be returned by an earlier page. Existing repository limit: 100 records. |
 | `relationship_discovery.find_relevant` | Stage 33B model-mediated relevance over one owner-scoped keyset page | The 20 limit is a page size, not the total candidate universe. Older pages are available through a source-evidence cursor; no embedding or truth judgment is implied. |
 | `relationship.resolve_assertion` | Resolves a search-discovered Stage 33B assertion through its owner repository | Candidate wording, source excerpt, model confidence and un-normalized temporal context remain explicitly unverified. |
@@ -89,7 +89,7 @@ Each evidence value identifies source system and source record, optional source 
 - A verbatim excerpt check proves that an excerpt occurs in supplied source text, not that it entails the candidate assertion.
 - Conversation `recorded_at`, Stage 33B `discovered_at`, and CI retrieval time are not interchangeable event/validity times.
 
-The planner selects evidence IDs only from evidence provided to it for the investigation. The context assembler returns selected evidence with its source links. If all selected evidence will not fit the character bound, it omits complete evidence records and returns their IDs in `omitted_evidence_ids`; it does not truncate a source quote while still presenting it as complete evidence. The rendered text states when evidence was omitted.
+A stale or incomplete first-read Notebook overview keeps the current investigation partial, even when other source operations succeed; a later successful read does not establish Notebook freshness. The planner selects evidence IDs only from evidence provided to it for the investigation. The context assembler returns selected evidence with its source links. If all selected evidence will not fit the character bound, it omits complete evidence records and returns their IDs in `omitted_evidence_ids`; it does not truncate a source quote while still presenting it as complete evidence. The rendered text states when evidence was omitted.
 
 This borrows the provenance distinctions between entities, activities and agents from the [W3C PROV Primer](https://www.w3.org/TR/prov-primer/), without introducing PROV serialization, a graph database, or a universal provenance framework.
 
@@ -103,7 +103,7 @@ This borrows the provenance distinctions between entities, activities and agents
 - **Stage 36:** CI can make a bounded, read-only one-hop neighborhood read of Notebook-owned, evidence-linked relationship claims using already-known Notebook entry IDs. Candidate, retained and disputed states remain explicit; no canonical fact adjudication or planner write capability is added. See [`STAGE_36_NOTEBOOK_KNOWLEDGE.md`](STAGE_36_NOTEBOOK_KNOWLEDGE.md).
 - **Stage 37:** CI has a provider-neutral federation capability over four explicitly registered source adapters: conversation history, Stage 33B assertions, active Notebook revisions and Stage 36 claims. PostgreSQL provides lexical and pg_trgm word-similarity paths in each owner database. Relevance mode uses source-balanced reciprocal-rank interleaving; independent owner-local records at equal local rank tie and deterministic source/ID order breaks ties. It does not compare raw scores or collapse cross-source duplicates. Failures mark results partial. Search returns candidate references; source-owner capabilities resolve authoritative records. No external copied text corpus or exhaustive-recall guarantee is added.
 - **Stage 38:** The existing CI `retrieval.search` capability routes semantic/hybrid requests through the Stage 38 coordinator. If no embedding provider is explicitly composed, or the requested source selection excludes Notebook, the coordinator returns Stage 37 lexical results with a clear degradation note and lexical strategy; it never labels lexical hits as semantic. Unknown source selections and filters remain rejected against the registered Stage 37 source set before fallback. With a provider, its pgvector leg searches exact, owner-scoped active Notebook revision vectors, while the other Stage 37 source families remain lexical. In hybrid mode, only Notebook can contribute semantic candidates; where both legs find the same Notebook revision, the fused reference preserves the semantic best-chunk locator. Unsupported filters, time bounds, cursors and historical sort options also safely degrade to Stage 37 lexical mode. Hits remain references resolved through source-owner capabilities. The mandatory first Notebook overview read is unchanged. There is no automatic search on every message, model-quality guarantee or production student-data approval.
-- **Stage 39/40:** No Teacher behavior or Judge evaluation is implemented.
+- **Stage 39/40:** An internal Teacher consumes CI through the tutoring-turn coordinator; independent Judge evaluation is not implemented.
 - **Authentication and privacy:** `SecurityContext` is trusted scope only after an external boundary verifies it. No verified public ingress currently exists. A live external model is not approved for real student data merely because a gateway adapter exists.
 
 ## 8. Security and operational behavior
@@ -128,3 +128,36 @@ These references inform design and tests; they are not proof of CI quality or a 
 Unit tests exercise plan validation, no-retrieval, sequential follow-up, malformed outputs, unknown tools, forged evidence IDs, source-reference grounding, duplicate/limit/timeout/error behavior, safe bounded rendering, source-adapter mapping, and the grounded read-only retrieval capability. PostgreSQL adapter unit tests cover scoped metadata discovery, record resolution, and candidate-pool SQL. Live PostgreSQL 18/19 integration has been extended to verify scoped conversation metadata discovery and source-record resolution using the repository's restricted runtime role; hosted acceptance is still required for those checks.
 
 The repository mandates full line **and** branch coverage, strict mypy, Import Linter, documentation checks, PostgreSQL 18/19 tests, and exact-final-commit hosted acceptance. Local tests are not equivalent to hosted acceptance. No live PostgreSQL service, authentication provider, production data producer, external model call, or provider privacy approval is inferred from unit/fake composition tests.
+
+### Bounded conversation record representation
+
+Conversation history remains exact and owner-scoped, including empty and oversized
+records. CI's conversation adapters return source-linked evidence
+for each record in an authorized page. Records with actual non-empty content are
+original-kind; empty records and omitted-content placeholders are metadata, not
+original source quotations. If original text exceeds the 20,000-character
+evidence limit or cannot fit the page's bounded serialized-result budget, the
+adapter returns a placeholder with `content_omitted=true`; the placeholder is not
+a quote or summary. An empty original is represented explicitly as empty without
+marking content omitted. Page order and the source cursor are preserved. The
+source record itself is never changed. Selected omitted-content records retain
+their provenance and are named in `omitted_evidence_ids`; an investigation that
+saw omitted content remains partial and warns about it even if the planner did not
+select that record. Teacher receives these signals rather than treating omitted
+content as absence. This is not a full-text or token budget: very large records
+cannot be read in full by these CI capabilities. Multiple pages or prior context
+can exceed the independent cumulative planner-input bound; this returns a
+`LIMIT_REACHED` slice with a `planner_input_limit` failure and any valid cursor
+checkpoint. If fetched evidence was never seen by the planner before that limit,
+it is explicitly marked incomplete; the checkpoint can advance beyond such
+evidence, and does not guarantee its recovery on continuation. This is not an
+assertion that the unexamined content was empty. Continuation
+is a scope-bound application handoff, not an authorization token or durable job;
+source authorization is rechecked on each resumed source call. Checkpoints and
+source content require the same privacy protection as the underlying history.
+
+[Google AIP-158](https://google.aip.dev/158) emphasizes that pagination tokens
+are not authorization and each request must be authorized. The
+[OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)
+reinforces excluding sensitive source text from logs. These are design inputs,
+not claims of complete security, recall, or a token budget.
