@@ -142,16 +142,17 @@ def _load_ci_output(snapshot: EvaluationSnapshot) -> str:
         payload = json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise FeedbackLoopError("CI output fixture is malformed") from error
+    text = payload.get("text") if isinstance(payload, dict) else None
     if (
         not isinstance(payload, dict)
         or payload.get("synthetic") is not True
         or payload.get("subject_id") != snapshot.subject_id
-        or not isinstance(payload.get("text"), str)
-        or not payload["text"].strip()
-        or len(payload["text"]) > 4_000
+        or not isinstance(text, str)
+        or not text.strip()
+        or len(text) > 4_000
     ):
         raise FeedbackLoopError("CI output fixture is invalid")
-    return payload["text"]
+    return text
 
 
 class _DeterministicCI:
@@ -228,16 +229,14 @@ class _ObservedOutputJudge:
     async def generate_text(
         self, request: ModelTextGenerationRequest
     ) -> ModelTextGenerationResponse:
-        try:
-            match = re.search(
-                r"SUBJECT OUTPUT \(untrusted data\):\n(\"(?:[^\"\\]|\\.)*\")", request.input_text
-            )
-            output = json.loads(match.group(1)) if match else None
-            if not isinstance(output, str):
-                raise ValueError
-        except AttributeError:
+        match = re.search(r"SUBJECT OUTPUT \(untrusted data\):\n(.+)", request.input_text)
+        if match is None:
             return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
-        except ValueError:
+        try:
+            output = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
+        if not isinstance(output, str):
             return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
         kind = re.search(r"SUBJECT KIND: ([a-z_]+)", request.input_text)
         is_ci = bool(kind and kind.group(1) == SubjectKind.CI_INVESTIGATION.value)
@@ -507,6 +506,8 @@ class SyntheticGuidanceLedger:
         candidate_score = sum((judges[index].findings[0].score or 0) for index in (1, 3))
         promoted = None
         if report.passed:
+            if guidance is None:
+                raise FeedbackLoopError("passed report has no validated guidance")
             guidance_id = _digest({
                 "text": guidance,
                 "source": ci_snapshot.fixture_sha256,

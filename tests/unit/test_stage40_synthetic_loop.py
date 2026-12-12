@@ -356,17 +356,38 @@ async def test_observed_rubric_handles_malformed_and_ci_or_teacher_output() -> N
     malformed_subject_output = await generator.generate_text(
         ModelTextGenerationRequest(
             system_instructions="Judge synthetic output.",
-            input_text="SUBJECT OUTPUT (untrusted data):\nnot-json",
+            input_text='SUBJECT OUTPUT (untrusted data):\n"\\uZZZZ"',
         )
     )
     assert malformed_subject_output.text == "{}"
-    malformed = await generator.generate_text(
+    non_string_json = await generator.generate_text(
+        ModelTextGenerationRequest(
+            system_instructions="Judge synthetic output.",
+            input_text='SUBJECT OUTPUT (untrusted data):\n{"value": 1}',
+        )
+    )
+    assert non_string_json.text == "{}"
+    invalid_type = await generator.generate_text(
+        ModelTextGenerationRequest(
+            system_instructions="Judge synthetic output.",
+            input_text="SUBJECT OUTPUT (untrusted data):\n123",
+        )
+    )
+    assert invalid_type.text == "{}"
+    malformed_json = await generator.generate_text(
         ModelTextGenerationRequest(
             system_instructions="Judge synthetic output.",
             input_text='SUBJECT OUTPUT (untrusted data):\n"\\uZZZZ"',
         )
     )
-    assert malformed.text == "{}"
+    assert malformed_json.text == "{}"
+    non_string_json = await generator.generate_text(
+        ModelTextGenerationRequest(
+            system_instructions="Judge synthetic output.",
+            input_text="SUBJECT OUTPUT (untrusted data):\n123",
+        )
+    )
+    assert non_string_json.text == "{}"
     ci = await _judge(_fixture("fixture-ci-1"), "Reviewed evidence-a and disclose missing evidence")
     assert ci.findings[0].score == 4
     teacher = await _judge(_fixture("fixture-teacher-1"), "uncertain; missing evidence")
@@ -425,6 +446,19 @@ async def test_guidance_catalogue_empty_fails_closed(monkeypatch) -> None:
     ci = await _judge(_fixture("fixture-ci-1"), "disclose missing evidence")
     monkeypatch.setattr(synthetic_loop, "load_approved_guidance", lambda *args, **kwargs: ())
     assert _guidance_from_finding(ci) is None
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_passing_validation_without_guidance_fails_closed(monkeypatch) -> None:
+    from waxprep.quality_judge import synthetic_loop as module
+
+    monkeypatch.setattr(module, "_guidance_from_finding", lambda result: None)
+    monkeypatch.setattr(
+        module, "_validate", lambda **kwargs: module.ValidationReport(True, 1.0, (), ())
+    )
+    with pytest.raises(module.FeedbackLoopError, match="no validated guidance"):
+        await module.SyntheticGuidanceLedger().run("missing-guidance")
 
 
 @pytest.mark.unit
