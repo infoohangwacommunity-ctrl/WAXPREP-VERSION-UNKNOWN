@@ -49,8 +49,8 @@ class TeacherRequestLimitCode(StrEnum):
 class TeacherRequestLimitError(ValueError):
     """The Teacher input cannot be safely prepared within its resource bound."""
 
-    def __init__(self, code: TeacherRequestLimitCode) -> None:
-        if not isinstance(code, TeacherRequestLimitCode):  # pyright: ignore[reportUnnecessaryIsInstance]
+    def __init__(self, code: object) -> None:
+        if not isinstance(code, TeacherRequestLimitCode):
             raise TypeError
         self.code = code
         super().__init__()
