@@ -50,6 +50,8 @@ class TeacherRequestLimitError(ValueError):
     """The Teacher input cannot be safely prepared within its resource bound."""
 
     def __init__(self, code: TeacherRequestLimitCode) -> None:
+        if not isinstance(code, TeacherRequestLimitCode):
+            raise TypeError
         self.code = code
         super().__init__()
 
@@ -167,7 +169,7 @@ class TeacherEngine:
             "continuation_evidence_ids": investigation.continuation_evidence_ids,
             "failures": investigation.failures,
         }
-        serialized_context = json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+        serialized_context = json.dumps(context, ensure_ascii=True, separators=(",", ":"))
         serialized_context_bytes = serialized_context.encode()
         if len(serialized_context_bytes) > MAX_TEACHER_CONTEXT_BYTES:
             raise TeacherRequestLimitError(TeacherRequestLimitCode.SERIALIZED_CONTEXT_LIMIT)

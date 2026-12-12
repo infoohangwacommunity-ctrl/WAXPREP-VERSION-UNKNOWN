@@ -10,12 +10,16 @@ from waxprep.teacher.engine import (
 from waxprep.teacher.turn import (
     ContextUnavailableError,
     HistoryUnavailableError,
+    InvalidConversationIdError,
+    InvalidTeacherScopeError,
     TutoringTurnCoordinator,
 )
 
 __all__ = [
     "ContextUnavailableError",
     "HistoryUnavailableError",
+    "InvalidConversationIdError",
+    "InvalidTeacherScopeError",
     "TEACHER_IDENTITY",
     "TeacherEngine",
     "TeacherRequestLimitCode",

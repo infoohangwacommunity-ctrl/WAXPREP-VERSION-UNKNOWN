@@ -23,6 +23,14 @@ class HistoryUnavailableError(Exception):
     """The configured application has no conversation-history writer."""
 
 
+class InvalidTeacherScopeError(TypeError):
+    """The caller supplied no trusted security context."""
+
+
+class InvalidConversationIdError(TypeError):
+    """The caller supplied an invalid conversation identifier."""
+
+
 class Investigator(Protocol):
     """Minimal scope-bound investigation dependency."""
 
@@ -63,14 +71,14 @@ class TutoringTurnCoordinator:
     ) -> TeachingResult:
         """Persist output with its completion state; never infer commit on errors."""
         if self._investigator is None:
-            raise ContextUnavailableError("Context investigation is not configured")
+            raise ContextUnavailableError
         if self._history is None:
-            raise HistoryUnavailableError("Conversation history is not configured")
+            raise HistoryUnavailableError
         # Callers may be untyped; annotations do not enforce the trust boundary.
         if not isinstance(context, SecurityContext):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise TypeError("context must be a SecurityContext")
+            raise InvalidTeacherScopeError
         if not isinstance(conversation_id, UUID):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise TypeError("conversation_id must be a UUID")
+            raise InvalidConversationIdError
         validate_student_message(student_message)
         request = InvestigationRequest(task=student_message, conversation_id=str(conversation_id))
         await self._history.append_record(

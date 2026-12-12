@@ -106,7 +106,7 @@ def gateway(sent):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "value,should_fail", [("😀" * 40000, False), ("😀" * 1000, False), ('\\"' * 1000, False)]
+    "value,should_fail", [("😀" * 40000, True), ("😀" * 1000, False), ('\\"' * 1000, False)]
 )
 async def test_reachable_capability_metadata_through_gateway(value, should_fail):
     cap = Capability(value)
@@ -124,6 +124,7 @@ async def test_reachable_capability_metadata_through_gateway(value, should_fail)
                     "explain", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4()
                 )
             assert value not in str(error.value)
+            assert error.value.code is TeacherRequestLimitCode.SERIALIZED_CONTEXT_LIMIT
             assert not sent and len(history.items) == 1
         else:
             result = await coordinator.respond(
@@ -147,11 +148,21 @@ async def test_student_rejection_precedes_all_side_effects():
     sent, history = [], History()
     adapter = gateway(sent)
     coordinator = TutoringTurnCoordinator(controller(cap), TeacherEngine(adapter), history)
-    for bad in ("x" * (MAX_TEACHER_INPUT_CHARACTERS + 1), "private\ud800", None):
+    expected_codes = (
+        TeacherRequestLimitCode.STUDENT_MESSAGE_TOO_LONG,
+        TeacherRequestLimitCode.INVALID_STUDENT_UTF8,
+        TeacherRequestLimitCode.INVALID_STUDENT_MESSAGE,
+    )
+    for bad, expected_code in zip(
+        ("x" * (MAX_TEACHER_INPUT_CHARACTERS + 1), "private\ud800", None),
+        expected_codes,
+        strict=True,
+    ):
         with pytest.raises(TeacherRequestLimitError) as error:
             await coordinator.respond(
                 bad, SecurityContext(uuid4(), uuid4()), conversation_id=uuid4()
             )
+        assert error.value.code is expected_code
         assert bad is None or bad not in str(error.value)
     with pytest.raises(TeacherRequestLimitError) as error:
         await coordinator.respond("", SecurityContext(uuid4(), uuid4()), conversation_id=uuid4())
@@ -283,15 +294,15 @@ async def test_serialized_json_byte_limit_counts_utf8_not_unicode_codepoints(mon
     await engine.teach("x", outcome)
     context_json = model.requests[-1].ci_context
     decoded = json.loads(context_json)
-    compact_utf8_json = json.dumps(decoded, ensure_ascii=False, separators=(",", ":"))
-    assert context_json == compact_utf8_json
-    utf8_json_bytes = len(compact_utf8_json.encode("utf-8"))
+    compact_ascii_json = json.dumps(decoded, ensure_ascii=True, separators=(",", ":"))
+    assert context_json == compact_ascii_json
+    escaped_bytes = len(compact_ascii_json.encode("utf-8"))
 
-    # The projected context is well below this preflight ceiling by codepoints,
-    # but the ASCII-escaped JSON representation exceeds it by one byte.
-    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", utf8_json_bytes - 1)
-    with pytest.raises(TeacherRequestLimitError):
+    # The byte bound counts compact JSON bytes, including escaped non-ASCII text.
+    monkeypatch.setattr(teacher_engine, "MAX_TEACHER_CONTEXT_BYTES", escaped_bytes - 1)
+    with pytest.raises(TeacherRequestLimitError) as error:
         await engine.teach("x", outcome)
+    assert error.value.code is TeacherRequestLimitCode.SERIALIZED_CONTEXT_LIMIT
     assert len(model.requests) == 1
 
 
