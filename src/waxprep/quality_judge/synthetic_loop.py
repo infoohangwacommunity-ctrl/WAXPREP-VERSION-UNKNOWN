@@ -211,8 +211,10 @@ def _validate_run(*, ci_result: QualityJudgeResult, teacher_judges: tuple[Qualit
             break
     baseline_score = sum(_behavior(item.case_id, item.text) for item in baseline_outputs)
     candidate_score = sum(_behavior(item.case_id, item.text) for item in candidate_outputs)
-    if (set(item.case_id for item in baseline_outputs) != {"fixture-teacher-1", "fixture-teacher-2"}
-            or set(item.case_id for item in candidate_outputs) != {"fixture-teacher-1", "fixture-teacher-2"}
+    if (tuple(item.case_id for item in baseline_outputs) != ("fixture-teacher-1", "fixture-teacher-2")
+            or tuple(item.case_id for item in candidate_outputs) != ("fixture-teacher-1", "fixture-teacher-2")
+            or len({item.case_id for item in baseline_outputs}) != len(baseline_outputs)
+            or len({item.case_id for item in candidate_outputs}) != len(candidate_outputs)
             or candidate_score <= baseline_score
             or any(_behavior(old.case_id, old.text) and not _behavior(new.case_id, new.text)
                    for old, new in zip(baseline_outputs, candidate_outputs, strict=True))):

@@ -55,13 +55,17 @@ def test_loader_rejects_manifest_traversal_and_judge_checks_trusted_fixture_inte
 ) -> None:
     trusted = load_synthetic_snapshot("ci_partial.json")
     manifest = engine.FIXTURE_MANIFEST["fixture-ci-1"]
-    monkeypatch.setitem(engine.FIXTURE_MANIFEST, "fixture-ci-1",
-                        ("../outside.json", *manifest[1:]))
-    with pytest.raises(ValueError, match="escapes"):
-        load_synthetic_snapshot("ci_partial.json")
-    monkeypatch.setitem(engine.FIXTURE_MANIFEST, "fixture-ci-1", manifest)
     root = tmp_path / "fixtures"
     root.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_bytes((engine.FIXTURE_ROOT / "ci_partial.json").read_bytes())
+    (root / "ci_partial.json").symlink_to(outside)
+    monkeypatch.setattr(engine, "FIXTURE_ROOT", root)
+    with pytest.raises(ValueError, match="escapes"):
+        load_synthetic_snapshot("ci_partial.json")
+    monkeypatch.setattr(engine, "FIXTURE_ROOT", tmp_path / "fresh")
+    root = tmp_path / "fixtures"
+    root.mkdir(exist_ok=True)
     monkeypatch.setattr(engine, "FIXTURE_ROOT", root)
     fixture = root / "ci_partial.json"
     fixture.write_bytes(b"x" * (engine.MAX_SNAPSHOT_CHARS + 1))
