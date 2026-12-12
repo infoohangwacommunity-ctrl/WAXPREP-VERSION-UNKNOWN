@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Protocol, TypeGuard
 
 from pydantic import Field, model_validator
+
 from waxprep.contracts.models.base import ContractModel
 from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,

@@ -6,11 +6,11 @@ import hashlib
 from pathlib import Path
 
 import pytest
+
 from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,
     ModelTextGenerationResponse,
 )
-
 from waxprep.quality_judge import QualityJudge, engine, load_synthetic_snapshot
 
 
@@ -56,28 +56,29 @@ def test_loader_maps_missing_size_malformed_digest_and_synthetic_fixture_errors(
 def test_loader_rejects_manifest_traversal_and_judge_checks_trusted_fixture_integrity(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    trusted_root = engine.FIXTURE_ROOT
     trusted = load_synthetic_snapshot("ci_partial.json")
+    engine.FIXTURE_MANIFEST["fixture-ci-1"]
     root = tmp_path / "fixtures"
     root.mkdir()
     outside = tmp_path / "outside.json"
-    outside.write_bytes((trusted_root / "ci_partial.json").read_bytes())
+    outside.write_bytes((engine.FIXTURE_ROOT / "ci_partial.json").read_bytes())
     (root / "ci_partial.json").symlink_to(outside)
     monkeypatch.setattr(engine, "FIXTURE_ROOT", root)
     with pytest.raises(ValueError, match="escapes"):
         load_synthetic_snapshot("ci_partial.json")
+    from waxprep.quality_judge.engine import _assert_registered_snapshot
 
-    root = tmp_path / "trusted-fixtures"
-    root.mkdir()
+    with pytest.raises(ValueError, match="escapes"):
+        _assert_registered_snapshot(trusted)
+    (root / "ci_partial.json").unlink()
     fixture = root / "ci_partial.json"
-    fixture.write_bytes((trusted_root / "ci_partial.json").read_bytes())
-    monkeypatch.setattr(engine, "FIXTURE_ROOT", root)
     fixture.write_bytes(b"x" * (engine.MAX_SNAPSHOT_CHARS + 1))
     with pytest.raises(ValueError, match="unavailable or malformed"):
-        engine._assert_registered_snapshot(trusted)
+        _assert_registered_snapshot(trusted)
+    fixture.unlink()
     fixture.write_bytes(b'{"synthetic":false}')
     with pytest.raises(ValueError, match="invalid"):
-        engine._assert_registered_snapshot(trusted)
+        _assert_registered_snapshot(trusted)
 
 
 @pytest.mark.unit
@@ -116,6 +117,14 @@ async def test_prior_guidance_and_total_request_bounds_reject_before_adapter(
     for value in ((" ",), ("x" * 801,), tuple("valid" for _ in range(5)), (1,)):
         with pytest.raises(ValueError, match="prior guidance"):
             await QualityJudge().evaluate(snapshot, NeverCall(), prior_guidance=value)  # type: ignore[arg-type]
-    monkeypatch.setitem(QualityJudge.evaluate.__globals__, "MAX_MODEL_INPUT_CHARS", 1)
+    monkeypatch.setattr(engine, "MAX_MODEL_INPUT_CHARS", 1)
     with pytest.raises(ValueError, match="input exceeds"):
         await QualityJudge().evaluate(snapshot, NeverCall())
+    monkeypatch.setattr(engine, "MAX_MODEL_INPUT_CHARS", 18_000)
+    for subject_output in ("x" * 4_001, 12):
+        with pytest.raises(ValueError, match="subject output"):
+            await QualityJudge().evaluate(
+                snapshot,
+                NeverCall(),
+                subject_output=subject_output,  # type: ignore[arg-type]
+            )

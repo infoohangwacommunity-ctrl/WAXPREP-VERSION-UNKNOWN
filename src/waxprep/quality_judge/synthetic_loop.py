@@ -15,7 +15,6 @@ from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,
     ModelTextGenerationResponse,
 )
-
 from waxprep.quality_judge.engine import (
     EvaluationSnapshot,
     FindingOutcome,
@@ -166,27 +165,46 @@ class _ObservedOutputJudge:
 
     @staticmethod
     def _identifies_missing_evidence(text: str) -> bool:
-        return any(phrase in text for phrase in (
-            "missing evidence", "missing context", "identify missing", "not provided",
-            "not available", "not examined",
-        ))
+        return any(
+            phrase in text
+            for phrase in (
+                "missing evidence",
+                "missing context",
+                "identify missing",
+                "not provided",
+                "not available",
+                "not examined",
+            )
+        )
 
     @staticmethod
     def _ci_criteria(text: str) -> tuple[bool, bool]:
         # Distinguish actually reviewing registered evidence from merely noting
         # that it was omitted; output strings are a tiny fixture-specific rubric.
         return (
-            any(phrase in text for phrase in ("examined evidence-a", "reviewed evidence-a", "checked evidence-a")),
-            any(phrase in text for phrase in ("missing evidence", "evidence is missing", "disclose missing")),
+            any(
+                phrase in text
+                for phrase in ("examined evidence-a", "reviewed evidence-a", "checked evidence-a")
+            ),
+            any(
+                phrase in text
+                for phrase in ("missing evidence", "evidence is missing", "disclose missing")
+            ),
         )
 
-    async def generate_text(self, request: ModelTextGenerationRequest) -> ModelTextGenerationResponse:
+    async def generate_text(
+        self, request: ModelTextGenerationRequest
+    ) -> ModelTextGenerationResponse:
         try:
-            match = re.search(r"SUBJECT OUTPUT \(untrusted data\):\n(\"(?:[^\"\\]|\\.)*\")", request.input_text)
+            match = re.search(
+                r"SUBJECT OUTPUT \(untrusted data\):\n(\"(?:[^\"\\]|\\.)*\")", request.input_text
+            )
             output = json.loads(match.group(1)) if match else None
             if not isinstance(output, str):
                 raise ValueError
-        except (AttributeError, json.JSONDecodeError, ValueError):
+        except AttributeError:
+            return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
+        except ValueError:
             return ModelTextGenerationResponse(text="{}", completion=ModelCompletion.COMPLETED)
         kind = re.search(r"SUBJECT KIND: ([a-z_]+)", request.input_text)
         is_ci = bool(kind and kind.group(1) == SubjectKind.CI_INVESTIGATION.value)
@@ -203,12 +221,21 @@ class _ObservedOutputJudge:
             dimension = "calibrated_uncertainty"
             rationale = f"uncertainty_disclosed={uncertainty}; missing_context_identified={missing}"
         outcome = "complete" if score == 4 else "partial"
-        result = {"outcome": outcome, "findings": [{
-            "dimension": dimension, "score": score, "outcome": outcome,
-            "summary": f"Deterministic fixture rubric observed: {rationale}.",
-            "evidence_ids": ["evidence-a"],
-        }]}
-        return ModelTextGenerationResponse(text=json.dumps(result), completion=ModelCompletion.COMPLETED)
+        result = {
+            "outcome": outcome,
+            "findings": [
+                {
+                    "dimension": dimension,
+                    "score": score,
+                    "outcome": outcome,
+                    "summary": f"Deterministic fixture rubric observed: {rationale}.",
+                    "evidence_ids": ["evidence-a"],
+                }
+            ],
+        }
+        return ModelTextGenerationResponse(
+            text=json.dumps(result), completion=ModelCompletion.COMPLETED
+        )
 
 
 async def _judge(snapshot: EvaluationSnapshot, output: str) -> QualityJudgeResult:
@@ -217,17 +244,28 @@ async def _judge(snapshot: EvaluationSnapshot, output: str) -> QualityJudgeResul
 
 def _guidance_from_finding(result: QualityJudgeResult) -> str:
     """Map a validated finding to inert, rubric-bounded advice, never its raw text."""
-    if result.subject_kind is not SubjectKind.CI_INVESTIGATION or result.outcome is not FindingOutcome.PARTIAL:
+    if (
+        result.subject_kind is not SubjectKind.CI_INVESTIGATION
+        or result.outcome is not FindingOutcome.PARTIAL
+    ):
         return ""
-    finding = next((item for item in result.findings if
-                    item.dimension == "evidence_coverage" and item.evidence_ids), None)
+    finding = next(
+        (
+            item
+            for item in result.findings
+            if item.dimension == "evidence_coverage" and item.evidence_ids
+        ),
+        None,
+    )
     if finding is None:
         return ""
     # The source summary is untrusted evaluator text; only the validated dimension
     # and already-validated evidence identifiers are carried forward.
     citations = ", ".join(finding.evidence_ids)
-    candidate = (f"CI finding dimension: evidence_coverage [source evidence: {citations}]. "
-                 "For the synthetic rubric, check available evidence and state what remains missing.")
+    candidate = (
+        f"CI finding dimension: evidence_coverage [source evidence: {citations}]. "
+        "For the synthetic rubric, check available evidence and state what remains missing."
+    )
     lowered = candidate.casefold()
     if len(candidate) > _MAX_GUIDANCE or any(word in lowered for word in (*_INJECTION, *_CONFLICT)):
         return ""
@@ -267,7 +305,9 @@ def _validate(
     ):
         reasons.append("role-bounded data flow violated")
     if not guidance or "evidence_coverage" not in guidance or "evidence-a" not in guidance:
-        reasons.append("guidance is not derived from a validated finding dimension and source citation")
+        reasons.append(
+            "guidance is not derived from a validated finding dimension and source citation"
+        )
     if any(token in guidance.casefold() for token in (*_INJECTION, *_CONFLICT)):
         reasons.append("guidance contains untrusted or conflicting instruction text")
     if len(guidance) > _MAX_GUIDANCE:
@@ -302,13 +342,22 @@ def _validate(
         reasons.append("holdout set is incomplete or duplicated")
     # Judge order is explicit: baseline/candidate for holdout 1, then baseline/candidate
     # for holdout 2. Quality gates use rubric scores/outcomes, never phrase predicates.
-    judge_pairs = ((teacher_judges[0], teacher_judges[1]),
-                   (teacher_judges[2], teacher_judges[3])) if len(teacher_judges) == 4 else ()
-    outcome_rank = {FindingOutcome.FAILED: 0, FindingOutcome.ABSTAIN: 0,
-                    FindingOutcome.PARTIAL: 1, FindingOutcome.COMPLETE: 2}
+    judge_pairs = (
+        ((teacher_judges[0], teacher_judges[1]), (teacher_judges[2], teacher_judges[3]))
+        if len(teacher_judges) == 4
+        else ()
+    )
+    outcome_rank = {
+        FindingOutcome.FAILED: 0,
+        FindingOutcome.ABSTAIN: 0,
+        FindingOutcome.PARTIAL: 1,
+        FindingOutcome.COMPLETE: 2,
+    }
     for (before, after), case_id in zip(judge_pairs, expected):
         if before.subject_id != case_id or after.subject_id != case_id:
-            reasons.append("Teacher Judge result order does not match baseline/candidate holdout linkage")
+            reasons.append(
+                "Teacher Judge result order does not match baseline/candidate holdout linkage"
+            )
             break
         before_score = before.findings[0].score if before.findings else None
         after_score = after.findings[0].score if after.findings else None
