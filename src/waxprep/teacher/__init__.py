@@ -3,6 +3,7 @@
 from waxprep.teacher.engine import (
     TEACHER_IDENTITY,
     TeacherEngine,
+    TeacherRequestLimitCode,
     TeacherRequestLimitError,
     TeachingResult,
 )
@@ -17,6 +18,7 @@ __all__ = [
     "HistoryUnavailableError",
     "TEACHER_IDENTITY",
     "TeacherEngine",
+    "TeacherRequestLimitCode",
     "TeacherRequestLimitError",
     "TeachingResult",
     "TutoringTurnCoordinator",
