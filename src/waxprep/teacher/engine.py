@@ -169,7 +169,8 @@ class TeacherEngine:
             "continuation_evidence_ids": investigation.continuation_evidence_ids,
             "failures": investigation.failures,
         }
-        serialized_context = json.dumps(context, ensure_ascii=True, separators=(",", ":"))
+        # json.dumps defaults to ASCII escapes; these exact bytes are the wire-size basis.
+        serialized_context = json.dumps(context, separators=(",", ":"))
         serialized_context_bytes = serialized_context.encode()
         if len(serialized_context_bytes) > MAX_TEACHER_CONTEXT_BYTES:
             raise TeacherRequestLimitError(TeacherRequestLimitCode.SERIALIZED_CONTEXT_LIMIT)
