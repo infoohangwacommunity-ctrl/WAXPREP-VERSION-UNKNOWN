@@ -229,7 +229,7 @@ class QualityJudge:
 
         The optional subject output is included verbatim as untrusted data so the
         evaluator assesses the actual CI/Teacher runner result, not a proxy.
-        """ 
+        """
         if snapshot.synthetic is not True:
             raise ValueError("only synthetic snapshots may be judged")
         _assert_registered_snapshot(snapshot)

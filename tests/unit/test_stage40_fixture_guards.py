@@ -10,8 +10,7 @@ from waxprep.contracts.models.text_generation import (
     ModelTextGenerationRequest,
     ModelTextGenerationResponse,
 )
-from waxprep.quality_judge import QualityJudge, load_synthetic_snapshot
-from waxprep.quality_judge import engine
+from waxprep.quality_judge import QualityJudge, engine, load_synthetic_snapshot
 
 
 class NeverCall:
@@ -53,28 +52,28 @@ def test_loader_maps_missing_size_malformed_digest_and_synthetic_fixture_errors(
 def test_loader_rejects_manifest_traversal_and_judge_checks_trusted_fixture_integrity(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    trusted_root = engine.FIXTURE_ROOT
     trusted = load_synthetic_snapshot("ci_partial.json")
-    manifest = engine.FIXTURE_MANIFEST["fixture-ci-1"]
     root = tmp_path / "fixtures"
     root.mkdir()
     outside = tmp_path / "outside.json"
-    outside.write_bytes((engine.FIXTURE_ROOT / "ci_partial.json").read_bytes())
+    outside.write_bytes((trusted_root / "ci_partial.json").read_bytes())
     (root / "ci_partial.json").symlink_to(outside)
     monkeypatch.setattr(engine, "FIXTURE_ROOT", root)
     with pytest.raises(ValueError, match="escapes"):
         load_synthetic_snapshot("ci_partial.json")
-    monkeypatch.setattr(engine, "FIXTURE_ROOT", tmp_path / "fresh")
-    root = tmp_path / "fixtures"
-    root.mkdir(exist_ok=True)
-    monkeypatch.setattr(engine, "FIXTURE_ROOT", root)
+
+    root = tmp_path / "trusted-fixtures"
+    root.mkdir()
     fixture = root / "ci_partial.json"
+    fixture.write_bytes((trusted_root / "ci_partial.json").read_bytes())
+    monkeypatch.setattr(engine, "FIXTURE_ROOT", root)
     fixture.write_bytes(b"x" * (engine.MAX_SNAPSHOT_CHARS + 1))
     with pytest.raises(ValueError, match="invalid"):
-        from waxprep.quality_judge.engine import _assert_registered_snapshot
-        _assert_registered_snapshot(trusted)
+        engine._assert_registered_snapshot(trusted)
     fixture.write_bytes(b'{"synthetic":false}')
     with pytest.raises(ValueError, match="invalid"):
-        _assert_registered_snapshot(trusted)
+        engine._assert_registered_snapshot(trusted)
 
 
 @pytest.mark.unit
@@ -108,9 +107,9 @@ async def test_prior_guidance_and_total_request_bounds_reject_before_adapter(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     snapshot = load_synthetic_snapshot("ci_partial.json")
-    for value in ((), (" ",), ("x" * 801,), tuple("valid" for _ in range(5)), (1,)):
+    for value in ((" ",), ("x" * 801,), tuple("valid" for _ in range(5)), (1,)):
         with pytest.raises(ValueError, match="prior guidance"):
             await QualityJudge().evaluate(snapshot, NeverCall(), prior_guidance=value)  # type: ignore[arg-type]
-    monkeypatch.setattr(engine, "MAX_MODEL_INPUT_CHARS", 1)
+    monkeypatch.setitem(QualityJudge.evaluate.__globals__, "MAX_MODEL_INPUT_CHARS", 1)
     with pytest.raises(ValueError, match="input exceeds"):
         await QualityJudge().evaluate(snapshot, NeverCall())

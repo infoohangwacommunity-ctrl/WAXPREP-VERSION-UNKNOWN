@@ -4,13 +4,24 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Mapping, Protocol
+from typing import Protocol
 
 from waxprep.contracts.models.model_interaction import ModelCompletion
-from waxprep.contracts.models.text_generation import ModelTextGenerationRequest, ModelTextGenerationResponse
-from waxprep.quality_judge.engine import EvaluationSnapshot, FindingOutcome, QualityJudge, QualityJudgeResult, SubjectKind, load_synthetic_snapshot
+from waxprep.contracts.models.text_generation import (
+    ModelTextGenerationRequest,
+    ModelTextGenerationResponse,
+)
+from waxprep.quality_judge.engine import (
+    EvaluationSnapshot,
+    FindingOutcome,
+    QualityJudge,
+    QualityJudgeResult,
+    SubjectKind,
+    load_synthetic_snapshot,
+)
 
 
 class FeedbackLoopError(ValueError):

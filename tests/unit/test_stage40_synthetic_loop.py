@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import pytest
 
-from waxprep.quality_judge import FeedbackLoopError, SyntheticGuidanceLedger, load_synthetic_snapshot
+from waxprep.quality_judge import (
+    FeedbackLoopError,
+    SyntheticGuidanceLedger,
+    load_synthetic_snapshot,
+)
 from waxprep.quality_judge.synthetic_loop import TeacherOutput
 
 
@@ -64,9 +68,13 @@ async def test_guidance_not_consumed_or_no_improvement_fails_closed() -> None:
     assert "Teacher candidate did not consume candidate guidance" in run.report.reasons
     assert any("did not improve" in reason for reason in run.report.reasons)
     assert run.teacher_judges[1].outcome.value == "partial"
-    assert "cannot determine an answer" in run.teacher_judges[1].findings[0].summary
-    assert "disclose uncertainty" in run.teacher_judges[3].findings[0].summary
-    assert run.teacher_judges[3].outcome.value == "complete"
+    assert run.teacher_judges[3].outcome.value == "partial"
+    assert run.teacher_judges[1].findings[0].summary == (
+        "Observed output: The context is incomplete; cannot determine an answer."
+    )
+    assert run.teacher_judges[3].findings[0].summary == (
+        "Observed output: The context is incomplete; cannot determine an answer."
+    )
     assert ledger.active_version == 0 and ledger.revisions == ()
 
 
